@@ -3,6 +3,7 @@
 // 結果を端末に貯める（localStorage dmlog_env_bench。同期しない）。結果は src/predict.js の相性の見込みに入る（試合が貯まるほど重くなる）。
 // ここは貯め方・次の組の選び方・まとめ方だけ（純粋な関数＋保存）。回すのは BattleRecord.jsx。
 
+import { benchFresh } from "./cpuFlags.js"; // CPUの強化を入れたら相性を測り直す
 export const ENV_KEY = "dmlog_env_bench";
 export const ENV_OFF_KEY = "dmlog_env_league_off";
 export const ENV_MAX_PER_PAIR = 10; // 1組あたり最大の試合数
@@ -10,6 +11,7 @@ const STALL_SKIP = 3; // 3回止まった組は回さない
 
 export function loadLeague() {
   try {
+    benchFresh(ENV_KEY);
     const j = JSON.parse(localStorage.getItem(ENV_KEY) || "{}");
     return j && typeof j === "object" ? { sigs: j.sigs || {}, pairs: j.pairs || {} } : { sigs: {}, pairs: {} };
   } catch {

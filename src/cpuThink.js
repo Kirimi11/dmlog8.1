@@ -185,7 +185,7 @@ export function talkPrompt(text, S = {}) {
     (S.rules || []).length ? `今までに教わって覚えていること（id：内容）：\n${S.rules.slice(-30).map((r) => `${r.id}：${cut(r.label, 140)}`).join("\n")}` : "",
     (S.unread || []).length ? `前に教わったけれど、まだ意味を決められていない文（今ならわかるものは lessons に入れる）：\n${S.unread.slice(-3).map((x) => "・" + cut(x, 120)).join("\n")}` : "",
     houseText(names),
-    `プレイヤーの言葉：「${cut(text, 400)}」`,
+    `プレイヤーの言葉：「${cut(text, 700)}」`,
     [
       "考え方：",
       "・まず、何のためにそう言っているのかを考える。言葉どおりの決まりにせず、目的・理由・当てはまる場面・例外に分けて受け取る。例に出たターン数やカードは例として扱う。",
@@ -251,7 +251,7 @@ export function cleanCond(c) {
 // カード名：略した名前を、知っているカードの名前にする（見つからなければ捨てる）
 const findName = (x, known) => {
   const s = sn(clean(x, 60)).replace(/[《》]/g, "");
-  return s ? known.find((n) => n === s || sn(n) === s) || known.find((n) => s.length >= 3 && sn(n).startsWith(s)) || "" : "";
+  return s ? known.find((n) => n === s || sn(n) === s) || known.find((n) => String(n).split("／").includes(s)) || known.find((n) => s.length >= 3 && sn(n).startsWith(s)) || "" : "";
 };
 export function cleanLean(x, known = []) {
   if (!x || !["charge", "use", "atk", "cr", "blk"].includes(x.a) || !num(x.v)) return null;

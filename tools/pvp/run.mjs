@@ -1,0 +1,112 @@
+// 人どうしの対戦を、画面2つ（縦と横）で始めから決着まで通す（12-25・公開の前に毎回）
+//   npx vite build のあと：node tools/pvp/run.mjs [--a レッドゾーン] [--b ジョーカーズ] [--seed 1] [--sec 240] [--shot フォルダ]
+//   ブラウザ：playwright と @sparticuz/chromium（入れた場所を PW=/tmp/pw のように渡す。リポジトリには入れない）
+// 見る所：①合言葉で2人がつながる ②番が片方だけに回る ③お互いの盤面の枚数が、本人の画面・送った内容・相手の画面で同じ ④電波が3秒切れても続く ⑤勝ちと負けが1人ずつ ⑥エラー・止まりなし
+// 部屋はこの機械のメモリの中だけ（lib.mjs）。本番の部屋・サーバーには触らない
+import fs from "node:fs"; import path from "node:path";
+import { serve, browser, person, ROOT } from "./lib.mjs";
+const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i < 0 ? d : process.argv[i + 1]; };
+const seed = +arg("seed", 1), LIM = +arg("sec", 240) * 1000, SHOT = arg("shot", "");
+const decks = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/headless/bench-decks.json"), "utf8")).decks, deck = (n) => decks.find((d) => d.name.includes(n)) || (() => { throw new Error("デッキがない：" + n); })();
+if (!fs.existsSync(path.join(ROOT, "dist/index.html"))) { console.log("先に npx vite build"); process.exit(2); }
+let ng = 0; const ok = (c, m) => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}`); };
+const S = await serve(), br = await browser(), t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0);
+const [A, B] = await Promise.all([person(br, S.url, { name: "A", deck: deck(arg("a", "レッドゾーン")), w: 440, h: 956, seed }), person(br, S.url, { name: "B", deck: deck(arg("b", "ジョーカーズ")), w: 956, h: 440, seed: seed + 1000 })]);
+// 押せるボタンの一覧（番号と名前）
+const btns = (p) => p.g.evaluate(() => [...document.querySelectorAll("button")].map((b, i) => [i, (b.getAttribute("aria-label") || b.innerText).replace(/\s+/g, " ").trim().slice(0, 60), b]).filter(([, , b]) => b.offsetWidth && !b.disabled).map(([i, n]) => [i, n]));
+const press = (p, i) => p.g.evaluate((i) => { const b = document.querySelectorAll("button")[i]; if (b) b.click(); }, i);
+const enter = async (p) => {
+  const g = p.g;
+  await g.locator("button", { hasText: /^デッキ$/ }).last().click(); await g.waitForTimeout(500);
+  await g.locator("text=人と対戦").first().click(); await g.waitForTimeout(800);
+  await g.locator('input[placeholder^="合言葉"]').first().fill("jidou-test-" + seed); await g.locator("button", { hasText: /^デッキを選ぶ/ }).click(); await g.waitForTimeout(800);
+  await g.locator("button", { hasText: /このデッキで対戦する/ }).first().click(); await g.waitForTimeout(1500);
+};
+await enter(A); await enter(B);
+// 本人の画面の枚数と、相手側に見えている枚数
+const see = (p) => p.g.evaluate(() => {
+  const q = (s) => document.querySelector(s), n = (z) => document.querySelectorAll(`[data-zone="${z}"] [data-cid]`).length, num = (e, re) => { const m = e && e.innerText.replace(/\s+/g, " ").match(re); return m ? +m[1] : null; };
+  const me = { hand: n("hand"), battle: n("battle"), deck: num(q('[data-zone="deck"]'), /山札 ?(\d+)/), grave: num(q('[data-zone="grave"]'), /墓地 ?(\d+)/), mana: num(q('[data-zone="mana"]'), /\d+ ?\/ ?(\d+)/), shield: num(q('[data-zone="shield"]'), /シールド ?(\d+)|(\d+)/) };
+  const all = [...document.querySelectorAll("div,button,span")].filter((e) => e.offsetWidth && !e.closest('[data-zone]:not([data-zone="opp"])')).map((e) => ({ y: e.getBoundingClientRect().top, t: e.innerText ? e.innerText.replace(/\s+/g, " ").trim() : "" })).filter((x) => x.t.length < 40).sort((a, b) => a.y - b.y);
+  const top = (re) => { for (const x of all) { const m = x.t.match(re); if (m) return +m[1]; } return null; };
+  const opp = { hand: top(/^手札 ?(\d+)$/), battle: document.querySelectorAll('[data-zone="opp"] .dmCard[data-oppc], [data-zone="opp"] [data-oppc]').length, deck: top(/^山札 ?(\d+)$/), grave: top(/^墓地 ?(\d+)$/), mana: top(/^マナ ?\d+ ?\/ ?(\d+)/), shield: top(/^シールド ?(\d+)( \d+)?$/) };
+  const T = document.body.innerText;
+  return { me, opp, turn: (T.match(/(\d+)ターン目/) || [])[1] || "", mine: [...document.querySelectorAll("button")].some((b) => b.innerText.trim() === "ターン終了" && !b.disabled), end: ((r) => (!r ? "" : +r[1] ? "勝ち" : +r[2] ? "負け" : ""))(T.match(/この部屋の戦績\s*(\d+)勝(\d+)敗/)) };
+});
+const snapOf = (seat) => { for (const [k, v] of globalThis.__dmlogRooms) if (k.endsWith(":snap:" + seat)) { const s = JSON.parse(v), L = (x) => (Array.isArray(x) ? x.length : x); return { hand: L(s.hand), battle: L(s.battle), deck: L(s.deck), grave: L(s.grave), mana: L(s.mana), shield: L(s.shield) }; } return null; };
+const drag = async (p, i, z) => {
+  const e = p.g.locator('[data-zone="hand"] [data-cid]'), n = await e.count(); if (!n) return;
+  const a = await e.nth(i % n).boundingBox(), b = await p.g.locator(`[data-zone="${z}"]`).last().boundingBox(); if (!a || !b) return;
+  await p.g.mouse.move(a.x + 12, a.y + 26); await p.g.mouse.down(); await p.g.mouse.move(a.x + 12, a.y + 4, { steps: 2 }); await p.g.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 }); await p.g.mouse.up(); await p.g.waitForTimeout(150);
+};
+// 自動の打ち手：マナを置く → 1枚使ってみる → 攻撃できるものは攻撃 → 番を終える。選ぶ画面は、選べる物があれば先に進む答え、なければ使わない
+const ANS = [/^対戦開始$/, /^確認した/, /^決定(?!（0)/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/];
+const bot = async (p) => {
+  const L = await btns(p), has = (re) => L.find((x) => re.test(x[1]));
+  const seen = L.map((x) => x[1]).join("|"); p.same = seen === p.key ? p.same + 1 : 0; p.key = seen;
+  for (const r of ANS) { const x = has(r); if (x) { await press(p, x[0]); p.last = x[1]; return; } }
+  // 必ず選ぶ効果：処理の箱に並んだカードを左から1枚押す（決定は次の回）
+  if (p.same > 2 && (await p.g.evaluate((k) => { const l = [...document.querySelectorAll(".dmCard")].filter((e) => e.offsetWidth && !e.closest("[data-zone]")); const e = l[k % Math.max(1, l.length)]; if (e) e.click(); return !!e; }, p.same))) { p.last = "カードを選ぶ"; return; }
+  if (!has(/^ターン終了$/)) return;
+  const v = await see(p);
+  if (p.t !== v.turn) { p.t = v.turn; p.step = 0; }
+  if (p.step === 0) { p.step = 1; await drag(p, +v.turn, "mana"); return; }
+  if (p.step === 1 || p.step === 2) { p.step++; await drag(p, +v.turn + p.step, "battle"); return; }
+  const atk = has(/で攻撃$/);
+  if (atk && (p.atks = p.at0 === v.turn ? p.atks + 1 : 1) <= 6) { p.at0 = v.turn; await press(p, atk[0]); p.last = atk[1]; return; }
+  await press(p, has(/^ターン終了$/)[0]); p.last = "ターン終了";
+};
+const read = new Map(); // 画面から読めた回数（結果や選ぶ画面に隠れて読めない時は比べない。一度も読めないのは NG）
+const same = (a, b, who, scr) => a && b && Object.keys(a).filter((k) => { if (scr[k] == null) return false; read.set(who + k, (read.get(who + k) || 0) + 1); return a[k] !== b[k]; });
+let quiet = 0, sig = "", moved = Date.now(), checks = 0, turns = new Set(), both = 0, cut = 0, va, vb, why = "時間切れ"; const diff = new Map();
+while (Date.now() - t0 < LIM) {
+  [va, vb] = await Promise.all([see(A), see(B)]);
+  const s = JSON.stringify([va, vb, snapOf("p1"), snapOf("p2")]);
+  if (s !== sig) { sig = s; moved = Date.now(); quiet = 0; } else quiet++;
+  if (va.turn) turns.add("A" + va.turn); if (vb.turn) turns.add("B" + vb.turn);
+  if (va.mine && vb.mine) both++;
+  if (va.end && vb.end) { why = "決着"; break; }
+  if (Date.now() - moved > 45000) { why = "止まり（45秒なにも変わらない）"; break; }
+  if (va.end || vb.end) { await A.g.waitForTimeout(500); continue; } // 片方が先に終わったら、もう片方を待つだけ
+  // 枚数の照らし合わせ：1.5秒以上なにも動いていない時だけ（電波を切った直後は、送り直しが届くまで見ない）
+  if (Date.now() - moved > 1500 && sig !== A.chk && Date.now() > S.net.down + 9000) {
+    A.chk = sig; checks++;
+    for (const [n, me, seat, op] of [["A", va.me, "p1", vb.opp], ["B", vb.me, "p2", va.opp]]) {
+      const x = same(me, snapOf(seat), n + "本人", me), y = same(snapOf(seat), op, n + "相手から", op);
+      (x || []).forEach((k) => diff.set(`${n}の${k}：本人の画面と送った内容（${me[k]} と ${snapOf(seat)[k]}・${va.turn}ターン目）`, 1)); (y || []).forEach((k) => diff.set(`${n}の${k}：送った内容と相手の画面（${snapOf(seat)[k]} と ${op[k]}・${va.turn}ターン目）`, 1));
+    }
+  }
+  if (!cut && Math.max(+va.turn, +vb.turn) >= 2) { cut = 1; S.net.down = Date.now() + 3000; }
+  const tk = `${va.turn}/${vb.turn}/${va.mine}/${vb.mine}`; // 番が替わったら、打つ前に1回、枚数を照らし合わせる
+  if (tk !== A.tk) { if (sig === A.chk || Date.now() - moved > 6000) A.tk = tk; } else await Promise.all([bot(A), bot(B)]);
+  await A.g.waitForTimeout(300);
+}
+if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await A.g.screenshot({ path: path.join(SHOT, "a.png") }); await B.g.screenshot({ path: path.join(SHOT, "b.png") }); }
+// 終わった対戦のリプレイ：対戦ルームから開き、最後の手まで進む
+const replay = async (p) => {
+  const x = (await btns(p)).find((b) => /^リプレイを見る/.test(b[1])); if (!x) return "ボタンがない";
+  await press(p, x[0]); await p.g.waitForTimeout(1200);
+  if (SHOT) await p.g.screenshot({ path: path.join(SHOT, p.name + "-replay-list.png") });
+  const row = p.g.locator('[data-replay="row"]').first(); if (!(await row.count())) return "一覧が空";
+  await row.click(); await p.g.waitForTimeout(900);
+  const t = () => p.g.evaluate(() => ((document.querySelector('[data-replay="text"]') || {}).innerText || "").replace(/\s+/g, " "));
+  const n = +((await t()).match(/1／(\d+)/) || [])[1] || 0; if (n < 5) return `手が少ない（${n}）`;
+  for (let i = 0; i < Math.floor(n * 0.6); i++) await p.g.keyboard.press("ArrowRight");
+  await p.g.waitForTimeout(400); if (SHOT) await p.g.screenshot({ path: path.join(SHOT, p.name + "-replay.png") });
+  for (let i = 0; i < n; i++) await p.g.keyboard.press("ArrowRight");
+  await p.g.waitForTimeout(400); return /勝ち/.test(await t()) ? "" : "最後に勝ち負けが出ない：" + (await t()).slice(-80);
+};
+const rep = why === "決着" ? await Promise.all([replay(A), replay(B)]) : [];
+console.log(`${A.name}（縦）${arg("a", "レッドゾーン")} 対 ${B.name}（横）${arg("b", "ジョーカーズ")}・種${seed}・${sec()}秒・部屋の通信 ${S.net.calls}回`);
+ok(turns.has("A1") || turns.has("B1"), "合言葉で2人がつながって始まる");
+ok(why === "決着", `最後まで進む：${why}（A ${va.turn}ターン目・B ${vb.turn}ターン目）${why === "決着" ? "" : `\n   A：${A.last} ${A.key}\n   B：${B.last} ${B.key}`.slice(0, 1500)}`);
+ok(why !== "決着" || (va.end !== vb.end), `勝ちと負けが1人ずつ：A ${va.end}・B ${vb.end}`);
+ok(!both, `2人とも自分の番になっていない（${both}回）`);
+const few = ["A本人", "A相手から", "B本人", "B相手から"].flatMap((w) => ["hand", "battle", "deck", "grave", "mana", "shield"].map((k) => w + k)).filter((k) => (read.get(k) || 0) < 3);
+ok(!few.length, `どの枚数も3回以上読めた ${few.join("・")}`);
+ok(checks >= 5 && !diff.size, `お互いの盤面の枚数が合う（${checks}回見た）${diff.size ? "：" + [...diff.keys()].slice(0, 8).join("／") : ""}`);
+if (rep.length) ok(!rep[0] && !rep[1], `2人とも、終わった対戦のリプレイを最後まで見られる ${rep.filter(Boolean).join("・")}`);
+ok(cut, "電波が3秒切れても続く");
+ok(!A.errs.length && !B.errs.length, `エラーなし ${[...A.errs, ...B.errs].slice(0, 3).join(" | ")}`);
+await br.close(); S.srv.close(); globalThis.__dmlogRooms.clear();
+console.log(ng ? `${ng} NG` : "pvp ALL OK"); process.exit(ng ? 1 : 0);

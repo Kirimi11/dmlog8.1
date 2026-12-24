@@ -4,6 +4,7 @@
 // fxc7Run：{ k: "fxc7", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
 // fxc7Recv：対戦で、相手のカードの効果を受ける側で動かす（SoloPlay.jsx の vsApply から呼ぶ。special: "c7"）
 //   相手のカードを選ぶ効果のうち、「その持ち主が〜する」もの（山札をめくる・上か下かを選ぶなど）は、選ばれた側の画面で処理する
+import { castAdd, useAdd } from "../turnCount.js"; // 12-25：唱えた数・使った記録
 import { gaRun } from "./ga.js"; // 全カード点検（2回目）ga
 import { ordRecvHD } from "./hd.js"; // 全カード点検 hd
 import { faRun, faAnsRecv, deckAtRecv, faShowRecv, faDiscRecv } from "./fa.js"; // 全カード点検 fa
@@ -362,7 +363,7 @@ export function fxc7Run(x, api) {
       const id = moved[0];
       if (id == null || !s0.z.battle.includes(id)) return [];
       const sf = (s0.cards[id].c.b || []).find((f) => /呪文/.test(f.t || ""));
-      api.change(`《${(sf && sf.n) || s0.cards[id].n}》を、バトルゾーンに置いたままコストを支払わずに唱える`, (s) => (s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 }));
+      api.change(`《${(sf && sf.n) || s0.cards[id].n}》を、バトルゾーンに置いたままコストを支払わずに唱える`, (s) => (castAdd(s, api.turnKey || `${s.turn}:me`), useAdd(s, api.turnKey || `${s.turn}:me`, id, "呪文")));
       setTimeout(() => api.castWatch && api.castWatch(id), 0);
       const st = api.stepsFor(id, "spell");
       return st && st.length ? [api.mkEff(id, (sf && sf.n) || s0.cards[id].n, st, "spell")] : [];

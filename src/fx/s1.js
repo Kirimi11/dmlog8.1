@@ -163,6 +163,7 @@ const HEADS = [
   [/^(?:自分(?:が|は)、?)?(?:各ターン(?:の|、)?)?(?:([0-9]+)枚目の|最初の)?カードを引いた時/, (m, l) => ({ ev: "draw", nth: m[1] ? +m[1] : /最初の/.test(l) ? 1 : null })],
   [/^自分がそのターン(\d+)枚目以降のカードを引いた時/, (m) => ({ ev: "draw", nth: null, nthMin: +m[1] })], // 全カード点検 fc：龍波弩級戦艦 エビデックス
   [/^ターン最初のドロー以外で自分がカードを引いた時/, () => ({ ev: "draw", nth: null, nthMin: 2 })], // 全カード点検 fc：奇天烈 ディーラー
+  [/^相手が自身のターンに最初のカードを引いた時/, () => ({ ev: "odraw", nthMin: null, firstOpp: true })], // 12-24 tsweep：Dの牢閣 メメント守神宮（相手のターンの1枚目だけ）
   [/^ターンのはじめにカードを引く時以外に、相手がカードを引いた時/, () => ({ ev: "odraw", nthMin: null, noStart: true })], // 続き14：天恵の精霊アステリア
   [/^相手(?:が|は、?)(?:そのターン)?(?:([0-9]+)枚目以降の)?カードを(?:([0-9]+)枚)?引いた時/, (m) => ({ ev: "odraw", nthMin: m[1] ? +m[1] : null })],
   // 手札を捨てた時
@@ -613,6 +614,8 @@ export function s1Hits(prev, n, ctx) {
         }
         case "shput":
           shIn.forEach((x) => (d.what !== "城" || /城/.test((n.cards[x].c && n.cards[x].c.t) || "")) && push(w, d, i, x, `:${x}`));
+          // 12-24 tsweep：城はバトルゾーンに置いたまま fort（要塞化したシールド）を持つ形なので、新しく要塞化した城も「城をシールドゾーンに置いた時」（T2・オガプー）
+          (n.z.battle || []).forEach((x) => { const c = n.cards[x]; if (!shIn.includes(x) && c && c.fort != null && /城/.test((c.c && c.c.t) || "") && !(prev.cards[x] && prev.cards[x].fort != null && (prev.z.battle || []).includes(x))) push(w, d, i, x, `:${x}`); });
           break;
         case "seal":
           sealOut.forEach((x) => push(w, d, i, x, `:${x}`));
@@ -721,7 +724,8 @@ export function s1OppHits(s0, a, b, mv, ctx) {
       else if (d.ev === "oleave") (times = fromBattle.length), (nm = fromBattle[0] && fromBattle[0].n);
       else if (d.ev === "odestroy") (times = destroyed.length), (nm = destroyed[0] && destroyed[0].n);
       else if (d.ev === "odraw") {
-        for (let k = 0; k < drew; k++) if ((d.nthMin == null || od0 + k + 1 >= d.nthMin) && !(d.noStart && ctx.oppTurn && od0 + k === 0)) times++; // noStart：相手のターンのはじめのドローは数えない
+        if (d.firstOpp) times = ctx.oppTurn && od0 === 0 && drew > 0 ? 1 : 0;
+        else for (let k = 0; k < drew; k++) if ((d.nthMin == null || od0 + k + 1 >= d.nthMin) && !(d.noStart && ctx.oppTurn && od0 + k === 0)) times++; // noStart：相手のターンのはじめのドローは数えない
         if (/そのターンに相手が引く1枚目でなければ/.test(d.text)) times = 0;
         if (/そのターンに相手が引く1枚目でなければ/.test(d.text)) for (let k = 0; k < drew; k++) if (od0 + k + 1 >= 2) times++;
       } else if (d.ev === "otap") (times = tapN), (nm = tapNames[0] || null);
@@ -884,3 +888,5 @@ export function s1OppUse(s0, used, ctx) {
   });
   return out;
 }
+// 点検用（tools/sweep/datacheck.mjs）：その文をほかの読み方で処理しているか
+export const handledElsewhereS1 = (l) => handledElsewhere(l);

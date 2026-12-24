@@ -1,18 +1,15 @@
-// 自己対戦で鍛えるCPU（担当 cpurl。持ち主だけ。2026-12-22〜）の画面側：Web Worker（cpuSelfWorker.js）を動かし、進み具合を覚える。
-// 鍛えた形勢の判断は、今のCPUに同じ配りで勝ち越した時（USE_MIN 局以上・勝率 USE_WIN 以上）に「改善の提案」（cpuPropose.js）として出し、
-// あなたが「入れる」を押した時だけ、この端末のCPUの先読みで使う（VALUE_KEY の on。2026-12-22 ユーザー指示で自動では入れない）。
-import { loadCards, loadCardText, findCard } from "./cards.jsx";
+// 自己対戦で鍛えるCPU（担当 cpurl→cpureal。持ち主だけ。2026-12-22〜）の画面側。12-24 から本物のカード処理で戦わせる（前は cpuSim.js の簡単な対戦で、
+// そこで勝ち越した考え方が本物の対戦では差にならなかった）。勝ち越した考え方は「改善の提案」に結果をつけて見せる。自動では入れない。
 import { deviceDecks } from "./cpuLearnBg.js";
-import { loadRL } from "./cpuRL.js";
 import { VALUE_KEY, cleanValue } from "./cpuValue.js";
-import { propose } from "./cpuPropose.js";
+import { cpuFlags } from "./cpuFlags.js";
+import { runSelf } from "./cpuSelfReal.js";
+import { selfHeld, watchTouch } from "./cpuQuiet.js";
 import { selfNowSet, selfNowReset } from "./selfNow.js"; // 「自己対戦中」の表示
 
-export const USE_MIN = 200;
-export const USE_WIN = 0.53;
 export const SELF_EV = "dmlog-cpu-self";
-const st = { run: false, round: 0, pos: 0, acc: 0, win: 0, n: 0, why: "", w: null };
-export const selfState = () => ({ ...st, w: undefined });
+const st = { run: false, stop: false, why: "", ac: null };
+export const selfState = () => ({ run: st.run, why: st.why });
 const emit = () => {
   try {
     window.dispatchEvent(new Event(SELF_EV));
@@ -40,89 +37,67 @@ export function setValueOn(on) {
   emit();
   return !!on;
 }
+// 自己対戦：本物のカード処理（対戦の画面と同じ。build/buildReal.js の realGame）で、今のCPUと、改善の提案をまだ入れていない考え方のCPUを戦わせる。
+// 進み方・勝ち越しの決め方は cpuSelfReal.js。画面が隠れている間・デッキや対戦の画面を開いている間は休む
+const busyWhy = () => (document.hidden ? "hidden" : window.__dmlogScreen === "deck" || window.__dmlogCsBusy || window.__dmlogRealBusy ? "match" : "");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function startSelf() {
   if (st.run) return "";
-  const decks = deviceDecks();
+  const decks = deviceDecks().map((d) => ({ name: d.name, cards: d.cards.map(([n, q]) => ({ n, q })) })).filter((d) => d.cards.reduce((a, c) => a + (+c.q || 0), 0) >= 40);
   if (!decks.length) return selfNowReset({ why: "nodeck" }), "nodeck";
   selfNowReset({ on: true, phase: "準備しています" });
-  Object.assign(st, { run: true, round: 0, pos: 0, acc: 0, win: 0, n: 0, why: "" });
+  Object.assign(st, { run: true, stop: false, why: "" });
   emit();
+  let why = "error";
+  const unwatch = watchTouch(); // 触っている間は休む
   try {
-    const db = await loadCards();
-    await loadCardText();
-    const cards = {};
-    decks.forEach((d) => d.cards.forEach(([n]) => {
-      const c = findCard(db, n);
-      if (c) cards[n] = c;
-    }));
-    const w = new Worker(new URL("./cpuSelfWorker.js", import.meta.url), { type: "module" });
-    const runId = Date.now().toString(36); // 学習を始めるたびに別の提案（前に「入れない」にした重みとは別物）
-    st.w = w;
-    // はじめは、ここで2万局の自己対戦から鍛えて置いた重み（public/cpu-value.json）から続ける
-    let prev = savedValue();
-    if (!prev) {
-      try {
-        const r = await fetch("/cpu-value.json", { cache: "no-cache" });
-        const m = r.ok ? cleanValue(await r.json()) : null;
-        if (m) prev = { m };
-      } catch {
-        prev = null;
-      }
-    }
-    w.onmessage = (e) => {
-      const m = e.data || {};
-      if (m.type === "game") {
-        const { type, ...x } = m;
-        void type;
-        selfNowSet({ ...x, ended: !!x.last, ...(st.why === "stopping" ? { why: "stopping" } : {}) });
-        return;
-      }
-      if (m.type === "progress") {
-        Object.assign(st, { round: m.round, pos: m.pos, acc: m.acc, win: m.win, n: m.n });
-        // 鍛えた重みは毎周のこす（使うかどうかは今のまま。入れたものを勝手に入れかえない）。勝ち越したら提案する
-        const cur = savedValue();
-        try {
-          if (!(cur && cur.on)) localStorage.setItem(VALUE_KEY, JSON.stringify({ m: m.value, on: false, win: m.win, n: m.n, at: Date.now() }));
-        } catch {
-          // ignore
+    const { realGame } = await import("./build/buildReal.js");
+    const play = async (a, b, o) => {
+      for (;;) {
+        while (busyWhy() && !st.stop) {
+          selfNowSet({ why: busyWhy() });
+          await wait(3000);
         }
-        if (m.n >= USE_MIN && m.win >= USE_WIN)
-          propose({
-            key: "value:" + runId,
-            kind: "value",
-            title: "自己対戦で鍛えた形勢の判断を、CPUの先読みで使う",
-            why: "試しに打つ対戦を2ターン先で止めてこの判断で点をつけると、同じ時間でより多く読めるため",
-            ev: `今のCPUと同じ配りで席を入れかえて${m.n}局：勝率${Math.round(m.win * 1000) / 10}%（${m.round}周・${m.pos.toLocaleString()}局面で学習、勝つ側を当てた割合${Math.round(m.acc * 1000) / 10}%）`,
-            data: { m: m.value, win: m.win, n: m.n },
-          });
-      } else if (m.type === "done") {
-        st.run = false;
-        st.why = m.why || "";
-        selfNowSet({ on: false, why: m.why || "stop" });
-        w.terminate();
-        st.w = null;
+        if (st.stop) return null;
+        const ac = new AbortController();
+        st.ac = ac;
+        window.__dmlogSelfBusy = 1;
+        let k = 0;
+        const t = setInterval(() => (busyWhy() ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた・画面を隠した時はその試合をやめる
+        try {
+          const r = await realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });
+          if (!ac.signal.aborted) return r;
+        } catch {
+          if (!ac.signal.aborted) return { win: null, why: "エラー" };
+        } finally {
+          clearInterval(t);
+          window.__dmlogSelfBusy = 0;
+          st.ac = null;
+        }
       }
-      emit();
     };
-    w.onerror = () => {
-      selfNowSet({ on: false, why: "error" });
-      st.run = false;
-      st.why = "error";
-      emit();
-    };
-    w.postMessage({ type: "start", decks, cards, model: loadRL(), value: prev && prev.m, games: 150, evalGames: 10 });
+    why = await runSelf({
+      decks,
+      play,
+      flags: cpuFlags,
+      stop: () => st.stop,
+      say: (x) => (selfNowSet({ ...x, ...(st.stop ? { why: "stopping" } : {}) }), emit()),
+      onEnd: () => emit(),
+    });
   } catch {
-    selfNowSet({ on: false, why: "error" });
-    st.run = false;
-    st.why = "error";
-    emit();
+    why = "error";
   }
+  unwatch();
+  Object.assign(st, { run: false, why });
+  selfNowSet({ on: false, why });
+  emit();
   return "";
 }
 export function stopSelf() {
-  if (st.w) st.w.postMessage({ type: "stop" });
+  st.stop = true;
   st.why = "stopping";
   selfNowSet({ why: "stopping" });
+  if (st.ac) st.ac.abort();
   emit();
 }
 // 提案を入れる：その重みをこの端末のCPUで使う

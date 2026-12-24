@@ -1,5 +1,6 @@
 // 盤面の見やすさ（2026-12-24・案3〜5）の部品：自動で決めたことの印（ログの行）・使える回数や時間の印（バトルゾーンのカード）。中身の計算は markText.js
 import React, { useState } from "react";
+import { markBg } from "./markDefs.js";
 
 // ① ログの行の下に「自動で選んだ：《X》」を出す。押すと、選べた候補の一覧を開く。list：[{ w, p, c }]
 export function AutoMarks({ list, P }) {
@@ -23,7 +24,7 @@ export function AutoMarks({ list, P }) {
 
 export const UseTag = ({ m }) =>
   m ? (
-    <span data-usetag={m.k} title={m.t} style={{ position: "absolute", left: "50%", bottom: -7, transform: "translateX(-50%)", zIndex: 4, padding: "0 5px", borderRadius: 8, background: m.k === "on" ? "#23714a" : "#5b5f6b", color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px", border: "1.5px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>
+    <span data-usetag={m.k} title={m.t} style={{ position: "absolute", left: "50%", bottom: -7, transform: "translateX(-50%)", zIndex: 4, padding: "0 5px", borderRadius: 8, background: markBg(m.k === "on" ? "use" : "used"), color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px", border: "1.5px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>
       {m.s}
     </span>
   ) : null;

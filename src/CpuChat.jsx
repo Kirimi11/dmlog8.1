@@ -9,7 +9,8 @@ import { dropAllLater, dropManyLater, answerManyLater, bringLater } from "./cpu.
 import { useCards, findCard } from "./cards.jsx";
 import { trainOn } from "./cpuLock.js";
 import { propose } from "./cpuPropose.js";
-import { talkCpu, talkAnswer, resumeTalk } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
+import { listNick, learnNick, dropNick, oneCard, nickPend, warmNick, loadNickEnv, NICK_EV, NOT_CARD } from "./cardNick.js"; // カードの呼び名（略称）
+import { talkCpu, talkAnswer, resumeTalk, nickGate, sayInChat } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
 import { loadRecheck, runRecheck, recheckAsks, recheckLater, recheckSetLater, recheckDrop, recheckAnswer, RECHECK_EV } from "./cpuRecheck.js"; // 前に教わったことの見直し
 
 export function useCpuChat() {
@@ -97,7 +98,7 @@ const ORDER_EX = ["この質問はもう聞かないで", "マナの質問はし
 const TEACH_EX = ["序盤はマナを伸ばす", "手札が少ない時はドローを優先", "相手のシールドが2枚以下なら全員で攻撃", "相手にブロッカーがいる時は無理に攻めない", "切り札は温存", "多色カードはマナに置く", "もっと攻めて", "攻撃は慎重に", "《》はマナに置いていい", "《》は早めに使って", "《》は切り札だから残して"];
 
 // 覚えたこと（教えた考え方・カードの役わり・メモ）の一覧。消すボタンつき
-function Taught({ keys, P, du, seqs }) {
+function Taught({ keys, P, du, seqs, db, cards }) {
   useCpuChat(); // 教えた・消したら読み直す
   const [, setN] = useState(0);
   const del = (id) => {
@@ -152,6 +153,7 @@ function Taught({ keys, P, du, seqs }) {
   );
   const extra = (
     <>
+      <Nicks P={P} db={db} cards={cards} />
       <DemoList P={P} keys={keys} />
       {du && <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "6px 2px 0" }}>コンボ（ゴールとルート。「デッキ」でも見られます）</div>}
       {du && <ComboList P={P} du={du} seqs={seqs} />}
@@ -181,6 +183,51 @@ function Taught({ keys, P, du, seqs }) {
       {examples.map((x) => row(x.id, x.label, x.sub))}
       {memos.length > 0 && head("メモ（まだ動きには使えない）", memos.length)}
       {memos.map((x) => row(x.id, x.text))}
+    </>
+  );
+}
+
+// カードの呼び名：聞き返した時や「旅路は《…》のこと」で覚えた物。直す・消す
+function Nicks({ P, db, cards }) {
+  const [, setN] = useState(0);
+  const [edit, setEdit] = useState("");
+  const [txt, setTxt] = useState("");
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    const up = () => setN((n) => n + 1);
+    [NICK_EV, "storage"].forEach((e) => window.addEventListener(e, up));
+    return () => [NICK_EV, "storage"].forEach((e) => window.removeEventListener(e, up));
+  }, []);
+  const list = listNick();
+  if (!list.length) return null;
+  const b = { flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit" };
+  const save = (x) => {
+    const c = oneCard(txt, { db, deck: cards });
+    if (c.length === 1) {
+      learnNick(x.s, [c[0].n]);
+      setEdit("");
+      setMsg("");
+    } else setMsg(c.length ? `どれのこと？ ${c.map((y) => `《${y.n}》`).join("・")}` : "そのカードは見つからなかった。正式名で書いてね。");
+  };
+  return (
+    <>
+      <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "6px 2px 0" }}>カードの呼び名（{list.length}）</div>
+      {list.map((x) => (
+        <div key={x.s} style={{ padding: "8px 10px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 13.5, lineHeight: 1.45 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>{x.s} → {(x.n || []).length ? x.n.map((n) => `《${n}》`).join("と") : "カードの話ではない"}</div>
+            <button onClick={() => (setEdit(edit === x.s ? "" : x.s), setTxt(""), setMsg(""))} aria-label={`呼び名「${x.s}」を直す`} style={b}>{edit === x.s ? "やめる" : "直す"}</button>
+            <button onClick={() => dropNick(x.s)} aria-label={`呼び名「${x.s}」を消す`} style={b}>消す</button>
+          </div>
+          {edit === x.s && (
+            <form onSubmit={(e) => (e.preventDefault(), txt.trim() && save(x))} style={{ display: "flex", gap: 6, marginTop: 6 }}>
+              <input value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="正しいカード名" aria-label="正しいカード名" style={{ flex: 1, minWidth: 0, padding: "8px 11px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
+              <button type="submit" disabled={!txt.trim()} style={{ ...b, border: "none", background: txt.trim() ? P.accent : P.line, color: "#fff" }}>決める</button>
+            </form>
+          )}
+          {edit === x.s && msg && <div role="status" style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>{msg}</div>}
+        </div>
+      ))}
     </>
   );
 }
@@ -400,12 +447,20 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     if (n) setToast(`${n}件を「あとで答える」に移しました`);
   };
   const { db: cardDb } = useCards(true);
-  const talkOpts = { keys, meKeys, cards, attr: cardAttr, card: (n) => (cardDb ? findCard(cardDb, n) : null), deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null, ...(trainOn() ? { propose } : {}) };
+  const talkOpts = { keys, meKeys, cards, attr: cardAttr, card: (n) => (cardDb ? findCard(cardDb, n) : null), db: cardDb, deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null, ...(trainOn() ? { propose } : {}) };
   const rj = useRecheck();
   const askN = recheckAsks(rj).length;
   useEffect(() => {
     resumeTalk({ keys, meKeys, cards, attr: cardAttr });
   }, []);
+  // カードの呼び名：環境デッキの一覧と、全カードの索引を先に用意しておく（送った時に待たせない）
+  useEffect(() => {
+    loadNickEnv();
+    if (!cardDb) return;
+    const t = setTimeout(() => warmNick(cardDb), 400);
+    return () => clearTimeout(t);
+  }, [!!cardDb]);
+  const pend = nickPend(); // どのカードか聞き返している
   // 前に教わったことの見直し（持ち主の端末だけ・1回だけ）：チャットを開いた時に、残りがあれば続ける
   useEffect(() => {
     if (cardDb && trainOn() && !(rj && rj.done)) runRecheck({ cards, card: talkOpts.card, propose });
@@ -422,7 +477,18 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     if (endRef.current) endRef.current.scrollIntoView({ block: "end" });
   }, [items.length, cur && cur.id]);
   const send = (v, t = "") => {
-    const o = talkOpts;
+    let o = talkOpts;
+    // カードの呼び名（略称）を正式名に直してから読む。決まらない時は、どのカードか聞き返す（cpuTalk.js の nickGate）
+    if (t.trim() && !(cur && cur.kind === "guess" && !pend)) {
+      const g = nickGate(t, { ...o, extra: cur && cur.card ? [cur.card] : [] });
+      if (g.say) {
+        sayInChat(g.said, g.say);
+        setText("");
+        return;
+      }
+      t = g.text;
+      o = { ...o, cards: g.cards, nick: g };
+    }
     // 質問の設定の指示（「この質問はもう聞かないで」「質問は1回の対戦で3つまで」など）は、質問に答える時でも指示として読む
     if (t.trim() && isAskOrder(t)) {
       orderCpu(t, { ...o, curId: cur ? cur.id : "" });
@@ -432,13 +498,13 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     if (!cur) {
       // 「？」「どう」「何」などがある文はCPUへの質問（覚えていることを答える）。ほかは教える
       // 「から」「なら」「てから」などがある、こみいった文は区切って読む（cpuReason.js。予定・コンボはCPUのデッキの理解にも）
-      if (t.trim()) isCpuQuestion(t) && !/よくない|ほうがい|方がい|どう思|べき/.test(t) ? askAboutCpu(t, { keys, cards }) : talkCpu(t, o); // 教えること・「〜のほうがよくない？」は考える会話へ
+      if (t.trim()) isCpuQuestion(t) && !/よくない|ほうがい|方がい|どう思|べき/.test(t) ? askAboutCpu(t, { keys, cards: o.cards, nick: o.nick }) : talkCpu(t, o); // 教えること・「〜のほうがよくない？」は考える会話へ
       setText("");
       return;
     }
     // 担当 cpumeta：質問に答える途中でも「このメタは刺さる？」「なぜ《X》を出した？」「どう動く予定？」はCPUへの質問として答える（今の質問はそのまま残す）
-    if (!v && t.trim() && isCpuQuestion(t) && (metaAnswer(t, cards) || planAnswer(t))) {
-      askAboutCpu(t, { keys, cards });
+    if (!v && t.trim() && isCpuQuestion(t) && (metaAnswer(t, o.cards) || planAnswer(t))) {
+      askAboutCpu(t, { keys, cards: o.cards, nick: o.nick });
       setText("");
       return;
     }
@@ -448,7 +514,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
       setText("");
       return;
     }
-    answerCpu(cur.id, v, t, { cards, attr: cardAttr, deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null });
+    answerCpu(cur.id, v, t, { cards: o.cards, attr: cardAttr, deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null });
     setText("");
   };
   const exPick = (ex) => {
@@ -513,12 +579,12 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
         {view === "taught" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUが覚えた考え方です。条件に合うときだけ、CPUの動きに使います。いらないものは「消す」で忘れさせられます。しばらく聞かない質問は「また聞く」で元にもどせます。</div>
-            <Taught keys={keys} P={P} du={du} seqs={seqs} />
+            <Taught keys={keys} P={P} du={du} seqs={seqs} db={cardDb} cards={cards} />
           </div>
         )}
         {view === "deck" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
-            <DeckView P={P} rows={cpuRows} seqs={seqs} keys={keys} cards={cards} cardAttr={cardAttr} meKeys={meKeys} />
+            <DeckView P={P} db={cardDb} rows={cpuRows} seqs={seqs} keys={keys} cards={cards} cardAttr={cardAttr} meKeys={meKeys} />
           </div>
         )}
         {view === "princ" && (
@@ -568,6 +634,18 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
           {toast && (
             <div role="status" style={{ fontSize: 12, color: P.accent, fontWeight: 700, marginBottom: 6, textAlign: "center" }}>
               {toast}
+            </div>
+          )}
+          {pend && (
+            <div style={{ marginBottom: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 5 }}>「{pend.src}」はどのカード？</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {[...pend.opts.map((x) => [x.n, `《${x.n}》`]), ...(pend.opts.length > 1 ? [["どれも", "どれも"]] : []), [NOT_CARD, NOT_CARD]].map(([v, l]) => (
+                  <button key={v} onClick={() => send("", v)} style={{ maxWidth: "100%", whiteSpace: "normal", textAlign: "left", padding: "7px 11px", borderRadius: 16, border: `1.5px solid ${P.accent}`, background: P.bg, color: P.accent, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit" }}>
+                    {l}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {open.length > 0 && (
@@ -643,7 +721,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
               ref={inRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={cur ? (cur.kind === "cpucharge" ? "自由に答える（例：《カード》は色が必要な時だけ）" : "自由に答える（例：受け札だよ）") : mode === "order" ? "CPUへの指示（例：質問は1回の対戦で3つまで）" : "教える・聞く（例：《カード》はどう使う？）"}
+              placeholder={pend && !cur ? "ほかのカードなら、名前を書いてね" : cur ? (cur.kind === "cpucharge" ? "自由に答える（例：《カード》は色が必要な時だけ）" : "自由に答える（例：受け札だよ）") : mode === "order" ? "CPUへの指示（例：質問は1回の対戦で3つまで）" : "教える・聞く（例：《カード》はどう使う？）"}
               aria-label={cur ? "CPUへの答え" : "CPUに教える・聞く"}
               style={{ flex: 1, minWidth: 0, padding: "9px 12px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }}
             />

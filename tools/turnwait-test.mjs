@@ -116,7 +116,7 @@ has(/if \(kind === "use" && vs && vsTurnRef\.current === "opp"\) return \{ go: t
 has(/const g = st\.turn > 0 \? actGateNow\("draw"\)[\s\S]{0,300}data-drawbtn=\{why \? "off" : "on"\}/, "ドローできないときはドローのボタンを薄くして理由を出す");
 has(/const manual = !!\(y && y\.k === "note"/, "効果を手で処理している手順では、カードを動かす・引くのは止めない");
 has(/atkEndWaitRef\.current\.length > 0 && now - trigWaitAtRef\.current < TURN_ACK_MAX/, "ブレイク後、相手のS・トリガーの処理が終わる（trigdone）まで相手の処理中とみなす");
-has(/\(trigWaitAtRef\.current = Date\.now\(\)\)/, "S・トリガー待ちの時刻を覚える（5分で待つのをやめる）");
+has(/\(trigWaitAtRef\.current = waitNow\(\)\)/, "S・トリガー待ちの時刻を覚える（5分で待つのをやめる）");
 has(/mainAckRef\.current\.pend\[m\.aq\]/, "actack で自分のターン中に送った効果の待ちを消す");
 has(/data-actwait="1"/, "相手の処理を待っている帯");
 has(/onClick=\{actSkipWait\}/, "帯に「待たずに進める」");
@@ -130,8 +130,9 @@ has(/zoroBack \|\| \[\]\)\.length > 0\); \/\/ 担当 turnwait/, "ゾロ・ア・
 has(/\(drawRef\.current && myIdle\) \|\| \(vsTurn === "me" && !s0\.atk && myIdle && actOppBusy\(\)\)/, "CPUもドローを待つ・相手の処理を待つ");
 // ブロック後、バトルの前に「ブロックした時」「ブロックされた時」
 has(/vsSend\(\{ t: "blkq", q, blocked: nm \}\)/, "ブロックしたら相手に「ブロックされた時」を処理してもらう");
-has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| Date\.now\(\) - at > TURN_ACK_MAX\)/, "自分の「ブロックした時」と相手の返事（blkqa）を待ってからバトル");
-has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,600}vsSend\(\{ t: "blkqa", q: m\.q \}\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
+has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| waitNow\(\) - at > TURN_ACK_MAX\)/, "自分の「ブロックした時」と相手の返事（blkqa）を待ってからバトル");
+has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,300}blkqaWatch\(m\.q\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
+has(/const blkqaWatch = [\s\S]{0,400}vsSend\(\{ t: "blkqa", q \}\)/, "blkqa は処理が落ち着いてから送る");
 has(/if \(m\.blocked && !bDone\) startFx\(wid0, "blocked"\)/, "「ブロックされた時」を二度処理しない");
 
 has(/ブロックしました\{vs && st\.oppAtk\.vs && st\.oppAtk\.ap != null \? "（ブロックした時・ブロックされた時の効果が終わったら、自動でバトル）"/, "ブロックの表示：効果のあとで自動でバトルすると出す");

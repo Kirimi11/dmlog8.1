@@ -39,7 +39,7 @@ ok(/if \(m\.to === "noatk"\)[\s\S]{0,400}markNoAtk\(s, ids\)/.test(src), "受け
 ok(/const canAttack = \(id\) => \{\s*const c = st\.cards\[id\];[\s\S]{0,1500}?if \(noAtkLeft\(c, st, igOfS\(st, id\)\)\)/.test(src), "攻撃ボタン（canAttack）は印のあるクリーチャーを出さない（CPU も canAttack で選ぶ）");
 ok(/const attack = \(id, target, tidx\) => \{\s*(?:if \(actHold\("atk"\)\) return;[^\n]*\n\s*)?const c = st\.cards\[id\];[\s\S]{0,1500}?if \(noAtkLeft\(c, st, igOfS\(st, id\)\)\) return flash/.test(src), "攻撃の宣言（ドラッグ・CPU）でも止めて理由を出す");
 ok(/noAtkLeft\(c\(id\), st, igOfS\(st, id\)\) \? \{ nk: 1 \}/.test(src) && /b\.nk && vsTurn === "opp"/.test(src), "相手の画面にも「攻撃できない」の印を出す（自分の番の間だけ。担当 redzone：レッドゾーンなどで無視できるときは出さない）");
-ok(/\{naTag\(id\)\}/.test(src) && (src.match(/\{naTag\(id\)\}/g) || []).length >= 2, "自分の盤面（ふつう・小さい盤面）に「攻撃できない」の印");
+ok(/\{naTag\(id\)\}/.test(src) && (src.match(/ : bzTags\(id\)\}/g) || []).length >= 2 && /mark\("noatk"\)/.test(src), /* 12-24：印は bzTags にまとめた。混み合う時は短い印「攻✕」 */ "自分の盤面（ふつう・小さい盤面）に「攻撃できない」の印");
 ok(/data-cpupick/.test(src) && /gsPick === o/.test(src), "CPU が守る側のとき、G・ストライクで相手のクリーチャーを選ぶ");
 ok(/from === "battle" && to !== "battle" && c\.noAtkT != null\) delete c\.noAtkT/.test(src), "バトルゾーンを離れたら印は消える");
 

@@ -13,7 +13,7 @@ const body = (name) => { const i = src.indexOf(`const ${name} = `); return i < 0
 const ut = body("useTrigger");
 ok(/sumRef\.current = id/.test(ut) && /finally \{\s*sumRef\.current = sum0/.test(ut), "S・トリガー・効果で召喚したクリーチャー：sumRef を立てて、終わったら元に戻す");
 ok(ut.indexOf("sumRef.current = id") < ut.indexOf("change(`${byFx"), "S・トリガー：sumRef は change（出た時の見張り）より前に立てる");
-ok(/if \(mode === "spell"\) s\.castT = /.test(ut), "S・トリガー・効果で唱えた呪文も castT に数える");
+ok(/if \(mode === "spell"\) castAdd\(s, turnK\(s\)\)/.test(ut), "S・トリガー・効果で唱えた呪文も castT に数える");
 const sp = body("selfPutOut");
 ok(/if \(x\.sum && x\.to === "battle"\) sumRef\.current = id/.test(sp) && /finally \{\s*sumRef\.current = sum0/.test(sp), "メクレイドなど sum:true で出すクリーチャー：sumRef を立てる");
 const nj = body("ninja");

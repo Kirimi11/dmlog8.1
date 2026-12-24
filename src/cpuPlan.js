@@ -6,6 +6,7 @@
 // 山札から引くカードはわからないので、いまの手札だけで考える
 
 const short = (n) => `《${String(n).split("／")[0]}》`;
+import { tk } from "./cpuTune.js";
 const ROUND = (x) => Math.round(x * 10) / 10;
 // 同じターンに使うカードの文明が、マナで払えるか（文明ごとに別のマナが1枚ずついる：112.2a。
 // 闇のマナが1枚だけなら、闇のカードは1枚しか使えない）。reqs を mana（[[文明]]）に1枚ずつ割り当てる
@@ -36,6 +37,9 @@ export function makePlan(hand, mana, charged, opt = {}) {
   const role = opt.role || (() => "");
   const combo = opt.combo || {};
   const prev = opt.prev || null;
+  const K = (n, d) => tk(opt.ctx, n, d); // 担当 cpureal：学んだ点の強さ（cpuTune.js。なければ今までの値）
+  const pFin = K("pFin", 6), pOver = K("pFinOver", 0), pCnt = K("pCnt", 0.3), pNow = K("pNow", 0.5), pV = { creature: K("pCre", 0), removal: K("pRem", 0), draw: K("pDraw", 0), boost: K("pBst", 0), blocker: K("pBlk", 0), handes: K("pHnd", 0) };
+  const worth = (c) => { const t = c.tags || {}; let v = 0; for (const x in pV) if (pV[x] && t[x]) v += pV[x]; return v; };
   // dead：今は出せないカード（同じ名前のドリーム・クリーチャーがもういる など）。使う予定には入れず、マナに置く候補にする
   const cards = (hand || []).filter((c) => c && c.n != null).slice(0, 11).map((c) => (c.dead ? { ...c, cost: 99 } : c));
   const maxMana = (mana || []).length + H;
@@ -51,7 +55,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
     let s = 0;
     // 同じ切り札が手札に3枚以上あれば1枚は置いてよい。2枚でも、この先のターンでは使えないほど重いなら1枚は置いてよい
     // デッキに4枚以上入っている切り札（opt.dq：デッキの枚数）は、この先のターンで使えないなら1枚置いてもよい（今使える軽いカードを使うほうが得）
-    if (role(c.n) === "fin") { const nn = rem.filter((x) => x.n === c.n).length; s -= nn > 2 || (nn === 2 && (c.cost || 0) > maxMana) ? 2 : nn === 1 && ((opt.dq || {})[c.n] || 0) >= 4 && (c.cost || 0) > maxMana ? 2.5 : 6; }
+    if (role(c.n) === "fin") { const nn = rem.filter((x) => x.n === c.n).length; s -= nn > 2 || (nn === 2 && (c.cost || 0) > maxMana) ? 2 : nn === 1 && ((opt.dq || {})[c.n] || 0) >= 4 && (c.cost || 0) > maxMana ? 2.5 : pFin; if ((c.cost || 0) > maxMana) s += pOver; }
     if ((c.cost || 0) > maxMana) s += 1.5; // この先のターンでは使えない
     // 相手にクリーチャーがいるときは、手札で最後の除去カードはマナに置かない（opt.ocr：相手のクリーチャーの数）
     const isRem = (x) => role(x.n) === "removal" || !!(x.tags && x.tags.removal);
@@ -107,7 +111,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
         });
         subs.forEach((sub) => {
           const used = sub.reduce((a, x) => a + (x.cost || 0), 0);
-          let s = used + sub.length * 0.3;
+          let s = used + sub.length * pCnt;
+          sub.forEach((c) => (s += worth(c)));
           if (opt.ocr === 0) sub.forEach((c) => remOnly(c) && (s -= (c.cost || 0) * 0.5));
           // 文明が多いカードを同じターンに何枚も使うと、マナの色が足りないことがある：少しだけ下げる
           const need = new Set(sub.flatMap((x) => x.civ || []));
@@ -119,7 +124,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
           // 前の計画と同じ（同じターンに同じカード）なら少し足す
           sub.forEach((c) => prevAt[c.n] === turn + k && (s += 0.6));
           // このターンのマナを余らせるのはいちばん損：前の計画どおり（多色をタップして置く など）でも、このターンに使えるマナが減るなら選ばない
-          if (k === 0) s += used * 0.5;
+          if (k === 0) s += used * pNow;
           // 使う予定のターン（デッキの理解・教えてもらった予定：opt.want）に使うなら足す
           if (opt.want) sub.forEach((c) => opt.want[c.n] === turn + k && (s += 3));
           // 予定のカード（1枚しかない）をそのターンより前にマナに置かない

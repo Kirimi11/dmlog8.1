@@ -214,7 +214,7 @@ export function b7Rec(s, key) {
   return s.b7T;
 }
 // いまの記録（読むだけ。ターンが変わっていたら空）
-const recOf = (s0, key) => (s0 && s0.b7T && s0.b7T.k === key ? s0.b7T : fresh(key));
+export const recOf = (s0, key) => (s0 && s0.b7T && s0.b7T.k === key ? s0.b7T : fresh(key));
 // カードが動いた時（place の、実際に動かす直前）
 export function b7Track(s, key, id, from, to, o, isCr) {
   if (from === to) return;
@@ -232,7 +232,7 @@ export function b7Track(s, key, id, from, to, o, isCr) {
   }
   if (o && o.cast && from !== "use") r.sp++;
   if (from === "hand" && to === "grave" && !(o && o.cast)) r.dc++;
-  if (from === "deck" && to === "hand" && s.z && s.z.deck && s.z.deck[0] === id) r.dw = (r.dw || 0) + 1; // 続き12：引いた（ベニジシ・スパイダー）
+  if (from === "deck" && to === "hand" && !(o && o.noDraw) && s.z && s.z.deck && s.z.deck[0] === id) r.dw = (r.dw || 0) + 1; // 続き12：引いた（ベニジシ・スパイダー）
   if (from !== "shield" && to === "shield") r.si = (r.si || 0) + 1; // 全カード点検 fb：シールドゾーンに置かれた
   if (from === "deck" && to === "shield") r.dsh = (r.dsh || 0) + 1; // 続き12：山札から新しいシールドを加えた（反射の大地カプリコン）
 }

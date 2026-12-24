@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import fs from "node:fs";
+import { keepNames } from "./tools/keep-names.mjs";
 
 // 公式カード画像を同じオリジン経由で読む（デッキ画像の書き出しに必要）。本番は vercel.json の rewrites が同じ役割。
 const cardImgProxy = {
@@ -74,7 +76,7 @@ const chunkOf = () => {
 export default defineConfig({
   build: { rollupOptions: { output: { manualChunks: chunkOf() } } },
   plugins: [react(), apiRoom()],
-  define: { __APP_VER__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || "dev").slice(0, 7)) }, // 不具合の報告に付ける版の番号
+  define: { __APP_VER__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || "dev").slice(0, 7)) /* 不具合の報告に付ける版の番号 */, __KEEP_NAMES__: JSON.stringify(keepNames(fs.readFileSync(new URL("./src/SoloPlay.jsx", import.meta.url), "utf8"))) /* 続きから：状態の名前 */ },
   server: { proxy: cardImgProxy },
   preview: { proxy: cardImgProxy },
 });

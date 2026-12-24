@@ -51,7 +51,7 @@ export function SelfNowChip({ onOpen, bottom = 84 }) {
   const [s, v] = useNow();
   if (!s.on) return null;
   return (
-    <button data-selfchip={v.run ? "run" : "stop"} onClick={onOpen} aria-label={`${v.label}。押すと自己対戦の画面を開く`} style={{ position: "fixed", left: 10, bottom: `calc(${bottom}px + env(safe-area-inset-bottom, 0px))`, zIndex: 41, display: "flex", alignItems: "center", gap: 6, minHeight: 32, padding: "4px 12px", borderRadius: 16, border: "1px solid rgba(255,255,255,.35)", background: v.run ? "rgba(24,74,46,.94)" : "rgba(70,70,76,.94)", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", boxShadow: "0 2px 8px rgba(0,0,0,.25)", cursor: "pointer" }}>
+    <button data-selfchip={v.run ? "run" : "stop"} onClick={onOpen} aria-label={`${v.label}。押すと自己対戦の画面を開く`} style={{ position: "fixed", left: "max(10px, env(safe-area-inset-left, 0px))", bottom: `calc(${bottom}px + env(safe-area-inset-bottom, 0px))`, zIndex: 41, display: "flex", alignItems: "center", gap: 6, minHeight: 32, padding: "4px 12px", borderRadius: 16, border: "1px solid rgba(255,255,255,.35)", background: v.run ? "rgba(24,74,46,.94)" : "rgba(70,70,76,.94)", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", boxShadow: "0 2px 8px rgba(0,0,0,.25)", cursor: "pointer" }}>
       <style>{css}</style>
       <Dot on={v.run} c="#5fe08f" />
       {v.label}

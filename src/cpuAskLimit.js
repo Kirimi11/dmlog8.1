@@ -21,6 +21,7 @@ export const ASK_LABEL = {
   cpuatk: "CPUの攻撃",
   cpupred: "あなたのデッキの読み",
   cpufb: "CPUの動きの感想",
+  odd: "リプレイで「これは変」にした手",
   manual: "手で処理した効果",
   deck: "デッキのタイプ",
 };

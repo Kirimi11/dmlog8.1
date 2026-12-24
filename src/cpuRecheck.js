@@ -162,7 +162,7 @@ export async function recheckAnswer(id, text, o = {}) {
   if (!x || !t) return "";
   patch(id, { st: "done", ans: t.slice(0, 300) });
   const had = new Set(loadLes(x.keys[0], null).map((l) => l.id));
-  const reply = await talkCpu(`前に「${x.text.slice(0, 160)}」と教えたのは、${t}`, { ...o, keys: x.keys, scene: null });
+  const reply = await talkCpu(`前に「${x.text.slice(0, 160)}」と教えたのは、${t}`, { ...o, keys: x.keys, scene: null, noAsk: true });
   // 答えから新しい教えができた時だけ、元のメモ・決まりを片づける
   if (loadLes(x.keys[0], null).some((l) => !had.has(l.id))) (x.rm || []).forEach((r) => forgetTaught(r));
   return reply;

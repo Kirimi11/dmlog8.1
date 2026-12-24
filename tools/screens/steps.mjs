@@ -14,7 +14,8 @@ export default async({app,T,btn,click,ok,tab,text,all,role,conf})=>{
  for(const c of ['相手別','相手デッキ別','自分デッキ別','大会別','写真','先手/後手別','デッキ相性','対策デッキ']){await click(c,true);ok(!T().includes('大会別 勝率の推移'),c+'：表とグラフは隠れて、すぐ中身')}
  await click('まとめ',true);ok(T().includes('大会別 勝率の推移'),'まとめに戻る');
  if(role!=='all'){
-  await tab('デッキ');const u=T();ok(/対戦する/.test(u)&&/人と対戦/.test(u)&&/一人回し/.test(u)&&/デッキ作成/.test(u),'デッキの入口');ok(!/CSシミュレーター|自己対戦・改善/.test(u),'自分だけの道具はデッキにない');
+  await tab('デッキ');const u=T();ok(/対戦する/.test(u)&&/人と対戦/.test(u)&&/一人回し/.test(u)&&/デッキ作成/.test(u),'デッキの入口');ok(role==='owner'?u.indexOf('CPUに教える')<u.indexOf('CPUの自己対戦')&&/CSシミュレーター/.test(u):!/CSシミュレーター|自己対戦|CPUに教える/.test(u),'自己対戦とCSシミュレーターはCPUに教えるの中（持ち主だけ）');
+  if(role==='owner'){const bg=()=>globalThis.window.__dmlogScreen;ok(bg()==='deck','デッキの画面では裏の対戦は休む');for(const [x,re] of [['CSシミュレーター',/1\. 使用デッキ分布/],['CPUの自己対戦',/自己対戦で鍛える/]]){await click(x);await app.go();ok(re.test(T()),x+'が開く');ok(bg()==='decktool',x+'を開いている間は休まない');await click('閉じる',true);ok(bg()==='deck'&&/人と対戦/.test(T()),x+'を閉じるとデッキの最初の画面')}}
   ok(role==='owner'?/CPUと対戦/.test(u)&&/振り返り/.test(u):!/CPU/.test(u.replace(/CPU対戦中/,'')),'見える人の分けかた');
   await click('デッキ作成');ok(/見本デッキ/.test(T()),'デッキの一覧');ok(btn('直す').length===2&&!/ほかのデッキと比べる/.test(T()),'いつもは2つのボタン');
   await click('「見本デッキ」のほかの操作',true);const v=T();for(const x of ['コピーを作る','ほかのデッキと比べる','画像で保存','相手デッキ図鑑に追加','このデッキを削除',...(role==='owner'?['CPUへの動き方']:[])])ok(v.includes(x),'…の中：'+x);
@@ -25,11 +26,11 @@ export default async({app,T,btn,click,ok,tab,text,all,role,conf})=>{
  }
  await tab('ポイント');ok(/ポイント計算/.test(T()),'ポイント');
  await tab('設定');const w=T();ok(/便利・見た目/.test(w)&&!/データの引き継ぎ/.test(w),'設定：保存の説明は閉じている');
- ok(role==='owner'?/持ち主だけ/.test(w)&&/届いた報告/.test(w)&&/CSシミュレーター/.test(w)&&!/機能を開く/.test(w):!/持ち主だけ|届いた報告|CSシミュレーター/.test(w)&&/機能を開く/.test(w),'持ち主だけの物の見え方');
+ ok(role==='owner'?/持ち主だけ/.test(w)&&/届いた報告/.test(w)&&!/CSシミュレーター|自己対戦/.test(w)&&!/機能を開く/.test(w):!/持ち主だけ|届いた報告|CSシミュレーター/.test(w)&&/機能を開く/.test(w),'持ち主だけの物の見え方');
  await click('リンク集');ok(/大会日程（dmp-ranking/.test(T())&&/デッキメーカー（/.test(T())&&/見本サイト/.test(T()),'リンク集に3つ');
  await click('引き継ぎ・書き出し・容量');ok(/自動の控え：/.test(T())&&/データを書き出す/.test(T())&&/ファイルから読み込む/.test(T())&&!/見本サイト/.test(T()),'データの項目（ほかは閉じる）');
  await click('AIのキー');ok(/Gemini APIキー/.test(T()),'AIのキー');for(const x of ['相手デッキ図鑑','外部の使用率データ','近くのご飯屋さん'])await click(x);
  ok(/現在地から探す/.test(T()),'ご飯屋さん');await click('配色を変える');await click('閉じる',true);
- if(role==='owner'){await click('CSシミュレーター');await app.go();ok(/1\. 使用デッキ分布/.test(T()),'CSシミュレーターが開く');await click('閉じる',true);await click('自己対戦・改善の提案');await app.go();ok(/自己対戦で鍛える/.test(T()),'自己対戦が開く');await click('閉じる',true);await click('届いた報告')}
+ if(role==='owner'){await click('届いた報告')}
  const c0=conf();await click('集計画面を追加',true);await click('集計画面を管理',true);await click('削除',true);ok(conf()===c0+1,'集計画面の削除は確認が出る');
 };

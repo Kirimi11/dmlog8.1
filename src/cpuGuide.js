@@ -6,6 +6,8 @@
 // ・費用：デッキ1つにつき1回（dmlog_cpu_guide にデッキの印で覚える。見つからなかった・失敗したときも、同じ週は聞き直さない）。
 //   端末の Gemini キーがあるとき・実験機能の端末だけ。無料枠の残りが GUIDE_KEEP 回以下なら聞かない。
 // ・Google の決まりにより、検索で調べた答えを見せるときは「Google 検索の候補」（searchEntryPoint）も見せる（CpuDeckTeach.jsx）。
+import { introOf } from "./cpuIntro.js";
+import { cpuFlags } from "./cpuFlags.js"; // 測る用：guide＝まとめの入れ方（slim・full・text・none）
 import { readGeminiKey, readGeminiUsage, geminiRequest, GEMINI_SEARCH_MODELS, GEMINI_DAILY_LIMIT } from "./gemini.js";
 import { deckKeyOf, editDeckTeach, DROLE, DTYPES } from "./cpuDeck.js";
 import { LOOP_RECIPES } from "./data/loopRecipes.js"; // 担当 looprec：環境のループデッキの手順
@@ -162,6 +164,7 @@ export function builtinGuide(names, guides = TT_GUIDES) {
 const SLIM_ROLES = new Set(["early", "boost"]);
 export function slimGuide(g, mode = "slim") {
   if (!g || mode === "full") return g;
+  if (mode === "none") return { none: 1 };
   if (String(mode).startsWith("roles=")) {
     // 確かめる用（tools/cpu-rl/tt-guide-eval.mjs）："roles=early,boost;want=fin"
     const [a, b = ""] = String(mode).split(";");
@@ -259,23 +262,31 @@ export const LOOP_PROPOSAL = {
 const busy = new Set();
 // このデッキの回し方を学ぶ（まだなら1回だけ）。deck：{ name, archetype, cards: [{ n, q }] か [[n, q]] }。
 // opt.force：前に失敗・見つからなかったデッキも聞き直す（デッキの欄のボタン）。返り値：保存した記録か null（聞かなかった）
+// まとめの入れ方：提案「動画の回し方を全部使う」（flag guide）を入れたら full。測る用に slim・text・none も
+export const guideMode = (names = null) => {
+  const m = cpuFlags().guide || globalThis.__ttGuideMode;
+  // 12-25：創世竜ループは、全部入れると勝ちが減る方向だった（3回測って、合わせて512試合ずつで187勝→156勝）ので、今までの入れ方（slim）のまま
+  if ((m === 1 || m === true) && names && introOf(names)) return "slim";
+  return m === 1 || m === true ? "full" : m || "slim";
+};
 export async function learnGuide(deck, opt = {}) {
   const names = uniq(((deck && deck.cards) || []).map((r) => (Array.isArray(r) ? r[0] : r && r.n)));
   if (names.length < 5) return null;
   const k = deckKeyOf(names);
   const all = loadGuides();
   const old = all[k];
-  if (old && !opt.force && (old.ok || Date.now() - (old.at || 0) < WEEK)) return null; // 学べた・この1週間に聞いたデッキは聞き直さない（ボタンの「学び直す」だけ）
+  const mode = guideMode(names);
+  if (old && !opt.force && !(old.tt && (old.mode || "slim") !== mode) /* 入れ方が変わったら入れ直す */ && (old.ok || Date.now() - (old.at || 0) < WEEK)) return null; // 学べた・この1週間に聞いたデッキは聞き直さない（ボタンの「学び直す」だけ）
   if (busy.has(k)) return null;
   // 担当 cpurl：TopTier の動画のまとめに合うデッキは、それを使う（Gemini に聞かない）。学び直すボタン（force）でも同じ
   const bg = builtinGuide(names);
   // 担当 looprec：そのデッキのリストで、手順の確かなループの部品がそろう時は、そのループをいつも入れる（TopTier のまとめのループより優先）
   const rc = recipeFor(names, { cpu: true, match: true });
   if (bg) {
-    const g = slimGuide(parseGuide(JSON.stringify(rc ? { ...bg, loop: rc.loop } : bg), names), (globalThis.__ttGuideMode) || "slim");
+    const g = slimGuide(parseGuide(JSON.stringify(rc ? { ...bg, loop: rc.loop } : bg), names), mode);
     if (g && !g.none) {
       const arch = `${bg.arch}（TopTier）`; // g は slimGuide 済み（none は parseGuide の段階で落ちる）
-      const rec = { at: Date.now(), arch, names: names.slice(0, 60), ok: true, sum: g, src: [{ t: `TopTier の動画（${bg.date || ""}）`, u: `https://www.youtube.com/watch?v=${bg.video}` }], sugg: "", q: [], tt: bg.video };
+      const rec = { at: Date.now(), arch, names: names.slice(0, 60), ok: true, sum: g, src: [{ t: `TopTier の動画（${bg.date || ""}）`, u: `https://www.youtube.com/watch?v=${bg.video}` }], sugg: "", q: [], tt: bg.video, mode };
       const t = guideTeach(g, arch);
       t.text = t.text.replace(/^解説記事の要約/, "TopTier の動画のまとめ");
       rec.tid = t.id;

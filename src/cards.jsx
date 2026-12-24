@@ -310,7 +310,17 @@ export function QAList({ name, dark = true, max = 30 }) {
 }
 
 // 表記ゆれをそろえる：全角半角・カタカナ/ひらがな・空白や記号の違いを無視
+const NC = new Map(); // 同じ名前は1回だけ直す（対戦AIの試し打ちで何万回も呼ばれるので）
 export function normCard(s) {
+  const k = s || "";
+  let v = NC.get(k);
+  if (v === undefined) {
+    if (NC.size > 40000) NC.clear();
+    NC.set(k, (v = normCard0(k)));
+  }
+  return v;
+}
+function normCard0(s) {
   return (s || "")
     .normalize("NFKC")
     .toLowerCase()
@@ -886,7 +896,7 @@ export function useLandscape(card, img) {
 
 // wide：横向きのカードを横長の枠（幅 width・高さ width/1.4）で表示する（盤面用）。
 // wide でないときは縦長の枠に、横長の画像を90度回して収める
-export function CardImage({ card, name, width = 60, onClick, style, img, wide }) {
+export function CardImage({ card, name, width = 60, onClick, style, img, wide, bare /* 12-24：絵が読めない時に色の板を出さない（下に敷いた名前を見せる） */ }) {
   useCardArt();
   const [broken, setBroken] = useState(false);
   const [tries, setTries] = useState(0); // 担当 imgretry：読み込みに失敗した回数
@@ -907,6 +917,7 @@ export function CardImage({ card, name, width = 60, onClick, style, img, wide })
   const isWide = !!wide && (natLand || side);
   const h = isWide ? Math.round(width / 1.4) : Math.round(width * 1.4);
   const civs = card && card.c && card.c.length ? card.c : ["無色"];
+  if (bare && (!url || broken)) return null;
   if (!url || broken) {
     const bg =
       civs.length > 1
@@ -2296,7 +2307,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   </button>
                   {teachFor === l.id && (
                     <React.Suspense fallback={<div style={{ fontSize: 12, color: T("#8a7a5c"), padding: 6 }}>読み込み中…</div>}>
-                      <CpuDeckTeach P={palette()} names={(l.cards || []).map((x) => x.n)} findC={(n) => findCard(db, n)} deck={{ name: l.name, archetype: l.archetype }} />
+                      <CpuDeckTeach P={palette()} names={(l.cards || []).map((x) => x.n)} findC={(n) => findCard(db, n)} db={db} deck={{ name: l.name, archetype: l.archetype }} />
                     </React.Suspense>
                   )}
                 </div>

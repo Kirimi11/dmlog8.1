@@ -4,6 +4,7 @@
 // CPU の画面は ?cpufast=1 で間（ま）を短くする。勝ち負けは CPU の画面が window.top.__dmlogCpuResults に書く（SoloPlay.jsx の vsFinish）。
 // 測った結果は端末に残し（localStorage dmlog_build_bench。同期しない）、画面を開いている間に少しずつ続きから回す。
 
+import { benchFresh } from "../cpuFlags.js"; // CPUの強化を入れたら相性を測り直す
 const BENCH_KEY = "dmlog_build_bench";
 const JOB_KEY = "dmlog_cpu_job";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,13 +27,15 @@ export async function realGame(a, b, opt = {}) {
   const w = topWin();
   const rooms = () => w.__dmlogCpuRooms;
   const res = () => (w.__dmlogCpuResults || {});
+  if (!opt.quiet) w.__dmlogRealBusy = (w.__dmlogRealBusy || 0) + 1; // ほかの測る対戦の間は、自己対戦が場所をゆずる（cpuSelfBg.js）
   const box = document.createElement("div");
   box.setAttribute("aria-hidden", "true");
   box.style.cssText = "position:fixed;left:-5000px;top:0;width:800px;height:844px;opacity:0;pointer-events:none;overflow:hidden";
   document.body.appendChild(box);
-  const oldJob = localStorage.getItem(JOB_KEY);
-  const add = (deck, pid) => {
-    localStorage.setItem(JOB_KEY, JSON.stringify({ pass: `cpu:${id}`, cards: deck.cards, deckName: `CPU：${deck.name || "デッキ"}` }));
+  const oldJob = opt.quiet ? null : localStorage.getItem(JOB_KEY); // quiet（自己対戦）：端末の保存に何も書かない
+  const add = (deck, pid, flags) => {
+    if (opt.quiet) (w.__dmlogCpuJobs = w.__dmlogCpuJobs || {})[pid] = { pass: `cpu:${id}`, cards: deck.cards, deckName: `CPU：${deck.name || "デッキ"}`, flags: flags || {}, guides: [a, b], quiet: 1 };
+    else localStorage.setItem(JOB_KEY, JSON.stringify({ pass: `cpu:${id}`, cards: deck.cards, deckName: `CPU：${deck.name || "デッキ"}` }));
     const f = document.createElement("iframe");
     f.title = "CPU";
     f.tabIndex = -1;
@@ -44,21 +47,21 @@ export async function realGame(a, b, opt = {}) {
   let out = { win: null, why: "時間切れ", turn: 0, ms: 0 };
   // 2026-12-23：CPUと対戦の画面と同じく、TopTier の動画のまとめに合うデッキはその回し方（ループの手順も）を入れてから戦う。
   // 前は画面から選んだ時だけ入っていて、裏の試合（CSシミュレーター・環境デッキどうし・CPUと構築する）の創世竜ループはループの手順を知らずに殴っていた
-  try {
+  if (!opt.quiet) try {
     const g = await import("../cpuGuide.js");
     await Promise.all([g.learnGuide(a, { builtinOnly: true }), g.learnGuide(b, { builtinOnly: true })]);
   } catch {
     /* 入れられなくても試合はする */
   }
   try {
-    add(a, `${id}a`);
+    add(a, `${id}a`, opt.flagsA);
     for (let i = 0; i < 240; i++) {
       await sleep(250);
       if (opt.signal && opt.signal.aborted) throw new Error("止めました");
       const r = rooms() && rooms().get(room);
       if (r && r.seats.p1) break;
     }
-    add(b, `${id}b`);
+    add(b, `${id}b`, opt.flagsB);
     let last = -1;
     let lastAt = Date.now();
     while (Date.now() - t0 < timeout) {
@@ -71,11 +74,13 @@ export async function realGame(a, b, opt = {}) {
         out = { win: aWin ? "a" : "b", why: (ra || rb).reason, turn: (ra || rb).turn || 0 };
         break;
       }
+      if (opt.held && opt.held()) lastAt = Date.now(); // 画面を触っている間は休んでいるので、止まりと数えない
       const r = rooms() && rooms().get(room);
       let ka = 0; // 担当 sousei：CPUが創世竜ループを回している間は、やりとりがなくても進んでいる（SoloPlay の __dmlogCpuLoopKit.act）
       try { ka = (window.__dmlogCpuLoopKit || {}).act || 0; } catch { ka = 0; }
       const n = (r ? r.log.length : 0) + ka;
       if (n !== last) {
+        if (opt.onMove) opt.onMove(n);
         last = n;
         lastAt = Date.now();
       } else if (Date.now() - lastAt > stall) {
@@ -84,9 +89,11 @@ export async function realGame(a, b, opt = {}) {
       }
     }
   } finally {
+    if (!opt.quiet) w.__dmlogRealBusy = Math.max(0, (w.__dmlogRealBusy || 1) - 1);
     box.remove();
     try {
-      if (oldJob == null) localStorage.removeItem(JOB_KEY);
+      if (opt.quiet) { delete w.__dmlogCpuJobs[`${id}a`]; delete w.__dmlogCpuJobs[`${id}b`]; }
+      else if (oldJob == null) localStorage.removeItem(JOB_KEY);
       else localStorage.setItem(JOB_KEY, oldJob);
       if (rooms()) rooms().delete(room);
       const R = w.__dmlogCpuResults;
@@ -107,6 +114,7 @@ export const deckSig = (cards) =>
     .join("|");
 export function loadBench() {
   try {
+    benchFresh(BENCH_KEY);
     const j = JSON.parse(localStorage.getItem(BENCH_KEY) || "{}");
     return j && typeof j === "object" ? j : {};
   } catch {

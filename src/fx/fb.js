@@ -3,6 +3,7 @@
 // ・condOkFB(fb, v)   … { fb: {...} } の条件を盤面で確かめる（true／false／わからなければ null）
 // ・condEvalFB(t, v)  … condEval だけで使う条件（使う前に確かめるもの）。読まない文は undefined
 // ・costRowsFB(ctx)   … 支払いの画面の軽減の行（カード自身・バトルゾーンのカード）
+import { castNow, usedOf } from "../turnCount.js"; // 12-25：このターンの回数
 import { parseFilter, matchFilter, parseIf, parseBody } from "../effects.js";
 import { fxgbCan, fxgbRun } from "./gb.js"; // 全カード点検 gb
 
@@ -201,6 +202,8 @@ export function condOkFB(fb, v) {
   if (fb.k === "zoneSum") return fb.zs.reduce((a, z) => a + (s0.z[z] || []).length, 0) >= fb.n;
   return null;
 }
+// このターンに使ったカード [{ id, as }]。記録（useK）があればそれを、なければ使った順の一覧からカードの種類で決める
+const usedList = (s0, v, skip) => (s0.useK && s0.useK.k === v.turnKey ? usedOf(s0, v.turnKey, skip) : (v.useIds || []).filter((x) => x !== skip && s0.cards[x] && s0.cards[x].c).map((id) => ({ id, as: v.isCr(s0.cards[id].c) ? "クリーチャー" : /呪文/.test(N(s0.cards[id].c.t)) ? "呪文" : /タマシード/.test(N(s0.cards[id].c.t)) ? "タマシード" : "ほか" })));
 // condEval だけで見る条件（使う前に確かめる）。undefined＝ここでは読まない
 export function condEvalFB(t0, v) {
   const t = N(t0).trim().replace(/[、。]$/, "");
@@ -213,7 +216,7 @@ export function condEvalFB(t0, v) {
   if ((m = t.match(/^相手のシールドが自分のより(\d+)(?:つ|枚)以上多ければ$/))) return !v.vs ? (s0.opp != null ? s0.opp - s0.z.shield.length >= +m[1] : null) : os && Array.isArray(os.shield) ? os.shield.length - s0.z.shield.length >= +m[1] : null;
   if (/^クリーチャーが1体もないプレイヤーがいれば$/.test(t)) return !B.some((id) => v.isCr(s0.cards[id].c)) || (theirs ? !theirs.some((b) => v.isCr(v.opp(b.n))) : null);
   if ((m = t.match(/^(?:(\d+)枚以上手札を持つプレイヤー|手札が(\d+)枚以上あるプレイヤー)がいれば$/))) return s0.z.hand.length >= +(m[1] || m[2]) || (v.vs && os && typeof os.hand === "number" ? os.hand >= +(m[1] || m[2]) : null);
-  if ((m = t.match(/^このターン、自分がクリーチャーではないカードを(\d+)枚以上実行していれば$/))) return v.useIds.filter((id) => id !== v.src && s0.cards[id] && s0.cards[id].c && !(v.isCr(s0.cards[id].c) && !/呪文/.test(s0.cards[id].usedAs || ""))).length >= +m[1];
+  if ((m = t.match(/^このターン、自分がクリーチャーではないカードを(\d+)枚以上実行していれば$/))) return usedList(s0, v, v.src).filter((u) => u.as !== "クリーチャー").length >= +m[1]; // 12-25：ツインパクトの呪文側で使った分も数える
   if (/^バトルゾーンに5文明すべてのカードがそろっていれば$/.test(t)) { const cs = new Set([...B.flatMap((id) => s0.cards[id].c.c || []), ...(theirs || []).flatMap((b) => v.opp(b.n).c || [])]); const ok = CIVS5.every((c) => cs.has(c)); return ok || (v.vs && theirs) ? ok : null; }
   if ((m = t.match(/^カードタイプに(.{1,8}?)または(.{1,8}?)とあるエレメントがあれば$/))) { const h = (c) => [c, ...((c && c.b) || [])].some((f) => N(f && f.t).includes(m[1]) || N(f && f.t).includes(m[2])); return B.some((id) => h(s0.cards[id].c)) || (theirs ? theirs.some((b) => h(v.opp(b.n))) : null); }
   if (/^自分のマナゾーンにあるカードの枚数が相手以下なら$/.test(t)) return v.vs && os && Array.isArray(os.mana) ? s0.z.mana.length <= os.mana.length : null;
@@ -303,7 +306,7 @@ export function atkIgnFB(src, card, team, kws) {
 // 結晶龍 プロタゴニスト：「自分の「ビビッドロー」能力のコストを最大2少なくする」（1より少なくならない）
 export const vividRedFB = (team) => (team || []).reduce((a, c) => a + +((N(c && c.e).match(/自分の「ビビッドロー」能力のコストを最大(\d+)少なくする/) || [])[1] || 0), 0);
 export function selfRedN(per, { s0, id, card, v, turnN }) {
-  const used = v.useIds.filter((x) => x !== id && s0.cards[x] && s0.cards[x].c);
+  const used = usedList(s0, v, id);
   const B = s0.z.battle.filter((b) => b !== id && s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c);
   const ty = (x, re) => re.test(N(s0.cards[x].c.t));
   const dr = (x, z) => s0.cards[x].c && v.isCr(s0.cards[x].c) && matchFilter({ word: "ドラゴン", type: "クリーチャー" }, s0.cards[x].c, z);
@@ -311,8 +314,8 @@ export function selfRedN(per, { s0, id, card, v, turnN }) {
   if (per === "drM") return s0.z.mana.filter((x) => s0.cards[x].up !== false && dr(x, "mana")).length;
   if (per === "disc") return s0.discT || 0;
   if (per === "untap") return ((s0.utT && s0.utT.k === v.turnKey && s0.utT.ids) || []).length;
-  if (per === "useST") return used.filter((x) => ty(x, /呪文|タマシード/)).length;
-  if (per === "useCS") return used.filter((x) => ty(x, /呪文|クリーチャー/)).length;
+  if (per === "useST") return used.filter((u) => u.as === "呪文" || u.as === "タマシード").length;
+  if (per === "useCS") return used.filter((u) => u.as === "呪文" || u.as === "クリーチャー").length;
   if (per === "typeB") return cardTypeN(B.map((b) => s0.cards[b].c));
   if (per === "typeM") return cardTypeN(s0.z.mana.filter((x) => s0.cards[x].up !== false).map((x) => s0.cards[x].c));
   if (per === "entNat") return (s0.entT || []).filter((x) => x !== id && s0.cards[x] && s0.cards[x].c && (s0.cards[x].c.c || []).includes("自然") && ty(x, /クリーチャー|タマシード/)).length;
@@ -598,8 +601,8 @@ export function atkCondFB(cond0, neg, v) {
   const own = s0.z.battle.filter(cr);
   const ob = v.vs && v.os && Array.isArray(v.os.battle) ? v.os.battle.filter((o) => o && o.n && !o.nc) : null;
   const rec = v.rec || {};
-  const other = (v.atkL || []).filter((x) => x !== id && s0.cards[x]);
-  const used = (v.useIds || []).filter((x) => s0.cards[x] && s0.cards[x].c);
+  const other = [...new Set((v.atkL || []).filter((x) => x !== id && s0.cards[x]))]; // 12-25：「2体以上」は、同じクリーチャーの2回の攻撃を2体と数えない
+  const used = usedList(s0, v, null);
   let m, r;
   const yes = (b) => (b == null ? undefined : neg ? !b : !!b);
   if ((m = t.match(/^バトルゾーンに自分のパワー(\d+)以上のクリーチャーがい$/))) return yes(own.some((b) => v.pow(b) >= +m[1]));
@@ -622,10 +625,10 @@ export function atkCondFB(cond0, neg, v) {
   if (/^バトルゾーンにタップされていないクリーチャーが他に1体でも$/.test(t)) return yes(own.some((b) => b !== id && !s0.cards[b].tap) || (ob || []).some((o) => !o.tap));
   if (/^バトルゾーンにタップされていない自分のクリーチャーが他に1体でも$/.test(t)) return yes(own.some((b) => b !== id && !s0.cards[b].tap));
   if ((m = t.match(/^(?:自分の)?アビスが(\d+)つ以上$/))) return yes(s0.z.battle.filter((b) => s0.cards[b].up !== false && s0.cards[b].c && matchFilter({ word: "アビス" }, s0.cards[b].c, "battle")).length >= +m[1]);
-  if ((m = t.match(/^このターン(?:中)?に?、?自分が呪文を(\d+)枚以上唱えてい$/))) return yes((s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0) >= +m[1]);
+  if ((m = t.match(/^このターン(?:中)?に?、?自分が呪文を(\d+)枚以上唱えてい$/))) return yes((v.turnKey ? castNow(s0, v.turnKey) : s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0) >= +m[1]);
   if ((m = t.match(/^このターン(?:中)?に?、?自分がカードを(\d+)枚以上引いてい$/))) return yes((s0.drawT || 0) >= +m[1]);
-  if (/^このターン(?:中)?に?、?自分がクリーチャーではないカードを実行してい$/.test(t)) return yes(used.some((x) => !v.isCr(s0.cards[x].c)));
-  if (/^このターン、自分がタマシードを使うか呪文を唱えてい$/.test(t)) return yes(used.some((x) => /タマシード|呪文/.test(N(s0.cards[x].c.t))));
+  if (/^このターン(?:中)?に?、?自分がクリーチャーではないカードを実行してい$/.test(t)) return yes(used.some((u) => u.as !== "クリーチャー"));
+  if (/^このターン、自分がタマシードを使うか呪文を唱えてい$/.test(t)) return yes(used.some((u) => u.as === "呪文" || u.as === "タマシード"));
   if (/^このターン(?:中)?に?、?(?:クリーチャー|エレメント)が破壊されてい$/.test(t)) return v.dT == null ? undefined : yes(v.dT);
   if (/^(?:このクリーチャーは、?)?リンクしてい$/.test(t)) return yes(!!v.link);
   if (/^オーラが付いてい$/.test(t)) return yes(!!v.aura);

@@ -41,8 +41,16 @@ export function ownInfoC(c) {
 
 // 相手のバトルゾーンで、どちらでもよい効果 x の条件に合うもの（選べないもの〔ns・nx〕・クリーチャーではないカード〔nc〕は除く）
 // list=true なら [{ tap, ok }] の一覧、ふだんは条件に合う数
+// 12-24 夜：「クリーチャー1体またはタマシードを1枚」（《トラップの地版》）のように、クリーチャーではないカードも選べる条件か
+export function ncOkC(x) {
+  const f = x && x.f;
+  if (!f) return false;
+  if (Array.isArray(f.any)) return f.any.some((a) => a && !/クリーチャー/.test(a.type || "") && /タマシード|クロスギア|フィールド|城|オーラ/.test(a.word || a.type || ""));
+  return !/クリーチャー/.test(f.type || "") && /タマシード|クロスギア|フィールド|城|オーラ/.test(f.word || f.type || "");
+}
 export function oppLegalC(x, snap, oppCard, isCreature, matchFilter, list = false) {
-  const ol = ((snap && snap.battle) || []).filter((o) => o && typeof o === "object" && !o.nc && !o.ns && !o.nx);
+  if (x && x.oppNone) return list ? [] : 0; // 12-24 夜：相手の画面で選べるものがなかった（相手の「選ばれない」など）
+  const ol = ((snap && snap.battle) || []).filter((o) => o && typeof o === "object" && (!o.nc || ncOkC(x)) && !o.ns && !o.nx);
   const r = ol.map((o) => {
     const c = o.n ? oppCard(o.n) : null;
     const tf = x && x.tapf ? (x.tapf === "untapped" ? !o.tap : !!o.tap) : true;
