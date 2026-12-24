@@ -1,8 +1,11 @@
 // 全カード点検 fb（12-24：B1・B2 の束）のテスト（node tools/fb-test.mjs）
 import fs from "node:fs";
-import { condPreFB, condOkFB, condEvalFB, selfRedFB, teamRedFB, teamHitFB, costRowsFB, untapLogFB, s7CondFB, cardTypeN } from "../src/fx/fb.js";
-import { effectsOf, parseIf, matchFilter, parseFilter, staticBuffs } from "../src/effects.js";
-import { s7CondAll } from "../src/fx/s7.js";
+import { condPreFB, condOkFB, condEvalFB, selfRedFB, teamRedFB, teamHitFB, costRowsFB, untapLogFB, s7CondFB, cardTypeN, vividRedFB } from "../src/fx/fb.js";
+import { effectsOf, parseIf, staticBuffs, evoPowers, kzOf, scAbilities, ssAbility, attackAbilities } from "../src/effects.js";
+import { s7CondAll, s7Rules } from "../src/fx/s7.js";
+import { s3BattleBuffs } from "../src/fx/s3.js";
+import { shieldLeaveWatchers } from "../src/fx/e.js";
+import { sealGoneA18 } from "../src/fx/a18.js";
 import { s4PreBreak, s4Repl } from "../src/fx/s4.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -57,5 +60,21 @@ const V = (s0, o = {}) => { const v = { s0, src: null, vs: false, os: null, opp:
   ok(/シールド化してもよい/.test(s4PreBreak(F("アルジェン・ゴルギーニ"))), "アルジェン：見た後にマナかシールド化");
   ok(s4Repl(F("真実の精霊ヴァルペキュラ"))[0].once && s4Repl(F("霊魂と怨念のドライバー"))[0].once, "この能力は各ターン1度しか使えない");
   ok(/邪帝斧 デッドアックス/.test(src) && /オウ禍武斗/.test(src) && /月を継ぐもの/.test(src) && /atkdT: s\.turn/.test(src), "2倍・選ばれない・灼");
+}
+// B1-02：シンカパワー・KZ・SC・ほか
+{
+  const ev = (n) => evoPowers(F(n))[0] || { steps: [] };
+  ok(ev("未来王龍 モモキングJO").steps.length === 1 && ev("未来王龍 モモキングJO").steps[0].k === "afteratk" && ev("未来王龍 モモキングJO").steps[0].steps.length === 3, "モモキングJO：攻撃の終わりに（すぐアンタップしない）");
+  ok(/バトルに勝った時/.test(ev("王来英雄 モモキングRX").steps[0].kws[0]) && ev("紫電の炎霊").steps[0].tOnly && /各ターン1度/.test(ev("ドラヴィ圧鬼の巻").steps[0].kws[0]) && ev("ジョバートの心絵").steps.length === 2 && /^バトル中/.test(ev("U・S・A・BOX").steps[0].text), "RX・炎霊・ドラヴィ・ジョバート・BOX");
+  ok(ev("魂の絆 すて～る＆タイザイ").steps[0].options[1].steps[0].k === "modes" && ev("魂の絆 シェイク＆“S-駆”").steps[0].options.every((o) => !o.steps.some((y) => y.k === "opp")), "魂の絆の選択肢");
+  const bad = (l) => JSON.stringify(l).match(/"k":"(?:manual|opp)"/);
+  for (const n of ["バング“BNG”ドンゴ", "ラッシュ“ATK”ワイルド", "偉大なる魔術師 コギリーザ", "奇石 ブルーナ", "コッツナ", "ぶろっこりー", "超越の使い 蒼転", "遺跡採掘員 ゼーハー", "音石 フォスフィ"]) ok(kzOf(F(n)) && !bad(kzOf(F(n)).steps), `KZ：${n}`);
+  for (const n of ["ケロディス・三郎", "スペル・セブ・パーロック", "悟りの精霊ガガ・シャウラ", "極みの香！イタダキマツタケ", "火銃秘宝ザビ・グリーゼ", "鎧亜寄生パラス・マジシャン", "飛翔の守護者ディス・アル・マーズ"]) ok(scAbilities(F(n)).length && !bad(scAbilities(F(n))) && !/覚えておく/.test(JSON.stringify(scAbilities(F(n)))), `SC：${n}`);
+  ok(!bad(ssAbility(F("ルナ・ウイング"))) && !bad(shieldLeaveWatchers(F("月を象るデスサイズ"))), "ルナ・ウイング・デスサイズ");
+  ok(s7Rules(F("ニンジャ・パンプキン／グローリー・マッスル"))[0].k === "noblk" && s7CondAll("ウェーブストライカーが他に2体以上あれば", { battle: [{ c: { e: "ウェーブストライカー" } }, { c: { e: "ウェーブストライカー" } }], oppBattle: [] }) === true, "WS：ブロックされない");
+  ok(s7Rules(F("蒼き熱剣 デカベッタ"))[0].k === "sel" && s3BattleBuffs(F("“DLB” メガヒット"))[0].foe && !staticBuffs(F("“DLB” メガヒット")).length && staticBuffs(F("審絆の勇み 陽彩"))[0].kws.includes("ブロッカー"), "デカベッタ・メガヒット・陽彩");
+  ok(staticBuffs(F("そのウサギ、クセ者につき")).length === 2 && staticBuffs(F("そのウサギ、クセ者につき"))[1].per.s3.civN && !staticBuffs(F("赤翼の精霊エルラ・ルージュ"))[0].f.loose, "そのウサギ・エルラ・ルージュ");
+  ok(attackAbilities(F("蒼き覚醒 ドギラゴンX")).find((a) => a.k === "change").f.notPsy && teamRedFB(F("芸達者 ネタナラク")).length === 2 && selfRedFB(F("切札勝舞＆ボルメテウス -決闘の物語-")).length === 2, "ドギラゴンX・ネタナラク・切札勝舞");
+  ok(sealGoneA18(F("Black Lotus")).length === 1 && st(F("Black Lotus"), "start")[0].k === "fxd8" && vividRedFB([F("結晶龍 プロタゴニスト")]) === 2, "Black Lotus・プロタゴニスト");
 }
 console.log(ng ? `NG ${ng}件` : "OK 全カード点検 fb");

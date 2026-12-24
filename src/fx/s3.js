@@ -68,6 +68,7 @@ export function s3Filter(w0) {
 const ZONE = { 墓地: "grave", 手札: "hand", マナゾーン: "mana", シールドゾーン: "shield", 超次元ゾーン: "hyper", バトルゾーン: "battle" };
 export function s3Per(text) {
   const t = N(text).replace(/、$/, "").trim();
+  if (/^バトルゾーンにある自分の文明1つ$/.test(t)) return { side: "me", zone: "battle", other: false, civN: true, f: { test: () => true }, n: 1, text: t }; // 全カード点検 fb：そのウサギ、クセ者につき（文明の数は SoloPlay の s3Count）
   const m = t.match(/^(?:バトルゾーンにある、?)?(自分|相手)の(他の)?、?(?:(墓地|手札|マナゾーン|シールドゾーン|超次元ゾーン|バトルゾーン)(?:にある|の)、?)?(.*?)(\d+)(枚|体|つ|匹)$/);
   if (!m || /このターン|こうして|選んだ|持つ文明|カードタイプ|リンク|下に|進化元/.test(t)) return null;
   let zone = m[3] ? ZONE[m[3]] : null;
@@ -324,7 +325,7 @@ function splitBuff(l0) {
       if (m[2]) r.turn = "own";
       r.battle = /ブロック中/.test(head) ? "block" : /攻撃中/.test(head) ? "attack" : /攻撃されている間/.test(head) ? "attacked" : "battle";
       if (m[3]) {
-        const f = s3Filter(m[3].replace(/^「([^」]+)」を持つクリーチャー$/, "$1を持つクリーチャー"));
+        const f = s3Filter(m[3].replace(/^「([^」]+)」を持つクリーチャー$/, "$1を持つクリーチャー")) || s3Filter(m[3]); // 後半：全カード点検 fb（拳装のピョンガル：「ブロッカー」を持つクリーチャーとのバトル中）
         if (!f) return null;
         r.foe = f;
       }

@@ -168,7 +168,7 @@ export function shieldLeaveWatchers(card) {
   const out = [];
   for (const l of linesOf(card)) {
     const m = l.match(/^(?:<[^>]+>)?カードが自分のシールドゾーンを離れた時、(.+)$/);
-    if (m) { out.push({ text: l, steps: body(m[1]) }); continue; }
+    if (m) { out.push({ text: l, steps: body(m[1].replace(/[(（][^()（）]*[)）]/g, "").replace(/–/g, "-")) }); continue; } // 全カード点検 fb：かっこの説明と「–」（月を象るデスサイズ・昏き月のシニガミ・街に届かぬ月のアカリ）
     // 「各ターンに1度、自分のシールドが離れた時、〜」（ニンジャ＝マントラ）・「シビルカウント3：自分のシールドが離れた時、〜」（ヨンク＝ドメチアーレ）
     const q = l.match(/^(各ターンに1度、)?(?:シビルカウント\d+[:：])?自分のシールドが離れた時、(.+)$/);
     if (q) {

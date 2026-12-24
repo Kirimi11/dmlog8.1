@@ -53,7 +53,7 @@ import { preQa7, postQa7, qa7EntryMeta, extra_qa7 } from "./fx/qa7.js"; // 担�
 import { postQa8, extra_qa8 } from "./fx/qa8.js"; // 担当 qa8
 import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
 import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
-import { condPreFB, normFB } from "./fx/fb.js"; // 全カード点検 fb
+import { condPreFB, normFB, stepsFB, fixModesFB } from "./fx/fb.js"; // 全カード点検 fb
 import { ifVariant19 } from "./fx/c19.js"; // 続き19：常在の読めない条件
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
@@ -4792,8 +4792,9 @@ export function attackAbilities(card) {
     if (pm[1] === "S") ch.zones = ["hand", "shield"];
     else {
       ch.zones = ["hyper"];
-      ch.cond = pm[2].replace(/^自分の/, "").replace(/が攻撃する時.*$/, "");
-      ch.f = parseCond(ch.cond);
+      const np = /、?サイキックではない/.test(pm[2]); // 全カード点検 fb：蒼き覚醒 ドギラゴンX（前は条件が読めず、どのクリーチャーとも入れ替えられた）
+      ch.cond = pm[2].replace(/^自分の/, "").replace(/が攻撃する時.*$/, "").replace(/、?サイキックではない/, "");
+      ch.f = { ...parseCond(ch.cond), ...(np ? { notPsy: true } : {}) };
     }
   }
   // 並列 D：P侵略：自分の超次元ゾーンにあるこのクリーチャーを重ねる（轟く覚醒 レッドゾーン・バスター。「サイキックではない」は notPsy）
@@ -5259,13 +5260,15 @@ export function evoPowers(card) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f.e) continue;
     for (const l of cleanText(f.e).split("\n")) {
-      const m = l.trim().match(/^シンカパワー\s*[:：]\s*この(?:クリーチャー|タマシード)が進化(?:元になる)?する時、(.*)$/) || l.trim().match(/^このクリーチャーが、(?:進化して出た時、または)?進化元になる時、(.*)$/);
+      const m = l.trim().match(/^シンカパワー\s*[:：]\s*この(?:クリーチャー|タマシード)が進化(?:元になる|する|元になるする)時、(.*)$/) /* 全カード点検 fb：「進化元になる時」（王来英雄 モモキングRX。前は読めていなかった） */ || l.trim().match(/^このクリーチャーが、(?:進化して出た時、または)?進化元になる時、(.*)$/);
       if (!m) continue;
       const text = m[1].replace(/この進化したクリーチャー/g, "このクリーチャー").replace(/進化した後、/g, "").replace(/進化の後、/g, "");
+      const fbS = stepsFB(text, parseBody); // 全カード点検 fb
+      if (fbS) { out.push({ text, steps: fbS }); continue; }
       out.push({ text, steps: parseBody(text.replace(/自分の手札を(\d)枚シールド化し、その後、自分のシールドを(\d)つ選んで手札に加える/g, "自分の手札を$1枚シールド化する。その後、自分のシールドを$2つ手札に加える")) }); // 中途半端の点検 29：エメラルの海幻
     }
   }
-  return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
+  return fixModesFB(modesA15(card, out), parseBody); // 担当 a15：▶ の選択肢をつなぐ／全カード点検 fb
 }
 
 // KZ能力：「KZ−相手のクリーチャーを1体破壊する」→ { text, steps }
@@ -5273,7 +5276,7 @@ export function kzOf(card) {
   if (!card || !card.e) return null;
   for (const l of cleanText(card.e).split("\n")) {
     const m = l.trim().match(/^KZ\s*[−\-ー:―]\s*(.*)$/);
-    if (m) return { text: m[1], steps: parseBody(m[1]) };
+    if (m) return { text: m[1], steps: stepsFB(m[1], parseBody) /* 全カード点検 fb */ || parseBody(m[1]) };
   }
   return null;
 }
@@ -5642,9 +5645,9 @@ export function scAbilities(card) {
   for (const l of lines) {
     const m = l.match(/^SC\s*[-−―ーｰ]\s*(?:(光|水|闇|火|自然|多色)\s*[：:])?\s*(.*)$/);
     if (!m) continue;
-    const steps = parseBody(m[2]);
+    const steps = stepsFB(m[2], parseBody) /* 全カード点検 fb */ || parseBody(m[2]);
     const civs = m[1] ? [m[1]] : hcivs.length ? hcivs : [""];
-    civs.forEach((civ) => out.push({ civ, text: m[2], steps: steps.length ? steps : [{ k: "manual", text: m[2] }] }));
+    civs.forEach((civ) => out.push({ civ, text: m[2], ...(/この能力は、各ターン1度しか使えない/.test(m[2]) ? { once: true } : {}), steps: steps.length ? steps : [{ k: "manual", text: m[2] }] }));
   }
   return out;
 }
@@ -6230,7 +6233,8 @@ export function ssAbility(card) {
   const t = cleanText(card.e);
   const l = t.split("\n").map((x) => x.trim()).find((x) => /^SS\s*[−\-―]/.test(x));
   if (!l || !/(?:^|\n)\s*サイレントスキル/.test(t)) return [];
-  return parseBody(l.replace(/^SS\s*[−\-―]\s*/, ""));
+  const tx = l.replace(/^SS\s*[−\-―]\s*/, "");
+  return stepsFB(tx, parseBody) /* 全カード点検 fb */ || parseBody(tx);
 }
 
 // サバイバー：自分の他のサバイバーの SV 能力（きっかけのあるもの）

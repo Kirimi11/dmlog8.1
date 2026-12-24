@@ -14,7 +14,7 @@
 //   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
 //   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
 //   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
-import { s7CondFB } from "./fb.js"; // 全カード点検 fb
+import { s7CondFB, s7LineFB } from "./fb.js"; // 全カード点検 fb
 import { kzOf, noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
 import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2, mustAtkS2 } from "./s2.js";
 import { s1Watchers } from "./s1.js";
@@ -45,7 +45,7 @@ export function sentsS7(card, noSpell) {
     let t = nk(f.e);
     for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
     for (const l0 of t.split("\n")) {
-      const l = l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")
+      const l = s7LineFB(l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")) // 全カード点検 fb
         .replace(/^(シビルカウント\d+[:：])?自分の(光|水|闇|火|自然)の、クリーチャーまたはタマシードが合計(\d+)つ以上あれば、このクリーチャーに「ブロッカー」を与え、破壊される時、かわりに手札に戻す(。|$)/, "$1自分の$2の、クリーチャーまたはタマシードが合計$3つ以上あれば、このクリーチャーに「ブロッカー」を与える。このクリーチャーが破壊される時、自分の$2のクリーチャーまたはタマシードが合計$3つ以上あれば、墓地に置くかわりに手札に戻す$4") // 続き9：AQ NETWORK（置換は別の文に）
         // 担当 常在2：クロスギアの「パワーは+Nされ、ブロックされない」「パワーN以下のクリーチャーに攻撃またはブロックされない」→ 2文に
         .replace(/^(?:シビルカウント\d+[:：])?([^、。]{4,40}?合計\d+つ以上あれば、)自分の他のクリーチャーとタマシードは選ばれず、攻撃されない(。|$)/g, "$1自分の他のクリーチャーとタマシードは相手に選ばれない。$1自分の他のクリーチャーとタマシードは攻撃されない$2") // 常在2：マサオカ・ドラムハイカー
@@ -745,7 +745,7 @@ function doneElsewhere(card, s) {
   if (/^相手のターン中に、相手のクリーチャーが召喚以外の方法で出る時、相手はかわりにそのクリーチャーを超次元ゾーンに置く$/.test(s)) return true; // 464：次世代龍覇 グラッサ＆タレット（SoloPlay の place）
   if (/^自分のアンタップしているクリーチャーのバトルは行われない$/.test(s)) return true; // 464：海遊妖精アルメリア（SoloPlay の vsBattle）
   if (/^マスターJGR[:：]このクリーチャーがシールドを1つ以上ブレイクする前に、/.test(s)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay の breakerExtras）
-  if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりにこのクリーチャーは相手のシールドを1つブレイクする$/.test(s)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
+  if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりに(?:このクリーチャーは)?相手のシールドを1つブレイクする$/.test(s)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
   if (/^自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す/.test(s)) return true; // 464：煌終龍 サッヴァーク（SoloPlay のブレイクの受け取り）
   if (/^各ターン、自分のシールドがはじめてブレイクされる時、かわりに自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに置いてもよい/.test(s)) return true; // 464：王家の精霊 ネメス・テーベ（SoloPlay の discSaveN）
   if (/^自分のシールドがブレイクされる時、「シールド・ゴー」を持つカードがそのシールドに表向きであれば、そのシールドのかわりに自分の他のシールドを手札に加えてもよい/.test(s)) return true; // 464：反転する不完全 ギャラクシー（SoloPlay の castleSw）
@@ -1079,7 +1079,7 @@ export function s7Auto(card, t) {
   if (/^相手のターン中に、相手のクリーチャーが召喚以外の方法で出る時、相手はかわりにそのクリーチャーを超次元ゾーンに置く$/.test(k)) return true; // 464：次世代龍覇 グラッサ＆タレット（SoloPlay の place）
   if (/^自分のアンタップしているクリーチャーのバトルは行われない$/.test(k)) return true; // 464：海遊妖精アルメリア（SoloPlay の vsBattle）
   if (/^マスターJGR[:：]このクリーチャーがシールドを1つ以上ブレイクする前に、/.test(k)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay の breakerExtras）
-  if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりにこのクリーチャーは相手のシールドを1つブレイクする$/.test(k)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
+  if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりに(?:このクリーチャーは)?相手のシールドを1つブレイクする$/.test(k)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
   if (/^バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない$/.test(k)) return true; // 464：完璧城 シルヴァー・グローリー（SoloPlay のブレイクの受け取り）
   if (/^自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す/.test(k)) return true; // 464：煌終龍 サッヴァーク（SoloPlay のブレイクの受け取り）
   if (/^各ターン、自分のシールドがはじめてブレイクされる時、かわりに自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに置いてもよい/.test(k)) return true; // 464：王家の精霊 ネメス・テーベ（SoloPlay の discSaveN）
