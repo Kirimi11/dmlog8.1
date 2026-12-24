@@ -243,7 +243,7 @@ export function dlyNoTrigFa(steps) {
 // 「〜をN体（2体以上）破壊してもよい。そうしたら」：ちょうどN体か、しないか（手札を捨てる分は jagaistExact）。サイバー・クーン、スタジェム など
 export function exactFa(steps) {
   if (!Array.isArray(steps)) return steps;
-  return steps.map((x, i) => (x && x.k === "pick" && x.may && !x.upTo && !x.exact && x.n >= 2 && x.n < 99 && !x.dynN && !x.nMoved && ["battle", "under", "mana", "grave", "shield"].includes(x.from) && steps[i + 1] && steps[i + 1].ifPrev ? { ...x, exact: true } : x));
+  return steps.map((x, i) => (x && x.k === "pick" && x.may && !x.upTo && !x.exact && x.n >= 2 && x.n < 99 && !x.dynN && !x.nMoved && ["battle", "under", "mana", "grave", "shield"].includes(x.from) && steps[i + 1] && (steps[i + 1].ifPrev || (steps[i + 1].k === "shuffle" && steps[i + 2] && steps[i + 2].ifPrev)) /* 全カード点検 gc：ストームXX */ ? { ...x, exact: true } : x));
 }
 // effectsOf の結果（本文の外で作られる modes）にも
 export const randFaceFa = (r) => (r && Array.isArray(r.steps) && r.steps.some((x) => x && x.k === "modes" && /ランダムに(?:選ぶ|行う)/.test(x.text || "")) ? { ...r, steps: r.steps.map((x) => (x && x.k === "modes" && /ランダムに(?:選ぶ|行う)/.test(x.text || "") ? { ...x, k: "fxc7", op: "faRand" } : x)) } : r);

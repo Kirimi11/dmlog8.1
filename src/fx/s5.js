@@ -8,6 +8,7 @@
 //   s5Use(s0, info, ctx)      … 自分・相手が呪文を唱えた（カードを使った）時
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
 import { modesA15 } from "./a15.js"; // 担当 a15
+import { outZoneGC, oppAtkCostGC } from "./gc.js"; // 全カード点検（担当 gc）
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, leaveWatchers, oppAtkC4, allyAtkC4 } from "../effects.js";
 import { s1Watchers, pfxStepsS1 } from "./s1.js";
 import { oppEnterC4Run, oppEnterC4 } from "./c4.js";
@@ -285,6 +286,7 @@ const HEADS = [
   [/^相手のクリーチャーが(自分を|このクリーチャーを)?攻撃(した|する)時/, (m, l, once, x) => (m[2] === "する" && !once && !(x && x.pfx) && m[1] !== "自分を" ? null : { ev: "oatk", target: m[1] === "このクリーチャーを" ? "self" : m[1] ? "player" : "" })],
   [/^相手のクリーチャーが自分の(.{1,20}?)を攻撃する時/, (m) => (/この|その|それ/.test(m[1]) ? null : { ev: "atked", what: m[1] })], // 手が空いた時の点検 A：熱血逆転 バトライオウ DX
   [/^クリーチャーが自分を攻撃する時/, () => ({ ev: "oatk", target: "player" })], // 手が空いた時の点検 A：シャダンQ・勝利の覇闘 ガイラオウ（自分を攻撃するのは相手のクリーチャー）
+  [/^相手のクリーチャーがブロックした時/, () => ({ ev: "blocked", any: true })], // 全カード点検 gc：自分の攻撃がブロックされた時
   [/^相手のクリーチャーが攻撃またはブロックした時/, () => ({ ev: "oatk", target: "" })],
   [/^自分の(.{0,20}?)クリーチャーが攻撃(?:された|される)時/, (m) => ({ ev: "atked", what: m[1] + "クリーチャー" })],
   [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:、?相手プレイヤーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "unblk", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
@@ -327,7 +329,7 @@ const HEADS = [
   [/^(?:自分が、?)?自分の手札から呪文を唱えた時/, () => ({ ev: "use", who: "me", spell: true, fromHand: true })],
   [/^いずれかのプレイヤーが、?自身の手札から呪文を唱えた時/, () => ({ ev: "use", who: "any", spell: true, fromHand: true })],
   [/^多色呪文が唱えられた時/, () => ({ ev: "use", who: "any", spell: true, multi: true })],
-  [/^自分の呪文または他のタマシードを使った時/, () => ({ ev: "use", who: "me", spell: true, tama: true })],
+  [/^自分の呪文または(?:他の)?タマシードを使った時/, () => ({ ev: "use", who: "me", spell: true, tama: true })],
   [/^自分がカードを実行した時/, () => ({ ev: "use", who: "me", any: true })],
   [/^自分が、?コスト([0-9]+)以上の、?クリーチャーではないカードを実行した時/, (m) => ({ ev: "use", who: "me", noncr: true, minCost: +m[1] })],
   [/^自分が、?クリーチャー以外のカードを使った時/, () => ({ ev: "use", who: "me", noncr: true })],
@@ -429,7 +431,7 @@ export function s5Watchers(card) {
       const d = turnLine(l, pfx || condTxt, zone);
       if (d) {
         // 「次の相手のターンのはじめに〜」は効果の続き（ここでは読まない）
-        out.push({ ...d, once, turn, pfx, text: l0 });
+        out.push({ ...d, zone: d.zone || outZoneGC(l) /* 全カード点検 gc：復活の悪魔龍 グルグール */, once, turn, pfx, text: l0 });
         continue;
       }
     }
@@ -549,7 +551,8 @@ export function s5Watchers(card) {
     if (!d.zone && !zone && steps.length === 1 && steps[0].k === "self" && steps[0].to === "battle" && /^このクリーチャーを(?:自分の)?手札から(?:バトルゾーンに)?出(?:す|してもよい)。?$/.test(body)) d.zone = "hand";
     if (!steps.length) continue;
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
-    out.push({ ...d, f, zone: d.zone || zone, once, turn, pfx, text: l0, steps });
+    const ozG = !d.zone && !zone && ["destroyed", "turn"].includes(d.ev) ? outZoneGC(body) : null; // 全カード点検 gc：墓地で働くもの（黒神龍グールジェネレイド）
+    out.push({ ...d, f, zone: d.zone || zone || ozG, once, turn, pfx, text: l0, steps });
   }
   const out2 = modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
   wCache.set(key, out2);
@@ -689,6 +692,7 @@ export function s5Hits(prev, n, ctx) {
           });
           break;
         case "destroyed":
+          if ((z === "grave" || z === "hand") && !((prev.z || {})[z] || []).includes(w)) break; // 全カード点検 gc：同時に墓地に置かれたもの（公式Q&A 34315）
           destroyed.forEach((x) => {
             if (d.other && x === w) return;
             const pc = prev.cards[x];
@@ -822,7 +826,7 @@ export function s5Atk(s0, ev, info, ctx) {
           that = id;
         } else if (ev === "oatk") ok = !d.target || (d.target === "player" ? info.target === "player" : info.target === w);
         else if (ev === "ounblk") ok = !d.toMe || info.target === "player";
-      } else if (ev === "oatk" && d.ev === "atk" && d.any && (d.nth === 1 || d.oppToo) && !d.target) {
+      } else if (ev === "oatk" && d.ev === "atk" && d.any && (d.nth === 1 || d.oppToo || d.target === "player") && (!d.target || info.target === d.target) /* 全カード点検 gc：「クリーチャーがプレイヤーを攻撃する時」は相手のクリーチャーが自分を攻撃する時も（クエイクス・ガジラビュート） */) {
         // 手が空いた時の点検 A：「クリーチャーが攻撃する時、それがこのターン最初の攻撃なら」は相手のターンの最初の攻撃（info.n：このターンの相手の攻撃の回数）でも。メテオバーンの「クリーチャーが攻撃する時」（oppToo）はどの攻撃でも
         ok = d.nth === 1 ? (info.n || 1) === 1 : true;
       } else if ((d.ev === "atked" || (d.ev === "block" && d.alsoAtked)) && ev === "oatk" && info.target != null && info.target !== "player") {
@@ -845,7 +849,7 @@ export function s5Atk(s0, ev, info, ctx) {
         return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "ask", neg: false, text: `《${ac.n}》の「このタマシードが出た時」の能力を使う`, g, src: w }, ...st.map((y) => ({ ...y, src: id, ig: y.ig || g }))], that: id, d });
       }
       if (!onceOk(d, `s5a:${w}:${i}:${tk}`, mem)) return;
-      const steps = bind(d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y.onlySelf ? { ...y, onlySelf: undefined, only: [w] } : y.f && y.f.atkr ? { ...y, f: { ...y.f, atkr: undefined, ...(info.by ? { name: info.by } : {}) }, cond: info.by ? `攻撃している《${info.by}》` : y.cond } : y)); // 手が空いた時の点検 A：atkr＝攻撃している相手のクリーチャー
+      const steps = bind(ev === "oatk" && d.any && that == null && info.by && ctx.findCard ? oppAtkCostGC(d.steps, ctx.findCard(info.by)) : d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y.onlySelf ? { ...y, onlySelf: undefined, only: [w] } : y.f && y.f.atkr ? { ...y, f: { ...y.f, atkr: undefined, ...(info.by ? { name: info.by } : {}) }, cond: info.by ? `攻撃している《${info.by}》` : y.cond } : y)); // 手が空いた時の点検 A：atkr＝攻撃している相手のクリーチャー
       if (d.defer) {
         mem.eot = [...(mem.eot || []), { tk, w, name: s0.cards[w].n, steps, zone: wz }];
         return;

@@ -123,7 +123,7 @@ export function extra_e(s0, ctx) {
   }
   // 「このクリーチャーが離れた時、その下にあったクリーチャーをアンタップする」（キャンベロ）：残ったクリーチャーを選んでアンタップ
   if (/^(?:このクリーチャーが離れた時、)?その下にあったクリーチャーをアンタップする$/.test(s))
-    return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "untap", tapf: "tapped", f: { type: "クリーチャー" }, cond: "その下にあったクリーチャー" }];
+    return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "untap", tapf: "tapped", wasU: true /* 全カード点検 gc：どのクリーチャーでも選べた */, f: { type: "クリーチャー" }, cond: "その下にあったクリーチャー" }];
   // 「このタマシードから進化できるコスト6以下のNEOクリーチャーを1体、自分の手札からこの上に置いてもよい」（ウルの天宝）
   if ((m = s.match(/^このタマシードから進化できる(コスト\d+以下の)?(NEOクリーチャー|進化クリーチャー)を1体、自分の手札からこの上に置いてもよい$/)))
     return [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "battle", evoOnSrc: true, f: { ...parseFilter(`${m[1] || ""}クリーチャー`), word: m[2] === "NEOクリーチャー" ? "NEO" : undefined }, cond: `${m[1] || ""}${m[2]}（このタマシードの上に置く）` }];
