@@ -14,3 +14,8 @@
 - 568×320・667×330・667×375・844×330・844×390・932×430・1024×768 で、ふつう・16体と14体で印が多い時・選ぶパネルが開いている時の21通り：画面の外に出たボタン0、部品どうしの重なり0、縦の動き0。切り欠きは左右47〜59pxを仮に入れて確認。
 - 動かす操作（上へ・マナへ・長押し・山札を押す）、縦と横の切り替えで状態が残ること。画面なしの対戦2試合は前とまったく同じ結果。build・関係するテスト OK。全テストは公開の時。
 - 実機の iPhone・Safari と、公式のカードの絵では見ていない（この環境から届かないので仮の絵）。
+## 公開で束ねる時の注意（枝 claude/cpu-resume とぶつかる所。18ab2ba の時点で8か所、どれも小さい）
+- src/SoloPlay.jsx：import 2行・SoloPlay の引数（onLeave と keepBoot の両方を残す）・dockH/footH（footH0 の名前を残し、NK を付ける）。
+- この枝で足した useState（guide・oppMark・bzRoom・landSz）には、続きからで保存しない印 NK を付ける。
+- src/DeckAnalysis.jsx：閉じるボタンは leaveAll に1つにまとめ、cpu-resume の keepFlush・keepSaved の条件を leaveAll の中へ入れる。Solo には onLeave={leaveAll} を渡す。
+- docs/reports/done.md は両方の行を残す。
