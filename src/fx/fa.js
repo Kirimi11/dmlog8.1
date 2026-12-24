@@ -51,6 +51,9 @@ export function normFa(t0) {
   t = t.replace(/次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもされず、相手の呪文によって選ばれない。/g, "次の自分のターンのはじめまで、そのクリーチャーは攻撃されない。次の自分のターンのはじめまで、そのクリーチャーはブロックされない。次の自分のターンのはじめまで、そのクリーチャーは相手の呪文によって選ばれない。"); // レオジンロ
   t = t.replace(CAST_HYP, "$1"); // コストの軽減は selfActFa（支払いの画面）
   t = t.replace(/その中から、?好きな(?:数|枚数)の(《[^》\n]+》)を(相手に見せ)、(手札に加え)た後、/g, "その中から$1を好きな枚数、$2てから$3る。その後、"); // 「復活」の鬼 ヨミノ晴明R
+  // 「（このクリーチャーが）バトルゾーンに出た時または攻撃する時、」：攻撃する時の読み取りは「出た時または攻撃する時」の形だけだった → 形をそろえる
+  t = t.replace(/(^|\n)(\s*(?:[^:：、。「」\n]{1,14}[:：]\s*)?)(?:このクリーチャー[がを])?バトルゾーンに出(?:た|した)時、?または、?(?:このクリーチャーが)?攻撃する時、/g, "$1$2このクリーチャーが出た時または攻撃する時、");
+  t = t.replace(/このクリーチャーが出た時、または表向きでシールドゾーンに置かれた時、?または、?攻撃する時、/g, "このクリーチャーが表向きでシールドゾーンに置かれた時、または出た時または攻撃する時、"); // 「絶対の楯騎士」（先に入れかえられた形）
   if (/時、?(?:または|あるいは|もしくは)/.test(t)) t = splitDual(t);
   // 「このカードが表向きでシールドゾーンに置かれた時、またはバトルゾーンに出た時、〜」（輝晶 エヴァ-3・「流水の大楯」など）：前はシールドに置かれた時の分が落ちていた → 2行に（置かれた時は s1 の selfsh）
   t = t.replace(/(^|\n)この(クリーチャー|カード)が表向きで(?:自分の)?シールドゾーンに置かれた時、?(?:または|あるいは)、?(?:このクリーチャーが)?(?:バトルゾーンに)?出た時(、?または攻撃する時)?、([^\n]+)/g, (_, a, k, atk, b) => `${a}このカードが表向きで自分のシールドゾーンに置かれた時、${b}\nこのクリーチャーが出た時${atk || ""}、${b}`);
@@ -68,11 +71,22 @@ export function normFa(t0) {
   t = t.replace(/(次の自分のターンのはじめまで)、そのクリーチャーのパワーを\+(\d+)し、相手のクリーチャーが攻撃する(?:なら|時)、可能ならそのクリーチャーを攻撃する。/g, "$1、そのクリーチャーのパワーを+$2する。$1、相手のクリーチャーが攻撃する時、可能ならそのクリーチャーを攻撃する。");
   // 「A。（条件）あれば、かわりにB。」：前はAもして、Bは「相手に頼む」になっていた → 条件を満たせばB、満たさなければA
   t = t.replace(/(^|[\n▶►]|時、)(相手の[^。\n]{1,60}?(?:破壊する|戻す|置く))。((?:自分の|バトルゾーンに自分の)[^。、\n]{1,40}?)があれば、かわりに(相手の[^。\n]{1,60}。)/g, "$1$3がなければ、$2。$3があれば、$4");
-  if (/各相手|ドラゴン・エレメント|サソリス|選ばれたクリーチャー|から墓地に置き|出したのが|1つをブレイク|火か闇の呪文|バトルさせる|山札から1枚目|同じ文明を持つ|裏向きにし|シビルカウント|1体は|自身のマナゾーン|最大マナ|5\.S|終わりにアンタップ|山札に加えて|可能ならクリーチャー|能力がトリガー|パワーの合計が|ジ・アンサー|束に分ける|ターンの終わりに|攻撃でなければ|次の攻撃の終わり|それが呪文なら|このクリーチャーが攻撃する時、好きな|見せなかった|横向きに刺す/.test(t)) t = normFaCards(t);
+  if (/アンタップされている|数える。|それぞれ1体|または|種族に|カードをすべてアンタップ|相手の[^、。]+は攻撃できない|可能であれば|相手がそうしたら|各相手|ドラゴン・エレメント|サソリス|選ばれたクリーチャー|から墓地に置き|出したのが|1つをブレイク|火か闇の呪文|バトルさせる|山札から1枚目|同じ文明を持つ|裏向きにし|シビルカウント|1体は|自身のマナゾーン|最大マナ|5\.S|終わりにアンタップ|山札に加えて|可能ならクリーチャー|能力がトリガー|パワーの合計が|ジ・アンサー|束に分ける|ターンの終わりに|攻撃でなければ|次の攻撃の終わり|それが呪文なら|このクリーチャーが攻撃する時、好きな|見せなかった|横向きに刺す/.test(t)) t = normFaCards(t);
   return t;
 }
 // 決まったカードの言い回し（前は「手で処理」「相手に頼む」・条件の読み落としになっていたもの）
 function normFaCards(t) {
+  t = t.replace(/アンタップされている/g, "アンタップしている"); // 凶器の雨・ザ・ストロング・ブレスなど（「タップされている」と読んでいた）
+  t = t.replace(/自分のクリーチャーを数える。このターン、自分のクリーチャー1体はその数のシールドを追加でブレイクし、そのクリーチャーの攻撃中、相手は呪文を唱えられない。/g, "自分のクリーチャーを1体選ぶ。【FAJOJO】。"); // ジョジョジョ・マキシマム
+  t = t.replace(/コスト1のクリーチャー、コスト2のクリーチャー、コスト3のクリーチャーをそれぞれ1体、自分の墓地から(?:バトルゾーンに)?出す。/g, "コスト1のクリーチャーを1体、自分の墓地から出す。コスト2のクリーチャーを1体、自分の墓地から出す。コスト3のクリーチャーを1体、自分の墓地から出す。"); // ウノドス・トレス
+  t = t.replace(/(その中から、?)([^、。]{1,16}?)を1(?:体|枚)、?または、?([^、。]{1,16}?)を1(?:体|枚)(?=(?:選び|選んで)?、?相手に見せ|選び)/g, "$1$2または$3を1枚"); // 奇石マクーロ・剣参ノ裁キ・スパナードW
+  t = t.replace(/自分のマナゾーンにある(光|水|闇|火|自然)のカードと(光|水|闇|火|自然)のカードをすべて/g, "自分のマナゾーンにある$1または$2のカードをすべて"); // 赤龍喚士・ソニア
+  t = t.replace(/(次の自分のターンのはじめまで)、このクリーチャーに(「[^」]+」)を与え、(相手の[^、。]{1,16}は攻撃できない。)/g, "$1、このクリーチャーに$2を与える。$1、$3"); // ミラクル・ミラダンテ
+  t = t.replace(/このターン、(?:バトルゾーンにある)?自分のクリーチャーすべてのパワーは\+(\d+)され、種族に([^、。]+)を追加する。/g, "このターン、自分のクリーチャーすべてのパワーを+$1する。このターン、自分のクリーチャーすべての種族に$2を追加する。"); // リンクウッドの龍変化！
+  t = t.replace(/このターン、そのクリーチャーは(「[^」]+」)を得、種族に([^、。]+)を追加する。/g, "このターン、そのクリーチャーに$1を与える。【FARACE:$2】。"); // 暴龍警報
+  t = t.replace(/コスト3以下のドラグハート・フォートレスを2枚まで、または、コスト5以下の火のドラグハートを1枚、自分の超次元ゾーンから(?:バトルゾーンに)?出す。/g, "【FAGLEN】。"); // グレンモルト「刃」
+  t = t.replace(/(次の自分のターンのはじめまで)、そのクリーチャーのパワーは\+(\d+)され、相手のクリーチャーが攻撃する時、可能であればそのクリーチャーを攻撃する。/g, "$1、そのクリーチャーのパワーを+$2する。$1、相手のクリーチャーが攻撃する時、可能ならそのクリーチャーを攻撃する。"); // チャケの心意気
+  t = t.replace(/相手は、自分の墓地からクリーチャーを2体選んでもよい。相手がそうしたら、それらを自分の手札に戻す。相手がそうしなかったら、もしくはできなければ、カードを2枚引く。/g, "【FAJEAN】。"); // 【問3】ジーン
   t = t.replace(/(このターン、自分の[^。「」]{1,16}?すべてに(?:「[^」]+」と?)+を)与え、(?:この)?ターンの終わりにアンタップする。/g, "$1与える。このターンの終わりに、自分のクリーチャーをすべてアンタップする。"); // ボンバーの伝説
   t = t.replace(/このターン、そのクリーチャーの次の攻撃の終わりに、そのクリーチャーをアンタップする。/g, "【AFTLASTUNT】。"); // “KNG”メガヒット
   t = t.replace(/それが(?:その|この)ターンはじめての攻撃でなければ、/g, "このターンの2回目以降の攻撃なら、"); // CATWAE・ネコボン、キグルミ・チュリス
@@ -162,6 +176,10 @@ function markFa(s) {
   if ((m = s.match(/^【FADECKAT:(\d+)】$/))) return [oa({ to: "none", special: "c7", rop: "fadeckat", pos: m[1] - 1, text: `相手のクリーチャーを1体選び、持ち主の山札の上から${m[1]}枚目に横向きに刺す` })];
   if (/^【FADBL】$/.test(s)) return [{ k: "fxc7", op: "faDbl", text: "このターン、次に出る自分のクリーチャーの「出た時」の能力は2度トリガーする" }];
   if (/^【FARAND】$/.test(s)) return [{ k: "all", from: "look", to: "hand", bottom: false, tap: false, may: false, f: { civ: ["水"], any: [{ word: "侵略者" }, { word: "???" }, { word: "ジ・アンサー" }] }, cond: "水の、侵略者・???・ジ・アンサー" }, { k: "rest", to: "deck", bottom: true, shuffle: true }];
+  if (/^【FAJOJO】$/.test(s)) return [{ k: "grant", target: "last", f: null, until: "turn", text: "このターン、そのクリーチャーは自分のクリーチャー1体につきシールドをさらに1つブレイクする", power: 0, kws: [], bplus: 0, dynPow: { per: { zone: "battle", f: { type: "クリーチャー" } }, n: 0, b: 1 } }, { k: "grant", target: "last", f: null, until: "turn", text: "このターン、このクリーチャーの攻撃中、相手は呪文を唱えられない", power: 0, kws: ["このクリーチャーの攻撃中、相手は呪文を唱えられない"], bplus: 0 }];
+  if ((m = s.match(/^【FARACE:(.+)】$/))) return [{ k: "raceadd", race: m[1], until: "turn", moved: true, text: `このターン、そのクリーチャーの種族に${m[1]}を追加する` }];
+  if (/^【FAGLEN】$/.test(s)) { const p = (n, f, cond) => ({ k: "pick", from: "hyper", n, upTo: n > 1, may: false, to: "battle", bottom: false, tap: false, f, cond }); return [{ k: "modes", n: 1, text: "どちらかを選ぶ", options: [{ text: "コスト3以下のドラグハート・フォートレスを2枚まで出す", steps: [p(2, { max: 3, word: "ドラグハート・フォートレス" }, "コスト3以下のドラグハート・フォートレス")] }, { text: "コスト5以下の火のドラグハートを1枚出す", steps: [p(1, { max: 5, civ: ["火"], word: "ドラグハート" }, "コスト5以下の火のドラグハート")] }] }]; }
+  if (/^【FAJEAN】$/.test(s)) return [{ k: "fxc7", op: "faJean", text: "相手は、自分の墓地からクリーチャーを2体選んでもよい（選べば手札に戻し、選ばなければカードを2枚引く）" }];
   if (/^【FAZONEUSE】$/.test(s)) return [{ k: "pick", from: "grave", from2: "mana", n: 1, upTo: false, may: false, to: "sel", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "このターン召喚できるようにするクリーチャー" }, { k: "fxc7", op: "faZoneUse", text: "このターン、選んだクリーチャーをそのゾーンから召喚してもよい（コストは支払う）" }];
   return null;
 }
@@ -309,6 +327,7 @@ export function splitsFa(n) {
   for (let b = 1; b < 1 << n; b++) { const a = [...Array(n).keys()].filter((i) => b & (1 << i)); if (a.length < n / 2 || (a.length === n / 2 && a[0] === 0)) out.push(a); }
   return out.sort((x, y) => x.length - y.length);
 }
+const pick2 = (api, ids) => api.insert(ids.length ? [{ k: "pick", from: "grave", n: ids.length, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: {}, only: ids, cond: "相手が選んだクリーチャー" }] : []);
 // fxc7Run から呼ぶ（op が fa で始まるもの）。send(rop, extra, text)
 export function faRun(x, api, send) {
   const s0 = api.s0;
@@ -346,6 +365,28 @@ export function faRun(x, api, send) {
       const two = [...pickOnly(s0.z.look.filter((id) => id !== x.shown), "hand"), { k: "rest", to: "grave", bottom: false, shuffle: false }];
       if (a != null) return api.insert(a === 0 ? one : two);
       return api.insert([{ k: "modes", n: 1, text: "選ばれた方を手札に加え、残りを墓地に置く（一人回しでは自分で選ぶ）", options: [{ text: "見せた1枚", steps: one }, { text: "見せなかった方", steps: two }] }]);
+    }
+    case "faJean": { // 【問3】ジーン：相手が墓地のクリーチャーを2体選ぶ（1体ずつ）か、選ばない
+      const L = s0.z.grave.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c));
+      ANS.v = null;
+      ANS.ids = null;
+      const draw = { k: "draw", n: 2, may: false, upTo: false };
+      if (L.length < 2) return api.insert([draw]);
+      if (!api.vs) return api.insert([{ k: "modes", n: 1, text: "相手は、自分の墓地からクリーチャーを2体選んでもよい（一人回しでは自分で決める）", options: [{ text: "相手が2体選んだ", steps: [{ k: "pick", from: "grave", n: 2, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "相手が選んだクリーチャー" }] }, { text: "相手が選ばなかった", steps: [draw] }] }]);
+      return api.insert([askStep("相手の墓地のクリーチャーを2体選んで手札に戻させるか、カードを2枚引かせる（1体目）", ["選ばない（相手はカードを2枚引く）", ...L.map((id) => nmF(s0, id))]), { k: "fxc7", op: "faJean2", L, text: "相手の答えを見る" }]);
+    }
+    case "faJean2": {
+      const a = faAnsTake();
+      const L = (x.L || []).filter((id) => s0.z.grave.includes(id));
+      if (!a) return api.insert([{ k: "draw", n: 2, may: false, upTo: false }]);
+      const one = (x.L || [])[a - 1];
+      const rest = L.filter((id) => id !== one);
+      ANS.ids = rest;
+      return api.insert([askStep("相手の手札に戻させるクリーチャーの2体目を選ぶ", rest.map((id) => nmF(s0, id))), { k: "fxc7", op: "faJean3", one, rest, text: "選ばれた2体を手札に戻す" }]);
+    }
+    case "faJean3": {
+      const b = faAnsTake();
+      return pick2(api, [x.one, b != null ? b : (x.rest || [])[0]].filter((id) => id != null && s0.z.grave.includes(id)));
     }
     case "faSplit": { // ドンドン選べナウ：相手が2つの束に分け、自分がどちらを手札に加えるか選ぶ
       const L = s0.z.look.slice();
@@ -421,3 +462,35 @@ export function oppAtkCastFa(card) {
 }
 // 効果で与えた「各ブレイクの前に、〜」（ジョニー＆ジョラゴン 〜Jの意志〜）→ 文の列
 export const tmpPreBreakFa = (tmp, id) => (tmp || []).filter((t) => t.id === id).map((t) => (nk(t.text).match(/^(?:このターン|次の自分のターンのはじめまで)、そのクリーチャーの各ブレイクの前に、([^。]+)。?$/) || [])[1]).filter(Boolean);
+
+// 相手のシールドゾーンからカードが離れた時（コンゴウノ裁徒「表向きのカードが」、頂上混成 BAKUONSOOO8th）：盤面の送りの前と後（表向きは名前、裏向きは null）を比べる。parse は parseBody
+export function oppShLeaveFa(s0, prev, next, parse) {
+  const pool = next.slice();
+  const lostUp = prev.filter((n) => { if (!n) return false; const i = pool.indexOf(n); if (i < 0) return true; pool.splice(i, 1); return false; }).length;
+  const lost = Math.max(lostUp, prev.length - next.length);
+  if (lost <= 0) return [];
+  const out = [];
+  s0.z.battle.forEach((b) => {
+    const c = s0.cards[b];
+    if (!c || c.up === false || !c.c || (c.seal || []).length) return;
+    for (const l of nk(c.c.e).split("\n")) {
+      const m = l.replace(/^\s*[■●]\s*/, "").trim().match(/^(?:[^。]{4,24}?時、?または、?)?(表向きの)?カードが相手のシールドゾーン(?:から|を)離れた時、(.+)$/);
+      if (!m) continue;
+      const steps = parse(m[2].replace(/\([^()]*\)/g, ""));
+      if (!steps.length || steps.some((y) => y.k === "manual")) continue;
+      for (let k = 0; k < Math.min(m[1] ? lostUp : lost, 10); k++) out.push({ src: b, name: c.n, steps: steps.map((y) => ({ ...y, src: b })) });
+    }
+  });
+  return out;
+}
+// 「自分のシールドの最後の1枚がブレイクされた時、〜」（聖霊龍王 バラディオス）
+export function lastShieldFa(s0, parse) {
+  if (s0.z.shield.length) return [];
+  return s0.z.battle.flatMap((b) => {
+    const c = s0.cards[b];
+    if (!c || c.up === false || !c.c || (c.seal || []).length) return [];
+    const m = nk(c.c.e).match(/(?:^|\n|または)自分のシールドの最後の1(?:枚|つ)がブレイクされた時、([^\n]+)/);
+    const steps = m ? parse(m[1]) : [];
+    return steps.length && !steps.some((y) => y.k === "manual") ? [{ src: b, name: c.n, steps: steps.map((y) => ({ ...y, src: b })) }] : [];
+  });
+}

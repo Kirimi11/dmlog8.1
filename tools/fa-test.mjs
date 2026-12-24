@@ -1,10 +1,10 @@
 // 全カード点検 fa（12-24）のテスト（node tools/fa-test.mjs）
 import fs from "node:fs";
-import { condOkFa, civMatchFa, splitsFa, faRun, faAnsRecv, faAnsTake, hyperCastFa, manaAllFa, selfCostFa, oppAtkCastFa, tmpPreBreakFa } from "../src/fx/fa.js";
+import { condOkFa, civMatchFa, splitsFa, faRun, faAnsRecv, faAnsTake, hyperCastFa, manaAllFa, selfCostFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa } from "../src/fx/fa.js";
 import { s1Watchers } from "../src/fx/s1.js";
 import { s5Watchers } from "../src/fx/s5.js";
 import { altCostE, selfStrigCond } from "../src/fx/e.js";
-import { effectsOf, selfShieldWatchers, parseIf, exlLeaveSteps } from "../src/effects.js";
+import { effectsOf, selfShieldWatchers, parseIf, exlLeaveSteps, parseBody } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -81,6 +81,22 @@ ok(oppAtkCastFa(F("ジョギライド・ファイナルフィーバー")).cond.i
 ok(tmpPreBreakFa([{ id: 1, text: "このターン、そのクリーチャーの各ブレイクの前に、相手のクリーチャーを1体破壊する" }], 1)[0] === "相手のクリーチャーを1体破壊する", "Jの意志：各ブレイクの前に");
 { const w = s5Watchers(F("遣宮使 ネオンクス／ネオ・ブレイン")); ok(w.length === 1 && w[0].steps.every((x) => x.k !== "manual"), "ネオンクス：《ブレイン》の呪文を唱えた時も"); }
 ok(st("裁キノ聖堂 ル・キャッソー", "spell").length === 0 || st("裁キノ聖堂 ル・キャッソー", "spell").every((x) => x.k !== "ask"), "ル・キャッソー：唱えた時には使わない");
+
+// ---- A1-04 ----
+for (const n of ["爆竜 NEX", "バレット・ザ・シルバー", "凶鬼22号 スパキル", "ぽぽどーどー", "「絶対の楯騎士」", "神聖櫃 シューゲイズ"]) ok(st(n, "attack").length && st(n, "creature").length, `${n}：出た時も攻撃する時も`);
+ok(st("凶器の雨", "spell")[0].tapf === "untapped" && !st("凶器の雨", "spell")[0].f.word, "凶器の雨：アンタップされている");
+for (const n of ["奇石マクーロ", "改速 スパナードW"]) ok((st(n, "creature")[1].f.any || []).length === 2, `${n}：どちらかを1枚`);
+ok(st("暗黒貴族ウノドス・トレス", "creature").filter((x) => x.to === "battle").map((x) => x.f.max).join() === "1,2,3", "ウノドス・トレス：コスト1・2・3");
+ok(J(st("赤龍喚士・ソニア", "creature")[0].f) === '{"civ":["闇","火"]}', "ソニア：闇と火のマナ");
+ok(st("ミラクル・ミラダンテ", "creature").some((x) => x.k === "restrict"), "ミラクル・ミラダンテ：相手のコマンドは攻撃できない");
+ok(st("リンクウッドの龍変化！", "spell").some((x) => x.k === "raceadd") && st("暴龍警報", "spell").some((x) => x.k === "raceadd" && x.moved), "種族を追加する");
+ok(st("王・龍覇 グレンモルト「刃」", "creature")[0].options.length === 2, "グレンモルト「刃」：どちらか");
+ok(st("チャケの心意気", "spell").some((x) => x.op === "luT"), "チャケの心意気：攻撃誘導");
+ok(st("ジョジョジョ・マキシマム", "spell")[1].dynPow.b === 1 && st("ジョジョジョ・マキシマム", "spell")[2].kws.length === 1, "ジョジョジョ：追加ブレイク・攻撃中の呪文");
+{ const S = (n) => ({ z: { battle: ["a"], shield: [] }, cards: { a: { up: true, n, c: F(n) } } }); ok(oppShLeaveFa(S("コンゴウノ裁徒"), ["X", null], [null], parseBody).length === 1 && !oppShLeaveFa(S("コンゴウノ裁徒"), ["X", null], ["X"], parseBody).length && lastShieldFa(S("聖霊龍王 バラディオス"), parseBody).length === 1, "相手の表向きのシールド・自分の最後のシールド"); }
+{ const g = [{ id: "g1" }]; const sent = []; const api = { vs: true, isCreature: () => true, s0: { z: { grave: ["a", "b", "c"] }, cards: { a: { n: "A", c: {} }, b: { n: "B", c: {} }, c: { n: "C", c: {} } } }, insert: (x) => { sent.push(x); return []; } }; void g;
+  faRun({ op: "faJean" }, api, () => {}); faAnsRecv({ ans: 2 }); faRun(sent[0][1], api, () => {}); faAnsRecv({ ans: 1 }); faRun(sent[1][1], api, () => {}); ok(J(sent[2][0].only) === '["b","c"]', "【問3】ジーン：相手が2体選ぶ"); 
+  faRun({ op: "faJean" }, api, () => {}); faAnsRecv({ ans: 0 }); faRun(sent[3][1], api, () => {}); ok(sent[4][0].k === "draw", "【問3】ジーン：選ばなければ2枚引く"); }
 
 console.log(ng ? `NG ${ng}件` : "OK fa-test");
 if (ng) process.exit(1);
