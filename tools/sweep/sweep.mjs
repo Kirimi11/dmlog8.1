@@ -82,6 +82,7 @@ const pickFill = (word) => {
   return c ? withText(c.n) : null;
 };
 let HCRC = null;
+let EVOH = null;
 let EVOB = []; // 担当 tsweep（進化）：進化元の候補（同じ種族・文明のクリーチャー） // この点検で使う「ほかのクリーチャー」（なければ自然の文なし） // 手札のクリーチャー（ほかのカードがきっかけの点検で召喚する）
 const klt = mk(FILL[0]); // 光のクリーチャー（与える能力の点検用）
 const reset = async (card, zone, extra = {}) => {
@@ -96,6 +97,7 @@ const reset = async (card, zone, extra = {}) => {
       if (process.env.ONLY === "once" || process.env.ONLY === "more") s.z.hand.push(hcr2);
       if (process.env.ONLY === "evo" && EVOB.length) EVOB.forEach((c0, i) => { const h = base.battle[i]; if (h) s.cards[h] = { ...s.cards[h], n: c0.n, c: c0 }; });
       if (extra && extra.twin) { s.cards[X + "b"] = { ...s.cards[X], id: X + "b" }; s.z.battle.push(X + "b"); } // 同じカードをもう1体（回数はクリーチャー1体ごと）
+      if (EVOH) { s.cards[hcr] = { ...s.cards[hcr], n: EVOH[0].n, c: EVOH[0] }; s.cards[base.battle[0]] = { ...s.cards[base.battle[0]], n: EVOH[1].n, c: EVOH[1] }; } // 12-24 夕方：手札の進化クリーチャーと進化元
       if (HCRC) for (const h of [hcr, hcr2, base.battle[0], base.battle[1]]) s.cards[h] = { ...s.cards[h], n: HCRC.n, c: HCRC };
       // 前のカードで残った数え（このターンの攻撃の数・引いた数・出た数など）を消す：盤面の入れ物を作り直す
       for (const k0 of Object.keys(s)) if (!["cards", "z"].includes(k0)) delete s[k0];
@@ -269,9 +271,9 @@ for (const n of names) {
     }
   }
   // 担当 tsweep（12-24・進化）：同じ種族・文明のクリーチャーをバトルゾーンに置き、進化元を選んで「進化して出す」。ONLY=evo のときだけ
-  if (ONLY === "evo" && /進化/.test(card.t || "")) {
+  if (ONLY === "evo" && /進化|NEO/.test(card.t || "")) {
     const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, "").replace(/^[^、。]{1,12}[−-]/, ""));
-    const exRx = /(?:^|。|[：―−])(?:このクリーチャーが(?:バトルゾーンに)?(?:出た|進化した|進化して出た|召喚によって出た)時|このクリーチャーを(?:バトルゾーンに)?出した時)/;
+    const exRx = /(?:^|。|[：―−])(?:このクリーチャーが、?(?:バトルゾーンに)?(?:出た|進化した|進化して出た|召喚によって出た)時|このクリーチャーを(?:バトルゾーンに)?出した時)/;
     const kwEtb = /^(?:侍流ジェネレート|スリリング・スリー|＜バズレンダ＞)/; // 出た時に働くキーワード（説明の（〜）の中に出た時と書いてある）
     const jdK = /^ジャストダイバー/.test(ls.join("\n").replace(/\n/g, "\n")) || ls.some((l) => /^ジャストダイバー/.test(l));
     const ex = ls.filter((l) => (exRx.test(l) || kwEtb.test(l)) && !/時、かわりに/.test(l)).length + (jdK ? 1 : 0) + (/(?:^|\n)When you put this creature into the battle zone/.test(allTx2(card)) ? 1 : 0);
@@ -292,6 +294,18 @@ for (const n of names) {
     }, "*", ex);
     if (jdK && r.jd && typeof r.t.evoSum === "number") r.t.evoSum += 1;
     void bc; void cc;
+  }
+  // 12-24 夕方：「自分の進化クリーチャーを召喚した時」「〜が進化した時」など：手札の《クリスタル・ランサー》をリキッド・ピープルの上に進化させる
+  if (ONLY === "evo") {
+    const ls2 = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, "").replace(/^[^、。]{1,12}[：−-]/, ""));
+    const wRx = /(?:^|、)(?:各ターン、はじめて)?自分の(?:他の|、)?(?:進化クリーチャー|NEOクリーチャー(?:または進化クリーチャー)?|進化クリーチャーまたは(?:タマシード|ゴッド))(?:を召喚した|を他のクリーチャーの上に置いた|が(?:バトルゾーンに)?出た)時|(?:^|、)(?:自分の)?(?:他の)?(?:[^、。]{0,24})?クリーチャーが進化した時|(?:^|、)進化クリーチャーがバトルゾーンに出た時|バトルゾーンに自分の進化クリーチャー(?:またはゴッド)?を出した時/;
+    const n2 = ls2.filter((l) => wRx.test(l) && !/かわりに|このクリーチャーが進化した時/.test(l)).length;
+    const lp = pickFill("リキッド・ピープル");
+    if ((n2 || process.env.FORCEW) && lp && isCr(card)) {
+      EVOH = [withText("クリスタル・ランサー"), lp];
+      await tryT("evoW", "battle", null, () => S().useCard(hcr, "battle", "creature", { evoDone: true, evo: [base.battle[0]] }), null, async () => { await tick(150); r.evW = ((S().live.current.cards[hcr] || {}).under || []).length; }, "*", n2);
+      EVOH = null;
+    }
   }
   // 担当 tsweep（12-24・革命チェンジ・侵略）：条件に合うクリーチャーで攻撃し、攻撃中に手札のこのカードと入れ替える（重ねる）。ONLY=swap のときだけ
   if (ONLY === "swap") {
