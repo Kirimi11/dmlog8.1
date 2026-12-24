@@ -28,6 +28,7 @@ import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ル�
 import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
+import { tuneFor, loadTune } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
 import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
 import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改善の提案（持ち主だけ） // 担当 cpurl：自己対戦で鍛えるCPU（持ち主だけ）
@@ -16028,6 +16029,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
       })(),
       // 担当 cpurl：CPUのAI（実験機能の端末で「AIを使う」のとき）。判断は r.rlRec に残し、対戦が終わったら学ぶ（vsFinish）
+      ...(cpuFlags().tune ? { tune: r.tune !== undefined ? r.tune : (r.tune = tuneFor(rows.map((x) => x.n))) } : {}), // 担当 cpureal：デッキごとの調整
       ...(cpuMode && rlOpt().on && loadRL() ? { rl: loadRL(), rlRec: r.rlRec || (r.rlRec = []), olethal: (() => { try { return oppLethalNext(ob.filter((x) => !x.nc).map((x) => x.b || 1), s0.z.shield.length, s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length); } catch { return false; } })() } : {}),
     };
   };
@@ -16076,6 +16078,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const kitOn = () => kitOld() || kit2On();
     if (!r.rlInit) {
       r.rlInit = 1;
+      if (cpuFlags().tune) loadTune().then(() => (r.tune = undefined)).catch(() => {});
       ensureRL().catch(() => {}); // 担当 cpurl：端末のモデルがなければ、アプリに入れた重み（public/cpu-model.json）を読む
     }
     try { window.__dmlogCpuZ = { hand: s0.z.hand.length, grave: s0.z.grave.length, at: Date.now() }; } catch { /* ignore */ } // 担当 leftover-c：確かめる用（CPUの本当の手札・墓地の数。画面には出ない）
@@ -17074,7 +17077,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       W.ask++;
       const t0 = Date.now();
       // 本物の処理の先読み（12-24・「改善の提案」で入れた時だけ）：大事な場面は、カードの処理をそのまま動かして比べる。答えがなければ簡単な先読み
-      const real = window.__dmlogReal && realLookWhen(key[0], { q, ctx, s0, used: r.used, lethal: ctx.lethal }) ? window.__dmlogReal({ k: key[0], ids, who: key[0] === "a" ? key.split(":")[1] : null, st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: !!r.charged, used: r.used || [], atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + (key[0] === "a" ? key.split(":")[1] : "")), aim: r.aim || null, ex: r.ex, pol: r.pol }, opp: oppSnap, pool: q.view.opp.pool, known: (q.view.opp.read || {}).known || [], rows: rows.map((x) => ({ n: x.n, q: x.q })) }) : null;
+      const real = window.__dmlogReal && realLookWhen(key[0], { q, ctx, s0, used: r.used, lethal: ctx.lethal }) ? window.__dmlogReal({ k: key[0], ids, who: key[0] === "a" ? key.split(":")[1] : null, st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: key[0] !== "c" && !!r.charged /* マナに置くカードを比べる時は、まだ置いていない */, used: r.used || [], atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + (key[0] === "a" ? key.split(":")[1] : "")), aim: r.aim || null, ex: r.ex, pol: r.pol }, opp: oppSnap, pool: q.view.opp.pool, known: (q.view.opp.read || {}).known || [], rows: rows.map((x) => ({ n: x.n, q: x.q })) }) : null;
       if (real) r.wait = Date.now() + 15000;
       (real ? Promise.all([real.catch(() => null), askLook(q)]).then(([a, b]) => (window.__dmlogAudit ? (window.__dmlogAudit(key[0], labels, a, b, s0.turn), b) : mergeReal(a, b))) : askLook(q))
         .then((a) => ((L.ans[key] = a), a && a.n ? W.ans++ : W.none++, (W.ms += Date.now() - t0)))
@@ -17589,7 +17592,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 sousei2：創世竜が2体いれば、ユーザーの手順のループを先に試す（できない時はすぐ false で、ふだんの順番のまま。マナを置く・手札の使い方は変えない：
     // 2体目を目指す・部品をマナに置かない・スパークをマナに置かない、は測ると勝ちが減ったので入れない）
     if (s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2) plan.unshift(kit2Step);
-    const af = attackFirst(prof, ctx);
+    // 担当 cpureal：相手に「カードを使うと攻撃できなくなる」カード（《天革の騎令嬢 ミラクルステラ》など）がいる時も、先に攻撃する
+    // （前は、とどめがさせるのに先に呪文を唱えて攻撃できなくなり、そのターンを終えて負けていた）
+    const fFirst = cpuFlags().first;
+    const foeLock = !!fFirst && ((oppSnap && oppSnap.battle) || []).some((x) => { const c = x && x.n && !x.sl && oppCard(x.n); return !!c && /相手が[^。\n]{0,25}(?:実行|使|唱え|出)[^。\n]*時[^\n]*攻撃できない/.test(String(c.e || "").normalize("NFKC")); });
+    const af = attackFirst(prof, ctx) || foeLock; // とどめが見えたらいつも先に攻撃、は測ると差がなかった（47勝49敗）ので、止められる時だけ
     if (af) plan.unshift(atkStep);
     else plan.push(atkStep);
     if (plan.some((f) => f())) return;

@@ -4,6 +4,7 @@
 //             ブロック・S・トリガー・待機中の効果を処理する順番・効果で選ぶカード
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
+import { tuneAdd } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { metaUseFx, metaChargeFx, metaTaught, metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { altLine, altAnswer, loadLessons } from "./cpuLesson.js"; // 担当 cpurl：振り返りの「このターンは〜のほうがよくない？」
 import { TEACH_W, leanOf, fromOld, deckFits, HARD, lessonLabel, lessonSub } from "./cpuThink.js"; // 担当 cpurl：教えを目的・理由・場面・例外で持つ
@@ -439,6 +440,7 @@ export function rankCharge(cands, p, turn, ctx = null) {
   // 担当 cpurl：AI（学習したモデル）の点を足す。教えたことが関係する判断では足さない（rlGate）
   // 先読みの計画は自動なので AI の点も足す（計画の点のほうが大きい）。「先を考えて」などと教えて計画を強めたときは足さない
   if (ctx && ctx.rl && cands.length > 1 && !(ctx.plan && ctx.plan.charge && pf.plan > 0) && !rlGate("charge", cands, p, ctx, pf, ex)) rlAdd("charge", res, ctx, (c) => featCharge(c, ctx));
+  if (ctx && ctx.tune) res.forEach((x) => !x.tl && (x.s += tuneAdd(ctx, "c", x.c.n))); // 担当 cpureal：デッキごとの調整（教えのあるカードには足さない）
   return res.sort((a, b) => b.s - a.s);
 }
 // 担当 cpurl：攻撃する確率に AI の点を足す（pr：ふつうの考え方の確率、edge：attackEdge）。
@@ -446,21 +448,21 @@ export function rankCharge(cands, p, turn, ctx = null) {
 export function rlAtk(p, ctx, a, edge, pr) {
   if (!ctx || !ctx.rl || ctx.lethal || pr <= 0 || suicideAtk(ctx, a.p || 0) || rlGate("atk", [], p, ctx)) return { pr };
   const f = featAtk(a, ctx, edge);
-  const d = rlScore(ctx.rl, "atk", f);
+  const d = rlScore(ctx.rl, "atk", f) + tuneAdd(ctx, "g", "atk");
   return { pr: Math.max(0, Math.min(1, pr + d)), f, d };
 }
 // ブロックする確率に AI の点を足す（e：blockEdge）。かならず止める時（とどめ・次がとどめ）・勝てるブロック・教えた方針があるときは足さない
 export function rlBlk(p, ctx, a, e, pr) {
   if (!ctx || !ctx.rl || e >= 1 || (a.bp || 0) > (a.ap || 0) || rlGate("blk", [], p, ctx)) return { pr };
   const f = featBlk(a, ctx);
-  const d = rlScore(ctx.rl, "blk", f);
+  const d = rlScore(ctx.rl, "blk", f) + tuneAdd(ctx, "g", "blk");
   return { pr: Math.max(0, Math.min(1, pr + d)), f, d };
 }
 // クリーチャーを攻撃する確率（プレイヤーのかわりに）に AI の点を足す（t：倒せる相手のクリーチャー、a：攻撃するクリーチャー）
 export function rlAim(p, ctx, t, a, pr) {
   if (!ctx || !ctx.rl || ctx.lethal || rlGate("atk", [], p, ctx)) return { pr };
   const f = featAim(t, a, ctx);
-  const d = rlScore(ctx.rl, "aim", f);
+  const d = rlScore(ctx.rl, "aim", f) + tuneAdd(ctx, "g", "aim");
   return { pr: Math.max(0, Math.min(1, pr + d)), f, d };
 }
 // 担当 cpurl：教えたこと（チャットの方針・カードの指示・覚えた例・お手本・答えた役わり・デッキごとの教え・使う予定のターン）が
@@ -772,6 +774,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   const res = cands.map((c) => ({ c, s: score(c) }));
   // 担当 cpurl：AI の点。計画で今使うカードがあるとき（計画どおり）・教えたことが関係するときは足さない
   if (ctx && ctx.rl && cands.length > 1 && !(planHit.length && pf.plan > 0) && !rlGate("use", cands, p, ctx, pf, ex)) rlAdd("use", res, ctx, (c) => featUse(c, ctx));
+  if (ctx && ctx.tune) res.forEach((x) => !(pf.card || {})[x.c.n] && (x.s += tuneAdd(ctx, "u", x.c.n))); // 担当 cpureal
   return res.reduce((b, x) => (x.s > b.s ? x : b), res[0]).c;
 }
 // このターンに攻撃する回数の目安（覚えていなければ null＝できるだけ攻撃）。相手のデッキタイプ別の記録があればそれを使う
