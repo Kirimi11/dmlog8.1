@@ -40,7 +40,7 @@ export default function CpuReplay({ list, onList, onClose }) {
   };
   const rows = [...list].sort((a, b) => (b.fav || 0) - (a.fav || 0) || b.at - a.at);
   return createPortal(
-    <div data-replay="screen" style={{ position: "fixed", inset: 0, zIndex: 140, background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: `calc(${safe}top, 0px) calc(${safe}right, 0px) calc(${safe}bottom, 0px) calc(${safe}left, 0px)` }}>
+    <div data-replay="screen" style={{ position: "fixed", inset: 0, zIndex: 320 /* 対戦の画面（300）より上 */, fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif", background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: `calc(${safe}top, 0px) calc(${safe}right, 0px) calc(${safe}bottom, 0px) calc(${safe}left, 0px)` }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", flexShrink: 0 }}>
         <button onClick={back} style={btnOf(P)}>{on ? "一覧" : "もどる"}</button>
         <b style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: on ? 12.5 : 17, lineHeight: 1.35, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{on ? `${on.m.me || "あなた"} 対 ${on.m.cpu || "CPU"}` : "リプレイ"}</b>
@@ -104,7 +104,7 @@ function Player({ m, R, db, P }) {
   const s = steps[i], mv = new Set(s.mv), cpu = s.who === "cpu";
   const card = (n) => findCard(db, n);
   const land = size[0] > size[1], W = land ? size[0] * 0.62 : size[0];
-  const ctx = { P, names, card, mv, W, zoom: setZoom, pile: (side, k) => setPile({ side, k }) };
+  const ctx = { P, names, card, mv, W, sh: !land && size[1] < 760, zoom: setZoom, pile: (side, k) => setPile({ side, k }) };
   const say = [...s.say.map((x) => ({ h: x.replace(/^CPU(?:：|の)/, ""), l: [] })), ...thinkText(s.th).filter((x) => !(x.h.startsWith("狙いを決めた") && s.say.some((y) => /狙い/.test(y))))];
   const text = (
     <div data-replay="text" style={{ flex: land ? 1 : "0 0 25%", minHeight: 0, overflowY: "auto", padding: "8px 12px", borderTop: land ? "none" : `1px solid ${P.line}`, background: P.card }}>
@@ -123,7 +123,7 @@ function Player({ m, R, db, P }) {
               {x.aim && <div style={{ fontSize: 12, color: P.sub }}>狙い：{x.aim}</div>}
               {x.l.map((y, q) => (
                 <div key={q} style={{ display: "flex", gap: 8, fontSize: 12.5, fontWeight: y.on ? 800 : 400, color: y.on ? P.text : P.sub }}>
-                  <span style={{ width: 30, flexShrink: 0 }}>{y.on ? "選んだ" : ""}</span><span style={{ flex: 1, minWidth: 0 }}>{y.t}</span><span>勝率{y.r}%</span>
+                  <span style={{ width: 40, flexShrink: 0, whiteSpace: "nowrap" }}>{y.on ? "選んだ" : ""}</span><span style={{ flex: 1, minWidth: 0 }}>{y.t}</span><span>勝率{y.r}%</span>
                 </div>
               ))}
             </div>
@@ -181,7 +181,7 @@ function Card({ ctx, s, side, id, w, bz }) {
 function Half({ ctx, side, s, act, name, low }) {
   const { P, W } = ctx;
   if (!s) return <div style={{ flex: 1 }} />;
-  const n = s.z.battle.length, w = Math.max(38, Math.min(W < 420 ? 58 : 70, Math.floor((W - 24) / Math.max(4, Math.min(7, n))) - 6)), hw = 34;
+  const n = s.z.battle.length, w = Math.max(38, Math.min(ctx.sh ? 44 : W < 420 ? 58 : 70, Math.floor((W - 24) / Math.max(4, Math.min(7, n))) - 6)), hw = 34;
   const chip = (k) => {
     const l = s.z[k], hot = l.some((id) => ctx.mv.has(`${side}:${id}`)), free = k === "mana" ? l.filter((id) => !cardOf(s, id, ctx.names).tap).length : 0;
     return (
@@ -206,14 +206,17 @@ function Half({ ctx, side, s, act, name, low }) {
     </div>
   );
   const bz = (
-    <div data-rz={side + "battle"} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexWrap: "wrap", alignContent: low ? "flex-start" : "flex-end", justifyContent: "center", gap: 6, padding: "5px 8px" }}>
+    <div data-rz={side + "battle"} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column" }}>
+      {/* 下に寄せる時も、入りきらない分は上へ動かして見える */}
+      <div style={{ marginTop: low ? 0 : "auto", display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 6, padding: "5px 8px" }}>
       {s.z.battle.map((id) => <Card key={id} ctx={ctx} s={s} side={side} id={id} w={w} bz />)}
       {mid.length > 0 && (
         <span style={{ display: "flex", gap: 4, alignItems: "center", padding: 4, borderRadius: 8, border: `1px dashed ${HOT}`, flexWrap: "wrap" }}>
           <span style={{ fontSize: 10.5, color: P.sub }}>{s.z.use.length ? "使用中" : "見ている"}</span>
-          {mid.map((id) => <Card key={id} ctx={ctx} s={s} side={side} id={id} w={Math.min(w, 46)} />)}
+          {mid.map((id) => <Card key={id} ctx={ctx} s={s} side={side} id={id} w={Math.min(w, ctx.sh ? 32 : 46)} />)}
         </span>
       )}
+      </div>
     </div>
   );
   return <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{low ? <>{bz}{hand}{head}</> : <>{head}{hand}{bz}</>}</div>;
