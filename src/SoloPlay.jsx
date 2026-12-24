@@ -3533,7 +3533,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           // 離れたカードに、いま使える「出た時」の能力（マナドライブなどの条件を満たすもの）があるときだけ
           const ids = hits.filter((x) => usableCip(n.cards[x].c).length);
           if (ids.length) effs.push(mkEff(w, wc.n, [{ k: "borrow", ref: "list", ids, may: true, f: {}, cond: d.what, src: w, once: d.once ? key : null }], kind));
-        } else if (condOk(d.text) !== false) hits.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), kind, { id: x })));
+        } else if (condOk(d.text) !== false) {
+          // 担当 tsweep（12-24）：「各ターンに1度、自分の〜が離れた（破壊された）時」も1度だけ（前は離れた数だけ誘発していた：セラフ・テンペストℵ・ボルシャック・インフィニティ など）。数えるのはこのカード1体ごと
+          const key = d.once ? `${w}:${n.turn}:${vsTurn === "opp" ? "o" : "m"}:l` : null;
+          if (key && (onceRef.current.has(key) || onceWaiting(key))) return;
+          if (key) onceRef.current.add(key);
+          (key ? hits.slice(0, 1) : hits).forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), kind, { id: x })));
+        }
       });
     });
     // 担当b3：「（他の）クリーチャーが破壊された時」（どちらのクリーチャーでも）・「各ターン、はじめてクリーチャーが破壊された時」（自分のクリーチャーが破壊された分）
@@ -7480,7 +7486,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, d.f.hyperMode && ac.hy ? { ...ac.c, _hy: 1 } : ac.c, "battle")) return;
         if (d.first && (s0.atkN || 0) !== 1 && !(d.abare && s0.atkN === 2 && abare2P1(s0))) return; // 並列 E：ゴリオ・ブゴリ（アバレチェーンは2度目の攻撃でも）
         if (d.once) {
-          if (!d.cond && (s0.atkN || 0) !== 1) return;
+          // 担当 tsweep（12-24）：「各ターンに1度」は、このターンにまだ使っていなければ何度目の攻撃でも使える（前は1度目の攻撃だけ：1度目がほかのクリーチャーだと、あとのドラゴンの攻撃で使えなかった）
           const key = `${w}:${i}:${s0.turn}`;
           if (allyOnceRef.current[key]) return;
           allyOnceRef.current[key] = 1;
@@ -12306,6 +12312,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (x.f && x.f.civThat) x = { ...x, f: { ...x.f, civThat: undefined, civ: x.that != null && s0.cards[x.that] && s0.cards[x.that].c ? civsOf(s0.cards[x.that].c) : ["\u0000"] } }; // 続き15：破壊したクリーチャーと同じ文明（ワルスラ・プリンスS）
     if (x.f && x.f.nameThat) x = { ...x, f: { ...x.f, nameThat: undefined, name: x.that != null && s0.cards[x.that] ? s0.cards[x.that].n : (((fxRef.current && fxRef.current.moved) || []).map((id) => s0.cards[id] && s0.cards[id].n).find(Boolean) || "\u0000") } }; // 303：そのカード（動かしたもの）でも // 259：召喚したクリーチャーと同じ名前
     if (x.f && x.f.nameMoved) { const mid = ((fxRef.current && fxRef.current.moved) || []).find((id) => s0.cards[id]); x = { ...x, f: { ...x.f, nameMoved: undefined, name: mid != null ? s0.cards[mid].n : "\u0000" } }; } // 254：選んだクリーチャーと同じ名前（成長の揺り籠）
+    for (const k of ["civThat", "nameThat", "nameMoved"]) if (y.f && y.f[k] && x.f && !x.f[k]) y = { ...y, f: { ...y.f, [k]: undefined, ...(k === "civThat" ? { civ: x.f.civ } : { name: x.f.name }) } }; // 担当 tsweep（12-24）：上の3つは x を書きかえていたが、返すのは先に写した y なので効いていなかった（サイバー・GG・ハルク「それと同じ名前」で固まった・ワルスラ・プリンスS など）
     if (x.onlyThat) return x.that != null && s0.cards[x.that] && (s0.z[x.from] || []).includes(x.that) ? { ...x, only: [x.that], n: 1 } : (flash(`${x.cond || "そのカード"}：もう${ZN[x.from] || "そのゾーン"}にないので飛ばします`, 2500), null); // 常在2：「そのクリーチャーを自分の墓地から〜」（破壊されたそのクリーチャーだけ）
     if (x.f && x.f.dynPmaxThat) {
       // 常在2：「それよりパワーの小さい相手のクリーチャー」（破壊されたクリーチャーのパワー：メガ・デューバー・ドラゴン）
@@ -14626,12 +14633,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (x.evoOk /* 全カード点検 ga */ || x.faAns /* 全カード点検 fa */ || (x.f && x.f.loose && x.cond && !x.lfc) /* 全カード点検 fc */ || (x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && (x.f.costOppSel || x.f.civOppSel || x.f.pltTapManaW)) /* 続き9・10 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.memoNotRace) || x.onlySrc || (x.f && x.f.movedNames) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
         const y = resolveDyn(x, f);
-        if (!y) {
+        // 担当 tsweep（12-24）：決められないまま同じ手順が返ってくると、ここで止まらずに回り続けて画面が固まった（サイバー・GG・ハルク：破壊されたクリーチャーと同じ名前）。4回で打ち切って飛ばす
+        if (!y || (x.dynTry || 0) >= 4) {
           steps[i] = { ...x, skipped: true };
           i++;
           continue;
         }
-        steps[i] = y;
+        steps[i] = { ...y, dynTry: (x.dynTry || 0) + 1 };
         continue;
       }
       // 担当 silent（ユーザーの依頼 12-21：冥土人形ヴァミリア・バレルなど）：相手のバトルゾーンに選べるカードが1枚もなければ、その手順は飛ばして続き（ハンデスなど）へ進む
@@ -14904,7 +14912,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { live, change, useCard, attack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, onceRef, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist };
+    const o = { live, change, useCard, attack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, onceRef, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
   const fxDo = (ids, cnt, f0) => {
@@ -22321,9 +22329,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </>
                   );
                 })()}
-                {selFrom === "battle" && selCard.up !== false && !sIg(selCard) && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && /(?:^|\n)自分のターン中、呪文を1枚、自分の超次元ゾーンから唱えてもよい/.test(String(selCard.c.e || "").normalize("NFKC")) && (st.z.hyper || []).filter((h) => st.cards[h] && st.cards[h].c && isSpell(st.cards[h].c) && !isCreature(st.cards[h].c)).map((h) => (
+                {selFrom === "battle" && selCard.up !== false && !sIg(selCard) && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && /(?:^|\n)自分のターン中、呪文を1枚、自分の超次元ゾーンから唱えてもよい/.test(String(selCard.c.e || "").normalize("NFKC")) && (st.zsOnce || {})[`giga:${sel}:${selCard.entK || 0}`] !== st.turn /* 担当 tsweep（12-24）：「呪文を1枚」はそのターンに1枚まで（クリーチャー1体ごと） */ && (st.z.hyper || []).filter((h) => st.cards[h] && st.cards[h].c && isSpell(st.cards[h].c) && !isCreature(st.cards[h].c)).map((h) => (
                   // 中途半端の点検 29：《円貫する演官 ギーガ》超次元ゾーンの呪文を唱える（コストは支払う）
-                  <button key={`gg${h}`} onClick={() => { setSel(null); useCard(h, "grave", "spell", { label: "超次元ゾーンから", fromZone: true, zp: true }); }} style={sbtn(true)}>
+                  <button key={`gg${h}`} onClick={() => { const gk = `giga:${sel}:${selCard.entK || 0}`; setSel(null); change(`《${selCard.n}》の能力：超次元ゾーンから呪文を唱える（このターンはもう使えない）`, (s2) => { s2.zsOnce = { ...(s2.zsOnce || {}), [gk]: s2.turn }; }); useCard(h, "grave", "spell", { label: "超次元ゾーンから", fromZone: true, zp: true }); }} style={sbtn(true)}>
                     超次元ゾーンの《{st.cards[h].n}》を唱える（コストを支払う）
                   </button>
                 ))}

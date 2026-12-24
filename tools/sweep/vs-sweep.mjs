@@ -40,7 +40,7 @@ process.on("uncaughtException", (e) => { errs.push(`uncaught(${CUR}): ${String((
 process.on("unhandledRejection", (e) => { L("REJECT", String((e && e.stack) || e).slice(0, 500)); process.exit(3); });
 w.__dmlogSweepOn = true;
 w.__histMax = 4;
-w.HTMLElement.prototype.scrollTo = function () {}; w.scrollTo = () => {};
+w.HTMLElement.prototype.scrollTo = function () {}; w.scrollTo = () => {}; w.confirm = globalThis.confirm = () => false; w.alert = globalThis.alert = () => {}; w.prompt = globalThis.prompt = () => null;
 const { run2 } = await import(process.env.BUNDLE);
 const cards = JSON.parse(fs.readFileSync(path.join(pub, "cards.json"), "utf8"));
 const texts = JSON.parse(fs.readFileSync(path.join(pub, "cards-text.json"), "utf8"));
@@ -95,7 +95,7 @@ const settle = async (o = {}) => {
     if (await press(A.el, /^(?:使わない|宣言しない|閉じる)$/)) did = true;
     if (await press(B.el, /^(?:使わない|宣言しない|閉じる|S・トリガーを使わない)$/)) did = true;
     const busy = btns(A.el).some((t) => WAITRX.test(t)) || btns(B.el).some((t) => WAITRX.test(t)) || SA().fxRef.current || SB().fxRef.current;
-    if (!did && !busy && i > 6) return true;
+    if (!did && !busy && i > (process.env.SLOW ? 14 : 3)) return true;
   }
   return false;
 };
@@ -118,15 +118,15 @@ const lines = (card) => [card.e, ...((card.b || []).map((f) => f.e))].join("\n")
 const T = [
   ["batkW", /バトルに勝った時|バトルの後|バトルする時|バトルが始まった時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", W, { tap: true }); }); const b = await waitSnap(SA, W); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === W))); } }; }],
   ["batkL", /バトルに負けた時|バトルの後|バトルする時|バトルが始まった時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
-  ["unblk", /ブロックされなかった時|ブレイクした時|ブレイクする時|ブレイクするたび|プレイヤーを攻撃した時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, () => {}); await tick(600); return { ...{}, go: () => { SA().attack(X, "player"); } }; }],
+  ["unblk", /ブロックされなかった時|ブレイクした時|ブレイクする時|ブレイクするたび|プレイヤーを攻撃した時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, () => {}); await tick(300); return { ...{}, go: () => { SA().attack(X, "player"); } }; }],
   ["blocked", /ブロックされた時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", BLK); }); await waitSnap(SA, BLK); return { ...{ block: BLK }, go: () => { SA().attack(X, "player"); } }; }],
   ["atkd", /攻撃された時|相手のクリーチャーが攻撃する時|相手のクリーチャーが攻撃した時|バトルする時|バトルの後|バトルに(?:勝|負け)った時|相手のクリーチャーがタップ/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X", { tap: true }); }); await fresh(SA, (p) => { p("battle", ATK); }); const b = await waitSnap(SA, CUR); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "creature", Math.max(0, b.findIndex((x) => x && x.n === CUR))); } }; }],
   ["block", /ブロックした時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); }); await waitSnap(SB, ATK); await tick(400); const a = SA().live.current.z.battle[0]; return { ...{ block: CUR }, go: () => { SA().attack(a, "player"); } }; }],
-  ["oAtkP", /相手のクリーチャーが攻撃する時|相手のクリーチャーが攻撃した時|ブレイクされた時|相手がシールドをブレイクした時|相手のクリーチャーがタップ|相手のクリーチャーが攻撃してブロックされなかった時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); }); await tick(600); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "player"); } }; }],
-  ["oSum", /相手が(?:クリーチャーを)?召喚した時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(600); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "battle", "creature"); } }; }],
-  ["oPut", /召喚以外の方法で|コストを支払わずに(?:バトルゾーンに)?出た時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(600); const h = SA().live.current.z.hand[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(h, { to: "battle", from: "hand" })); } }; }],
-  ["oSpell", /相手が呪文を唱えた時|相手が(?:クリーチャーを召喚した時)?または呪文を唱えた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", SPL); }); await tick(600); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "grave", "spell"); } }; }],
-  ["oDraw", /相手が(?:カードを)?引いた時|相手がカードを引くたび/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, () => {}); await tick(600); return { ...{}, go: () => { SA().draw(1); } }; }],
+  ["oAtkP", /相手のクリーチャーが攻撃する時|相手のクリーチャーが攻撃した時|ブレイクされた時|相手がシールドをブレイクした時|相手のクリーチャーがタップ|相手のクリーチャーが攻撃してブロックされなかった時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); }); await tick(300); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "player"); } }; }],
+  ["oSum", /相手が(?:クリーチャーを)?召喚した時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(300); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "battle", "creature"); } }; }],
+  ["oPut", /召喚以外の方法で|コストを支払わずに(?:バトルゾーンに)?出た時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(300); const h = SA().live.current.z.hand[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(h, { to: "battle", from: "hand" })); } }; }],
+  ["oSpell", /相手が呪文を唱えた時|相手が(?:クリーチャーを召喚した時)?または呪文を唱えた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", SPL); }); await tick(300); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "grave", "spell"); } }; }],
+  ["oDraw", /相手が(?:カードを)?引いた時|相手がカードを引くたび/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, () => {}); await tick(300); return { ...{}, go: () => { SA().draw(1); } }; }],
   ["oDes", /相手のクリーチャーが破壊された時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); p("battle", W); }); await fresh(SB, (p) => { p("battle", "__X"); p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
 ];
 const names = process.env.NAMESFILE ? JSON.parse(fs.readFileSync(process.env.NAMESFILE, "utf8")) : String(process.env.NAMES || "").split(",").filter(Boolean);
@@ -137,7 +137,7 @@ for (const n of names.slice(FROM, TO)) {
   CUR = n; const card = withText(n); if (!card) continue;
   const ls = lines(card); const r = { n, t: {}, e: {} };
   for (const [key, rx, side, run] of T) {
-    const ex = ls.filter((l) => rx.test(l)).length; if (!ex) continue;
+    const ex = ls.filter((l) => rx.test(l) && !/かわりに/.test(l)).length; if (!ex) continue;
     if (key === "block" && !/ブロッカー/.test(ls.join("\n"))) { r.t[key] = "noblocker"; continue; }
     X = `x${++XN}`;
     // fresh の "__X" をこのカードにする
@@ -154,8 +154,9 @@ for (const n of names.slice(FROM, TO)) {
       w.__dmlogVsMsgs = [];
       o.go();
       const ok = await settle(o);
-      await tick(300);
+      await tick(150);
       r.e[key] = ex; r.t[key] = count();
+      { const L0 = (side === "A" ? SA : SB)().live.current; const zn = Object.keys(L0.z).find((z) => L0.z[z].includes(X)) || "gone"; (r.z = r.z || {})[key] = zn + (L0.cards[X] && L0.cards[X].tap ? ":tap" : ""); }
       if (process.env.LOGS) (r.l = r.l || {})[key] = [(w.__dmlogSweepLog || []).map((e) => `${e.src === X ? "X" : e.src}:${e.kind}:${(e.name || "").slice(0, 8)}`), SA().hist.entries.slice(-6).map((e) => e.label.slice(0, 70)), SB().hist.entries.slice(-6).map((e) => e.label.slice(0, 70)), w.__dmlogVsMsgs, (() => { try { const e = (side === "A" ? SA : SB)().effFor(X, "unblk"); return e ? e.steps.map((y) => y.k) : null; } catch (er) { return String(er.message); } })(), (side === "A" ? SA : SB)().live.current.z.battle];
       if (!ok && !(await drain())) (r.stuck = r.stuck || {})[key] = [...btns(A.el).slice(-6), "/", ...btns(B.el).slice(-6)];
       if (errs.length > ee) r.t[key] = `err:${errs.slice(ee, ee + 1).join("").slice(0, 160)}`;

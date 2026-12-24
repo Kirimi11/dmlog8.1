@@ -64,13 +64,15 @@ for (let i = 0; i < 2; i++) base.grave.push(mk(FILL[i]));
 for (let i = 0; i < 2; i++) base.battle.push(mk(FILL[i + 2], { bt: 1 }));
 const spellId = mk(SPELL);
 const hcr = mk(FILL[4]);
+const hcr2 = mk(FILL[4]); // 担当 tsweep（12-24・回数の点検）：2体目に召喚するクリーチャー
 // 担当 tsweep：「自分のドラゴンが出た時」などの点検用に、その言葉に合うクリーチャー（文のないものを先に）を選ぶ
 const CIVS = ["光", "水", "闇", "火", "自然"];
 const pickFill = (word) => {
   const w0 = String(word || "").replace(/・クリーチャー$/, "");
   const cand = list.filter((c) => /クリーチャー/.test(c.t || "") && !/進化|サイキック|GR|ドラグハート|NEO/.test(c.t || "") && !c.b);
   const civ = CIVS.find((v) => new RegExp(`^${v}の(?:クリーチャー)?$`).test(w0));
-  const fit = (c) => (w0 === "多色クリーチャー" ? (c.c || []).length > 1 : civ ? (c.c || []).length === 1 && c.c[0] === civ : (c.r || []).some((r) => r.includes(w0)));
+  const cm = w0.match(/^(コスト|パワー)(\d+)以上のクリーチャー$/);
+  const fit = (c) => (cm ? +((cm[1] === "コスト" ? c.k : c.p) || 0) >= +cm[2] : w0 === "多色クリーチャー" ? (c.c || []).length > 1 : civ ? (c.c || []).length === 1 && c.c[0] === civ : (c.r || []).some((r) => r.includes(w0)));
   const hits = cand.filter(fit);
   const plain = hits.filter((c) => !String((texts[c.n] || [""])[0]).trim());
   const c = plain[0] || hits.find((c) => !/出た時|破壊|攻撃する時|離れた時/.test(String((texts[c.n] || [""])[0]))) || null;
@@ -87,7 +89,9 @@ const reset = async (card, zone, extra = {}) => {
       if (zone === "deckTop") s.z.deck.unshift(X);
       else if (zone) s.z[zone].push(X);
       s.z.hand.push(spellId, hcr);
-      if (HCRC) { s.cards[hcr] = { ...s.cards[hcr], n: HCRC.n, c: HCRC }; s.cards[base.battle[0]] = { ...s.cards[base.battle[0]], n: HCRC.n, c: HCRC }; }
+      if (process.env.ONLY === "once") s.z.hand.push(hcr2);
+      if (extra && extra.twin) { s.cards[X + "b"] = { ...s.cards[X], id: X + "b" }; s.z.battle.push(X + "b"); } // 同じカードをもう1体（回数はクリーチャー1体ごと）
+      if (HCRC) for (const h of [hcr, hcr2, base.battle[0], base.battle[1]]) s.cards[h] = { ...s.cards[h], n: HCRC.n, c: HCRC };
       // 前のカードで残った数え（このターンの攻撃の数・引いた数・出た数など）を消す：盤面の入れ物を作り直す
       for (const k0 of Object.keys(s)) if (!["cards", "z"].includes(k0)) delete s[k0];
       Object.assign(s, { turn: 3, first: true, lookFrom: null, lookUp: true, opp: 5, win: 0, tmp: [], atk: null, oppAtk: null });
@@ -96,11 +100,11 @@ const reset = async (card, zone, extra = {}) => {
   });
   await act(async () => { S().setF(null); });
   // 盤面を作り直したこと自体で「出た時」などが働き、「各ターンに1度」を使ってしまうので、その記録と待ちの効果を消す
-  try { S().onceRef.current.clear(); S().pendRef.current = []; } catch { /* なし */ }
+  try { S().onceRef.current.clear(); S().pendRef.current = []; if (S().allyOnceRef) S().allyOnceRef.current = {}; } catch { /* なし */ }
   w.__dmlogSweepLog = [];
   w.__dmlogSweepSeen = new Set();
 };
-const count = (mode) => (w.__dmlogSweepLog || []).filter((e) => e.src === X && (!mode || mode === "*" || e.kind === mode)).length;
+const count = (mode) => (w.__dmlogSweepLog || []).filter((e) => (e.src === X || e.src === X + "b") && (!mode || mode === "*" || e.kind === mode)).length;
 const FROM = +(process.env.FROM || 0), TO = +(process.env.TO || 1e9);
 const names = (process.env.NAMES ? process.env.NAMES.split(",") : JSON.parse(fs.readFileSync(process.env.NAMESFILE || path.join(REPO, "tools/sweep/names.json"), "utf8"))).slice(FROM, TO);
 const out = fs.createWriteStream(process.env.OUT || "/tmp/sweep.jsonl");
@@ -118,7 +122,7 @@ for (const n of names) {
   const LOGS = {};
   const e0 = errs.length;
   const has = (mode) => { try { return S().abilParts(X, mode).length > 0; } catch (e) { return false; } };
-  const tryT = async (key, zone, mode, fn, extra, after, cmode, expO) => {
+  const tryT = async (key, zone, mode, fn, extra, after, cmode, expO) => { if (process.env.TK) fs.appendFileSync(process.env.TK, `${card.n} ${key}\n`);
     try {
       await reset(card, zone, extra);
       if (mode && !has(mode)) return;
@@ -203,22 +207,22 @@ for (const n of names) {
   // ターンの終わり・はじめ（自分のターン）：場にいるこのカードの「自分のターンの終わりに」「自分のターンのはじめに」
   const allTx = [card, ...(card.b || [])].map((f) => f.e || "").join("\n");
   const turnEnd = /(?:^|\n)(?:[^\n。]{0,12}、)?(?:各ターンの終わりに|自分のターンの終わりに|ターンの終わりに)/.test(allTx), turnStart = /(?:^|\n)(?:[^\n。]{0,12}、)?(?:各ターンのはじめに|自分のターンのはじめに|ターンのはじめに)/.test(allTx);
-  if (isCr(card) && (turnEnd || turnStart) && ONLY !== "more") {
+  if (isCr(card) && (turnEnd || turnStart) && !ONLY) {
     const nl = (re) => allTx.split("\n").map((l) => l.replace(/^[^、。\s]{1,8}[−-]/, "")).filter((l) => re.test(l) && !/アンタップしない|アンタップされない|アンタップできない/.test(l)).length; // 「覚醒−」なども数える。「アンタップしない」は誘発ではない
     if (turnEnd) await tryT("tend", "battle", null, () => S().endTurn(), null, null, "*", nl(/^(?:[^。]{0,12}、)?(?:各ターンの終わりに|自分のターンの終わりに|ターンの終わりに)/));
     await tick(800); // ターンの終わりのあとの自動の進み（次のターンのドローなど）が終わるのを待ってから盤面を作り直す
     if (turnStart) await tryT("tstart", "battle", null, () => S().nextTurn(), null, null, "*", nl(/^(?:[^。]{0,12}、)?(?:各ターンのはじめに|自分のターンのはじめに|ターンのはじめに)/));
   }
-  if (isCr(card) && (turnEnd || turnStart) && ONLY !== "more") await tick(800);
+  if (isCr(card) && (turnEnd || turnStart) && !ONLY) await tick(800);
   // 担当 tsweep（12-24 足した型）：ほかのカードがきっかけ・引いた時・場以外に置かれた時・シールドを離れた時・タップした時。ONLY=more のときだけ
   if (ONLY === "more") {
     const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, "")); // 説明の（〜）は除く
     const nm = (re) => ls.filter((l) => re.test(l) && !/相手の|相手が/.test(l.split(re)[0] || "")).length;
     // 主語が「自分の（他の）〜」：クリーチャー以外（ドラゴン・水のクリーチャー・多色クリーチャーなど）は、合うクリーチャーを選んで使う
-    const SUBJ = ls.map((l) => (l.match(/(?:^|、)(?:各ターン(?:に[1一]度)?、)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
+    const SUBJ = ls.map((l) => (l.match(/(?:^|、)(?:各ターン(?:に[1一]度)?、)?(?:このクリーチャー、?または)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
     HCRC = SUBJ ? pickFill(SUBJ) : null;
     if (SUBJ && !HCRC) r.t.filler = "untest";
-    const OWN = HCRC ? `自分の(?:他の)?(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "自分の(?:他の)?クリーチャー";
+    const OWN = HCRC ? `(?:このクリーチャー、?または)?自分の(?:他の)?(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:このクリーチャー、?または)?自分の(?:他の)?クリーチャー";
     const ev = [
       ["oSummon", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が(?:バトルゾーンに)?出た時`), "battle", () => S().useCard(hcr, "battle", "creature")],
       ["oDestroy", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が破壊された時`), "battle", () => S().change("点検：ほかのクリーチャーを破壊", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== base.battle[0]); s2.z.grave.push(base.battle[0]); })],
@@ -231,6 +235,43 @@ for (const n of names) {
       ["tapped", /このクリーチャーが(?:タップした|タップされた)時/, "battle", () => S().attack(X, "player")], // 攻撃でタップした時（手でタップしたのは誘発させない作り）
     ];
     for (const [key, re, zone, fn] of ev) { const n0 = nm(re); if (n0 && (zone !== "battle" || isCr(card) || /タマシード/.test(card.t || ""))) await tryT(key, zone, null, fn, null, null, "*", n0); }
+  }
+  // 担当 tsweep（12-24・回数の点検）：「各ターン（に）1度、〜時」を同じターンに2回起こして1回だけか・同じカードがもう1体いればそれぞれ1回か・次のターンにまた使えるか。ONLY=once のときだけ
+  if (ONLY === "once") {
+    const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, ""));
+    const SUBJ = ls.map((l) => (l.match(/各ターン(?:に)?[1一]度、(?:このクリーチャー、?または)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
+    HCRC = SUBJ ? pickFill(SUBJ) : null;
+    if (SUBJ && !HCRC) r.t.filler = "untest";
+    const OWN = HCRC ? `(?:このクリーチャー、?または)?自分の(?:他の)?(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:このクリーチャー、?または)?自分の(?:他の)?クリーチャー";
+    const b0 = base.battle[0], b1 = base.battle[1];
+    const mv = (id, to) => () => S().change("点検：ほかのクリーチャーを動かす", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== id); s2.z[to].push(id); });
+    const ev = [
+      ["once:enter", new RegExp(`各ターン(?:に)?[1一]度、${OWN}が(?:バトルゾーンに)?出た時`), () => S().useCard(hcr, "battle", "creature"), () => S().useCard(hcr2, "battle", "creature")],
+      ["once:destroy", new RegExp(`各ターン(?:に)?[1一]度、${OWN}が破壊された時`), mv(b0, "grave"), mv(b1, "grave")],
+      ["once:leave", new RegExp(`各ターン(?:に)?[1一]度、${OWN}が(?:バトルゾーンを)?離れた時`), mv(b0, "hand"), mv(b1, "hand")],
+      ["once:attack", new RegExp(`各ターン(?:に)?[1一]度、${OWN}が攻撃する時`), () => S().attack(b0, "player"), () => S().attack(b1, "player")],
+    ];
+    if (!SUBJ || HCRC) for (const [key, re, f1, f2] of ev) {
+      const n0 = ls.filter((l) => re.test(l)).length; if (!n0 || !(isCr(card) || /タマシード|フィールド|城/.test(card.t || ""))) continue;
+      // 同じターンに2回：1回だけ
+      await tryT(key, "battle", null, () => f1(), null, async () => { await tick(200); S().clearUI(); if (S().fxRef.current) S().fxStop(); await tick(100); f2(); await tick(250); }, "*", n0);
+      // 同じカードがもう1体：それぞれ1回
+      await tryT(key + ":twin", "battle", null, () => f1(), { twin: 1 }, null, "*", n0 * 2);
+    }
+  }
+  // 担当 tsweep（12-24 残りの型）：クリーチャー以外の置くカードが出た時・クロスギア／ドラグハートを付けたクリーチャーが攻撃する時・オーラを付けた時。ONLY=rest のときだけ
+  if (ONLY === "rest") {
+    const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, ""));
+    const nm = (re) => ls.filter((l) => re.test(l) && !/かわりに/.test(l)).length;
+    const host = base.battle[0];
+    const ndRx = /(?:^|、)(?:この(?:ドラグハート|フィールド|タマシード|D2フィールド|カード|城|キング・セル|オーラ)|これ)が(?:バトルゾーンに)?出た時/;
+    if (!isCr(card) && nm(ndRx)) await tryT("ndPut", "hand", null, () => { const ef = S().selfPutOut(X, { to: "battle", from: "hand" }); S().queue(ef); }, null, null, "*", nm(ndRx));
+    const cxRx = /(?:^|、)これを(?:クロス|装備)したクリーチャーが攻撃する時/;
+    if (nm(cxRx)) await tryT("crossAtk", "battle", null, () => S().attack(host, "player"), { cross: host }, null, "*", nm(cxRx));
+    const auAtk = /(?:^|、)これを付けたクリーチャーが攻撃する時/;
+    if (nm(auAtk)) await tryT("auraAtk", "battle", null, () => S().attack(host, "player"), { aura: host }, null, "*", nm(auAtk));
+    const auRx = /(?:^|、)(?:これ|このオーラ)を(?:自分の)?クリーチャーに付けた時/;
+    if (nm(auRx)) await tryT("auraOn", "hand", null, () => S().queue(S().auraAttach([X], host)), null, null, "*", nm(auRx));
   }
   if (!ONLY && isSp(card)) { await tryT("spell", "hand", "spell", () => S().useCard(X, "grave", "spell")); await tryT("mekSpell", "deckTop", "spell", mek("cast"), null, pickX); }
   if (!ONLY && lowSp) { await tryT("spell2", "hand", null, () => S().useCard(X, "grave", "spell", { side: true }), null, null, "spell"); await tryT("mekSpell2", "deckTop", null, mek("cast"), null, pickX, "spell"); }
