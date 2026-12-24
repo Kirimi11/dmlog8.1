@@ -30,7 +30,7 @@ const step = (s, x) => {
   let n = 0;
   let stop = null;
   while (n++ < 200) {
-    const x = kitNext(s);
+    const x = kitNext({ ...s, allowRepeat: true });
     if (!x || x.stop) { stop = x && x.stop; break; }
     if (x.start) { s.kit.lastFree = x.free; s.kit.lastOpp = x.opp; }
     if (x.why === "reset") s.kit.cycles++;
@@ -53,7 +53,7 @@ const step = (s, x) => {
   let n = 0;
   let stop = null;
   while (n++ < 200) {
-    const x = kitNext(s);
+    const x = kitNext({ ...s, allowRepeat: true });
     if (!x || x.stop) { stop = x && x.stop; break; }
     if (x.start) { s.kit.lastFree = x.free; s.kit.lastOpp = x.opp; }
     if (x.why === "reset") s.kit.cycles++;
@@ -68,14 +68,14 @@ const step = (s, x) => {
 {
   const s = mk();
   s.m = s.m.filter((y) => y.n !== KIT.reset);
-  ok(kitNext(s) === null, "トラップがなければループしない");
+  ok(kitNext({ ...s, allowRepeat: true }) === null, "トラップがなければループしない");
 }
 // 下に何もない時はトラップを実行しない（創世竜そのものがマナへ行くので）
 {
   const s = mk();
   s.m = s.m.filter((y) => y.n !== KIT.untap && y.n !== KIT.bounce);
   s.b[0].under = [];
-  ok(kitNext(s) === null, "下にカードがない時はトラップを実行しない");
+  ok(kitNext({ ...s, allowRepeat: true }) === null, "下にカードがない時はトラップを実行しない");
 }
 // 戻せない相手のカード（戻しても減らない）：1周でやめる
 {
@@ -83,7 +83,7 @@ const step = (s, x) => {
   s.opp = 1;
   let n = 0, stop = null;
   while (n++ < 200) {
-    const x = kitNext(s);
+    const x = kitNext({ ...s, allowRepeat: true });
     if (!x || x.stop) { stop = x && x.stop; break; }
     if (x.start) { s.kit.lastFree = x.free; s.kit.lastOpp = x.opp; }
     if (x.why === "reset") s.kit.cycles++;
@@ -94,4 +94,10 @@ const step = (s, x) => {
 // 誘発の順番：下に置くが先
 ok(kitWaitRank({ steps: [{ k: "tuck" }] }) < kitWaitRank({ kind: "creature", steps: [{ k: "pick" }] }), "下に置くのが出た時より先");
 console.log(ng ? `NG ${ng}` : "ALL OK");
+// 担当 untaploop：創世竜1体につき各ターン1つまでの決まりでは成り立たないので、ふだん（allowRepeat なし）は狙わない
+{
+  const { kitNext: kn } = await import(new URL("../src/cpuLoopKit.js", import.meta.url).href);
+  ok(kn({ b: [{ id: 1, n: "創世竜 Drache der'Zen", under: [] }], m: [{ id: 2, n: "轟廻！グランドスラム・スコーピオン" }, { id: 3, n: "トラップの地版" }], opp: 2 }) === null, "ふだんはトラップの組を狙わない（創世竜1体につき各ターン1つまで）");
+}
 process.exit(ng ? 1 : 0);
+

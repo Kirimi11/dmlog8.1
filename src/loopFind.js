@@ -155,12 +155,14 @@ export function findCycle(snaps, labels, acts, opt = {}) {
     const oppD = (b.opp || 0) - (a.opp || 0);
     const nActs = (acts || []).filter((x) => x.q > a.q && x.q <= b.q).length;
     const oppE = (b.oe || 0) - (a.oe || 0); // 担当 marshal：一人回しで省いた相手への効果（ゼノミックナウの「各プレイヤーは…破壊」の相手の分など）
+    // 担当 untaploop（2026-12-24）：タップの違いだけの盤面で、アンタップしているマナが増える（スコーピオン＋アトランティスなど）も「増えた」に数える
+    const untap = untapGain(loose, a.res, b.res);
     // 何も増えないくり返しは知らせない（ふつうの操作で出ないように。増えないループは前のやり方＝2周で見つける）
-    if (!gain.length && !oppD && !nActs && !oppE) continue;
+    if (!gain.length && !oppD && !nActs && !oppE && !untap) continue;
     // いくつも当てはまるときは、増えた数がいちばん少ない（＝本当の1周の）ものにする。同じなら近いほう
-    const size = gain.reduce((t, x) => t + x.n, 0) + Math.abs(oppD) + nActs + oppE;
+    const size = gain.reduce((t, x) => t + x.n, 0) + Math.abs(oppD) + nActs + oppE + untap;
     const res = loose ? { ...loopResOk(a.res, b.res), loose: true } : null; // 担当 silent
-    if (!best || size < best.size) best = { i, j, gain, oppD, nActs, oppE, labels: between, size, res };
+    if (!best || size < best.size) best = { i, j, gain, oppD, nActs, oppE, untap, labels: between, size, res };
   }
   return best;
 }
@@ -179,9 +181,46 @@ export function manualCycle(a, b, labels, acts) {
     oppD: (b.opp || 0) - (a.opp || 0),
     nActs: (acts || []).filter((x) => x.q > a.q && x.q <= b.q).length,
     oppE: (b.oe || 0) - (a.oe || 0),
+    untap: untapGain(loose, a.res, b.res), // 担当 untaploop
     labels: between,
   };
 }
+
+// ───────── 担当 untaploop（2026-12-24 ユーザー「グランドスラムスコーピオンとアトランティスのビジョンのマナアンタップループがループとして処理ができていない。
+// 最終的に青1マナをタップしてアトランティスのビジョンで手札に戻した状態を最終盤面にするため、最後にタップした状態にする青マナを1枚選択してループを証明する形にしたい」）─────────
+// 1周でアンタップしているマナが何枚増えるか（タップの違いだけの盤面のときだけ）
+export function untapGain(loose, ra, rb) {
+  if (!loose || !ra || !rb) return 0;
+  return Math.max(0, (rb.mana || 0) - (ra.mana || 0));
+}
+// 最後にタップで残すマナの候補：1周の最後に使ったカードの文明を出せるマナ（なければマナすべて）。
+// mana：[id]、civsOf(id) → 文明の配列、need：最後に使ったカードの文明の配列
+export function untapKeepCands(mana, civsOf, need) {
+  const all = mana || [];
+  if (!need || !need.length) return all;
+  const c = all.filter((id) => (civsOf(id) || []).some((v) => need.includes(v)));
+  return c.length ? c : all;
+}
+// 1周の操作のログから、最後に使ったカードの名前（「《A》を使う」「《A》を出す」など）
+export function lastUsedName(labels) {
+  for (let i = (labels || []).length - 1; i >= 0; i--) {
+    const l = String(labels[i]);
+    if (!isUse(l)) continue;
+    const m = l.match(/《([^》]+)》/);
+    if (m) return m[1];
+  }
+  return "";
+}
+// 最終盤面：マナをすべてアンタップし、keep だけタップする（s をそのまま書きかえる）。くり返した周の数 = 残りのタップしたマナ ÷ 1周で増える枚数（切り上げ）
+export function untapFinish(s, keep) {
+  const tapped = (s.z.mana || []).filter((id) => s.cards[id] && s.cards[id].tap && id !== keep).length;
+  (s.z.mana || []).forEach((id) => {
+    if (!s.cards[id]) return;
+    s.cards[id] = { ...s.cards[id], tap: id === keep };
+  });
+  return tapped;
+}
+export const untapMore = (tapped, per) => (per > 0 ? Math.ceil(Math.max(0, tapped) / per) : 0);
 
 // 残りの回数：合計 times 回のうち、もう done 周したぶんを引く（LOOP_MAX 回まで）
 export function loopMore(times, done) {
@@ -219,6 +258,7 @@ export function cycleText(c) {
   const na = (c.acts || []).length || c.nActs || 0;
   if (na) out.push(`相手への効果${na}つ`);
   else if (c.oppE) out.push(`相手への効果${c.oppE}つ`);
+  if (c.untap) out.push(`アンタップしているマナ+${c.untap}`); // 担当 untaploop
   const base = out.join("、") || "盤面は変わらない";
   // 担当 silent：タップの違いを見ないループの成立
   if (c.res && c.res.loose) return base + (c.res.ok ? "（マナ・カードのタップは1周ごとに戻るので、ループは成立）" : `（${c.res.why}）`);
