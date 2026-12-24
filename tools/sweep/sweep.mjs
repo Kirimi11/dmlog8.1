@@ -59,7 +59,7 @@ const mk = (n, extra = {}) => { const id = `f${k++}`; fill[id] = { id, n, c: wit
 const base = { deck: [], hand: [], battle: [], mana: [], shield: [], grave: [], hyper: [], gr: [], look: [], use: [], abyss: [] };
 for (let i = 0; i < 20; i++) base.deck.push(mk(FILL[i % 5], { up: false }));
 for (let i = 0; i < 12; i++) base.mana.push(mk(FILL[i % 5]));
-for (let i = 0; i < 5; i++) base.shield.push(mk(FILL[i % 5], { up: false }));
+for (let i = 0; i < +(process.env.SHIELDS || 5); i++) base.shield.push(mk(FILL[i % 5], { up: false }));
 for (let i = 0; i < 2; i++) base.grave.push(mk(FILL[i]));
 for (let i = 0; i < 2; i++) base.battle.push(mk(FILL[i + 2], { bt: 1 }));
 const spellId = mk(SPELL);
@@ -155,7 +155,7 @@ for (const n of names) {
   // 与える能力（流星アーシュの型）：場のこのカードが「シールドゾーンにある〜に「S・トリガー」「G・ストライク」を与える」。ブレイクされたカードで宣言の画面に出るか
   const gx = String([card, ...(card.b || [])].map((f) => f.e || "").join("\n")).match(/(?:自分の)?シールドゾーンにある([^。「」]{0,30}?)(?:すべて)?に、?「(S・トリガー|G・ストライク)」を与える/);
   const gcond = gx && /(?:ば|間|中|なら|まで)、[^。\n]*$/.test(String([card, ...(card.b || [])].map((f) => f.e || "").join("\n")).slice(0, gx.index).split("\n").pop());
-  if (ONLY) { /* 与える能力は飛ばす */ } else if (gx && gcond) r.t.grant = "cond";
+  if (ONLY) { /* 与える能力は飛ばす */ } else if (gx && gcond && !process.env.GRANTALL) r.t.grant = "cond";
   else if (gx) {
     const self = /^この(?:クリーチャー|呪文|カード)$/.test(gx[1]);
     const tgt = self ? X : /^カード$/.test(gx[1]) ? base.battle[0] : /^呪文$/.test(gx[1]) ? spellId : /^光のコスト\d+以下のクリーチャー$/.test(gx[1]) ? klt : /^コスト\d+以下の(?:クリーチャー)?$|^クリーチャー$/.test(gx[1]) ? base.battle[0] : null;

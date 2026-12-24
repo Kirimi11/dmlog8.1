@@ -15540,7 +15540,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m) return matchCond(parseCond(m[1]), c.c);
         // 「自分のシールドゾーンにあるコスト9以下の、呪文またはナイト・カードすべてに「S・トリガー」を与える」（～そして覚醒へ…～）
         m = l.match(/自分のシールドゾーンにある(.+?)すべてに「S・トリガー」を与える/);
-        if (m && !/表向き|このカード|この呪文|このクリーチャー/.test(m[1])) return matchCond(parseCond(m[1]), c.c);
+        if (m && !/表向き|このカード|この呪文|このクリーチャー/.test(m[1])) {
+          // 担当 tsweep（12-24）：前の条件（革命2「自分のシールドが2つ以下なら」・「〜あれば」など）を見ていなかった（シールドが5つでも与えていた：レオなど）
+          const pre = l.slice(0, l.indexOf("自分のシールドゾーンにある")).replace(/、$/, "");
+          if (pre && /(?:なら|あれば|いれば)$/.test(pre)) { const pc = parseIf(pre.replace(/(?:なら|あれば|いれば)$/, "")); if (pc && ifOk(pc, s0, { src: b }) === false) return false; }
+          return matchCond(parseCond(m[1]), c.c);
+        }
         if (/手札に加える自分の表向きのシールドカードすべてに「S・トリガー」を与える/.test(l)) {
           if (/^レインボーナス/.test(bc.c.e.split("\n").find((x) => x.includes("S・トリガー」を与える")) || "")) return up && s0.z.battle.some((o) => s0.cards[o].up && (s0.cards[o].c.c || []).length > 1 && isCreature(s0.cards[o].c));
           return up;
