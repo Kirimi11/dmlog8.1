@@ -90,7 +90,7 @@ import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
-import { outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, blMarkGC, mdTurnGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
+import { outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, blMarkGC, mdTurnGC, castHandGC, anyDesGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
@@ -7702,6 +7702,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const hit = d.destroy === "エレメント" || (d.destroy === "クリーチャー" && (!oc || isCreature(oc)));
           if (hit) effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
         });
+        if (x.from === "battle" && (!oc || isCreature(oc))) anyDesGC(wc.c, leaveWatchers(wc.c), oc ? parseInt(String(oc.p || ""), 10) : null).forEach((st) => effs.push(mkEff(w, wc.n, st.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }))); // 全カード点検 gc
         // 担当b3：「（他の）クリーチャーが破壊された時」「各ターン、はじめて（相手の）クリーチャーが破壊された時」（相手のクリーチャーが破壊された分）
         if (x.from === "battle" && (!oc || isCreature(oc)))
           destroyWatchersB3(wc.c).forEach((d, i) => {
@@ -11839,7 +11840,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!opt.auto) return;
     const s0 = live.current;
     if (magPaidRef.current !== sid && s0.cards[sid]) queue(magEffs([{ id: sid, k: "spell" }], s0)); // 担当 magnum：タップせずに唱えた
-    queue([...s0.z.battle.filter((b) => s0.cards[b].up !== false && !["hand", "grave"].includes(trigZone(s0.cards[b].c, "castme"))), ...["hand", "grave"].flatMap((z) => s0.z[z].filter((b) => s0.cards[b].c && trigZone(s0.cards[b].c, "castme") === z)) /* 全カード点検 gc：墓地・手札で働くもの（堕魔 ヴァイプシュ・ペッパー） */].filter((b) => b !== sid).map((b) => effFor(b, "castme")).filter(Boolean).map((e) => (e.steps ? { ...e, steps: e.steps.map((y) => (y.that == null ? { ...y, that: sid } : y)) } : e))); // 289：「それ」＝唱えた呪文
+    queue([...s0.z.battle.filter((b) => s0.cards[b].up !== false && !["hand", "grave"].includes(trigZone(s0.cards[b].c, "castme"))), ...["hand", "grave"].flatMap((z) => s0.z[z].filter((b) => s0.cards[b].c && trigZone(s0.cards[b].c, "castme") === z)) /* 全カード点検 gc：墓地・手札で働くもの（堕魔 ヴァイプシュ・ペッパー） */].filter((b) => b !== sid && !castHandGC(s0.cards[b].c, s0.cards[sid] && s0.cards[sid].uFrom) /* 全カード点検 gc */).map((b) => effFor(b, "castme")).filter(Boolean).map((e) => (e.steps ? { ...e, steps: e.steps.map((y) => (y.that == null ? { ...y, that: sid } : y)) } : e))); // 289：「それ」＝唱えた呪文
     if (s0.cards[sid]) s5Q(s5Mk(s5Use(s0, { who: "me", id: sid, c: s0.cards[sid].c, spell: true, fromHand: s0.cards[sid].uFrom ? s0.cards[sid].uFrom === "hand" : undefined, from: s0.cards[sid].uFrom || null, via: viaRef.current[sid] || null }, s5Ctx()), "castme")); // 担当 s5：「自分が光の呪文を唱えた時」など
   };
   const startFx = (id, mode, force) => {

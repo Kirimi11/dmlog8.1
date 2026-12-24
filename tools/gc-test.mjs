@@ -4,7 +4,8 @@ import { s4Repl } from "../src/fx/s4.js";
 import { eqAtkWatchers } from "../src/fx/a2.js";
 import { s1Watchers, s1Hits } from "../src/fx/s1.js";
 import { s5Watchers } from "../src/fx/s5.js";
-import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC } from "../src/fx/gc.js";
+import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC, castHandGC, anyDesGC } from "../src/fx/gc.js";
+import { magnumHits } from "../src/fx/magnum.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -52,6 +53,13 @@ ok(["竪琴魚", "コバヤシ・ジアマリン", "ティアシャキ・ハー�
 ok(["恐帝接続 ネロ・グウルピオ", "堕天ノ黒帝 絶十"].every((n) => st(n, "oppatk").length && s5Watchers(C(n)).some((d) => d.ev === "blocked" && d.any)), "攻撃またはブロックした時");
 ok(st("キャンベロ ＜レッゾ.Star＞", "leave").some((x) => x.wasU), "キャンベロ：下にあったクリーチャーだけ");
 ok(eqAtkWatchers(C("超銀河槍 THE END"))[0].steps[0].f.dyn.srcPower, "THE END：それ＝攻撃クリーチャー");
+// ---- C2-04・05 ----
+ok(castHandGC(C("無限杖 フェニクジャーラ"), "grave") && castHandGC(C("龍装艦 ゴクガ・ロイザー"), "mana") && !castHandGC(C("無限杖 フェニクジャーラ"), "hand") && !castHandGC(C("歩く賄賂 コバンザ"), "grave"), "手札から唱えた時");
+ok(anyDesGC(C("永遠の悪魔龍 デッド・リュウセイ"), leaveWatchers(C("永遠の悪魔龍 デッド・リュウセイ")), 3000)[0][0].k === "draw" && anyDesGC(C("聖煌ノ天帝 絶兆"), leaveWatchers(C("聖煌ノ天帝 絶兆")), null).length === 1 && anyDesGC(C("メガ・デューバー・ドラゴン"), leaveWatchers(C("メガ・デューバー・ドラゴン")), 5000)[0][0].f.pmax === 4999 && !anyDesGC(C("禁断C ステーロ"), leaveWatchers(C("禁断C ステーロ")), 1).length, "相手のクリーチャーの破壊も");
+ok(magnumHits([{ c: C("キャタピラ親方"), mine: true }], [{ id: 1, k: "cre" }]).length === 1 && !magnumHits([{ c: C("マグナム・チュリス"), mine: false }], [{ id: 1, k: "cre" }]).length, "自分がコストを支払わずに出した分");
+ok(bwinWatchers(C("トテントンタン"))[0].steps[1].alt === "mana", "トテントンタン：手札かマナ");
+{ const a = st("トゥリナーツァッチ ＜エンパペ.Star＞", "attack"); ok(a[0].c.zone === "hand" && a[0].c.op === "以下" && a[1].ig === a[0].g && a[3].ig === a[2].g, "トゥリナーツァッチ"); }
+ok(/OCH/.test(s1Watchers(C("求答士の参謀 マルヴァーツ"))[0].steps[0].text), "マルヴァーツ：相手が選ぶ");
 void s1Hits;
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);

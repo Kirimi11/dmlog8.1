@@ -92,6 +92,12 @@ const RULES_GC = [
   [/(^|\n)自分の(?:タマシードを使った時または呪文を唱えた時|タマシードまたは呪文を使った時)、/g, "$1自分の呪文またはタマシードを使った時、"],
   // 恐帝接続 ネロ・グウルピオ・堕天ノ黒帝 絶十：相手のクリーチャーがブロックした時の分
   [/(^|\n)相手のクリーチャーが攻撃またはブロックした時、([^\n]+)/g, "$1相手のクリーチャーが攻撃する時、$2\n相手のクリーチャーがブロックした時、$2"],
+  // トテントンタン：マナゾーンに置く方しか選べなかった
+  [/それを自分の手札またはマナゾーンに加えてもよい。/g, "【GCHM】。"],
+  // トゥリナーツァッチ：相手が2枚捨てても引けた（1枚以下なら1枚も捨てない：公式Q&A 41168）
+  [/相手は自身の手札を2枚選んで捨てる。相手がそうしなければ、自分はカードを2枚引いてもよい。/g, "相手の手札が1枚以下なら、カードを2枚引いてもよい。相手の手札が2枚以上あれば、相手は自身の手札を2枚選んで捨てる。"],
+  // マルヴァーツ：相手が捨てても引けた
+  [/相手は自身の手札を1枚選び、捨ててもよい。相手がそうしなければ、自分はカードを2枚引いてもよい。/g, "【GCODR】。"],
   [/(^|\n)プレイヤーが手札を1枚捨てた時、または自分のターンのはじめに、([^\n]+)/g, "$1自分が手札を1枚捨てた時、$2\n相手が自身の手札を1枚捨てた時、$2\n自分のターンのはじめに、$2"],
 ];
 export function normGC(t0) {
@@ -154,3 +160,27 @@ export function oppAtkCostGC(steps, by) {
 }
 // 「（攻撃する時、）それよりパワーが小さい相手のクリーチャー」の「それ」＝攻撃しているクリーチャー（超銀河槍 THE END：前は何も選べなかった）
 export const atkItGC = (steps) => steps.map((y, i) => (i === 0 && y.f && y.f.dyn && (y.f.dyn.cnt || [])[0] === "movedPow" ? { ...y, atk: true, f: { ...y.f, dyn: { key: y.f.dyn.key, srcPower: true, add: y.f.dyn.add || 0 } } } : y));
+// 「自分の手札から呪文を唱えた時、」だけを持つカード（フェニクジャーラ・アカデミー・マスター・Drache der'Zen・ラカン）：手札以外から唱えた時は働かない（true＝働かない）
+export function castHandGC(c, uFrom) {
+  if (!uFrom || uFrom === "hand" || !c) return false;
+  const e = String(c.e || "").normalize("NFKC");
+  return /(?:^|\n)\s*(?:自分の手札から呪文を|呪文を自分の手札から)唱えた時、/.test(e) && !/(?:^|\n)[^。\n]{0,30}?自分が[^。、\n]{0,30}?呪文を唱えた時/.test(e);
+}
+// 言いかえた文（【GC…】）の手順
+export function stepGC(s0) {
+  const s = String(s0 || "").trim().replace(/。$/, "");
+  if (s === "【GCHM】") return [{ k: "pick", from: "look", n: 1, upTo: false, may: true, to: "hand", alt: "mana", f: {}, cond: "手札またはマナゾーンに加えるカード" }];
+  if (s === "【GCODR】")
+    return [{ k: "modes", n: 1, text: "相手がどちらかを選ぶ【OCH:0】", options: [
+      { text: "手札を1枚捨てる", steps: [{ k: "oact", who: "opp", zone: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "手札", text: "相手は自身の手札を1枚選び、捨てる" }] },
+      { text: "捨てない（相手はカードを2枚引いてもよい）", steps: [{ k: "draw", n: 2, may: true, upTo: false }] },
+    ] }];
+  return null;
+}
+// 「このクリーチャーまたは他のクリーチャーが破壊された時」の、相手のクリーチャーが破壊された分（永遠の悪魔龍 デッド・リュウセイ、聖煌ノ天帝 絶兆、メガ・デューバー・ドラゴン）。自分の分は leaveWatchers
+// ds：leaveWatchers(card)。pow：破壊された相手のクリーチャーのパワー（わからなければ null）→ [手順]
+export function anyDesGC(card, ds, pow) {
+  if (!/このクリーチャーまたは他のクリーチャーが破壊された時、/.test(String((card && card.e) || "").normalize("NFKC"))) return [];
+  return ds.filter((d) => d.self && d.other && d.destroy && d.what === "クリーチャー").map((d) =>
+    d.steps.map((y) => (y.f && y.f.dynPmaxThat ? { ...y, f: { ...y.f, dynPmaxThat: undefined, pmax: pow == null ? 0 : pow + (y.f.dynPmaxThat.add || 0) } } : y)));
+}
