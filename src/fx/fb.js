@@ -4,6 +4,7 @@
 // ・condEvalFB(t, v)  … condEval だけで使う条件（使う前に確かめるもの）。読まない文は undefined
 // ・costRowsFB(ctx)   … 支払いの画面の軽減の行（カード自身・バトルゾーンのカード）
 import { parseFilter, matchFilter, parseIf, parseBody } from "../effects.js";
+import { fxgbCan, fxgbRun } from "./gb.js"; // 全カード点検 gb
 
 const N = (s) => String(s || "").normalize("NFKC");
 const CV = "(?:光|水|闇|火|自然)";
@@ -580,9 +581,10 @@ export function s4CostFB(body) {
   return null;
 }
 // 手順 fxfb：盤面 s だけで終わる処理。fxfbCan：払えるか
-export const fxfbCan = (x, s) => { const w = s.cards[x.src]; if (!w) return false; if (x.op === "tapThis") return !w.tap; if (x.op === "underGrave") return (w.under || []).length > 0; if (x.op === "manaUp") return s.z.mana.filter((m) => s.cards[m].up === false).length >= x.n; if (x.op === "uncross") return w.cross != null; return true; };
+export const fxfbCan = (x, s) => { if (/^gb/.test(x.op)) return fxgbCan(x, s); const w = s.cards[x.src]; if (!w) return false; if (x.op === "tapThis") return !w.tap; if (x.op === "underGrave") return (w.under || []).length > 0; if (x.op === "manaUp") return s.z.mana.filter((m) => s.cards[m].up === false).length >= x.n; if (x.op === "uncross") return w.cross != null; return true; };
 export function fxfbRun(x, api) {
   if (x.op === "stay") return [];
+  if (/^gb/.test(x.op)) return fxgbRun(x, api); // 全カード点検 gb（src/fx/gb.js）
   api.change(`効果：${x.text}`, (s) => {
     const w = s.cards[x.src];
     if (!w) return;

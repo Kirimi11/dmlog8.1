@@ -14,9 +14,10 @@
 //   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
 //   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
 //   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
+import { selfPayGB } from "./gb.js"; // 全カード点検 gb
 import { fcText } from "./fc.js"; // 全カード点検
 import { s7CondFB, s7LineFB } from "./fb.js"; // 全カード点検 fb
-import { kzOf, noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
+import { soulTok, kzOf, noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
 import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2, mustAtkS2 } from "./s2.js";
 import { s1Watchers } from "./s1.js";
 import { s5Watchers } from "./s5.js";
@@ -43,7 +44,7 @@ export function sentsS7(card, noSpell) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f || !f.e) continue;
     if (noSpell && f !== card && /呪文/.test(f.t || "")) continue;
-    let t = fcText(nk(f.e)).replace(/\((H|M|E|K|W|B)\)\s*\(\1・ソウル\)クリーチャー/g, "「$1・ソウル」を持つクリーチャー"); // 全カード点検 fb：霊騎ペンデラモン（前は自分の他のクリーチャーすべてが選ばれなかった）
+    let t = soulTok(fcText(nk(f.e))); // 全カード点検 fb：霊騎ペンデラモン（前は自分の他のクリーチャーすべてが選ばれなかった）
     for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
     for (const l0 of t.split("\n")) {
       const l = s7LineFB(l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")) // 全カード点検 fb
@@ -489,6 +490,7 @@ function parseOne(s) {
     if ((m = t.match(new RegExp(`^(?:このクリーチャーが)?(?:バトルゾーンを)?離れる時、${COND}、(?:かわりに|(?:このクリーチャーは)?(?:バトルゾーンを)?離れるかわりに|このクリーチャーは)(?:バトルゾーンに)?(?:とどまる|留まる)$`)))) return [{ k: "stay", who: "self", ev: "leave", cond: m[1], turn }];
     if ((m = t.match(/^相手のターン中に、?バトルゾーンにある自分のクリーチャーが手札に戻される時、そのクリーチャーは手札に戻るかわりにバトルゾーンにとどまる$/)) || (m = s.match(/^相手のターン中に、?バトルゾーンにある自分のクリーチャーが手札に戻される時、そのクリーチャーは手札に戻るかわりにバトルゾーンにとどまる$/)))
       return [{ k: "stay", who: "team", x: { f: { type: "クリーチャー" } }, ev: "leave", toOnly: "hand", cond: null, turn: "opp" }];
+    if ((m = s.match(/^相手のターン中に、?バトルゾーンにある自分の(【SL-[A-Z]+】クリーチャー)が手札に戻される時、そのクリーチャーは手札に戻るかわりにバトルゾーンにとどまる$/))) return [{ k: "stay", who: "team", x: { f: parseFilter(m[1]), mine: true }, ev: "leave", toOnly: "hand", cond: null, turn: "opp" }]; // 全カード点検 gb：蒼月の守護者グーゼ・ノース
   }
   // ---- 離れる（破壊される）時、パワーが0より大きければ、かわりに〜（オラクルなど：払えば残る） ----
   if ((m = s.match(/^(?:このクリーチャーが|これが)?(?:バトルゾーンを)?(離れる|破壊される)時、(?:パワーが0より大きく|パワーが0より大きければ)(?:、(自分の光のドラグハートがあれば))?、かわりに(.+)$/))) {
@@ -605,7 +607,7 @@ function replRaw(card) {
     if (!m) continue;
     const [, both, team, ev0, cond, body0, may] = m;
     const body = body0.replace(/置い$/, "置く").replace(/シャッフルし$/, "シャッフルする").replace(/戻し$/, "戻す").replace(/加え$/, "加える").replace(/^(?:このクリーチャーを|そのクリーチャーを|それを)/, "");
-    const dh = DEST.find(([r]) => r.test(body));
+    const dh = team && selfPayGB("ally", body0) ? null : DEST.find(([r]) => r.test(body)); // 全カード点検 gb
     if (!dh) continue;
     const ev = ev0 === "破壊される" ? "destroy" : "leave";
     const base = { ev, cond: cond || null, may: !!may, once: false, turn: null, tapped: false, dest: { ...dh[1] }, text: s0 };

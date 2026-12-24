@@ -85,6 +85,7 @@ export function teamAtkBanP1(card, team = []) {
     for (const l of NL(src && src.e).split(/\n|。/)) {
       let m;
       if ((m = l.match(/^自分のコスト(\d+)以下のクリーチャーは(?:「ブロッカー」を得、)?、?相手プレイヤーを攻撃できない$/)) && k <= +m[1]) (player = true), (why = why || `《${src.n}》：コスト${m[1]}以下は相手プレイヤーを攻撃できない`);
+      if (/^自分のクリーチャーは、?クリーチャーを攻撃(?:できない|することができない)$/.test(l)) (creature = true), (why = why || `《${src.n}》：クリーチャーを攻撃できない`); // 全カード点検 gb：スベンガリィ・クロウラー（前は相手プレイヤーも攻撃できなかった）
       if ((m = l.match(/^自分は、?(.+?)でしか攻撃できない$/))) {
         const ok = m[1].split(/、あるいは|、|あるいは|または/).some((w) => { const nm = w.match(/^名前に《(.+?)》とあるクリーチャー$/); return nm ? String(card.n || "").includes(nm[1]) : races.includes(w.replace(/クリーチャー$/, "")); });
         if (!ok) (player = creature = true), (why = why || `《${src.n}》：${m[1]}でしか攻撃できない`);
@@ -203,7 +204,10 @@ export function strigGiveP1(line, ctx = {}) {
   if ((m = l.match(/^レインボーナス[:：]バトルゾーンに自分の多色クリーチャーがあれば、(.+)$/))) { if (!ctx.multiCre) return false; l = m[1]; }
   if ((m = l.match(/^相手のターン中、(.+)$/))) { if (!ctx.oppTurn) return false; l = m[1]; }
   if ((m = l.match(/^革命(\d+)[―\-−:：]自分のシールドが\d+つ以下なら、(.+)$/))) { if (ctx.shN == null || ctx.shN > +m[1]) return false; l = m[2]; } // 全カード点検 fc：デュエゼウス・ウルトラスター
-  const fits = (w) => !!ctx.fits && w.split(/、|または|(?<=クリーチャー)と/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
+  if (/^「[^」]+」を持つ(?:光|水|闇|火|自然)または(?:光|水|闇|火|自然)$/.test((l.match(/^自分の手札に加える、(.+?)のシールドカード/) || [])[1] || "")) return !!ctx.fits && ctx.fits(l.match(/^自分の手札に加える、(.+?)のシールドカード/)[1]); // 全カード点検 gb：電脳護聖ビョイト（前は水のカードすべてに付いた）
+  const px = (w) => (w.match(/^([^、]*の)、(?=.+(?:、|または))/) || [])[1]; // 全カード点検 gb：「コスト9以下の、呪文またはナイト・カード」（～そして覚醒へ…～。前は「コスト9以下の」だけで、コスト9以下のすべてのカードに付いた）
+  const fits = (w0) => px(w0) ? w0.slice(px(w0).length + 1).split(/、|または/).some((x) => x && !!ctx.fits && ctx.fits(px(w0) + x)) : fits1(w0);
+  const fits1 = (w) => !!ctx.fits && w.split(/、|または|(?<=クリーチャー)と/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
   if ((m = l.match(/^自分のシールドゾーンにある(.+?)すべてに、?「S・トリガー」を与える$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加えるシールドカードが、?(.+?)であれば、?そのカードは「S・トリガー」を得る$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加える、?(.+?)(?:である|の)シールドカード(?:は)?すべて(?:に)?、?「S・トリガー」を(?:得る|与える)$/))) return /^表向き$/.test(m[1]) ? !!ctx.up : fits(m[1]);
@@ -327,7 +331,7 @@ export function teamStaticP1(src, tgt, ctx = {}) {
     // 《緑神龍ハルクーンベルガ》「このクリーチャーがタップされている時、自分の他のクリーチャーはW・ブレイカーとパワーアタッカー+4000を得る」（ctx.srcTapped：書いたカードがタップしている, ctx.manaN）
     else if ((m = l.match(/^(MM[−\-―ー])?このクリーチャーがタップされている時、バトルゾーンに(?:ある|いる)自分の(他の)?クリーチャーは(?:すべて)?、?(.+?)を得る$/)) && ctx.srcTapped && !(m[2] && ctx.self) && (!m[1] || (ctx.manaN || 0) >= 7)) out.kws.push(...kwListP1(m[3]));
     // 中途半端の点検 C：《星鎧亜イカロス》「（このターン、）このクリーチャーは、バトルゾーンにある自分の多色クリーチャー1体につき「パワーアタッカー+5000」を得る」（ctx.count(word)：自分のバトルゾーンの数）
-    else if ((m = l.match(/^(?:このターン、)?このクリーチャーは、?バトルゾーンにある自分の(.+?)1体につき「パワーアタッカー\+(\d+)」を得る$/)) && ctx.self && ctx.count) { const n = ctx.count(m[1]); if (n > 0) out.kws.push(`パワーアタッカー+${n * +m[2]}`); }
+    else if ((m = l.match(/^(?:このターン、)?このクリーチャーは、?バトルゾーンにある自分の(?!他の)(.+?)1体につき「パワーアタッカー\+(\d+)」を得る$/)) && ctx.self && ctx.count) { const n = ctx.count(m[1]); if (n > 0) out.kws.push(`パワーアタッカー+${n * +m[2]}`); }
     // 中途半端の点検 C：《あじさいさい》「これがNEO進化クリーチャーなら、「パワーアタッカー+7000」と「T・ブレイカー」を与える」（ctx.under：下のカードの数）
     else if ((m = l.match(/^これがNEO進化クリーチャーなら、(「.+」)を与える$/)) && ctx.self && (ctx.under || 0) > 0) out.kws.push(...kwListP1(m[1]));
   }

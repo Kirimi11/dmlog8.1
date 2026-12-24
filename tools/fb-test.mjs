@@ -93,7 +93,7 @@ const V = (s0, o = {}) => { const v = { s0, src: null, vs: false, os: null, opp:
   ok(X.payPickFB([{ id: 1, civs: ["光", "水"] }, { id: 2, civs: ["光"] }, { id: 3, civs: ["火"] }], 2, ["光", "水"]).sort().join() === "1,2" && X.payPickFB([{ id: 1, civs: ["光"] }], 1, ["水"]) === null, "支払うマナ");
   ok(X.untapAtkFB(F("轟剣 レイジング・ザックス").e, { t: "クリーチャー", r: ["ゴッド"] }, "equip") && !X.untapAtkFB(F("轟剣 レイジング・ザックス").e, F("音速 ニトロエアー"), "equip") && X.untapAtkFB(F("エクスプロード・カタストロフィー").e, F("音速 ニトロエアー"), "equip"), "タップされていない〜を攻撃できる");
   ok(X.atkAbleFB(F("死神戦鬼ベル・ヘル・デ・バラン")) && st({ ...F("死神戦鬼ベル・ヘル・デ・バラン"), e: X.atkAbleFB(F("死神戦鬼ベル・ヘル・デ・バラン")).text }, "attack").length === 2, "ベル・ヘル・デ・バラン");
-  ok(staticBuffs(F("頼むぜ！カツドン"))[0].pmin === 6000 && s3BattleBuffs(F("超竜キング・ボルシャック"))[0].per && staticBuffs(F("司令官の覚醒者 コンボイ"))[0].power === 0 && s7Rules(F("霊騎ペンデラモン"))[0].x.f.kw === "H・ソウル", "カツドン・キング・ボルシャック・コンボイ・ペンデラモン");
+  ok(staticBuffs(F("頼むぜ！カツドン"))[0].pmin === 6000 && s3BattleBuffs(F("超竜キング・ボルシャック"))[0].per && staticBuffs(F("司令官の覚醒者 コンボイ"))[0].power === 0 && s7Rules(F("霊騎ペンデラモン"))[0].x.f.soul[0] === "H", "カツドン・キング・ボルシャック・コンボイ・ペンデラモン");
   ok(st(F("レジェンド・アタッカー"), "spell")[0].power === 4000 && st(F("装刃 レオ・インパクト"), "creature")[0].k === "crossto" && teamRedFB(F("ラブ・ドラッチ"))[0].per && teamRedFB(F("邪帝縫合王 ザ＝デッドルナ"))[0].perCiv && X.showBrkStepsFB(F("ガイアール・ベイビー"), [5, 0])[0][0].f.max === 4, "ほか");
 }
 // B1-04・B2-01・B2-02：バラバラエティ・進化元・攻撃できない条件・置換の払い方

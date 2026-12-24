@@ -26,6 +26,7 @@ const CIVS = ["光", "水", "闇", "火", "自然"];
 export function s3Filter(w0) {
   let w = N(w0).replace(/^、/, "").replace(/無色(?=クリーチャー$|カード$)/, "無色の") /* 全カード点検 fb：前は「無色」が落ちて、どのクリーチャーも数えた（神託のサトリ 最澄） */.replace(/クリーチャーでない/g, "クリーチャーではない").replace(/すべて$/, "").trim();
   if (!w) return { all: true, parts: [], test: () => true };
+  { const cm = w.match(/^(光|水|闇|火|自然)の、(.+(?:または|と).+)$/); const q = cm && !/^(?:光|水|闇|火|自然)の/.test(cm[2]) ? s3Filter(cm[2]) : null; if (q) return { parts: q.parts.map((p) => ({ ...p, civ: [cm[1]] })), test: (c) => q.test(c) && matchFilter({ civ: [cm[1]] }, c) }; } // 全カード点検 gb：初恋妖精サエポヨ「自然の、ドラグナーまたはコマンド・ドラゴン」（前は自然のカードなら何でも数えた）
   { const bm = w.match(/^([^、。とを]+)と([^、。とを]+)両方を(?:種族に)?持つクリーチャー$/); if (bm) { const a = parseFilter(bm[1]), b = parseFilter(bm[2]); if (!a.loose && !b.loose) return { parts: [{ ...a, type: "クリーチャー" }], test: (c) => !!c && matchFilter(a, c) && matchFilter(b, c) }; } } // 全カード点検 fc：ゴーオン・ピッピー2枚
   const names = [];
   w = w.replace(/《[^》]*》/g, (m) => (names.push(m), `§${names.length - 1}§`));
