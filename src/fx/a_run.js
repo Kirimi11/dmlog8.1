@@ -30,6 +30,7 @@ const oppPow = (api, o) => {
 // 数える（perCount で数えられないもの：相手のゾーンの枚数）
 function countDyn(cnt, api) {
   const s0 = api.s0;
+  if (Array.isArray(cnt) && cnt.length === 1 && cnt[0] && typeof cnt[0].opp === "string" && Object.keys(cnt[0]).length === 1) return countDyn(cnt[0], api); // 全カード点検 fa：相手のゾーンの枚数（ヒーハー・ブースト）
   if (Array.isArray(cnt)) return cnt.reduce((a, p) => a + api.perCount(p, s0, api.src), 0);
   if (cnt && cnt.opp) {
     const o = api.oppSnap;

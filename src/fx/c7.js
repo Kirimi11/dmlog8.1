@@ -560,6 +560,19 @@ export function fxc7Run(x, api) {
       for (let i = 0; i < Math.min(x.n || 1, og.length); i++) st.push({ k: "ocast", names: uniq, may: true, by: x.srcName || "", text: `相手の墓地の呪文を1枚、コストを支払わずに唱える（任意${x.n > 1 ? `・${i + 1}枚目` : ""}）` }, ...(x.bot ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : []));
       return api.insert(st);
     }
+    case "omanacast": { // 全カード点検 fa：ミノガミ＆オウ禍武斗：相手のマナゾーンのツインパクト呪文（相手のマナゾーンの枚数以下のコスト）を1枚まで唱え、その後そのエレメント側を相手のバトルゾーンに出す
+      const mn = ((api.oppSnap && api.oppSnap.mana) || []).map((o) => (o && typeof o === "object" ? (o.dn ? null : o.n) : o)).filter(Boolean);
+      const ns = [...new Set(mn)].filter((n) => { const c = api.oppCard && api.oppCard(n); const sf = c && (c.b || []).find((b) => /呪文/.test(String((b && b.t) || ""))); return !!sf && !/呪文/.test(String(c.t || "")) && (parseInt(sf.k, 10) || 0) <= mn.length; });
+      if (!api.vs) return api.flash("一人回しでは、相手のマナゾーンがわからないので省略します", 3000), [];
+      if (!ns.length) return api.flash("相手のマナゾーンに、選べるツインパクトの呪文がありません", 3000), [];
+      return api.insert([{ k: "ocast", names: ns, may: true, by: x.srcName || "", text: "相手のマナゾーンのツインパクト呪文を1枚まで、コストを支払わずに唱える（任意）" }, { k: "fxc7", op: "omanaput", text: "唱えた相手のカードのエレメント側を、相手のバトルゾーンに出す" }]);
+    }
+    case "omanaput": {
+      const nm3 = api.cur && api.cur.ocastName;
+      if (!nm3) return [];
+      sendC7(api, x, "manaput", { nm: nm3 }, `唱えた《${nm3}》のエレメント側を出す`);
+      return [];
+    }
     case "fldflip": { // 並列 H：相手の《殿堂王来空間》を、相手の画面で裏返す
       sendC7(api, x, "fldflip", { nm: x.nm, to: x.to }, `《${x.nm}》を《${x.to}》側に裏返す`);
       return [];
@@ -927,6 +940,12 @@ export function fxc7Recv(m, api) {
       if (g == null) return fl(`墓地に《${m.nm}》がありませんでした`);
       api.change(`${by}の効果：唱えなかった《${m.nm}》を墓地から手札に加える`, (s) => api.place(s, g, "hand"));
       return [];
+    }
+    case "manaput": { // 全カード点検 fa：相手がマナゾーンから唱えた自分のツインパクトを、エレメント側で出す（ミノガミ＆オウ禍武斗）
+      const g = s0.z.mana.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);
+      if (g == null) return fl(`マナゾーンに《${m.nm}》がありませんでした`);
+      api.change(`${by}の効果：唱えられた《${m.nm}》のエレメント側を出す`, (s) => api.place(s, g, "battle"));
+      return [api.effFor(g, "creature")].filter(Boolean);
     }
     case "namebot": { // 333：名前のカードを墓地から山札の下へ（相手が唱えた、自分の呪文）
       const g = s0.z.grave.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);
