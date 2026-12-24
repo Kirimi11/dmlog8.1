@@ -5109,7 +5109,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 mera：離れたら別のカード。「このターンの終わりに、それらを〜」の予約（メラベンチャー・ザ・ジョニーなど）は消える（戻ってきても新しいカードなので山札の下に置かない・引かない）
     if (from === "battle" && to !== "battle" && c.eot) delete c.eot;
     // 担当 mera：バトルゾーンに出るたびに番号を付ける（予約した効果の「それら」が同じカードのままか見分ける：fxaLater）
-    if (to === "battle" && from !== "battle") c.ent = s.entN = (s.entN || 0) + 1;
+    if (to === "battle" && from !== "battle") c.entK = s.entN = (s.entN || 0) + 1; // 担当 tsweep（12-24）：出た番号は entK（前は ent に入れて、上の「どこから出たか」（ent）を消していた：効果で手札から出た時の誘発）
     if (from === "battle" && to !== "battle" && c.lockBy != null) delete c.lockBy; // 464：コイザムライ
     if (from === "battle" && to !== "battle" && c.declN != null) delete c.declN; // 続き12：エモーショナル・ハードコアの選んだ名前は離れたら忘れる
     if (from === "battle" && to !== "battle" && onceRef.current.size) [...onceRef.current].forEach((k) => String(k).startsWith(`${id}:`) && onceRef.current.delete(k)); // 12-24：バトルゾーンを離れたら別のクリーチャー（出直したら「各ターンに1度」をまた使える：ユーザーの決まり）
@@ -6483,7 +6483,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!zm || { マナゾーン: "mana", 墓地: "grave" }[zm[2]] !== zNow) return;
           if ((zm0[1] || /自分のターンに/.test(zm0[2] || "")) && vs && vsTurn === "opp") return;
           if (zm0[3] && !matchFilter(parseFilter(`${zm0[3]}クリーチャー`), c)) return;
-          const key = `zs:${b}:${bc.ent || 0}`;
+          const key = `zs:${b}:${bc.entK || 0}`;
           if (zm[1] && (st.zsOnce || {})[key] === st.turn) return;
           const kk = costFor(c, "creature") ?? k;
           out.push({ key: "zsg" + b, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, onceKey: zm[1] ? key : null }) });
@@ -6566,10 +6566,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (w.f && Object.keys(w.f).length && !matchFilter(w.f, c)) return;
             // 12-24：「タマシードを1つ、マナゾーンから実行してもよい」は、数が書いてあるのでそのターンにその数まで（数のない「実行してもよい」は何度でも）。
             // 数えるのはその能力を持つクリーチャー1体ごと（上に別の創世竜を進化で重ねたら上のカードの分を新しく使える。出直したら別のクリーチャー：ent）
-            const mk = `mub:${b}:${bc.ent || 0}:${wi}`;
+            const mk = `mub:${b}:${bc.entK || 0}:${wi}`;
             if ((st.zsOnce || {})[mk] === st.turn) return;
             const kk = costFor(c, "creature") ?? k; // 担当 zonepay：軽減は支払いの画面（useCard の zp）で入れるので、ここではもとのコストを渡す（前は先に引いていて二重になりうるため）
-            out.push({ key: "mub" + b + "_" + wi, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, mubBy: b /* 担当 drache2 */, onceKey: `mub:${b}:${bc.ent || 0}:${wi}` }) });
+            out.push({ key: "mub" + b + "_" + wi, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, mubBy: b /* 担当 drache2 */, onceKey: `mub:${b}:${bc.entK || 0}:${wi}` }) });
           });
         });
       // 無月の大罪N：コストをN少なく（罪・無月の大罪は墓地のオーラ1枚につき1）。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊
@@ -13147,7 +13147,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const before = live.current;
         change(`ルナティック進化：《${fc.n}》を《${up.n}》に究極進化させる（召喚して新しく出たクリーチャーとして扱う）`, (s) => {
           s.entN = (s.entN || 0) + 1;
-          s.cards[x.src] = { ...s.cards[x.src], n: up.n, c: topFaceFC(up), bt: s.turn, sumT: s.turn, btAt: Date.now(), ent: s.entN, flipFrom: null };
+          s.cards[x.src] = { ...s.cards[x.src], n: up.n, c: topFaceFC(up), bt: s.turn, sumT: s.turn, btAt: Date.now(), entK: s.entN, flipFrom: null };
           s.entT = [...(s.entT || []), x.src];
         });
         setTimeout(() => enterCheck({ ...before, z: { ...before.z, battle: before.z.battle.filter((b) => b !== x.src) } }, live.current), 0);

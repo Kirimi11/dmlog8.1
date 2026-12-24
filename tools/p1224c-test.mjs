@@ -30,7 +30,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   ok(/x\.stay && ncmRepl\(id\)/.test(src) && /const ncmRepl = /.test(src), "うららかもも：バトルゾーンから唱える時もクリーチャーごとマナへ");
   ok(/x\.stay && !x\.sb\) \{ const g0/.test(src), "輪廻∞で唱えた時も「呪文を唱えた時」");
   ok(/もうバトルゾーンにないので、下に置けない/.test(src), "創世竜：対象がもうバトルゾーンにいなければ下に置かない");
-  ok(/const mk = `mub:\$\{b\}:\$\{bc\.ent \|\| 0\}:\$\{wi\}`/.test(src) && /onceKey: `mub:/.test(src), "創世竜：マナから実行は1体ごとにそのターン1回");
+  ok(/const mk = `mub:\$\{b\}:\$\{bc\.entK \|\| 0\}:\$\{wi\}`/.test(src) && /onceKey: `mub:/.test(src), "創世竜：マナから実行は1体ごとにそのターン1回");
 }
 {
   ok(/Object\.values\(WHEN\)\.some\(\(r\) => r\.test\(a\.when\)\)/.test(src), "Dr.富士山ッピング：ターンの終わりの能力はふつうの使い方に出さない");

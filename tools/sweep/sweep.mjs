@@ -147,13 +147,14 @@ for (const n of names) {
   const strigTop = stRx.test(String(card.e || "")); // クリーチャーの面（上）の S・トリガー
   const strigLow = (card.b || []).some((f) => /呪文/.test(f.t || "") && stRx.test(String(f.e || ""))); // ツインパクトの呪文の面の S・トリガー
   const strig = strigTop || strigLow;
-  const declT = async () => { for (let i = 0; i < 6; i++) { const bt = [...el.querySelectorAll("button")].find((b) => /^(使うものを宣言|決定)$/.test(b.textContent.trim())); if (bt) { await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(80); return; } await tick(20); } };
+  const declT = async () => { await declT0(); if (process.env.DBG) { const f = S().fxRef.current; process.stderr.write(`STRIG fx=${f && f.name}/${f && f.kind} steps=${f && f.steps.map((y) => y.k + ":" + String(y.text || y.cond || "").slice(0, 25)).join(" | ")} wait=${f && (f.wait || []).map((e) => e.name + "/" + e.kind + "/" + e.steps.length).join(",")}\n`); } };
+  const declT0 = async () => { for (let i = 0; i < 6; i++) { const bt = [...el.querySelectorAll("button")].find((b) => /^(使うものを宣言|決定)$/.test(b.textContent.trim())); if (bt) { await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(80); return; } await tick(20); } };
   if (!ONLY && strigTop && isCr(card) && !evo) await tryT("strig", "hand", "creature", () => S().trigDecl([X], true), null, declT);
   if (!ONLY && strigLow && isCr(card)) await tryT("strigSp2", "hand", null, () => S().trigDecl([X], true), null, declT, "spell"); // ツインパクトの呪文の面を S・トリガーで唱える
   if (!ONLY && strig && isSp(card)) await tryT("strigSp", "hand", null, () => S().trigDecl([X], true), null, declT, "spell");
   // 与える能力（流星アーシュの型）：場のこのカードが「シールドゾーンにある〜に「S・トリガー」「G・ストライク」を与える」。ブレイクされたカードで宣言の画面に出るか
   const gx = String([card, ...(card.b || [])].map((f) => f.e || "").join("\n")).match(/(?:自分の)?シールドゾーンにある([^。「」]{0,30}?)(?:すべて)?に、?「(S・トリガー|G・ストライク)」を与える/);
-  const gcond = gx && /(?:ば|間|中)、[^。\n]*$/.test(String([card, ...(card.b || [])].map((f) => f.e || "").join("\n")).slice(0, gx.index).split("\n").pop());
+  const gcond = gx && /(?:ば|間|中|なら|まで)、[^。\n]*$/.test(String([card, ...(card.b || [])].map((f) => f.e || "").join("\n")).slice(0, gx.index).split("\n").pop());
   if (ONLY) { /* 与える能力は飛ばす */ } else if (gx && gcond) r.t.grant = "cond";
   else if (gx) {
     const self = /^この(?:クリーチャー|呪文|カード)$/.test(gx[1]);
@@ -177,7 +178,7 @@ for (const n of names) {
   const allTx = [card, ...(card.b || [])].map((f) => f.e || "").join("\n");
   const turnEnd = /(?:^|\n)(?:[^\n。]{0,12}、)?(?:各ターンの終わりに|自分のターンの終わりに|ターンの終わりに)/.test(allTx), turnStart = /(?:^|\n)(?:[^\n。]{0,12}、)?(?:各ターンのはじめに|自分のターンのはじめに|ターンのはじめに)/.test(allTx);
   if (isCr(card) && (turnEnd || turnStart)) {
-    const nl = (re) => allTx.split("\n").filter((l) => re.test(l)).length;
+    const nl = (re) => allTx.split("\n").map((l) => l.replace(/^[^、。\s]{1,8}[−-]/, "")).filter((l) => re.test(l) && !/アンタップしない|アンタップされない|アンタップできない/.test(l)).length; // 「覚醒−」なども数える。「アンタップしない」は誘発ではない
     if (turnEnd) await tryT("tend", "battle", null, () => S().endTurn(), null, null, "*", nl(/^(?:[^。]{0,12}、)?(?:各ターンの終わりに|自分のターンの終わりに|ターンの終わりに)/));
     await tick(800); // ターンの終わりのあとの自動の進み（次のターンのドローなど）が終わるのを待ってから盤面を作り直す
     if (turnStart) await tryT("tstart", "battle", null, () => S().nextTurn(), null, null, "*", nl(/^(?:[^。]{0,12}、)?(?:各ターンのはじめに|自分のターンのはじめに|ターンのはじめに)/));

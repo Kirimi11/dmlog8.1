@@ -3,7 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 const D = process.argv[2] || "/tmp/sweep";
-const rows = fs.readdirSync(D).filter((f) => /^part-.*\.jsonl$/.test(f)).flatMap((f) => fs.readFileSync(path.join(D, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
+const readDir = (d) => (d && fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /^part-.*\.jsonl$/.test(f)).flatMap((f) => fs.readFileSync(path.join(d, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))) : []);
+// 2つ目の場所（RERUN）：引っかかったカードだけ1本で流し直した結果。同じカードはこちらで置きかえる（4本並べると時間で数えそこねることがある）
+const re2 = new Map(readDir(process.argv[3]).map((r) => [r.n, r]));
+const rows = readDir(D).map((r) => re2.get(r.n) || r);
 const R = new URL("../..", import.meta.url).pathname;
 const texts = JSON.parse(fs.readFileSync(path.join(R, "public/cards-text.json"), "utf8"));
 const res = { cards: rows.length, tested: 0, untested: 0, ok: 0, zero: [], multi: [], err: [], byKey: {} };
@@ -42,7 +45,8 @@ for (const r of rows) {
     }
     // 攻撃できないクリーチャー（相手プレイヤーを攻撃できない・ほかが攻撃していなければ攻撃できない など）は攻撃を試せない
     if (k === "attack" && v === 0 && /攻撃できない/.test(tx)) { res.skip = res.skip || {}; (res.skip["attack:cantattack"] = res.skip["attack:cantattack"] || []).push(r.n); continue; }
-    const ex = (r.e && r.e[k]) || 1;
+    const ex = r.e && r.e[k] != null ? r.e[k] : 1;
+    if (ex === 0 && v === 0) { const b0 = (res.byKey[k] = res.byKey[k] || { ok: 0, zero: 0, multi: 0, err: 0 }); b0.ok++; continue; } // 読めた能力がその盤面で0なら、0回で合っている
     if (typeof v === "number" && ex > 1) v = v === ex ? 1 : v < ex ? 0 : v; // 能力が2つ（別々の出た時）なら2回で ok
     const b = (res.byKey[k] = res.byKey[k] || { ok: 0, zero: 0, multi: 0, err: 0 });
     if (v === 1 || v === "ended" || v === "zone") b.ok++;
@@ -53,6 +57,7 @@ for (const r of rows) {
   if (!bad) res.ok++;
 }
 fs.writeFileSync(path.join(D, "summary.json"), JSON.stringify(res, null, 1));
+fs.writeFileSync(path.join(D, "flagged.json"), JSON.stringify([...new Set([...res.zero, ...res.multi, ...res.err].map((x) => x.n))]));
 console.log(`cards ${res.cards} tested ${res.tested} untested ${res.untested} allok ${res.ok} zero ${res.zero.length} multi ${res.multi.length} err ${res.err.length}`);
 console.log(JSON.stringify(res.byKey));
 console.log("skip", JSON.stringify(Object.fromEntries(Object.entries(res.skip || {}).map(([k, v]) => [k, v.length]))));

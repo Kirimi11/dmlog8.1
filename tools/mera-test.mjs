@@ -23,9 +23,9 @@ ok(/x\.k === "self" && x\.eotChk\)[\s\S]{0,700}while \(i < steps\.length && step
 ok(/\(x\.onlyCre \|\| x\.eotChk\) && sc && zoneOf\(s0, x\.src\) !== "battle"\) return \[\]/.test(src), "手札に戻ったカードを手札から山札の下へ動かさない（アビスラッシュも）");
 
 // ③ fxaLater：予約した「それら」から、いったん離れて出直したカード（出た番号 ent が違う）を除く
-const s0 = { turn: 3, cards: { a: { n: "A", ent: 5 }, b: { n: "B", ent: 9 }, c: { n: "C", ent: 7 } }, later: [{ t: 3, src: "x", name: "X", steps: [{ k: "fxa", op: "moved", to: "deck", bottom: true }], moved: ["a", "b", "c"], ment: [5, 6, 7] }] };
+const s0 = { turn: 3, cards: { a: { n: "A", entK: 5 }, b: { n: "B", entK: 9 }, c: { n: "C", entK: 7 } }, later: [{ t: 3, src: "x", name: "X", steps: [{ k: "fxa", op: "moved", to: "deck", bottom: true }], moved: ["a", "b", "c"], ment: [5, 6, 7] }] };
 const L = A.fxaLater(s0);
-ok(L.length === 1 && L[0].moved.join() === "a,c" && L[0].steps[0].ids.join() === "a,c", "出直した《B》（ent 6→9）は予約の対象から外す");
+ok(L.length === 1 && L[0].moved.join() === "a,c" && L[0].steps[0].ids.join() === "a,c", "出直した《B》（出た番号 entK 6→9）は予約の対象から外す");
 const L2 = A.fxaLater({ ...s0, later: [{ ...s0.later[0], ment: undefined }] });
 ok(L2[0].moved.length === 3, "前の保存データ（ent なし）はこれまでどおり");
 
