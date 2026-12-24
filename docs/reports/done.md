@@ -9,6 +9,9 @@
 - 12-24 AIとのチャットのカードの呼び名（略称）（branch claude/card-nick・claude/cpu-resume から・未公開）：src/cardNick.js が、送った文の呼び名を手元のカードデータだけで正式名に直す（Gemini の回数は増えない。記号・長音・全角半角・ひらがなカタカナ・小さいッ・読みのちがいを無視、名前の一部、頭どうしをつないだ形、ツインパクトの片面、呼び名の表 NICKS）。順番は 覚えた呼び名 → 表 → いまのデッキ・場面 → さっき話したカード → 環境デッキ → 全カード。ふつうの言葉はカードを扱う言い方の時だけ。迷う時は3枚まで見せて聞き返し、端末に覚える（dmlog_cpu_nick。「覚えたこと」で直す・消す、「旅路は《…》のこと」でも直せる）。入口は cpuTalk.js の nickGate（チャット・振り返り・デッキの動き方）。確認は tools/card-nick-test.mjs。reports/card-nick.md
 ## CPU対戦の「続きから」（claude/cpu-resume・未公開 12-24）
 - 12-24 夜 CPUとの対戦だけ：触らなくても解散しない（前は10分）・5分待ちでCPUが先に進まない・閉じても離れても「続きから／新しく始める」を選べる。状態を丸ごと写す src/cpuKeep.js（useState・useRef・タイマーを控える。人との対戦と一人回しは素通し）、選ぶ画面 src/CpuResume.jsx、SoloPlay は控えの入口・見張りの印・待ち時間の時計。置き場所は IndexedDB（記録とは別）。版が変わった保存・こわれた保存は「新しく」だけ。土台は cpu-real 74a0edc＋パッチ 0010〜0025。人との対戦の道は直す前と8試合のやりとりが一致。残り：ビルドのやり直し・全テスト・試し対戦・iPhone。くわしくは reports/cpu-resume.md
+## 入口の移動（claude/cpu-teach-entries・cpu-real の上・未公開 12-24）
+- 12-24 CPUの自己対戦（改善の提案）と CSシミュレーターの入口を、設定の「持ち主だけ」からデッキの「CPUに教える」へ移した（見える条件は trainOk のまま。設定からは消した）。デッキの画面では裏の自己対戦が休む決まりなので、この2つを開いている間だけ bgScreen="decktool" にして休ませない（閉じてデッキの画面にいる間は、前と同じく休む）。確認：tools/screens の3役・screens/cssim/selfnow/owner-latest/unlock。残り：公開前のビルド・全テスト・iPhone の見た目。
+
 ## 対戦AIを本物の処理で（claude/cpu-real・未公開 12-24）
 - 12-24 夜 提案3件（flag cost/swap/first/fxsel・decl・guide）。3つとも入れて今のCPUに288試合184勝104敗。自己対戦（cpuSelfReal.js）を本物の処理に。相性の記録は提案を入れると測り直し（benchFresh）。先読み・学習・デッキ別調整・相手の番に考えるは効果なしで不採用。main d850421・cpu-proposal-1・fix-queen-lupia を取りこみずみ。残り：ビルド・全テスト・画面。
 - 12-24 画面なしで本物の対戦を回す道具（src/headless・tools/headless/bench.mjs・scenes.mjs・tune.mjs）と、提案1件「カードの決まりをきちんと使う」（flag cost・swap・first・fxsel。src/cpuSwap.js・cpuModes.js。288試合で161勝126敗）。《クイーン・ルピア》の身代わりが終わらない不具合も直した。くわしくは reports/cpu-real.md

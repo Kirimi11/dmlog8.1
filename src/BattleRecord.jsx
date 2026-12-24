@@ -6317,12 +6317,14 @@ export default function BattleRecord() {
   const leagueAbort = useRef(null);
   const cpuMeasureBusy = useRef(false);
   const screenNowRef = useRef("home");
-  screenNowRef.current = screen;
-  if (typeof window !== "undefined") window.__dmlogScreen = screen; // 自己対戦は、デッキ・対戦の画面を開いている間は休む（cpuSelfBg.js）
+  // 自己対戦・CSシミュレーターの入口はデッキの最初の画面にある。その画面を開いている間は対戦中ではないので、「デッキの画面」に数えない（数えると自己対戦が休んだままになる）
+  const bgScreen = screen === "deck" && deckHub === "home" && (trainOpen || csOpen) ? "decktool" : screen;
+  screenNowRef.current = bgScreen;
+  if (typeof window !== "undefined") window.__dmlogScreen = bgScreen; // 自己対戦は、デッキ・対戦の画面を開いている間は休む（cpuSelfBg.js）
   useEffect(() => {
     // デッキの画面（一人回し・対戦・CPU）を開いたら、裏の試合はすぐ止める（同じしくみを使うため）
-    if (screen === "deck" && leagueAbort.current) leagueAbort.current.abort();
-  }, [screen]);
+    if (bgScreen === "deck" && leagueAbort.current) leagueAbort.current.abort();
+  }, [bgScreen]);
   useEffect(() => {
     if (!labOk || !leagueOn || cpuDeckMap.opps.length < 2) return undefined;
     let alive = true;
@@ -6963,10 +6965,12 @@ export default function BattleRecord() {
           </button>
         );
         if (deckHub === "home") {
-          // 2026-12-24 画面の整理：遊ぶ・デッキ・CPUに教える の3つに分ける。自分だけの道具は設定の「持ち主だけ」へ
+          // 2026-12-24 画面の整理：遊ぶ・デッキ・CPUに教える の3つに分ける。自己対戦とCSシミュレーターもCPUに教える の中（ユーザー指示。見えるのは trainOk の端末だけ）
           const go = (k) => {
             if (k === "cpuchat") return setCpuChatOpen(true);
             if (k === "review") return setReviewOpen(true);
+            if (k === "trainopen") return setTrainOpen(true);
+            if (k === "cssim") return setCsOpen(true);
             setDeckHub(k);
             setDeckVsReady(false);
             if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
@@ -6975,7 +6979,7 @@ export default function BattleRecord() {
           const groups = [
             ["対戦する", big, [["solo", "一人回し", "デッキの動きを確かめる・分析", Shuffle]]],
             ["デッキ", [], [["build", "デッキ作成", "リストを作る・カード検索", Layers], ...(labOk ? [["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む", Sparkles]] : [])]],
-            ...(labOk ? [["CPUに教える", [], [["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "終わった対戦を見て話し合う", History]]]] : []),
+            ...(labOk ? [["CPUに教える", [], [["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "終わった対戦を見て話し合う", History], ...(trainOk ? [["trainopen", "CPUの自己対戦", "CPU同士で戦わせる・改善の提案を見る", Cpu], ["cssim", "CSシミュレーター", "大会の使用デッキから勝ち上がりを試す", Trophy]] : [])]]] : []),
           ];
           const bigStyle = { flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10, minHeight: 104, padding: 14, border: "none", borderBottom: "3px solid #c9a64a", borderRadius: 8, background: th("#b5432e"), color: "#ffffff", textAlign: "left", fontFamily: "inherit", cursor: "pointer", ...(GAME_THEME ? { border: `1px solid ${GAME.gold}`, borderRadius: 0, clipPath: GAME.cut, background: "linear-gradient(100deg,#1b3378 0%,#2a4fae 55%,#1b3378 100%)" } : null) };
           return (
@@ -7250,7 +7254,6 @@ export default function BattleRecord() {
             ...(labOk && !trainOk ? [["train", "自己対戦で鍛えるCPU", "コードを入れると使えます", Cpu, false, null, "機能を開く"]] : []),
             ...(labOk ? moreLocks.map((x) => [`more:${x.key}`, x.name, "コードを入れると使えます", KeyRound, false, null, "機能を開く"]) : []),
             // 持ち主だけの画面はここに集める（ほかの人には見出しも出ない）
-            ...(trainOk ? [["trainopen", "自己対戦・改善の提案", "", Cpu, false, () => setTrainOpen(true), "持ち主だけ"], ["cssim", "CSシミュレーター", "", Trophy, false, () => setCsOpen(true), "持ち主だけ"]] : []),
             ...(ownerOk ? [["reports", "届いた報告", "", Inbox, false, () => setReportsOpen(true), "持ち主だけ"], ["passchange", "パスワードを変える", "", KeyRound, false, () => setPassOpen(true), "持ち主だけ"]] : []),
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick, group], idx, all) => (
@@ -11025,7 +11028,7 @@ export default function BattleRecord() {
       )}
       {/* 自己対戦の画面（どの画面からでも開ける）と、動いている間の小さな印。対戦の画面（上に重なる）では隠れる */}
       {trainOk && !trainOpen && <SelfNowChip onOpen={() => setTrainOpen(true)} />}
-      {/* CSシミュレーター：入口は設定の「持ち主だけ」 */}
+      {/* CSシミュレーター：入口はデッキの「CPUに教える」 */}
       {csOpen && trainOk && (
         <React.Suspense fallback={null}>
           <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} metaShares={externalMetaShares} />
