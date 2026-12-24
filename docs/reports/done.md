@@ -2,7 +2,8 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
-## 手が空いた時の点検（claude/idle-fixes・未本番）
+## 手が空いた時の点検（claude/idle-fixes・12-24 本番）
+- 12-24 本番の流れ：4bbf5c2（夜の3つ）のあと「カードを使えない・詳細で画面が消える」。原因は 12-23 のヨー・サークの判定（ys=false で st.cards[false].n）。386b084 で戻し、dfe51d8 で直した（対戦の const への入れ直しも）。夜の3つは 386b084 の打ち消し＋cpu-ai-plus・atk-trigger-order・cpu-toptier と claude/release-1224b で合わせ、main 8ef954b（戻すなら dfe51d8）。公開前テストに tools/render-test.mjs（jsdom で一人回しの使う・詳細・場/マナ/墓地の詳細。JSDOM=/tmp/jsd/node_modules/jsdom/lib/api.js で動く）と tools/lint-test.mjs（eslint があれば no-undef・no-const-assign・no-dupe-keys）。CPU戦の描画は別窓のCPUのしくみなので jsdom では試せていない。
 - 方針（ユーザー 12-24）：能力を手で始めるボタンは、自動で処理できないカードのための応急処置。全部自動で処理できるようになったら消す（今は消さない）。
 - 12-24 決めてほしいこと7：「唱えたのが〜の呪文なら」（【SPF】13枚）は、このターンに唱えた呪文の記録（lastCastRef＋lastCastAtRef）がなければ満たさない・履歴に理由。ほかのターンの古い記録は使わない。
 - 12-24 ユーザーの答え6：「相手の〜を1体選んで破壊し、カードを1枚引いてもよい」は破壊しなくても引ける（effects.js：draw を may・ifPrev なし。ザーディクリカ・アカシック・B）。
