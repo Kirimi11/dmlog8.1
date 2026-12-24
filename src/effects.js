@@ -55,6 +55,7 @@ import { preQa7, postQa7, qa7EntryMeta, extra_qa7 } from "./fx/qa7.js"; // 担�
 import { postQa8, extra_qa8 } from "./fx/qa8.js"; // 担当 qa8
 import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
 import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
+import { normGA, sentGA, postGA } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { condPreFB, normFB, stepsFB, fixModesFB, extraFB } from "./fx/fb.js"; // 全カード点検 fb
 import { ifVariant19 } from "./fx/c19.js"; // 続き19：常在の読めない条件
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
@@ -344,6 +345,7 @@ function cleanText0(e) {
   t = t.replace(/(^|\n)(\s*(?:P'S|V)?覚醒リンク\s*[:：−\-―]\s*)自分のターンのはじめに、または、(自分の《[^》]+》が出た時)、([^\n]*?((?:《[^》]+》(?:と|、)?)+)があれば、[^\n]*?裏返しリンクさせる。?)/g, (m0, a, h, ev, body, ns) => `${a}${h}自分のターンのはじめに、${body}\n${ev}、【AWLINK:${[...ns.matchAll(/《([^》]+)》/g)].map((x) => x[1]).join("|")}】。`);
   t = t.replace(/\[(光|水|闇|火|自然)\((\d+)\)\](?:を)?支払って、手札にあるこのカードを捨ててもよい/g, "[$1:$2]支払って、手札にあるこのカードを捨ててもよい"); // 続き20：幽忍 ハンゾウ（マナの数を残す：fx/d8）
   for (let k = 0; k < 4; k++) t = t.replace(/\([^()]*\)/g, "");
+  t = normGA(t); // 全カード点検 ga（src/fx/ga.js）
   t = normFa(t); // 全カード点検 fa（src/fx/fa.js）
   t = t.replace(/自分のターン、初めて自分の他の([^、。]{1,12}?)を召喚した時、/g, "各ターンに一度、自分のターン中、自分の他の$1を召喚した時、").replace(/自分の使用可能マナを(\d)回復する/g, "自分のマナゾーンのカードを$1枚アンタップする"); // 続き14：ベイB クッジャ
   t = t.replace(/(このクリーチャーまたは自分の他の[^、。]{1,12}?をバトルゾーンに出した時、)バトルゾーンにある相手のクリーチャーを1体選んでもよい。(?:そうした場合、その2体はバトルする|選んだクリーチャーとその[^、。]{1,12}?をバトルさせる)。/g, "$1相手のクリーチャーを1体選び、出たクリーチャーとバトルさせてもよい。"); // 続き14：ゾルゲXIII・三代目 D ソウル B（s1 で onThat）
@@ -2472,9 +2474,10 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) { // 全カード点検 fa：決まった文を先に読み、落ちていた印を足す（src/fx/fa.js）
-  return postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx));
+  return postGA(s0, postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx)));
 }
 function parseSentenceX(s0, ctx) {
+  { const y = sentGA(s0); if (y) return y; } // 全カード点検 ga（src/fx/ga.js）
   { const y = sentFC(s0); if (y) return y; } // 全カード点検（src/fx/fc.js）
   { // 続き14：「捨てたカード1枚につきクリーチャーを1体バトルゾーンから選び、持ち主の手札に戻す」（パルタン）：選ぶ数は直前に動かした枚数
     const nm = String(s0 || "").trim().match(/^(?:こうして)?捨てたカード1枚につき、?クリーチャーを1体バトルゾーンから選び、持ち主の(手札に戻す|マナゾーンに置く)。?$/);
@@ -3010,7 +3013,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^(?:その後、)?コストの合計が(\d+)以下になるように、進化ではないクリーチャーを(\d+)体まで、封印を1枚ずつ付けて自分の墓地から出す。?$/))) return [{ k: "pick", from: "grave", n: +q[2], upTo: true, may: false, to: "battle", bottom: false, tap: false, sumMax: +q[1], f: { noEvo: true, type: "クリーチャー" }, cond: `墓地から出す進化ではないクリーチャー（${q[2]}体まで・コストの合計${q[1]}以下）` }, { k: "sealmine", onMoved: true, n: 1, text: "こうして出したクリーチャーに封印を1つずつ付ける" }]; // 続き9：不明な不透明 メモッタ
     if (/^自分のマナゾーンと墓地から好きな数のドラゴンを出す。?$/.test(s)) return [{ k: "pick", from: "mana", from2: "grave", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: parseFilter("ドラゴン"), cond: "出すドラゴン（マナゾーンと墓地から好きな数）" }]; // 続き9：新世界秩序
     if (/^(?:このクリーチャーが出た時、)?異なる名前のクロスギアを好きな数、自分の手札または超次元ゾーンから出してもよい。?$/.test(s)) return [{ k: "pick", from: "hand", from2: "hyper", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, difName: true, f: { word: "クロスギア" }, cond: "出すクロスギア（異なる名前で好きな数）" }]; // 続き9：ボルベルグ・龍覇・ドラゴン
-    if (/^自分のクロスギアを好きな数、コストを支払わずに自分のクリーチャーにクロスしてもよい。?$/.test(s)) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "sel", f: { word: "クロスギア" }, cond: "クロスするクロスギア（好きな数）" }, { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "crossmoved", ifPrev: true, f: { type: "クリーチャー" }, cond: "選んだクロスギアをクロスする自分のクリーチャー（まとめて1体に（仮））" }]; // 続き9：バザガベルグ・閃光・ドラゴン
+    if (/^自分のクロスギアを好きな数、コストを支払わずに自分のクリーチャーにクロスしてもよい。?$/.test(s)) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "sel", f: { word: "クロスギア" }, cond: "クロスするクロスギア（好きな数）" }, { k: "fxc7", op: "gaCrossEach", ifPrev: true, text: "選んだクロスギアを1枚ずつ、自分のクリーチャーにクロスする" }]; // 続き9：バザガベルグ・閃光・ドラゴン（全カード点検 ga：1枚ずつ別のクリーチャーにもクロスできる）
     if (/^【PORTALIGN】。?$/.test(s)) return [{ k: "fxa", op: "plIgn", f: {}, other: false, sick: false, movedOnly: true, text: "このターン、選んだクリーチャーは「攻撃できない」と書かれていても相手プレイヤーを攻撃できる" }]; // 続き8：ミラクル・ポータル
     if (/^【GYAKUTEN】。?$/.test(s)) { const rv = () => [{ k: "until", n: 1, f: { type: "クリーチャー" }, cond: "クリーチャー" }, { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "battle", f: {}, cond: "クリーチャー", onlyMoved: true }, { k: "rest", to: "deck", shuffle: true }, { k: "shuffle" }]; return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "deck", bottom: true, f: { type: "クリーチャー" }, tapf: null, cond: "山札の下に置く相手のクリーチャー（1体まで）", text: "相手のクリーチャーを1体まで選び、持ち主の山札の下に置く" }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, ifPrev: true, f: {}, tapf: null, cond: "", steps: rv(), text: "相手の画面で相手が：山札の上からクリーチャーが出るまで表向きにし、そのクリーチャーを出して、山札をシャッフルする" }, { k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "deck", bottom: true, tap: false, f: { type: "クリーチャー" }, cond: "山札の下に置く自分のクリーチャー（1体まで）" }, ...rv().map((y) => ({ ...y, ifPrev: true }))]; } // 続き8：アクア・ギャクテンポインター
     if (/^【CHAOSM】。?$/.test(s)) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "battle", n: 1, perK: "untapT", upTo: false, may: false, to: "tap", tapf: "untapped", f: { type: "クリーチャー" }, cond: "タップする自分のアンタップしているクリーチャー" }], text: "相手の画面で相手が：このターンアンタップした相手のクリーチャー1体につき、自身のアンタップしているクリーチャーを1体タップする" }]; // 続き8：魔法カオスマントラ

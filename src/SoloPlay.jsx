@@ -12938,11 +12938,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 続き14：このクリーチャーは選んだ相手のクリーチャー（名前・文明・パワー・能力）になる。期限（cp.until）か、離れたら元に戻る
         const bc = s0.cards[x.src];
         const nm = ((fxRef.current && fxRef.current.oppSel) || [])[0];
-        const tc = nm ? oppCard(nm) : null;
+        const mvG = x.mv ? ((fxRef.current && fxRef.current.moved) || []).map((i) => s0.cards[i]).find((c) => c && c.c) : null; // 全カード点検 ga：桜龍パーフェクト・スターズ（いま動かした自分のカードになる）
+        const tc = x.mv ? mvG && mvG.c : nm ? oppCard(nm) : null;
         if (!bc || zoneOf(s0, x.src) !== "battle") return [];
         if (!tc) return x.soft ? [] : (flash("選んだ相手のクリーチャーが分からないので、「そのクリーチャーになる」は手で処理してください", 4000), []);
         if (x.needCre && !isCreature(tc)) return flash(`《${tc.n}》はクリーチャーではないので、何も起きません`, 3000), []; // 続き14：模倣の炎
-        change(`効果：《${bc.n}》は${x.until === "turn" ? "このターンの終わりまで" : x.until === "leave" ? "" : "次の相手のターンの終わりまで"}《${tc.n}》になる`, (s) => {
+        change(`効果：《${bc.n}》は${x.until === "mystart" ? "次の自分のターンのはじめまで" : x.until === "turn" ? "このターンの終わりまで" : x.until === "leave" ? "" : "次の相手のターンの終わりまで"}《${tc.n}》になる`, (s) => {
           const c = s.cards[x.src];
           s.cards[x.src] = { ...c, n: tc.n, c: tc, cp: { n: c.cp ? c.cp.n : c.n, c: c.cp ? c.cp.c : c.c, until: x.until } };
         });
@@ -14794,7 +14795,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "pick" && x.to === "crossmoved") {
       // 570：直前に選んだクロスギアを、いま選んだクリーチャーにクロスする（フルスロット・サージェント）
-      const gs = ((fxRef.current && fxRef.current.moved) || []).filter((g) => st.z.battle.includes(g) && g !== ids[0]);
+      const gs = (x.gear != null ? [x.gear] /* 全カード点検 ga：1枚ずつ */ : (fxRef.current && fxRef.current.moved) || []).filter((g) => st.z.battle.includes(g) && g !== ids[0]);
       if (ids.length && gs.length && st.z.battle.includes(ids[0])) change(`効果：${gs.map((g) => `《${st.cards[g].n}》`).join("")}を《${st.cards[ids[0]].n}》にクロスする`, (s) => gs.forEach((g) => (s.cards[g] = { ...s.cards[g], cross: ids[0] })));
       return fxNext();
     }

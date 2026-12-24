@@ -4,6 +4,7 @@
 // fxc7Run：{ k: "fxc7", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
 // fxc7Recv：対戦で、相手のカードの効果を受ける側で動かす（SoloPlay.jsx の vsApply から呼ぶ。special: "c7"）
 //   相手のカードを選ぶ効果のうち、「その持ち主が〜する」もの（山札をめくる・上か下かを選ぶなど）は、選ばれた側の画面で処理する
+import { gaRun } from "./ga.js"; // 全カード点検（2回目）ga
 import { faRun, faAnsRecv, deckAtRecv, faShowRecv, faDiscRecv } from "./fa.js"; // 全カード点検 fa
 import { parseFace } from "../effects.js";
 import { normC8, extra_c8 } from "./c8.js";
@@ -274,6 +275,7 @@ export function fxc7Run(x, api) {
   const moved = (cur.moved || []).filter((id) => s0.cards[id]);
   const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c));
   const flash = (t) => (api.flash(t, 3500), []);
+  if (/^ga[A-Z]/.test(x.op || "")) { const r = gaRun(x, api, (rop, extra, text) => sendC7(api, x, rop, extra, text)); if (r) return r; } // 全カード点検 ga（src/fx/ga.js）
   if (/^fa[A-Z]/.test(x.op || "")) { const r = faRun(x, api, (rop, extra, text) => sendC7(api, x, rop, extra, text)); if (r) return r; } // 全カード点検 fa：相手に選ばせる（src/fx/fa.js）
   switch (x.op) {
     case "outside": {
