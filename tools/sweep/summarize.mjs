@@ -25,6 +25,21 @@ for (const r of rows) {
     if (/^(?:summon|put|mek|strig)$/.test(k) && typeof v === "number" && v === ((r.e && r.e[k]) || 1) + 1 && /シールド・フォース|G・リンク|(?:^|\n)連鎖/.test(tx)) v = (r.e && r.e[k]) || 1;
     // P能力（S・トリガー・プラスの条件：相手のターン・シールドが2つ以上ブレイク）は、点検の盤面では使えない
     if (k === "strig" && typeof v === "number" && /(?:^|\n)[PS][−-]/.test(tx)) v = Math.min(((r.e && r.e[k]) || 1), v + (tx.match(/(?:^|\n)[PS][−-]/g) || []).length); // S能力（スーパー・S・トリガー：シールドが0の時だけ）も同じ
+    // ターンの終わり・はじめの能力で、場以外（手札・マナ・シールド・墓地）で働くもの、条件つきのもの（〜あれば・〜ていたら）は、点検の盤面（場に置いただけ）では起きない
+    if (/^t(?:end|start)$/.test(k) && v === 0) {
+      const ls = tx.split("\n").filter((l) => /ターンの(?:はじめ|終わり)に/.test(l));
+      if (ls.length && ls.every((l) => /(?:手札|マナゾーン|シールドゾーン|墓地|山札)(?:にあれば|から)|あれば|いれば|ていたら|なら、|場合、|かわりに/.test(l))) { res.skip = res.skip || {}; (res.skip[k + ":zonecond"] = res.skip[k + ":zonecond"] || []).push(r.n); continue; }
+    }
+    const sk = (why) => { res.skip = res.skip || {}; (res.skip[k + ":" + why] = res.skip[k + ":" + why] || []).push(r.n); };
+    if (k === "summon" && v === 0 && /このクリーチャーは、?召喚できない/.test(tx)) { sk("cantsummon"); continue; }
+    if (/^(?:summon|mek)$/.test(k) && v === 0 && ((r.b || {})[k] || []).includes("進化して出す") && !((r.b || {})[k] || []).some((b) => /重ねず/.test(b))) { sk("needbase"); continue; } // 進化元がいないと出せない
+    if (/^t(?:end|start)$/.test(k) && v === 0 && tx.split("\n").filter((l) => /ターンの(?:はじめ|終わり)に/.test(l)).every((l) => /アンタップされない|アンタップしない/.test(l))) { sk("static"); continue; } // 「ターンのはじめにアンタップされない」は誘発ではない
+    // 条件つきの誘発（マナ武装・〜あれば・〜でなければ など）は、点検の盤面で条件を満たさないことがある
+    if (/^(?:attack|summon|put|mek|destroy|leave)$/.test(k) && v === 0) {
+      const KW = { attack: /攻撃する(?:時|とき)/, summon: /出た時/, put: /出た時/, mek: /出た時/, destroy: /破壊された時/, leave: /離れた時/ }[k];
+      const ls = tx.split("\n").filter((l) => KW.test(l));
+      if (ls.length && ls.every((l) => /あれば|いれば|でなければ|なら、|場合、|ていたら|マナ武装|はじめての/.test(l))) { sk("cond"); continue; }
+    }
     // 攻撃できないクリーチャー（相手プレイヤーを攻撃できない・ほかが攻撃していなければ攻撃できない など）は攻撃を試せない
     if (k === "attack" && v === 0 && /攻撃できない/.test(tx)) { res.skip = res.skip || {}; (res.skip["attack:cantattack"] = res.skip["attack:cantattack"] || []).push(r.n); continue; }
     const ex = (r.e && r.e[k]) || 1;

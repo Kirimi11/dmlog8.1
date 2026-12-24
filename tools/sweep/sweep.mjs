@@ -143,9 +143,13 @@ for (const n of names) {
     if (r.t.castme === 0) { await tryT("castmeG", "grave", "castme", () => S().useCard(spellId, "grave", "spell")); await tryT("castmeH", "hand", "castme", () => S().useCard(spellId, "grave", "spell")); }
   }
   // S・トリガー：ブレイクされて手札に来た → 宣言 → 使う（流星アーシュの型：S・トリガーで出したクリーチャーの出た時）
-  const strig = [card, ...(card.b || [])].some((f) => /(?:^|\n)\s*(?:スーパー・)?S・トリガー/.test(String(f.e || "")));
+  const stRx = /(?:^|\n)\s*(?:スーパー・)?S・トリガー/;
+  const strigTop = stRx.test(String(card.e || "")); // クリーチャーの面（上）の S・トリガー
+  const strigLow = (card.b || []).some((f) => /呪文/.test(f.t || "") && stRx.test(String(f.e || ""))); // ツインパクトの呪文の面の S・トリガー
+  const strig = strigTop || strigLow;
   const declT = async () => { for (let i = 0; i < 6; i++) { const bt = [...el.querySelectorAll("button")].find((b) => /^(使うものを宣言|決定)$/.test(b.textContent.trim())); if (bt) { await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(80); return; } await tick(20); } };
-  if (!ONLY && strig && isCr(card) && !evo) await tryT("strig", "hand", "creature", () => S().trigDecl([X], true), null, declT);
+  if (!ONLY && strigTop && isCr(card) && !evo) await tryT("strig", "hand", "creature", () => S().trigDecl([X], true), null, declT);
+  if (!ONLY && strigLow && isCr(card)) await tryT("strigSp2", "hand", null, () => S().trigDecl([X], true), null, declT, "spell"); // ツインパクトの呪文の面を S・トリガーで唱える
   if (!ONLY && strig && isSp(card)) await tryT("strigSp", "hand", null, () => S().trigDecl([X], true), null, declT, "spell");
   // 与える能力（流星アーシュの型）：場のこのカードが「シールドゾーンにある〜に「S・トリガー」「G・ストライク」を与える」。ブレイクされたカードで宣言の画面に出るか
   const gx = String([card, ...(card.b || [])].map((f) => f.e || "").join("\n")).match(/(?:自分の)?シールドゾーンにある([^。「」]{0,30}?)(?:すべて)?に、?「(S・トリガー|G・ストライク)」を与える/);
