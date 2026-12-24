@@ -1,11 +1,13 @@
 // 持ち主に知らせる共通の部品：解放の6けたのコード（unlock.js）と、不具合の報告（report.js）が使う。
-// 環境変数 DISCORD_WEBHOOK_URL があれば Discord、なければ LINE。Discord に送れない時も LINE へ送る（コードが届かず、持ち主が入れなくなるのを防ぐ）。
+// 報告の知らせ：DISCORD_WEBHOOK_URL → なければ・送れなければ LINE（コード用の所へは送らない）。
+// 解放のコード：DISCORD_CODE_WEBHOOK_URL → なければ DISCORD_WEBHOOK_URL → 送れなければ LINE（持ち主が入れなくなるのを防ぐ）。
+// コード用の URL があるのに送れない時は、報告の所へは出さずに LINE へ（報告の所をほかの人にも見せている時に、コードが見えないように）。
 // ウェブフックの URL は鍵と同じ扱い：環境変数だけに置き、返事・記録・エラーの文・コードに出さない。送る中身も記録しない。
 // LINE への送り方：DayLog の送信口（LINE_NOTIFY_URL と LINE_NOTIFY_SECRET。鍵は DayLog だけが持つ）、なければ直接（LINE_CHANNEL_ACCESS_TOKEN と LINE_USER_ID）
 const relayOk = () => !!(process.env.LINE_NOTIFY_URL && process.env.LINE_NOTIFY_SECRET);
 const lineOk = () => relayOk() || !!(process.env.LINE_CHANNEL_ACCESS_TOKEN && process.env.LINE_USER_ID);
-const discordUrl = () => hookUrl(process.env.DISCORD_WEBHOOK_URL);
-export const notifyOk = () => !!discordUrl() || lineOk();
+const discordUrl = (code) => (code && hookUrl(process.env.DISCORD_CODE_WEBHOOK_URL)) || hookUrl(process.env.DISCORD_WEBHOOK_URL);
+export const codeOk = () => !!discordUrl(true) || lineOk();
 export function hookUrl(x) {
   let u;
   try {
@@ -38,9 +40,9 @@ async function linePush(text) {
   });
   if (!r.ok) throw new Error(`LINE ${r.status}`);
 }
-// 送った先（"discord" か "line"）を返す。only: "line" なら Discord があっても LINE
-export async function notifyOwner(text, only = "") {
-  const url = only === "line" ? null : discordUrl();
+// 送った先（"discord" か "line"）を返す。kind："code"＝解放のコード・"report"＝報告・"line"＝Discord があっても LINE
+export async function notifyOwner(text, kind) {
+  const url = kind === "line" ? null : discordUrl(kind === "code");
   if (url) {
     try {
       await discord(url, text);

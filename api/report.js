@@ -128,7 +128,7 @@ export function sigOf(r) {
 // 知らせる先は解放のコードと同じ（_notify.js）。REPORT_NOTIFY（任意・報告だけ）：line なら LINE に固定、off なら知らせない
 async function push(text) {
   const to = String(process.env.REPORT_NOTIFY || "").trim().toLowerCase();
-  if (to !== "off") await notifyOwner(text, to);
+  if (to !== "off") await notifyOwner(text, to === "line" ? "line" : "report");
 }
 async function notify(it) {
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);

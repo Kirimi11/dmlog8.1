@@ -2,7 +2,7 @@
 // 1) パスワードをサーバーで確かめる → 2) 合っていれば持ち主の LINE に6桁のコードを送る → 3) そのコードが合えば、署名つきの「開いた券」を返す。
 // 券は端末に置き、起動のたびにここで確かめる（端末の記録を書きかえただけでは開かない）。
 // 必要な環境変数（どれかがないと、その機能は「準備中」= 前と同じ端末だけの判定のまま）：
-//   DISCORD_WEBHOOK_URL（あれば Discord へ。送れない時は下の LINE へ。送り方は _notify.js）
+//   DISCORD_CODE_WEBHOOK_URL（コード用。なければ DISCORD_WEBHOOK_URL。どちらかがあれば Discord へ。送れない時は下の LINE へ。送り方は _notify.js）
 //   LINE_NOTIFY_URL・LINE_NOTIFY_SECRET（DayLog の /api/notify と共有の合言葉。こちらを優先）、または LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（直接送る）
 //   UNLOCK_DECK_HASH・UNLOCK_LAB_HASH（パスワードの SHA-256。作り方は docs/features/app-data.md）
 //   KV_REST_API_URL・KV_REST_API_TOKEN（対戦の部屋と同じデータ置き場。回数制限と使い捨てコードを置く）
@@ -14,7 +14,7 @@
 //   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { WORDS } from "./_words.js";
-import { notifyOk, notifyOwner } from "./_notify.js";
+import { codeOk, notifyOwner } from "./_notify.js";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -94,7 +94,7 @@ const storeOk = () => !!(URL_ && TOKEN) || !process.env.VERCEL;
 // その機能を「LINE のコードつき」で開く準備ができているか
 const hashOk = (f) => /^[0-9a-f]{64}$/i.test(process.env[FEATURES[f].env] || "");
 // 2つの機能は同時に切りかえる（片方だけだと、実験機能の端末の記録からデッキ機能が開けてしまうため）
-export const ready = (f) => !!FEATURES[f] && hashOk("deck") && hashOk("lab") && notifyOk() && storeOk();
+export const ready = (f) => !!FEATURES[f] && hashOk("deck") && hashOk("lab") && codeOk() && storeOk();
 // 前の機能（実験機能）を開いた券があるか
 const needOk = (f, tokens) => !FEATURES[f].needs || tokenOk((tokens || {})[FEATURES[f].needs], FEATURES[f].needs);
 function secret() {
@@ -131,7 +131,7 @@ async function autoSendOnce() {
   const [first] = await redis([["SET", key, "1", "NX"]]);
   if (!first) return;
   try {
-    await notifyOwner(passText());
+    await notifyOwner(passText(), "code");
   } catch {
     await redis([["DEL", key]]); // 送れなかったら次の確かめでもう一度
   }
@@ -208,7 +208,7 @@ export default async function handler(req, res) {
       await redis([["SET", `dmun:otp:${rid}`, JSON.stringify({ f, h: sha("otp:" + rid + ":" + otp) }), "EX", String(OTP_TTL)]]);
       let via;
       try {
-        via = await notifyOwner(`DmLogの${FEATURES[f].name}を開くコード：${otp}\n5分間だけ使えます。心当たりがなければ、このコードは誰にも教えないでください。`);
+        via = await notifyOwner(`DmLogの${FEATURES[f].name}を開くコード：${otp}\n5分間だけ使えます。心当たりがなければ、このコードは誰にも教えないでください。`, "code");
       } catch {
         await redis([["DEL", `dmun:otp:${rid}`]]);
         return res.status(502).json({ error: "line" });

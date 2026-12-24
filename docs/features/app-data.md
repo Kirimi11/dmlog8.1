@@ -13,7 +13,7 @@
   券のない端末は、端末の記録（dmlog_deck_on・dmlog_lab）を書きかえても閉じる。デッキの入ったデータを読み込んでも開かない（書き出しにも入れない）。
   実験機能を開いた端末はデッキ機能も開く。一度開いたら閉じられない（閉じるボタン・#lab-off はなし）。開いたあとは設定の「デッキ機能」「実験機能」の項目ごと出さない。
   設定の「実験機能」の行はデッキ機能を開いた後だけ、下の「サイコロ」タブは実験機能を開いた端末だけ（BattleRecord.jsx の labOk）。
-  - コードの送り先（2026-12-24〜）：環境変数 DISCORD_WEBHOOK_URL があれば Discord、なければ・送れなければ LINE（api/_notify.js。テスト notify）。LINE の環境変数は消さない（予備・UNLOCK_SECRET がない時は券の鍵にも使う）。
+  - コードの送り先（2026-12-24〜）：環境変数 DISCORD_CODE_WEBHOOK_URL、なければ DISCORD_WEBHOOK_URL の Discord、どちらもない・送れない時は LINE（api/_notify.js。テスト notify）。LINE の環境変数は消さない（予備・UNLOCK_SECRET がない時は券の鍵にも使う）。
   - Vercel の環境変数：LINE_NOTIFY_URL・LINE_NOTIFY_SECRET（DayLog の /api/notify に送ってもらう。
     LINE の鍵は DayLog だけが持つ。2026-12-20〜これを使用）または LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（直接）、UNLOCK_DECK_HASH・UNLOCK_LAB_HASH（2026-12-20〜は前のパスワードの確かめ用。今のパスワードは鍵から作る：docs/features/cobuild.md の「パスワード」。値は `printf "dmlog-deck:パスワードの大文字" | sha256sum`。
     lab は dmlog-lab:）、UNLOCK_SECRET（長いランダムな文字。変えると全端末が閉じる）、KV_REST_API_URL・KV_REST_API_TOKEN（対戦と共用）。

@@ -33,6 +33,6 @@
 
 ## 設定
 - 新しい鍵はいらない。非公開リポジトリは GitHub の身分証（OIDC）で確かめる（api/_oidc.js：リポジトリ名・持ち主の番号・非公開・main）。
-- 通知先：Vercel の環境変数 `DISCORD_WEBHOOK_URL` があれば Discord、なければ LINE（Discord に送れない時も LINE）。解放の6けたのコードも同じ部品（api/_notify.js）で同じ所へ送る。**通知のチャンネルは持ち主だけが見られるものにする**（コードやパスワードが見えると、ほかの人が持ち主の機能を開ける）。URL は鍵と同じ扱いで、ユーザーが Vercel に直接入れる。チャット・メモ・コードに書かない。`REPORT_NOTIFY`（任意）：`line` で LINE に固定、`off` で止める。
+- 通知先：Vercel の環境変数 `DISCORD_WEBHOOK_URL` があれば Discord、なければ LINE（Discord に送れない時も LINE）。解放の6けたのコードも同じ部品（api/_notify.js）で送る：`DISCORD_CODE_WEBHOOK_URL`（なければ `DISCORD_WEBHOOK_URL`、送れなければ LINE）。**コードが届くチャンネルは持ち主だけが見られるものにする**（コードやパスワードが見えると、ほかの人が持ち主の機能を開ける）。URL は鍵と同じ扱いで、ユーザーが Vercel に直接入れる。チャット・メモ・コードに書かない。`REPORT_NOTIFY`（任意）：`line` で LINE に固定、`off` で止める。
 - 任意の環境変数：`REPORT_REPO`。
 - テスト：`node tools/report-test.mjs`。

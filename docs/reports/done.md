@@ -3,7 +3,7 @@
 古い行は短くまとめ直してよい。
 
 ## 不具合の報告（claude/bug-reports・未本番）
-- 12-24 解放の6けたのコードと報告の知らせは、DISCORD_WEBHOOK_URL があれば Discord（なければ・送れなければ LINE。api/_notify.js・テスト notify）。
+- 12-24 解放の6けたのコードと報告の知らせは Discord へ（報告は DISCORD_WEBHOOK_URL、コードは DISCORD_CODE_WEBHOOK_URL、コード用がなければ同じ所。なければ・送れなければ LINE。api/_notify.js・テスト notify）。
 - 12-24 デッキ機能を開いた端末から上は、DmLog の中から不具合を送れる（盤面・直前の操作・処理の途中つき）→ 持ち主の「届いた報告」と、非公開リポジトリ dmlog-reports の Issue に出る。src/report・api/report.js・api/_oidc.js・tools/report-*.mjs・tools/reports-repo。SoloPlay は報告のボタンと boot（報告の盤面から始める）だけ。くわしくは docs/features/reports.md。テスト report。残り：非公開リポジトリを作る・ビルドと実機の確認。
 
 ## 手が空いた時の点検（claude/idle-fixes・未本番）
