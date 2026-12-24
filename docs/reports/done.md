@@ -165,3 +165,4 @@
 
 ## CPU対戦AIのさらなる強化（12-23 済み・上のまとめ）
 - 測り方：`AIM=1 N=16 J=4 node tools/cpu-rl/look-eval.mjs 1000 700000`（追加の環境変数 TRAPS・TRAPLOOK・HALV・DANGER・KINDS=…,blk・UJ・OPPD）。1000戦の誤差は±2.8%。
+- 12-24 本番の直し：シールドをブレイクされた時の S・トリガーの判定（trigDecl）で、stBanAtk を作る前に使っていてエラー → S・トリガーを宣言できない・CPU対戦が止まる。宣言の順を直した（tools/p1224d-test.mjs）。CPUどうしの対戦は @sparticuz/chromium（/tmp に入れる）で DMLOG_CHROME_MOD を使えば動く。
