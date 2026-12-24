@@ -33,4 +33,32 @@ await click(det);
 log("after 詳細 html len", el.innerHTML.length, "errs", errs.length);
 if (errs.length || el.innerHTML.length < 2000) { log("NG 詳細を開くと画面が消える", errs.slice(0, 3).join(" ")); process.exit(1); }
 log("OK 詳細を開いても画面が出る");
+// 場・マナ・墓地のカードの詳細も開く（使ったあとの形）
+const closeAll = async () => { for (let i = 0; i < 3; i++) { const c = [...el.querySelectorAll("button")].find((b) => /閉じる/.test(b.textContent)); if (!c) break; await click(c); } };
+const btn = (re) => [...el.querySelectorAll("button")].find((b) => re.test(b.textContent.trim()));
+await closeAll();
+const handNow = () => [...(el.querySelector('[data-zone="hand"]') || el).querySelectorAll("[data-cid]")];
+// マナに置く・墓地に置く
+if (handNow()[0]) { await click(handNow()[0]); const mc = btn(/^マナチャージ$/) || btn(/^マナゾーン$/); if (mc) await click(mc); await closeAll(); }
+if (handNow()[0]) { await click(handNow()[0]); const g = btn(/^墓地$/); if (g) await click(g); await closeAll(); }
+const zoneDetail = async (z) => {
+  let c = el.querySelector(`[data-zone="${z}"] [data-cid]`);
+  if (!c) {
+    const before = new Set([...el.querySelectorAll("[data-cid]")]);
+    const pile = el.querySelector(`[data-zone="${z}"]`);
+    if (pile) await click(pile);
+    c = [...el.querySelectorAll("[data-cid]")].find((x) => !before.has(x)) || null;
+    if (!c) { const img = [...el.querySelectorAll("img, [role=button]")].find((x) => !x.closest("[data-zone]") && x.closest("[style*='grid']")); if (img) c = img; }
+    log(`（${z}：一覧を開いて選ぶ ${c ? "あり" : "なし"}）`, "zone html", (pile && pile.innerHTML.length) || 0);
+  }
+  if (!c) { log(`（${z}のカードが見つからない）`); return true; }
+  await click(c);
+  const d = btn(/^詳細$/);
+  if (d) await click(d);
+  const okz = !errs.length && el.innerHTML.length > 2000;
+  log(`${okz ? "OK" : "NG"} ${z}のカードの詳細`, errs.slice(0, 2).join(" "));
+  await closeAll();
+  return okz;
+};
+for (const z of ["battle", "mana", "grave"]) if (!(await zoneDetail(z))) process.exit(1);
 process.exit(0);

@@ -48,6 +48,7 @@ export function s6Per(text) {
   let t = N(text).replace(/[、,]$/, "").trim();
   const src = t;
   if (/^このターンに自分が引いたカードの数$/.test(t)) return { special: "drawT", text: "このターンに引いたカード1枚" };
+  if (/^このターンにいずれかのプレイヤーが引いたカード(?:1枚|の数)$/.test(t)) return { special: "drawTAll", text: "このターンにいずれかのプレイヤーが引いたカード1枚" }; // 12-24：サイバー・S・マリン
   if (/このターン|こうして|選んだ|リンク|下に|進化元|同じ種族|名前|イラスト/.test(t)) return null;
   let unit = "n";
   let n = 1;
@@ -91,6 +92,7 @@ export function s6Per(text) {
 export function s6Count(per, view, src) {
   if (!per || !view) return 0;
   if (per.special === "drawT") return view.drawT || 0;
+  if (per.special === "drawTAll") return (view.drawT || 0) + (view.oppDrawT || 0);
   const items = [];
   for (const sd of per.side === "both" ? ["me", "opp"] : [per.side]) {
     const z = view[sd] && view[sd][per.zone];
@@ -482,8 +484,8 @@ export function s6AltPay(card) {
     zu = [];
   }
   for (const l0 of N(card.e).split("\n")) {
-    const l = l0.trim();
-    if (zu.includes(l)) continue;
+    const l = l0.trim().replace(/、このクリーチャーをコストを\[/, "、このクリーチャーを["); // 担当 idle-B：「このクリーチャーをコストを[自然(3)]支払って」（愛銀河）
+    if (zu.includes(l0.trim())) continue;
     // 担当 magnum：呪文の「自分の墓地にカードが6枚以上あれば、この呪文を[水/闇/火(4)]支払って唱えてもよい」（炎氷渦と鎮魂禍の決断）も読む（spell）
     const m = l.match(/^(?:([^（(：:。]+?(?:あれば|なければ|ければ|ていれば|なら))、)?(?:自分の(墓地|マナゾーン)から)?この(クリーチャー|呪文)を、?(?:自分の(墓地|マナゾーン)から)?\[([^\]]*?)\((\d+)\)\](?:を)?支払って、?(?:自分の(墓地|マナゾーン)から)?(召喚し|唱え)て(?:も)?よい。?(?:そうしたら、|そうした場合、)?(.*)$/); // 担当 silent：12-19 の magnum の直しで「召喚して」の「し」が抜け、クリーチャーの代わりの支払いが全部読めなくなっていた（92枚）。「多ければ」「持っていれば」・「召喚してよい」も読む
     if (!m) continue;

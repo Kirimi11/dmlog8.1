@@ -141,11 +141,21 @@ export function fxa12Run(x, api) {
       if (!x.free && cost > s0.z.mana.length) return api.flash(`${nm(s0, id)}の呪文側のコスト${cost}が、マナゾーンのカードの枚数${s0.z.mana.length}より大きいので唱えられません`, 3500), [];
       return [api.mkEff(id, s0.cards[id].n, [{ k: "self", to: "cast", spellSide: true, stay: true, src: id }], "spell")];
     }
+    case "a12manaCross": {
+      // 中途半端の点検 C：《閃光 イナズマ・カブト》自分のマナゾーンからバトルゾーンに出し、そのサムライ・クリーチャー（x.to）にコストを支払わずにクロスする
+      if (!(s0.z.mana || []).includes(x.card) || !(s0.z.battle || []).includes(x.to)) return api.flash("マナゾーンのカードか、クロスするクリーチャーがもうありません", 2500), [];
+      api.change(`効果：${nm(s0, x.card)}をマナゾーンからバトルゾーンに出し、${nm(s0, x.to)}にクロスする`, (s) => {
+        api.place(s, x.card, "battle");
+        if (s.z.battle.includes(x.card) && s.z.battle.includes(x.to)) s.cards[x.card] = { ...s.cards[x.card], cross: x.to };
+      });
+      return [];
+    }
     case "a12evoTop": {
       // 自分の進化クリーチャー（下にカードがあるもの）の一番上のカードだけを置き、すぐ下のカードが残る
-      const ids = s0.z.battle.filter((id) => s0.cards[id].up !== false && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "") && (s0.cards[id].under || []).length);
-      if (!ids.length) return api.flash("自分の進化クリーチャーはありません", 2500), [];
-      api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}の一番上のカードをマナゾーンに置く`, (s) =>
+      // 中途半端の点検 C：self＝このクリーチャーだけ（超獣軍隊 フォックスリー「このクリーチャーの一番上のカードを手札に戻す」）
+      const ids = s0.z.battle.filter((id) => (!x.self || id === x.src) && s0.cards[id].up !== false && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "") && (s0.cards[id].under || []).length);
+      if (!ids.length) return api.flash(x.self ? "下にカードがないので、一番上のカードだけを動かせません" : "自分の進化クリーチャーはありません", 2500), [];
+      api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}の一番上のカードを${x.to === "hand" ? "手札に戻す" : "マナゾーンに置く"}`, (s) =>
         ids.forEach((id) => {
           const [next, ...rest] = s.cards[id].under || [];
           const at = s.z.battle.indexOf(id);

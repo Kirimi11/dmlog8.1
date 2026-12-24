@@ -295,6 +295,9 @@ export function resolveItems(raw, ctx, text) {
 
 const JUDGE = /状況(?:を|に)?(?:見|応じ|よって|次第|しだい)|リスク|メリット|デメリット|損得|天秤|有効(?:に)?なりそう|有効な(?:方|ほう)|考え(?:無し|なし)|意味(?:も)?な[くい]|無闇|むやみ|不用意|なんとなく|何となく|やみくも|ケースバイケース|場合によって|場面によって|判断して/;
 const ATKW = /攻撃|殴|ブレイク|攻め|アタック|突っ込|割り/;
+// 使う判断の教え：「無駄撃ち」「使えるからって」「意味もなく」など＋「除去・使う・撃つ・出す」
+const UJ_W = /無駄撃ち|無駄打ち|むだ撃ち|空撃ち|空打ち|使えるから(?:って|と言って|といって)?|出せるから(?:って)?|安易に|考え(?:無し|なし)に|意味(?:も)?な[くい]|無闇|むやみ|なんとなく|やみくも|対象(?:が)?(?:いない|ない)のに/;
+const UJ_U = /除去|使[わいうえ]|撃|打[つた]|出[すさし]|唱え|プレイ|手札/;
 // 言い直し（前の教えの直し）：「〜じゃなくて」「〜ってこと」「そういう意味じゃない」
 export const CORRECT = /じゃなく|ではなく|そうじゃな|違くて|ちがくて|違う|ちがう|って意味|ということ|ってこと|のことを言って/;
 // 文を読んで方針にする → { items: [方針], unknown: [読めなかった部分], loose: [見分けられない条件], guesses: [あいまいな文と読み方の候補] }
@@ -324,6 +327,12 @@ export function parsePolicy(text, opts = {}) {
     if (JUDGE.test(sent) && ATKW.test(sent)) {
       // 理由の言い方（「相手の手札が増えるから」）を条件と取りちがえないよう、条件はつけない（その場の盤面で比べるので）
       items.push({ cond: [], act: { k: "atk", v: "judge" }, text: sent });
+      if (CORRECT.test(sent)) correct = true;
+      return;
+    }
+    // 「使えるからって使わないで」「除去を意味もなく無駄撃ちしないで」（2026-12-23）：使う得と持っておく得をその場で比べる方針（useJudge）1つにする
+    if (UJ_W.test(sent) && UJ_U.test(sent) && !ATKW.test(sent)) {
+      items.push({ cond: [], act: { k: "useJudge", v: 1 }, text: sent });
       if (CORRECT.test(sent)) correct = true;
       return;
     }
@@ -420,6 +429,8 @@ export function actLabel(a) {
       return a.v === "keep" ? `手札を${a.n || 1}枚は残す` : "手札を使い切る";
     case "atk":
       return { more: "強気に攻める", all: "全員で攻撃する", less: "攻撃は慎重にする", no: "攻撃しない", def: "守りを固める", judge: "攻撃するかは、その場で殴るリスクとメリットを比べて決める（とどめが見える・速攻で殴り合い・相手の盤面が空や手札が少ない時は攻撃。1体だけでとどめが遠い・タップすると倒される・守りに要る時は控える）" }[a.v];
+    case "useJudge":
+      return "カードは使えるからといって使わない：使う得が持っておく得を上回る時だけ使う。除去は倒す価値のある相手（パワー6000以上・ブロッカー・パワー3000以上・次のターンにとどめを刺されそう）がいる時だけ。ドロー・マナ加速・クリーチャー・とどめの時・手札が少ないほど得なデッキは別";
     case "lethal":
       return "とどめを優先する";
     case "plan":
@@ -485,7 +496,8 @@ export function policyFx(pol, ctx) {
       else if (a.v === "less") fx.atk -= 0.25 * w;
       else if (a.v === "def") (fx.atk -= 0.2 * w), (fx.blk += 0.3 * w);
       else if (a.v === "judge") fx.judge = (fx.judge || 0) + w;
-    } else if (a.k === "lethal") fx.lethal = true;
+    } else if (a.k === "useJudge") fx.useJudge = true;
+    else if (a.k === "lethal") fx.lethal = true;
     else if (a.k === "extra") fx.extra = Math.max(fx.extra, a.n || 1);
     else if (a.k === "keepBlk") fx.keepBlk = true;
     else if (a.k === "aim") fx.aim = a.v;

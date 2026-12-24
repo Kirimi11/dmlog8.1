@@ -79,32 +79,62 @@ export function matchArch(name, cands) {
 }
 
 // ---- 分布の読み取り（Gemini の答え）----
-export const READ_PROMPT = `これはデュエル・マスターズのCS（大会）の「使用デッキ分布」の画像です。書かれている内容をそのまま読み取り、次のJSONだけを返してください（説明は不要）。
+export const READ_PROMPT = `これはデュエル・マスターズのCS（大会）の「使用デッキ分布」の画像です。書かれている内容をそのまま読み取り、JSONだけを返してください（説明やコードブロック記号は不要）。
 {"event":"大会名","date":"YYYY-MM-DD","players":参加人数,"finalists":決勝進出人数,"decks":[{"name":"デッキ名（画像の表記のまま）","count":使用人数,"finals":決勝進出人数}]}
-- 上位のデッキも「その他」のデッキも、画像にあるデッキはすべて入れる。決勝進出が書かれていなければ 0。
-- 数字が読めないものは推測しないで 0。`;
+読み方：
+- 見出しの「参加43名 / 決勝進出14名」のような所から players と finalists を読む。
+- 「上位5デッキ」のような大きな枠：「使用 N名」が count、「決勝 N名」が finals（灰色の 0名 も 0）。
+- 「その他」の一覧（2列のことが多い。左の列も右の列もすべて読む）：行の右端の「N名」が count。デッキ名の横の「決勝1」のような小さな印があれば、その数字が finals（なければ 0）。「決勝 決勝進出（数字は人数）」のような凡例はデッキではない。
+- 円グラフや表など別の形でも、デッキ名と人数が読めればすべて入れる。数字が読めないものは推測しないで 0。`;
+// Gemini に JSON の形を守らせる（responseSchema）
+export const READ_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    event: { type: "STRING" },
+    date: { type: "STRING" },
+    players: { type: "INTEGER" },
+    finalists: { type: "INTEGER" },
+    decks: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, count: { type: "INTEGER" }, finals: { type: "INTEGER" } }, required: ["name", "count"] } },
+  },
+  required: ["decks"],
+};
+const num = (v) => {
+  const m = String(v == null ? "" : v).normalize("NFKC").match(/\d+/);
+  return m ? +m[0] : 0;
+};
+// Gemini の答えを読む。JSON が途中で切れていても、読めたデッキだけ拾う
 export function parseDist(text) {
-  const s = String(text || "");
+  const s = String(text || "").replace(/```(?:json)?/g, "");
+  let o = null;
   const i = s.indexOf("{");
   const j = s.lastIndexOf("}");
-  if (i < 0 || j <= i) return null;
-  let o;
-  try {
-    o = JSON.parse(s.slice(i, j + 1));
-  } catch {
-    return null;
+  if (i >= 0 && j > i) {
+    try {
+      o = JSON.parse(s.slice(i, j + 1));
+    } catch {
+      o = null;
+    }
+  }
+  if (!o) {
+    // 切れた答え：{"name":"…","count":N(,"finals":N)} を1つずつ拾う
+    const decks = [...s.matchAll(/\{\s*"name"\s*:\s*"([^"]+)"\s*,\s*"count"\s*:\s*"?(\d+)[^,}]*(?:,\s*"finals"\s*:\s*"?(\d+))?/g)].map((m) => ({ name: m[1], count: m[2], finals: m[3] || 0 }));
+    const g = (k) => (s.match(new RegExp(`"${k}"\\s*:\\s*"?([^",}]*)`)) || [])[1] || "";
+    o = { event: g("event"), date: g("date"), players: g("players"), finalists: g("finalists"), decks };
   }
   const decks = (Array.isArray(o.decks) ? o.decks : [])
-    .map((d) => ({ name: String((d && d.name) || "").trim(), count: Math.max(0, Math.round(+d.count || 0)), finals: Math.max(0, Math.round(+d.finals || 0)) }))
-    .filter((d) => d.name && d.count > 0);
+    .map((d) => ({ name: String((d && d.name) || "").trim(), count: num(d && d.count), finals: num(d && d.finals) }))
+    .filter((d) => d.name && d.count > 0 && !/^(その他|決勝|凡例)$/.test(d.name));
   if (!decks.length) return null;
   const sum = decks.reduce((n, d) => n + d.count, 0);
+  const players = num(o.players);
   return {
     event: String(o.event || "").slice(0, 60),
-    date: String(o.date || "").slice(0, 10),
-    players: Math.max(sum, Math.round(+o.players || 0)),
-    finalists: Math.max(0, Math.round(+o.finalists || 0)),
+    date: String(o.date || "").replace(/\./g, "-").slice(0, 10),
+    players: Math.max(sum, players),
+    finalists: num(o.finalists),
     decks,
+    // 画像の参加人数とデッキの人数の合計が合わない（読み落とし）
+    gap: players && players !== sum ? players - sum : 0,
   };
 }
 // 手で入れた文（1行に「デッキ名 人数 [決勝人数]」）

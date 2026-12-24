@@ -3,7 +3,7 @@
 // 見えないもの（自分の山札の順番とシールド、相手の手札・山札・シールド）は1回ごとに混ぜなおす（相手の分は読んだデッキから）。
 // 打ってみる対戦の手は、ふつうのCPU＋AIのモデル（makeAgent）。同じ回は、どの候補も同じ混ぜ方・同じ乱数で比べる（運の差を消す）。
 // 練習の対戦の中（makeLookAgent・tools/cpu-rl/look-eval.mjs）と、本物の対戦（lookDecide。Web Worker の src/cpuLookWorker.js から）で使う。
-import { makeAgent, runGame, playTurn, resolveAttack, readyOf, enter, pay, simCard } from "./cpuSim.js";
+import { makeAgent, runGame, playTurn, resolveAttack, finishAttack, readyOf, enter, pay, simCard } from "./cpuSim.js";
 import { rlScore } from "./cpuRL.js";
 import { aimProgress, pickAim, AIM_LAM } from "./cpuAim.js";
 import { winOf } from "./cpuValue.js"; // 担当 cpurl：自己対戦で鍛えた形勢の判断（自分だけ）
@@ -75,7 +75,8 @@ export function readOf(G, o, held) {
 // 盤面の写し。me（判断する側）から見えないものは混ぜなおす：自分の山札＋シールド、相手の手札＋山札＋シールド
 // opool(b, rng)：相手の見えないカードのかわり（本物の対戦では読んだデッキから）。なければ相手の本当の残り（練習の対戦）
 export function cloneFor(G, me, rng, opt = {}) {
-  const P = G.P.map((x) => ({ deck: x.deck.map(cp), hand: x.hand.map(cp), shield: x.shield.map(cp), mana: x.mana.map(cp), board: x.board.map(cp), grave: x.grave.map(cp), turn: x.turn }));
+  const P = G.P.map((x) => ({ deck: x.deck.map(cp), hand: x.hand.map(cp), shield: x.shield.map(cp), mana: x.mana.map(cp), board: x.board.map(cp), grave: x.grave.map(cp), turn: x.turn, ...(x.owe ? { owe: x.owe } : {}) }));
+  const H0 = { entered: G.entered || 0, free: G.free || 0 };
   if (!opt.peek) {
     const a = P[me];
     const pool = shuffle([...a.deck, ...a.shield], rng);
@@ -87,7 +88,7 @@ export function cloneFor(G, me, rng, opt = {}) {
       const ph = shuffle([...b.deck, ...b.shield], rng);
       b.shield = ph.splice(0, b.shield.length);
       b.deck = ph;
-      return { P, rng, sc: G.sc, opt: G.opt, agents: null, first: G.first, T: G.T, maxTurn: G.maxTurn, winner: null };
+      return { P, rng, sc: G.sc, opt: G.opt, agents: null, first: G.first, T: G.T, maxTurn: G.maxTurn, winner: null, ...H0 };
     }
     const op = opt.opool ? opt.opool(b, rng) : [...b.hand, ...b.deck, ...b.shield];
     const nd = b.deck.length;
@@ -96,12 +97,14 @@ export function cloneFor(G, me, rng, opt = {}) {
     b.shield = d.shield;
     b.deck = d.deck.slice(0, nd);
   }
-  return { P, rng, sc: G.sc, opt: G.opt, agents: null, first: G.first, T: G.T, maxTurn: G.maxTurn, winner: null };
+  return { P, rng, sc: G.sc, opt: G.opt, agents: null, first: G.first, T: G.T, maxTurn: G.maxTurn, winner: null, ...H0 };
 }
 const byId = (list, x) => list.find((y) => y.id === x.id);
 
 // 候補を比べる。cands：[(H) => 続けるところ]（写しの盤面 H に候補の手を入れ、今のターンをどこから続けるか 2 使う・3 攻撃 を返す）
 // mid：今のターンの手番の側の途中の状態 { charged, used }。返り値 { best, rate: [勝率…], n: 回数 }
+// look.traps（true/false）：試し打ちの中で、手札から相手のターンに使われるカード（ニンジャ・ストライク・逆転撃など。cpuSim.js）を動かすか（なければ盤面のまま）
+// look.halving：打ってみる回数の配り方を「半分ずつ残す」（Sequential Halving、Karnin ほか 2013）にする。同じ回数で、よさそうな候補に多く打つ
 export function evalCands(G, me, cands, look = {}, mid = {}) {
   const k = cands.length;
   if (k < 2) return { best: 0, rate: [], n: 0 };
@@ -109,6 +112,7 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
   const ms = (look.ms || 0) * (look.nMul || 1);
   const t0 = now();
   const sum = new Array(k).fill(0);
+  const cnt = new Array(k).fill(0);
   const psum = new Array(k).fill(0); // 狙い（cpuAim.js）の計画の進み具合
   const aim = look.aim && look.aim.k ? look.aim : null;
   const base = { oshield: G.P[1 - me].shield.length };
@@ -116,7 +120,61 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
   let seed = (look.seed || 1) >>> 0;
   let n = 0;
   const agentOpt = (i) => (i === me ? look.meOpt || {} : look.oppOpt || {});
+  // 候補 j を、混ぜ方 s0 で1回打ってみる
+  const one = (j, s0) => {
+    const rng = mulberry(s0);
+    Math.random = rng;
+    const H = cloneFor(G, me, rng, look);
+    if ("traps" in look) H.opt = { ...(H.opt || {}), traps: !!look.traps };
+    // 相手の動きの予測（look.oppModel があれば相手はその重み。oppOpt.prof で相手のくせ）
+    H.agents = [0, 1].map((i) => makeAgent(i !== me && "oppModel" in look ? look.oppModel : look.model || null, agentOpt(i)));
+    const cur = (H.first + H.T) % 2;
+    const ap = H.agents[cur];
+    ap.charged = true;
+    ap.used = cur === me ? (mid.used || []).slice() : [];
+    const from = cands[j](H);
+    let cut = false;
+    if (H.winner == null) {
+      playTurn(H, from || 2);
+      if (aim) psum[j] += H.winner === me ? 1 : aimProgress(H, me, aim, base);
+      H.T++;
+      if (H.winner == null) {
+        if (look.value) {
+          // 形勢の判断（cpuValue.js）：最後まで打たず、depth ターン先で止めて点をつける
+          for (let d = 0; d < (look.depth != null ? look.depth : 1) && H.winner == null && H.T < H.maxTurn * 2; d++) {
+            playTurn(H, 0);
+            if (H.winner == null) H.T++;
+          }
+          cut = H.winner == null;
+        } else runGame(H, 0);
+      }
+    } else if (aim) psum[j] += H.winner === me ? 1 : 0;
+    sum[j] += H.winner === me ? 1 : H.winner == null ? (cut ? winOf(look.value, H, me) : 0.5) : 0;
+    cnt[j]++;
+  };
+  const next = () => (seed = (seed * 1664525 + 1013904223) >>> 0);
   try {
+    if (look.halving && k > 2) {
+      // 半分ずつ残す：回数の合計は N×k のまま。各回は残った候補を同じ混ぜ方で比べる（運の差を消す）
+      let alive = cands.map((_, j) => j);
+      const rounds = Math.ceil(Math.log2(k));
+      const B = N * k;
+      for (let r = 0; r < rounds && alive.length > 1; r++) {
+        const m = Math.max(1, Math.floor(B / (alive.length * rounds)));
+        for (let i = 0; i < m; i++) {
+          if (ms && n >= 2 && now() - t0 > ms) break;
+          const s0 = next();
+          alive.forEach((j) => one(j, s0));
+          n++;
+        }
+        const mean = (j) => (sum[j] + (aim ? (look.lam != null ? look.lam : AIM_LAM) * psum[j] : 0) + (j === 0 ? 0.5 : 0)) / Math.max(1, cnt[j]);
+        alive = alive.slice().sort((x, y) => mean(y) - mean(x)).slice(0, Math.ceil(alive.length / 2));
+      }
+      const win = alive[0];
+      const rate = sum.map((x, j) => x / Math.max(1, cnt[j]));
+      const prog = psum.map((x, j) => x / Math.max(1, cnt[j]));
+      return { best: win, rate, n, ...(aim ? { prog } : {}) };
+    }
     const NX = look.adapt ? Math.round(N * 1.5) : N;
     for (; n < NX; n++) {
       if (ms && n >= 2 && now() - t0 > ms) break;
@@ -125,36 +183,8 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
         const r = sum.map((x) => x / n).sort((a, b) => b - a);
         if (r[0] - r[1] > 0.3 || (n >= N && r[0] - r[1] > 0.08)) break;
       }
-      const s0 = (seed = (seed * 1664525 + 1013904223) >>> 0);
-      for (let j = 0; j < k; j++) {
-        const rng = mulberry(s0);
-        Math.random = rng;
-        const H = cloneFor(G, me, rng, look);
-        // 相手の動きの予測（look.oppModel があれば相手はその重み。oppOpt.prof で相手のくせ）
-        H.agents = [0, 1].map((i) => makeAgent(i !== me && "oppModel" in look ? look.oppModel : look.model || null, agentOpt(i)));
-        const cur = (H.first + H.T) % 2;
-        const ap = H.agents[cur];
-        ap.charged = true;
-        ap.used = cur === me ? (mid.used || []).slice() : [];
-        const from = cands[j](H);
-        let cut = false;
-        if (H.winner == null) {
-          playTurn(H, from || 2);
-          if (aim) psum[j] += H.winner === me ? 1 : aimProgress(H, me, aim, base);
-          H.T++;
-          if (H.winner == null) {
-            if (look.value) {
-              // 形勢の判断（cpuValue.js）：最後まで打たず、depth ターン先で止めて点をつける
-              for (let d = 0; d < (look.depth != null ? look.depth : 1) && H.winner == null && H.T < H.maxTurn * 2; d++) {
-                playTurn(H, 0);
-                if (H.winner == null) H.T++;
-              }
-              cut = H.winner == null;
-            } else runGame(H, 0);
-          }
-        } else if (aim) psum[j] += H.winner === me ? 1 : 0;
-        sum[j] += H.winner === me ? 1 : H.winner == null ? (cut ? winOf(look.value, H, me) : 0.5) : 0;
-      }
+      const s0 = next();
+      for (let j = 0; j < k; j++) one(j, s0);
     }
   } finally {
     Math.random = R0;
@@ -232,7 +262,23 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
   };
   const K = look.k || LOOK_K;
   const kinds = look.kinds || { charge: 1, use: 1, atk: 1 };
-  const base = { charge: A.charge, use: A.use, attack: A.attack };
+  const base = { charge: A.charge, use: A.use, attack: A.attack, block: A.block };
+  // 次のターンのとどめ警戒（look.danger）：相手が次のターンにとどめまで行けそうな時は、マナ・使う判断を多めに読む
+  const withDanger = (G, p, f) => {
+    if (!look.danger) return f();
+    let d = false;
+    try {
+      d = !!A.ctxOf(G, p).olethal;
+    } catch {
+      d = false;
+    }
+    if (d) look.nMul = 2;
+    try {
+      return f();
+    } finally {
+      if (d) look.nMul = 1;
+    }
+  };
   A.stats = { dec: 0, roll: 0, changed: 0 };
   let seed = (look.seed || 1) >>> 0;
   // 狙い（練習の対戦）：デッキの理解（deckCtx）のタイプ・切り札と、盤面から
@@ -272,14 +318,16 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
     if (after) after(r);
     return r.best;
   };
-  A.charge = (G, p) => {
+  A.charge = (G, p) => withDanger(G, p, () => charge1(G, p));
+  A.use = (G, p) => withDanger(G, p, () => use1(G, p));
+  const charge1 = (G, p) => {
     const n0 = A.recs.length;
     const def = base.charge(G, p);
     if (!kinds.charge || !def) return def;
     const opts = uniq([def, ...G.P[p].hand]).slice(0, K);
     return opts[run(G, p, opts.map((c) => chargeC(p, c)), { used: [] }, (r) => note("charge", opts, r, n0))];
   };
-  A.use = (G, p) => {
+  const use1 = (G, p) => {
     const n0 = A.recs.length;
     const def = base.use(G, p);
     if (!kinds.use) return def;
@@ -291,6 +339,20 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
     A.used = used;
     if (pick) A.used.push(pick.c.n);
     return pick;
+  };
+  // ブロックの先読み（kinds.blk）：プレイヤーへの攻撃を、どのブロッカーで止めるか・止めないかを打ってみて決める
+  A.block = (G, p, a, bl, target, more) => {
+    const def = base.block(G, p, a, bl, target, more);
+    if (!kinds.blk || target !== "player") return def;
+    const opts = uniq([def, ...bl.slice().sort((x, y) => y.c.power - x.c.power), null]).slice(0, K + 1);
+    if (opts.length < 2) return def;
+    const ap = 1 - p;
+    return opts[run(G, p, opts.map((b) => (H) => {
+      const ah = byId(H.P[ap].board, a);
+      if (!ah) return 3;
+      finishAttack(H, ap, ah, { t: "pl" }, b ? byId(H.P[p].board, b) : null);
+      return 3;
+    }), { used: [] })];
   };
   A.attack = (G, p, a) => {
     const def = base.attack(G, p, a);
@@ -379,7 +441,22 @@ export function lookDecide(q) {
   const { G, opool, read } = simFromView(q.view, q.cards || {});
   const me = 0;
   const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, read, meOpt: q.meOpt || {}, oppOpt: {}, aim: q.aim || null, ...(q.value ? { value: q.value, depth: q.depth || 1 } : {}) };
+  // 「改善の提案」で入れた強化（cpuFlags.js。持ち主だけ）
+  const F = q.flags || {};
+  if (F.traps) look.traps = true;
+  if (F.halving) look.halving = true;
   const P = G.P[me];
+  if ((F.danger && (q.kind === "charge" || q.kind === "use")) || (F.lethal && q.kind === "atk")) {
+    let more = false;
+    try {
+      const ag = makeAgent(null, {});
+      const c = ag.ctxOf(G, me);
+      more = q.kind === "atk" ? P.board.filter((x) => x.c.creature && !x.tap && (!x.sick || x.c.speed)).reduce((s, x) => s + Math.max(1, Math.min(4, x.c.brk || 1)), 0) >= G.P[1].shield.length : !!c.olethal;
+    } catch {
+      more = false;
+    }
+    if (more) look.nMul = 2;
+  }
   let cands = [];
   if (q.kind === "charge") cands = q.opts.map((i) => chargeC(me, P.hand[i]));
   else if (q.kind === "use") cands = q.opts.map((i) => useC(me, i < 0 ? null : P.hand[i]));

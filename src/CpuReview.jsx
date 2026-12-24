@@ -2,8 +2,11 @@
 // CPUの考え（狙い・計画・候補と試し打ちの勝率・した事）を出す。ターンごとにアドバイスや「なぜ？」を送って話し合える（cpu.js の discussTurn）。
 // 「あとでにする」でためて、チャットとは別の「振り返り」の画面（ReviewScreen）で答える。データは cpuReview.js。
 import React, { useState } from "react";
-import { palette } from "./cards.jsx";
-import { reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
+import { palette, useCards, findCard } from "./cards.jsx";
+import { cpuFlags } from "./cpuFlags.js";
+import { trainOn } from "./cpuLock.js";
+import { propose } from "./cpuPropose.js";
+import { turningPoints, reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
 import { discussTurn, stockReview, answerReviews } from "./cpu.js";
 
 const sn = (n) => String(n || "").split("／")[0];
@@ -62,6 +65,8 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const P = palette();
   const G = (id && reviewOf(id)) || latestReview();
   const th = thinkOf(G);
+  const { db: cardDb } = useCards(true);
+  const cardOf = (n) => (cardDb ? findCard(cardDb, n) : null);
   const [ti, setTi] = useState(0);
   const [txt, setTxt] = useState("");
   const [talk, setTalk] = useState({}); // ターンごとの話し合い { t: [{ who, t }] }
@@ -71,7 +76,7 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const send = () => {
     const t = txt.trim();
     if (!t || !T) return;
-    const reply = discussTurn(G, T, th[T.t] || [], t, { keys, meKeys, cards, attr: cardAttr });
+    const reply = discussTurn(G, T, th[T.t] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null });
     markReview(G.id, { done: Date.now(), stock: 0 });
     setTalk((o) => ({ ...o, [T.t]: [...(o[T.t] || []), { who: "you", t }, { who: "cpu", t: reply || "考えているよ。答えはチャットにも出るね。" }] }));
     setTxt("");
@@ -83,6 +88,8 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const ths = T ? th[T.t] || [] : [];
   const aim = ths.filter((e) => e.aim).slice(-1)[0];
   const picks = ths.filter((e) => e.cands && e.cands.length > 1);
+  // 見直すとよいターン（持ち主が「改善の提案」で入れた時だけ）
+  const tps = cpuFlags().review ? turningPoints(G, th) : [];
   return (
     <div style={{ position: "fixed", inset: 0, zIndex, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "86vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
@@ -104,10 +111,15 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
             <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "8px 12px", borderBottom: `1px solid ${P.line}` }}>
               {turns.map((x, i) => (
                 <button key={i} onClick={() => setTi(i)} aria-label={`${x.t}ターン目`} style={{ flexShrink: 0, padding: "5px 11px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: i === ti ? P.accent : "transparent", color: i === ti ? "#fff" : P.accent, fontSize: 12.5, fontFamily: "inherit" }}>
-                  {x.t}ターン目{(talk[x.t] || []).length ? "・話した" : ""}
+                  {x.t}ターン目{(talk[x.t] || []).length ? "・話した" : ""}{tps.some((p) => p.t === x.t) ? "・見直す" : ""}
                 </button>
               ))}
             </div>
+            {tps.length > 0 && (
+              <div style={{ padding: "6px 12px", fontSize: 12, color: P.sub, borderBottom: `1px solid ${P.line}` }}>
+                見直すとよいターン：{tps.map((p) => `${p.t}ターン目（勝率 ${p.from}%→${p.to}%）`).join("、")}
+              </div>
+            )}
             <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
               <Board P={P} s={T.snap} />
               <div style={{ padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, fontSize: 13, lineHeight: 1.6 }}>

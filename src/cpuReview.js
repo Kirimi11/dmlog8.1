@@ -91,6 +91,23 @@ export function thinkOf(G) {
   return out;
 }
 
+// 見直すとよいターン（ミスの自動検出。2026-12-23・持ち主のスイッチ review）：ターンごとの「試し打ちの勝率」（そのターンの判断で選んだ手の勝率）を並べ、
+// 前のターンから大きく下がったターン（drop 以上）を、下がった順に返す。[{ t, from, to }]（勝率は %）
+export function turningPoints(G, th, drop = 20) {
+  if (!G) return [];
+  const est = [];
+  (G.turns || []).forEach((T) => {
+    const ps = (th[T.t] || []).filter((e) => e.cands && e.cands.length > 1);
+    if (!ps.length) return;
+    const e = ps[0];
+    const i = Math.max(0, e.cands.findIndex((c) => c.label === e.pick));
+    est.push({ t: T.t, r: +(e.cands[i] || e.cands[0]).rate || 0 });
+  });
+  const out = [];
+  for (let i = 1; i < est.length; i++) if (est[i - 1].r - est[i].r >= drop) out.push({ t: est[i].t, from: est[i - 1].r, to: est[i].r });
+  return out.sort((a, b) => b.from - b.to - (a.from - a.to)).slice(0, 3);
+}
+
 const sn = (n) => `《${String(n || "").split("／")[0]}》`;
 const ACT_L = { atk: "攻撃", noatk: "攻撃しない", use: "使った", nouse: "使わなかった", charge: "マナに置いた", tgt: "効果で選んだ", either: "選んだ", strig: "S・トリガー" };
 export const actText = (x) => (x.a === "atk" ? `${sn(x.n)}で${x.tgt ? sn(x.tgt) + "を" : "プレイヤーを"}攻撃` : `${sn(x.n)}${x.a === "noatk" ? "は攻撃しない" + (x.why === "suicide" ? "（ブロックされて負けるだけ）" : x.why === "sick" ? "（召喚酔い）" : "") : "を" + (ACT_L[x.a] || x.a).replace(/^を/, "")}`);

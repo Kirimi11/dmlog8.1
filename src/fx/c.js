@@ -1,6 +1,7 @@
 // 追加の文の読み取り（担当 c）：parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
 // effects.js の関数（parseFilter・parseBody など）は import して使ってよい
 import { parseFilter, matchFilter, parseFace, altCosts, eachOppSteps } from "../effects.js";
+import { normPK } from "./pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { normC3, extra_c3 } from "./c3.js";
 import { atkBanS2, noBlockS2, unattackS2 } from "./s2.js"; // 担当 s2
 import { teamAtkBanP1, xgAtkBanP1 } from "./p1.js"; // 中途半端の点検 1
@@ -10,7 +11,7 @@ import { teamAtkBanP1, xgAtkBanP1 } from "./p1.js"; // 中途半端の点検 1
 // 【ONCE:種類】【SPF:呪文の条件】は parseFace で条件（if）の手順にする印（cWrap）
 const NOT_CRE = /(?:クリーチャー|エレメント|タマシード|カード|シールド|呪文|オーラ|クロスギア|ウエポン|フィールド|城|これ|プレイヤー)$/;
 export function normC(t) {
-  return normC3(normC2(aboveAgain(String(t || ""))))
+  return normC3(normC2(aboveAgain(normPK(String(t || ""))))) // 12-24 ユーザーデッキ：マッド・デーモン閣下（《ハンド》の呪文を唱えた時）・鬼ヶ覇覇覇 ジャオウガ（各ターン、はじめて攻撃する時）
     .replace(/(た|る)とき、/g, "$1時、")
     .replace(/(^|\n)(\s*)自分のターン(?:の)?終了時、/g, "$1$2自分のターンの終わりに、")
     .replace(/(^|\n)(\s*)自分のターンが終わる時、/g, "$1$2自分のターンの終わりに、")
@@ -135,6 +136,9 @@ export function atkBan(card, ctx = {}) {
 export function ttAbility(card) {
   if (!card || !card.e) return null;
   const t = String(card.e).normalize("NFKC").replace(/\([^()]*\)|（[^（）]*）/g, "");
+  // 並列 G：古い書き方の「タップスキル：〜」（竜舞妖精カチュア）＝攻撃するかわりにタップして使う
+  const tsk = t.match(/(?:^|\n)\s*タップスキル\s*[:：]\s*([^\n]*)/);
+  if (tsk) return { mana: 0, text: tsk[1].trim().replace(/そのクリーチャーはこのターン、「([^」]+)」と「このターンの終了時、このクリーチャーを破壊する。」を得る。?$/, "このターン、そのクリーチャーは「$1」を得る。このターンの終わりに、そのクリーチャーを破壊する。") };
   const h = t.match(/このクリーチャーで攻撃する(?:かわり|代わり)に、?(?:このクリーチャーと自分のマナゾーンのタップされていないカード(?:を)?(\d+)枚(?:を)?)?タップして、?(?:次の|その)TT能力を使ってもよい/);
   if (!h && !/(?:^|\n)\s*タップ能力\s*(?:\n|$)/.test(t)) return null; // 335：「タップ能力」の見出しだけのカード（再生の使徒ノルカ・ソルカ）
   const b = t.match(/(?:^|\n)\s*TT\s*[−\-―ー]\s*([^\n]*)/);

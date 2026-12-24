@@ -12,6 +12,7 @@ globalThis.PointerEvent = w.PointerEvent || w.MouseEvent;
 w.HTMLElement.prototype.scrollIntoView = function () {};
 w.HTMLCanvasElement.prototype.getContext = () => null;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+{ let seed = 12345; Math.random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); } // 毎回同じシャッフルにする
 const pub = path.join(REPO, "public");
 const realFetch = globalThis.fetch;
 globalThis.fetch = w.fetch = async (u) => {
