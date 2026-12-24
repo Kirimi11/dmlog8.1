@@ -28,11 +28,12 @@ import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ル�
 import { pickAim, recordThink } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
+import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
 import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改善の提案（持ち主だけ） // 担当 cpurl：自己対戦で鍛えるCPU（持ち主だけ）
 import { reviewNote, reviewFinish, reviewOn } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
 const CpuReview = React.lazy(() => import("./CpuReview.jsx")); // 担当 cpurl：狙い（勝ち筋と計画）・判断の記録
 import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, HAND_PAY, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
 import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js"; // 担当 cpurl
 import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
@@ -6318,7 +6319,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 中途半端の点検 29：《D2Y ヨー・サーク》「自分のマナゾーンにあるコスト1のクリーチャーを召喚してもよい」（コストは支払う）
       { const ys = zNow === "mana" && isCreature(c) && !sp && st.z.battle.find((b) => { const x = st.cards[b]; const m = x && x.up !== false && x.c && !sIg(x) && String(x.c.e || "").normalize("NFKC").match(/(?:^|\n)自分のマナゾーンにあるコスト(\d+)(以下)?のクリーチャーを召喚してもよい/); return m && (m[2] ? (parseInt(c.k, 10) || 0) <= +m[1] : (parseInt(c.k, 10) || 0) === +m[1]); });
-        if (ys != null) out.push({ key: "ysark", zone: true, zp: true, spell: false, cost: k, title: `マナゾーンから召喚（コスト${k}）`, note: `《${st.cards[ys].n}》の能力`, free: false, run: () => useCard(id, "battle", "creature", { label: "マナゾーンから", cost: k, fromZone: true, zp: true }) });
+        if (ys != null && ys !== false && st.cards[ys]) out.push({ key: "ysark", /* 12-24：マナゾーン以外のカードでは ys が false になり、st.cards[false].n で画面が止まっていた */ zone: true, zp: true, spell: false, cost: k, title: `マナゾーンから召喚（コスト${k}）`, note: `《${st.cards[ys].n}》の能力`, free: false, run: () => useCard(id, "battle", "creature", { label: "マナゾーンから", cost: k, fromZone: true, zp: true }) });
       }
       // 自分の効果で、マナゾーン・墓地・シールドゾーンから使う（「このクリーチャーを自分のマナゾーンから召喚してもよい」など）。コストは支払う
       selfZoneUse(c).forEach((u, ui) => {
@@ -10175,7 +10176,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = (opt2) => {
-    let a = st.oppAtk; // 担当 idle-B：下で a = { ...a, pick } と置きかえるので let（const のままだと、守る側がシールドを選ぶ時に止まっていた）
+    let a = st.oppAtk; // 12-24：下で a = { ...a, pick } と入れ直すので let（const だと対戦で相手の攻撃を受ける時に止まる）
     const gkRe = !!(opt2 && opt2.gk); // 続き5：デス・アルカディア／ガイアール・カイザーの「墓地に置くか」を選んだあと
     const go = !!(opt2 && opt2.go === true) || gkRe; // 担当 breakcast：相手のブレイクの前の能力が終わった（brkgo）
     if (a && a.brkIds && !go) return flash("相手が「ブレイクの前に」の能力を解決しています。終わったら、決まっていたシールドがブレイクされます", 3500);
@@ -15300,6 +15301,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       try {
         r.du = understandDeck(rows);
         r.dctx = deckCtx(r.du);
+        // 担当 cpurl：手札が少ないほど得なカード（手札N枚以下で〜）がデッキにある：手札を減らす得がある（使えるからといって使わない判断の例外）
+        r.handPay = rows.some((x) => x && x.c && HAND_PAY.test([...(x.c.a || []), x.c.e || ""].join("\n")));
         // 担当 cpurl：デッキの構築意図（src/build/buildIntent.js の intentOf。CPUと構築するで組んだデッキは保存した意図、ふつうのデッキは読み取る）。
         // 狙いの出発点（型・構え・切り札とその出し方・温存するカード）に使う。読みこみは遅れて（最初のターンは意図なしのこともある）
         const cards = rows.map((x) => ({ n: x.n, q: +x.q || 1 }));
@@ -15375,6 +15378,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oblk: blkUp.length,
       oblkP: blkUp.reduce((m, x) => Math.max(m, x.p || 0), 0), // 相手のブロッカーのいちばん大きいパワー
       omax: ob.filter((x) => !x.nc).reduce((m, x) => Math.max(m, x.p || 0), 0), // 相手のクリーチャーのいちばん大きいパワー
+      ...(trainOn() && cpuFlags().usejudge ? { useJudge: 1 } : {}), // 担当 cpurl：「改善の提案」で入れた「使えるからといって使わない」（持ち主だけ）
+      handPay: !!r.handPay,
       ready,
       obig: ob.some((x) => x.n && ((x.p || 0) >= 6000 || (oppCard(x.n) && +oppCard(x.n).k >= 6))),
       // 打点が足りる：攻撃できるクリーチャーが相手のシールドより多い（「打点を多めに」なら、その分も）
@@ -15553,10 +15558,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const T = window.__dmlogCpuTrace || (window.__dmlogCpuTrace = []);
         const bs = boardStats(s0);
         const ob = (oppSnap && oppSnap.battle) || [];
-        const e = { a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker, b: o.b || 1, u: o.u || 0 })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5 };
+        const e = { a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker, b: o.b || 1, u: o.u || 0 })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, om: oppSnap ? (oppSnap.mana || []).filter(Boolean).length : null };
         T.push(e);
         // 担当 cpurl：対戦後の振り返り（cpuReview.js）。ターンごとの盤面と、した事
-        if (cpuMode) reviewNote(gameNo, a, n, x, { t: e.t, hand: e.hand, mana: e.mana, free: e.free, bz: e.bz, ob: e.ob, sh: e.sh, osh: e.osh });
+        if (cpuMode) reviewNote(gameNo, a, n, x, { t: e.t, hand: e.hand, mana: e.mana, free: e.free, bz: e.bz, ob: e.ob, sh: e.sh, osh: e.osh, om: e.om });
         if (T.length > 800) T.splice(0, T.length - 800);
       } catch {
         // ignore
@@ -16224,6 +16229,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const d = knownDecks().find((x) => x.type === r.pred.type && x.prof == r.pred.prof);
         if (d) pool = [...d.names].map(on);
       }
+      // 担当 cpurl：相手のデッキを読む（「改善の提案」で入れた時・持ち主だけ）：確からしさが足りなくても、見えたカードがいちばん重なる知っているデッキから作る
+      if (!pool.length && trainOn() && cpuFlags().infer) {
+        const seenL = Object.keys(seenN0);
+        let best = null;
+        let bs = 0;
+        knownDecks().forEach((d) => {
+          const sc = seenL.filter((n) => (d.names || []).includes(n)).length;
+          if (sc > bs) (bs = sc), (best = d);
+        });
+        if (best) pool = [...best.names].map(on);
+      }
       if (!pool.length) pool = [...new Set([...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...ob.map((x) => x.n)].filter(Boolean))].map(on);
       const view = {
         me: {
@@ -16252,7 +16268,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       };
       // 担当 cpurl：自己対戦で鍛えた形勢の判断（持ち主の端末だけ・今のCPUに勝ち越した時だけ。cpuSelfBg.js）
       const vm = trainOn() ? activeValue() : null;
-      return { ids: { hand, board, ob }, q: { view, cards, model: ctx.rl, n: LOOK_N, ms: LOOK_MS, ...(vm ? { value: vm, depth: 2, n: 64 } : {}), meOpt: { deckCtx: r.dctx || null, roles: (r.dctx && r.dctx.roles) || {} }, aim: r.aim ? { k: r.aim.k, fin: r.aim.fin, finCost: r.aim.finCost, pieces: r.aim.pieces } : null } };
+      const fl = trainOn() ? cpuFlags() : null;
+      return { ids: { hand, board, ob }, q: { view, cards, model: ctx.rl, n: LOOK_N, ms: LOOK_MS, ...(vm ? { value: vm, depth: 2, n: 64 } : {}), ...(fl && Object.keys(fl).length ? { flags: fl } : {}), meOpt: { deckCtx: r.dctx || null, roles: (r.dctx && r.dctx.roles) || {} }, aim: r.aim ? { k: r.aim.k, fin: r.aim.fin, finCost: r.aim.finCost, pieces: r.aim.pieces } : null } };
     };
     // 返り値：{ best, rate, n, pick }（答え。pick は聞いた時の候補の印 ids[best]。呼ぶ側は今の候補から印で探す）・{ wait: true }（考えている）・null（使わない・答えがない）
     // ids：候補の印（カードの id・"pl"・-1 など）。待つあいだに足された AI の判断の記録（rlRec）は消す（1つの判断が何件にもならないように）

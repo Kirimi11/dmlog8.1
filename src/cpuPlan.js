@@ -27,6 +27,7 @@ export function civFit(cards, mana) {
 // hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
 // opt：{ dq：デッキの枚数 { 名前: 枚数 }, turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
 const DRAW = { n: null, civ: [], cost: 0, draw: true };
+const COLL = new Intl.Collator(); // localeCompare（ロケールなし）と同じ順
 // 除去だけのカード（ドロー・マナ加速・ハンデス・クリーチャーではない）
 const remOnly = (c) => !!(c && c.tags && c.tags.removal && !c.tags.creature && !c.tags.draw && !c.tags.boost && !c.tags.handes);
 export function makePlan(hand, mana, charged, opt = {}) {
@@ -93,12 +94,15 @@ export function makePlan(hand, mana, charged, opt = {}) {
         const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civNow.has(x)) && !(k === 0 && opt.ocr === 0 && remOnly(c)));
         // 使うカードの組み合わせ（マナの数まで）
         const subs = [[]];
+        const sc = [0]; // それぞれの組み合わせのコストの合計（毎回足し直さない）
         ok.forEach((c) => {
           const n0 = subs.length;
           for (let i = 0; i < n0 && subs.length < 512; i++) {
-            const s = subs[i];
-            const cost = s.reduce((a, x) => a + (x.cost || 0), 0) + (c.cost || 0);
-            if (cost <= av && civFit([...s, c], mlNow)) subs.push([...s, c]);
+            const cost = sc[i] + (c.cost || 0);
+            if (cost <= av) {
+              const t = [...subs[i], c];
+              if (civFit(t, mlNow)) subs.push(t), sc.push(cost);
+            }
           }
         });
         subs.forEach((sub) => {
@@ -127,7 +131,9 @@ export function makePlan(hand, mana, charged, opt = {}) {
         });
       });
     });
-    next.sort((a, b) => b.score - a.score || a.steps.map((x) => x.cards.join()).join().localeCompare(b.steps.map((x) => x.cards.join()).join()));
+    // 同じ点の並べ方（文字の順）は、比べるたびに文字を作らず、1回だけ作って使い回す（速さ。2026-12-23。並びは同じ）
+    const sk = (x) => (x.sk != null ? x.sk : (x.sk = x.steps.map((y) => y.cards.join()).join()));
+    next.sort((a, b) => b.score - a.score || COLL.compare(sk(a), sk(b)));
     beam = next.slice(0, opt.beam || 6);
   }
   const best = beam[0];
