@@ -280,7 +280,10 @@ export function s7Rules(card) {
   if (!card || !card.e) return [];
   const key = (card.n || "") + "\u0000" + [card.e, ...((card.b || []).map((f) => f && f.e))].join("\u0001");
   if (ruleCache.has(key)) return ruleCache.get(key);
-  const out = rulesRaw(card);
+  const out = rulesRaw(card).map((r) => { // 全カード点検 fb：「このクリーチャー以下のコストのカードによって」「これよりコストが小さいカードの効果によって」選ばれない（前はコストにかかわらず選ばれなかった）
+    const kc = r && r.k === "sel" && r.by ? (/この(?:クリーチャー|カード|エレメント)以下のコストのカード/.test(r.text || "") ? 0 : /これよりコストが小さいカード/.test(r.text || "") ? 1 : null) : null;
+    return kc == null ? r : { ...r, by: { ...r.by, spell: true, cr: true, kmax: (parseInt(card.k, 10) || 0) - kc } };
+  });
   ruleCache.set(key, out);
   return out;
 }

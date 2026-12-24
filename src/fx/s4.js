@@ -6,6 +6,7 @@
 // ・s4CipLock(card)   … 「相手のクリーチャーが出て、その能力がトリガーする時、かわりにその能力はトリガーしない」
 // ・s4LoseOnLeave(card)… 「このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける」（ドキンダムX・零龍）
 // ・normS4(t)         … cleanText の言いかえ：「手札から捨てられる時、墓地に置くかわりに出す」→「捨てられた時、墓地から出す」（selfdisc/selfdisco で処理）
+import { s4CostFB } from "./fb.js"; // 全カード点検 fb
 import { parseFilter, matchFilter } from "../effects.js";
 
 const nk = (s) => String(s || "").normalize("NFKC");
@@ -106,7 +107,9 @@ export function s4Repl(card) {
     else {
       // 「このクリーチャーは」などで終わる文・ほかの効果の言い回しは読まない
       if (/とどまる|トリガーしない|かわりに/.test(body)) continue;
-      e.cost = body;
+      const fx = s4CostFB(body); // 全カード点検 fb：裏返す・外す・タップするなど「手で処理」だった払い方
+      if (fx && fx.dest) e.dest = fx.dest;
+      else (e.cost = (fx && fx.cost) || body), fx && fx.after && (e.after = fx.after);
     }
     out.push(e);
   }

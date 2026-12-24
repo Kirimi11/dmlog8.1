@@ -207,6 +207,8 @@ function expandRare(t, kind) {
   if (/ロスト・プリズム/.test(t)) t = t.replace(/(^|\n)\s*ロスト・プリズム[^\n]*/, (m0, a) => a + "このクリーチャーが出た時、【LP】");
   // ヨビニオン：召喚によって出た時、山札の上から、これよりコストが小さいクリーチャーが出るまで表向きにしてもよい。そのクリーチャーを出す。残りはシャッフルして山札の下へ
   if (/(?:^|\n)\s*ヨビニオン/.test(t)) t = t.replace(/(^|\n)\s*ヨビニオン(?=\s*(?:[（(]|\n|$))[^\n]*/, (m0, a) => a + (kind === "spell" ? "【ヨビニオン】" : "このクリーチャーが召喚によって出た時、【ヨビニオン】"));
+  if (/(?:^|\n)\s*W・ヨビニオン/.test(t)) t = t.replace(/(^|\n)\s*W・ヨビニオン(?=\s*(?:[（(]|\n|$))[^\n]*/, "$1このクリーチャーが召喚によって出た時、【ヨビニオン】2体"); // 全カード点検 fb：魔誕の獅子デスライガー
+  if (/(?:^|\n)\s*ドラゴン・ヨビニオン/.test(t)) t = t.replace(/(^|\n)\s*ドラゴン・ヨビニオン(?=\s*(?:[（(]|\n|$))[^\n]*/, "$1このクリーチャーが召喚によって出た時、【ヨビニオン】ドラゴン"); // 全カード点検 fb：桜龍スプリング・アース
   // 連鎖・転生連鎖：山札の上から1枚目を見て、これよりコストが小さいクリーチャーなら出してもよい
   if (/(?:^|\n)\s*(?:転生)?連鎖/.test(t))
     t = t.replace(/(^|\n)\s*(転生)?連鎖(?=\s*(?:[（(]|\n|$))[^\n]*/, (m0, a, re) => a + `このクリーチャーが出た時${re ? "、またはこのクリーチャーが破壊された時" : ""}、【CHAIN】`);
@@ -1138,6 +1140,7 @@ export function parseFilter(phrase) {
     .replace(/(?:を|、)$/, "")
     .replace(/^(光|水|闇|火|自然)、(光|水|闇|火|自然)、または(光|水|闇|火|自然)の/, "$1または$2または$3の") // 続き14：「光、火、または自然の呪文」（雷神リキ）
     .trim();
+  { const on = p.match(/^([^《》「」]{1,40}?)または(名前に《[^》]+》とある(?:クリーチャー|カード))$/); if (on) { const a = parseFilter(on[1].replace(/^、/, "")), b = parseFilter(on[2]); if (!a.loose && !b.loose) return { anyF: [a, b] }; } } // 全カード点検 fb：「ドラゴンまたは名前に《ルピア》とあるクリーチャー」（前は両方を満たすものだけだった）
   { const p3 = p.match(/^(?:他の、?)?パワーの最後の三桁が「(\d{3})」の(クリーチャー)$/); if (p3) return { type: "クリーチャー", p3: +p3[1] }; } // 続き6：幸運の精霊ファイブスター
   // 295：「ゴッド、フェニックス、クリエイター以外のクリーチャー」「ゴッドとフェニックス以外の〜」：どれでもない（前は「ゴッドまたはフェニックスまたはクリエイター以外」と読んでいた）
   {
@@ -2591,6 +2594,8 @@ function parseSentence(s0, ctx) {
   if (preO) return preO;
   const preZ = pre_zeron(s0); // 担当 leftover-b：相手のクリーチャーの能力を無視する（零龍の公式Q&A 41143）
   if (preZ) return preZ;
+  const preFb = extraFB(String(s0 || "").trim()); // 全カード点検 fb
+  if (preFb) return preFb;
   const preV = pre_viva(s0, ctx); // 担当 viva：「ガチンコ・ジャッジに勝った数だけ、相手の〜を1体選ぶ／シールドを1つブレイク」（src/fx/viva.js）
   if (preV) return preV;
   // 担当 leftover-b：「ガチンコ・ジャッジに勝った数だけ、〜を1体、自分の手札から出してもよい」（真実の名 タイガー・レジェンド）は、
@@ -2620,11 +2625,6 @@ function parseSentence(s0, ctx) {
     // 担当 b（4回目）の読み取り（src/fx/b5.js）
     {
       const y = extra_b5(String(s0 || "").trim(), ctx || {});
-      if (y && y.length) return y;
-    }
-    // 全カード点検 fb の読み取り（src/fx/fb.js）
-    {
-      const y = extraFB(String(s0 || "").trim());
       if (y && y.length) return y;
     }
     // 担当 b（5回目）の読み取り（src/fx/b6.js）
@@ -3897,6 +3897,8 @@ function parseBodyRaw(text) {
       { k: "rest", to: "deck", bottom: false, shuffle: false },
     ];
   // ヨビニオン：これよりコストが小さいクリーチャーが出るまで表向きにする（してもよい）
+  if (/^【ヨビニオン】2体/.test(t)) return [{ k: "until", n: 2, may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: "このクリーチャーよりコストが小さいクリーチャー2体（W・ヨビニオン）" }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true }]; // 全カード点検 fb
+  if (/^【ヨビニオン】ドラゴン/.test(t)) return [{ k: "until", may: true, f: { type: "クリーチャー", word: "ドラゴン", ltSrc: true }, to: "battle", cond: "このクリーチャーよりコストが小さいドラゴン・クリーチャー（ドラゴン・ヨビニオン）" }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true }]; // 全カード点検 fb
   if (/^【ヨビニオン】/.test(t)) return [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: "このクリーチャーよりコストが小さいクリーチャー（ヨビニオン）" }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true }];
   // 連鎖：山札の上から1枚目を見て、これよりコストが小さいクリーチャーなら出してもよい
   if ((m = t.match(/^【CHAIN(?::(\d+))?】/))) {
@@ -4379,6 +4381,7 @@ export function stepLabel(x) {
     case "fxc5": // 担当 c（4回目）
     case "fxd6": // 担当 d（5回目）
     case "fxd7": // 担当 d（6回目）
+    case "fxfb": // 全カード点検 fb
     case "fxd8": // 担当 d（7回目）
     case "fxd8m":
 
@@ -4753,6 +4756,7 @@ export function matchCond(f, c, zone) {
       if (g && ((g.min != null && !(k >= g.min)) || (g.max != null && !(k <= g.max)))) return false;
       if (w === "クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || ""));
       if (w === "進化クリーチャー") return /進化/.test(c.t || "");
+      if (/^進化./.test(w)) return /進化/.test(c.t || "") && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w.slice(2)))); // 全カード点検 fb：「進化コマンド」（SSS級侵略 カリスマゾーン）
       if (w === "カード") return true;
       if (w === "ツインパクト" || w === "ツインパクトカード") return (c.b || []).length > 0; // 並列 H：「S・バック：ツインパクト」（マジック・H・コレクター）
       // 「ナイト・カード」「アーマード・ドラゴン・カード」は種族などの言葉だけで見る
@@ -5332,6 +5336,7 @@ function evoInfo0(card) {
 }
 // 「光、火、または自然のクリーチャー」→ 光のクリーチャー／火のクリーチャー／自然のクリーチャー
 function evoAlts(cond) {
+  cond = String(cond || "").replace(/の、クリーチャー/g, "のクリーチャー").replace(/、また(?=(?:光|水|闇|火|自然)の)/g, "、または"); // 全カード点検 fb：「レクスターズまたは火の、クリーチャー」がどのクリーチャーにも進化できていた
   if (!cond || /^(?:自分の)?クリーチャー$/.test(cond)) return [];
   const parts = cond.split(/、または|または|、|もしくは/).map((x) => x.trim()).filter(Boolean);
   const last = parts[parts.length - 1] || "";

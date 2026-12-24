@@ -200,8 +200,8 @@ export function strigGiveP1(line, ctx = {}) {
   if ((m = l.match(/^マナ武装(\d+)[:：]自分のマナゾーンに(光|水|闇|火|自然)のカードが\d+枚以上あれば、(.+)$/))) { if (!ctx.manaN || ctx.manaN(m[2]) < +m[1]) return false; l = m[3]; }
   if ((m = l.match(/^レインボーナス[:：]バトルゾーンに自分の多色クリーチャーがあれば、(.+)$/))) { if (!ctx.multiCre) return false; l = m[1]; }
   if ((m = l.match(/^相手のターン中、(.+)$/))) { if (!ctx.oppTurn) return false; l = m[1]; }
-  const fits = (w) => !!ctx.fits && w.split(/、|または/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
-  if ((m = l.match(/^自分のシールドゾーンにある(.+?)すべてに、「S・トリガー」を与える$/))) return fits(m[1]);
+  const fits = (w) => !!ctx.fits && w.split(/、|または|(?<=クリーチャー)と/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
+  if ((m = l.match(/^自分のシールドゾーンにある(.+?)すべてに、?「S・トリガー」を与える$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加えるシールドカードが、?(.+?)であれば、?そのカードは「S・トリガー」を得る$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加える、?(.+?)(?:である|の)シールドカード(?:は)?すべて(?:に)?、?「S・トリガー」を(?:得る|与える)$/))) return /^表向き$/.test(m[1]) ? !!ctx.up : fits(m[1]);
   if (/^この城を付けて要塞化されたシールドから、?自分の手札に加えられるカードは「S・トリガー」を得る$/.test(l)) return !!ctx.fortHere;

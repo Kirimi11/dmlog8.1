@@ -3,7 +3,7 @@
 // ・condOkFB(fb, v)   … { fb: {...} } の条件を盤面で確かめる（true／false／わからなければ null）
 // ・condEvalFB(t, v)  … condEval だけで使う条件（使う前に確かめるもの）。読まない文は undefined
 // ・costRowsFB(ctx)   … 支払いの画面の軽減の行（カード自身・バトルゾーンのカード）
-import { parseFilter, matchFilter, parseIf } from "../effects.js";
+import { parseFilter, matchFilter, parseIf, parseBody } from "../effects.js";
 
 const N = (s) => String(s || "").normalize("NFKC");
 const CV = "(?:光|水|闇|火|自然)";
@@ -106,8 +106,23 @@ export function normFB(t) {
   t = t.replace(/(^|\n)このクリーチャーは、(「ブロッカー」を持つクリーチャー)とバトル中、パワーを[+＋](\d+)される。?/g, "$1$2とのバトル中、このクリーチャーのパワーを+$3する。");
   // 審絆の勇み 陽彩（前は「ブロッカー」がつかなかった。攻撃できないほうは p1.js の teamAtkBanP1）
   t = t.replace(/(^|\n)(自分のコスト\d+以下のクリーチャー)は「ブロッカー」を得、(相手プレイヤーを攻撃できない。?)/g, "$1$2すべてに「ブロッカー」を与える。\n$2は$3");
+  // バラバラエティN（前は条件を見ず、いつでも使えた）
+  t = t.replace(/(^|\n)\s*バラバラエティ(\d+)[:：]\s*([^\n]+)/g, (m0, a, n, l) => {
+    const cond = `コストが異なる自分のエレメントが${n}体以上あれば、`;
+    const body = l.replace(/[（(][^（）()]*[)）]\s*$/, "").trim();
+    if (/^「?[ァ-ヶー・WTQ]+」?。?$/.test(body)) return `${a}${cond}このクリーチャーに「${body.replace(/[「」。]/g, "")}」を与える。`;
+    const h = body.match(/^((?:自分の他の[^、。]{1,20}|この|各|自分の|相手の)[^、。]{0,24}?(?:時|はじめに|終わりに))、(.+)$/);
+    if (h) return `${a}${h[1]}、${cond}${h[2]}`;
+    if (/(?:時|はじめに|終わりに)、/.test(body)) return m0; // ほかの読み取り（s5 など）が「バラバラエティN：」のまま読む
+    const tn = body.match(/^((?:相手|自分)のターン中)、(.+)$/);
+    return tn ? `${a}${tn[1]}で、${cond}${tn[2]}` : a + cond + body;
+  });
+  // ファイナル・ドラグアーマー（ブレイク数が抜けていた）
+  t = t.replace(/(これをクロスしたクリーチャー)は「(パワーアタッカー[^」]+)」を得、シールドをもう1枚ブレイクし、種族に[^。\n]+を追加する。?/g, "$1は「$2」を得、シールドをさらに1枚ブレイクする。");
+  // 「秘福」の極 ライオネル・グロリア（「ブロッカー」がつかず、相手のターン中の+12000も効かなかった）
+  t = t.replace(/これをクロスしているクリーチャーに「([^」]+)」「相手のターン中、パワーを\+(\d+)する。?」を与える。?/g, "これをクロスしたクリーチャーに「$1」を与える。\n相手のターン中、これをクロスしたクリーチャーのパワーを+$2する。");
   // 剛力の翼 スタンディグナ・頼むぜ！カツドン・七転八討 タント（前は「、」がないだけで、パワーが足りなくてもブレイカーがついた）
-  t = t.replace(/(^|\n)(このクリーチャーは、パワーが?\d+以上の時)(「[WTQ]・ブレイカー」を得る)/g, "$1$2、$3");
+  t = t.replace(/(^|\n)(このクリーチャーは、パワーが?\d+以上の)(?:時|とき)、?(「[WTQ]・ブレイカー」を得る)/g, "$1$2時、$3");
   // 超竜キング・ボルシャック（前は墓地の火のカードの数にかかわらず+1000だけだった）
   t = t.replace(/(^|\n)(自分のクリーチャーすべて)に、(自分の墓地にある[^、。\n]{1,12}?のカード1枚につき)「パワーアタッカー\s*[+＋](\d+)」を与える。?/g, "$1攻撃中、$3、$2のパワーを+$4する。");
   // 司令官の覚醒者 コンボイ（前は「スピードアタッカー」がつかず、パワーがいつでも+8000だった）
@@ -138,6 +153,7 @@ function pre0(t0) {
   // 「自分のマナゾーンに火文明があれば」「闇と火文明」「光、水、自然の各文明」「すべての文明」「闇のカードと火のカードがそれぞれ1枚以上」
   if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV}(?:の?文明)?(?:(?:、|と|および|、および)${CV})*)(?:の各|の|)文明(?:のカード)?が(?:すべて|それぞれ)?$`)))) return { fb: { k: "manaCivs", civs: civList(m[1]) } };
   if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV})のカードと(${CV})のカードが(?:それぞれ1枚以上)?$`)))) return { fb: { k: "manaCivs", civs: [m[1], m[2]] } };
+  if ((m = t.match(/^(相手|自分)のターン中で、(.+)$/))) { const b = parseIf(m[2]); return b && !b.fbPre ? { ...b, fbPre: [m[1] === "相手" ? { oppTurn: true } : { myTurn: true }] } : null; }
   if ((m = t.match(/^バトルゾーンに自分の5文明すべてのクリーチャー(?:が(?:ある)?)?$/))) return { fb: { k: "bzCivs" } }; // 五元の精霊プラチナム
   if (/^自分のマナゾーンにすべての文明が$/.test(t)) return { fb: { k: "manaCivs", civs: CIVS5 } };
   // 「自分の《A》と《B》があれば」：両方
@@ -227,6 +243,7 @@ export function condEvalFB(t0, v) {
 // s7 の文のそろえ（空白なしの1行）：「パワーは+Nされ、〜」の後ろだけを読める形に
 export function s7LineFB(l) {
   return l
+    .replace(/^([^、。]{4,40}?あれば、)このクリーチャーのパワーは[+＋]\d+され、「[^」]+」を得、(パワー\d+以下のクリーチャーにブロックされない)/, "$1このクリーチャーは$2") // クラウド・メイフライ
     .replace(/^WS[−\-―]このクリーチャーのパワーは\+\d+され、(パワー\d+以下のクリーチャーにブロックされない)/, "ウェーブストライカーが他に2体以上あれば、このクリーチャーは$1") // ニンジャ・パンプキン
     .replace(/^(?:シビルカウント\d+[:：])?([^、。]{4,40}?合計\d+つ以上あれば、)このクリーチャーのパワーは[+＋]\d+され、「[^」]+」を得、(相手に選ばれない)/, "$1このクリーチャーは$2"); // 蒼き熱剣 デカベッタ
 }
@@ -236,6 +253,7 @@ export function s7CondFB(t, v) {
   if ((m = t.match(/^(?:「ウェーブストライカー」を持つクリーチャー|ウェーブストライカー)が他に(\d+)体以上あれば$/))) { const ws = (y) => /(?:^|\n)\s*ウェーブストライカー/.test(N(y && y.c && y.c.e)); const me = v.self && v.self.c; return (v.battle || []).filter(ws).length + (v.oppBattle || []).filter(ws).length - (me && ws({ c: me }) ? 1 : 0) >= +m[1]; }
   const num = (x, n) => (typeof x === "number" ? x >= n : null);
   if ((m = t.match(/^自分のシールドゾーンに表向きのカードが(?:(\d+)枚以上)?あれば$/))) return num(v.upSh, +(m[1] || 1));
+  if ((m = t.match(/^自分のマナゾーンがすべて(光|水|闇|火|自然)のカードであれば$/))) return Array.isArray(v.mana) ? v.mana.length > 0 && v.mana.every((y) => y.c && (y.c.c || []).includes(m[1])) : null;
   if ((m = t.match(/^自分のマナゾーンに裏向きのカードが(\d+)枚以上あれば$/))) return num(v.downM, +m[1]);
   if ((m = t.match(/^このクリーチャーの下に(\d+)枚以上カードがあれば$/))) return v.self ? num(v.self.u, +m[1]) : null;
   if ((m = t.match(/^このクリーチャーにクロスギアが(\d+)つ以上クロスされていれば$/))) return v.self ? num(v.self.xn, +m[1]) : null;
@@ -345,6 +363,7 @@ export function teamRedFB(card) {
     if ((m = l.match(/^このクリーチャーの下に重ねたカード1枚につき、自分の呪文を唱えるコストを(\d+)少なくする/))) out.push({ red: +m[1], kind: "spell", under: true, min: minOf(l) }); // 「魔力」の極 ダークマター
     if ((m = l.match(/^自分のカードを使うコストを、そのカードが持つ文明1つにつき(\d+)少なくする/))) out.push({ red: +m[1], kind: "any", perCiv: true, min: minOf(l) }); // 邪帝縫合王 ザ＝デッドルナ
     if ((m = l.match(/^自分のクロスギアをジェネレート(?:またはクロス)?する(?:時、支払う)?コスト(?:は|を)(\d+)少なく/) || l.match(/^自分のクロスギアをジェネレートしたりクロスするコストは(\d+)少なく/))) out.push({ red: +m[1], kind: "any", test: (c) => /クロスギア/.test(typ(c)), civ: /文明の数より/.test(l), min: minOf(l) }); // ヨイチ・シャリオン・ゴウソク・タキオンアーマー
+    if ((m = l.match(/^自分の手札のオリジン・NEOクリーチャーに「NEO進化クリーチャーとして召喚する場合、コストを(\d+)少なくする/))) out.push({ red: +m[1], kind: "creature", inHand: true, neoEvo: true, f: { word: "オリジン" }, test: (c) => /NEO/.test(typ(c)), opt: true, min: 1 }); // 光器ワカヒルメ
     if ((m = l.match(/^自分の城を要塞化するコストを(\d+)少なくする/))) out.push({ red: +m[1], kind: "any", test: (c) => /城/.test(typ(c)), civ: /文明の数より/.test(l), min: minOf(l) }); // 城門の精霊ルレーヴァ
   }
   teamCache.set(k, out);
@@ -376,6 +395,7 @@ export function costRowsFB(ctx) {
         const n = v.useIds.filter((x) => x !== id && s0.cards[x] && s0.cards[x].c && t(s0.cards[x].c)).length;
         if (r.ge ? n < r.nthN - 1 : n !== r.nthN - 1) return;
       }
+      if (r.inHand && !s0.z.hand.includes(id)) return;
       if (r.inMana && !s0.z.mana.includes(id)) return;
       const num = r.per ? s0.z.battle.filter((x) => x !== id && s0.cards[x] && s0.cards[x].up !== false && s0.cards[x].c && matchFilter(r.per, s0.cards[x].c, "battle")).length : r.under ? ((s0.cards[b.id] || {}).under || []).length : r.perCiv ? (card.c || []).length : 1;
       if (!num) return;
@@ -406,8 +426,8 @@ export function crossCostFB(g, t, team, linked, noRed) {
   for (const l of gl) {
     let m;
     if ((m = l.match(/^(?:このクロスギアを|このカードは)、?コストを支払わずに、?(.+?)にクロスしてもよい/) || l.match(/^このカードをコストを支払わずに、?(.+?)にクロスしてもよい/) || l.match(/^(.+?)に、このカードをコストを支払わずにクロスしてもよい/)) && tgtOkFB(m[1], t, linked)) return { ...r, cost: 0, free: true };
-    if ((m = l.match(/^\[(光|水|闇|火|自然)\((\d+)\)\]を支払って、このクロスギアをクリーチャーにクロスしてもよい/)) && +m[2] < r.cost) { r.cost = +m[2]; r.civs = [m[1]]; }
   }
+  { const m = N(g.c.e).match(/(?:^|\n)\[(光|水|闇|火|自然)\((\d+)\)\]を支払って、このクロスギアをクリーチャーにクロスしてもよい/); if (m && +m[2] < r.cost) (r.cost = +m[2]), (r.civs = [m[1]]); } // 次元の超銀河弓 ANOTHER
   if (tl.some((l) => /^自分のクロスギアを、?コストを支払わずにこのクリーチャーにクロスしてもよい/.test(l) || (linked && /^このクリーチャーがリンクしている時、このクリーチャーにクロスギアをコストを支払わずにクロスしてもよい/.test(l)))) return { ...r, cost: 0, free: true };
   if (up.some((x) => linesOf(x.c).some((l) => /^自分のクロスギアを、?コストを支払わずに自分のクリーチャーにクロスしてもよい/.test(l) || (x.cross === t.id && x.id !== g.id && /^これをクロスしたクリーチャーに、コストを支払わずにクロスギアをクロスしてもよい/.test(l))))) return { ...r, cost: 0, free: true };
   if (noRed) return r;
@@ -502,6 +522,14 @@ export function raceApplyFB(s, env) {
 // parseSentence の追加：クロスギアをコストを支払わずにクロスする（装刃 レオ・インパクト・炎水剣オンセン・サバキ・クイック・ディフェンス）
 export function extraFB(s) {
   if (/^(?:コストを支払わずに、?)?(?:バトルゾーンにある)?自分の(?:他の)?クリーチャー1体に、?(?:コストを支払わずに、?)?(?:これを|このクロスギアを)?クロスしてもよい。?$/.test(s) || /^(?:これ|このクロスギア)をコストを支払わずに自分の(?:他の)?クリーチャー(?:1体)?にクロスしてもよい。?$/.test(s)) return [{ k: "crossto" }];
+  if (/^このターン、次に自分が唱える呪文のコストを最大\d+少なくする。?$|^このターン、バトルゾーンにある自分のクリーチャー1体は「パワーアタッカー\+\d+」を得、シールドをさらに1枚ブレイクする。?$/.test(s)) return stepsFB(s, parseBody); // 音愛楽団 ブリーチ・爆双ブルカノ・フドウ
+  { const m = s.match(/^このターン、自分のクリーチャー(?:をバトルゾーンに出した|が出た)時、そのクリーチャーは((?:「[^」]+」と?)+)を得る。?$/); if (m) return [{ k: "fxfb", op: "entGrant", kws: m[1].match(/[^「」]{2,}/g), text: `このターンに出る自分のクリーチャーに${m[1]}を与える` }]; } // 鎧亜戦隊ディス・ミュージック
+  if (/^これをタップする。?$/.test(s)) return [{ k: "fxfb", op: "tapThis", text: "これをタップする" }];
+  if (/^このクロスギアを外す(?:る)?。?$/.test(s)) return [{ k: "fxfb", op: "uncross", text: "このクロスギアを外す" }];
+  if (/^とどまらせる。?$/.test(s)) return [{ k: "fxfb", op: "stay", text: "とどまらせる" }];
+  if (/^(?:このカードの|このクリーチャーの)?下にあるカードをすべて墓地に置く。?$/.test(s)) return [{ k: "fxfb", op: "underGrave", text: "下にあるカードをすべて墓地に置く" }];
+  { const m = s.match(/^自分のマナゾーンにある裏向きのカードを(\d+)枚、表向きにする。?$/); if (m) return [{ k: "fxfb", op: "manaUp", n: +m[1], text: `マナゾーンの裏向きのカードを${m[1]}枚、表向きにする` }]; }
+  if (/^自分のドラグハートを1枚(?:選び)?、超次元ゾーンに戻す。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "hyper", f: { word: "ドラグハート" }, cond: "ドラグハート" }];
   if (/^このクリーチャーを山札に戻し、シャッフルする。?$/.test(s)) return [{ k: "self", to: "deck", bottom: false, may: false }, { k: "shuffle" }]; // 龍炎凰インフィニティ・フェニックス
   return null;
 }
@@ -533,3 +561,95 @@ export function showBrkStepsFB(card, costs) {
   const r = showBrkFB(card);
   return r ? costs.filter((k) => k > 0).map((k) => [{ k: "pick", from: r.from, n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { ...r.f, max: k - 1 }, cond: `コスト${k - 1}以下の${r.w}（見せたシールドのカードよりコストが小さい）` }]) : [];
 }
+// 「離れる時、かわりに〜」の払い方の書き直し → { cost, after（残ったあとの手順） } か { dest } か null
+export function s4CostFB(body) {
+  const b = N(body);
+  let m;
+  const flip = [{ k: "flipself", may: false, untap: false, text: "裏返す" }];
+  if (/^(?:クロスギア側|《[^》]+》側)に裏返す$/.test(b)) return { cost: "とどまらせる", after: flip }; // ボルメテウス・竜装・ドラゴン・イエス・コレヨリ・ギガントレット
+  if (/^(?:このカードの)?下(?:にある|の)カードをすべて墓地に置き、このクリーチャーをクロスギア側に裏返す$/.test(b)) return { cost: "下にあるカードをすべて墓地に置く", after: flip }; // 魔導竜バジュラ
+  if (/^とどまらせ/.test(b)) return { cost: "とどまらせる" }; // 聖沌大忍者 ムクジュメッド
+  if (/^裏向きにして(?:自分の)?マナゾーンに置く$/.test(b)) return { dest: { to: "mana", down: true } }; // 豊穣のシダン マグノリア
+  if (/^裏向きにして自分のシールドゾーンに新しいシールドとして置く$/.test(b)) return { dest: { to: "shield" } };
+  if (/^表向きのまま新しいシールドとして(?:自分の)?シールドゾーンに置く$/.test(b)) return { dest: { to: "shield", upf: true } };
+  if ((m = b.match(/^自分の手札にあるクリーチャーを(\d+)体、このクリーチャーの下に置く$/))) return { cost: `自分の手札からクリーチャーを${m[1]}体、このクリーチャーの下に置く` };
+  if ((m = b.match(/^自分のマナゾーンにあるカードを(\d+)枚、好きな順序で山札の下に置く$/))) return { cost: `自分のマナゾーンからカードを${m[1]}枚選び、好きな順序で山札の一番下に置く` };
+  if ((m = b.match(/^カードを(\d+)枚、自分の墓地から山札の一番下に、好きな順序で置く$/))) return { cost: `カードを${m[1]}枚、自分の墓地から山札の一番下に好きな順序で置く` };
+  if ((m = b.match(/^((?:光|水|闇|火|自然)のコスト\d+)の手札を1枚捨てる$/))) return { cost: `自分の手札から${m[1]}のカードを1枚捨てる` };
+  if ((m = b.match(/^その下に重ねたカードを(\d+)枚、自分の墓地に置く$/))) return { cost: `このクリーチャーの下にあるカードを${m[1]}枚選び、墓地に置く` };
+  return null;
+}
+// 手順 fxfb：盤面 s だけで終わる処理。fxfbCan：払えるか
+export const fxfbCan = (x, s) => { const w = s.cards[x.src]; if (!w) return false; if (x.op === "tapThis") return !w.tap; if (x.op === "underGrave") return (w.under || []).length > 0; if (x.op === "manaUp") return s.z.mana.filter((m) => s.cards[m].up === false).length >= x.n; if (x.op === "uncross") return w.cross != null; return true; };
+export function fxfbRun(x, api) {
+  if (x.op === "stay") return [];
+  api.change(`効果：${x.text}`, (s) => {
+    const w = s.cards[x.src];
+    if (!w) return;
+    if (x.op === "entGrant") s.entG = [...(s.entG || []).filter((g) => g.k === x.key), { k: x.key, kws: x.kws, ref: x.src, srcName: w.n }];
+    if (x.op === "tapThis") s.cards[x.src] = { ...w, tap: true };
+    if (x.op === "uncross") s.cards[x.src] = { ...w, cross: null };
+    if (x.op === "underGrave") { const u = w.under || []; s.cards[x.src] = { ...w, under: [] }; s.z.grave = [...s.z.grave, ...u.filter((i) => !s.z.grave.includes(i))]; }
+    if (x.op === "manaUp") s.z.mana.filter((m) => s.cards[m].up === false).slice(-x.n).forEach((m) => (s.cards[m] = { ...s.cards[m], up: true }));
+  });
+  return [];
+}
+// 「〜なければ（あれば）、このクリーチャーは攻撃できない」：parseIf で読めなかった条件。true＝攻撃できない、undefined＝ここでは読まない
+// v：fbView に { id, atkL, dT, crossed, castle, rec（このターンの記録 b7T）, oppSh, link, aura } を足したもの
+export function atkCondFB(cond0, neg, v) {
+  const t = N(cond0).replace(/^G・G・G[:：]/, "").trim();
+  const { s0, id } = v;
+  const me = s0.cards[id];
+  const cr = (b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && v.isCr(s0.cards[b].c);
+  const own = s0.z.battle.filter(cr);
+  const ob = v.vs && v.os && Array.isArray(v.os.battle) ? v.os.battle.filter((o) => o && o.n && !o.nc) : null;
+  const rec = v.rec || {};
+  const other = (v.atkL || []).filter((x) => x !== id && s0.cards[x]);
+  const used = (v.useIds || []).filter((x) => s0.cards[x] && s0.cards[x].c);
+  let m, r;
+  const yes = (b) => (b == null ? undefined : neg ? !b : !!b);
+  if ((m = t.match(/^バトルゾーンに自分のパワー(\d+)以上のクリーチャーがい$/))) return yes(own.some((b) => v.pow(b) >= +m[1]));
+  if (/^自分の手札が相手より多く$/.test(t)) return v.oppHand == null ? undefined : yes(s0.z.hand.length > v.oppHand);
+  if ((m = t.match(/^自分の手札が(\d+)枚以下で$/))) return yes(s0.z.hand.length <= +m[1]);
+  if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV})のカードと(${CV})の(?:文明|カード)が$`)))) return yes([m[1], m[2]].every((c) => s0.z.mana.some((x) => v.civs(s0, x).includes(c))));
+  if (/^相手にシールドが1枚も$/.test(t)) return v.oppSh == null ? undefined : yes(v.oppSh > 0);
+  if ((m = t.match(/^このターン(?:中)?に?、?自分のクリーチャー(?:が(\d+)体以上バトルゾーンに出てい|をバトルゾーンに出してい)$/))) return yes((rec.ent || []).length >= +(m[1] || 1));
+  if (/^このターン(?:中)?に?、?(?:カードが自分のシールドゾーンに|自分のシールドゾーンにカードが)置かれてい$/.test(t)) return yes((rec.si || 0) > 0);
+  if (/^このターン(?:中)?に?、?カードが自分のシールドゾーンを離れてい$/.test(t)) return yes((rec.so || 0) > 0);
+  if ((m = t.match(/^このターン(?:中)?に?、?他のクリーチャーが(\d+)体以上攻撃してい$/))) return yes(other.length >= +m[1]);
+  if ((m = t.match(/^自分の(.+?)がこのターン攻撃してい$/)) && !(r = parseFilter(m[1])).loose) return yes((v.atkL || []).some((x) => s0.cards[x] && s0.cards[x].c && matchFilter(r, s0.cards[x].c, "battle")));
+  if (/^ハイパーモード状態で$/.test(t)) return yes(!!(me && me.hy));
+  if ((m = t.match(/^自分の墓地にあるカードが(\d+)枚より少(?:な)?$/))) return s0.z.grave.length < +m[1];
+  if (/^自分のシールドゾーンに城が$/.test(t)) return v.castle == null ? undefined : yes(v.castle > 0);
+  if (/^相手のクリーチャーの数が自分より多$/.test(t)) return ob ? ob.length > own.length : undefined;
+  if (/^他に自分のクリーチャーが$/.test(t)) return yes(own.some((b) => b !== id));
+  if ((m = t.match(/^カードが(\d+)枚以上含まれてい$/))) return yes(1 + ((me && me.under) || []).length >= +m[1]);
+  if (/^このクリーチャーにクロスギアが1枚もクロスされてい$/.test(t)) return yes(!!v.crossed);
+  if (/^バトルゾーンにタップされていないクリーチャーが他に1体でも$/.test(t)) return yes(own.some((b) => b !== id && !s0.cards[b].tap) || (ob || []).some((o) => !o.tap));
+  if (/^バトルゾーンにタップされていない自分のクリーチャーが他に1体でも$/.test(t)) return yes(own.some((b) => b !== id && !s0.cards[b].tap));
+  if ((m = t.match(/^(?:自分の)?アビスが(\d+)つ以上$/))) return yes(s0.z.battle.filter((b) => s0.cards[b].up !== false && s0.cards[b].c && matchFilter({ word: "アビス" }, s0.cards[b].c, "battle")).length >= +m[1]);
+  if ((m = t.match(/^このターン(?:中)?に?、?自分が呪文を(\d+)枚以上唱えてい$/))) return yes((s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0) >= +m[1]);
+  if ((m = t.match(/^このターン(?:中)?に?、?自分がカードを(\d+)枚以上引いてい$/))) return yes((s0.drawT || 0) >= +m[1]);
+  if (/^このターン(?:中)?に?、?自分がクリーチャーではないカードを実行してい$/.test(t)) return yes(used.some((x) => !v.isCr(s0.cards[x].c)));
+  if (/^このターン、自分がタマシードを使うか呪文を唱えてい$/.test(t)) return yes(used.some((x) => /タマシード|呪文/.test(N(s0.cards[x].c.t))));
+  if (/^このターン(?:中)?に?、?(?:クリーチャー|エレメント)が破壊されてい$/.test(t)) return v.dT == null ? undefined : yes(v.dT);
+  if (/^(?:このクリーチャーは、?)?リンクしてい$/.test(t)) return yes(!!v.link);
+  if (/^オーラが付いてい$/.test(t)) return yes(!!v.aura);
+  return undefined;
+}
+// 自分の墓地のカードに「ナイトラッシュ[文明(N)]」を与えるカード（ハネ＝バーシー）→ { civ, n } か null
+export function nightGrantFB(team, card) {
+  for (const c of team || []) { const m = N(c && c.e).match(/自分の墓地にある([^。\n]+?)すべてに「ナイトラッシュ\[([^\]()（）]*?)[（(](\d+)[)）]\]」を与える/); if (m) { const f = parseFilter(m[1]); if (!f.loose && matchFilter(f, card, "grave")) return { civ: m[2], n: +m[3] }; } }
+  return null;
+}
+// 相手のクリーチャーのブレイクを減らす：邪嵐 ワニュウ＝インワン（シビルカウント3：相手のタップしているクリーチャーは1つ少なくブレイク）。team：そのカードを持つプレイヤーのカード
+export const brkLessFB = (team) => (team || []).reduce((a, c) => { const m = N(c && c.e).match(/シビルカウント(\d+)[:：]自分の(光|水|闇|火|自然)の、?クリーチャーまたはタマシードが合計\d+つ以上あれば、相手のタップされているクリーチャーのパワーを-\d+し、それらはシールドを1つ少なくブレイクする/); return a + (m && team.filter((x) => x && (x.c || []).includes(m[2]) && /クリーチャー|タマシード/.test(N(x.t))).length >= +m[1] ? 1 : 0); }, 0);
+// 「このターン、自分のクリーチャーが出た時、そのクリーチャーは〜を得る」（fxfb の entGrant）：このターンの記録 s.entG を、新しく出たクリーチャーに付ける
+export function entGrantFB(prev, n, key, isCr) {
+  const gs = (n.entG || []).filter((g) => g.k === key);
+  if (!gs.length) return;
+  const ids = n.z.battle.filter((b) => !prev.z.battle.includes(b) && n.cards[b] && n.cards[b].up !== false && n.cards[b].c && isCr(n.cards[b].c));
+  if (ids.length) n.tmp = [...(n.tmp || []), ...ids.flatMap((id) => gs.map((g) => ({ id, text: `このターン、${g.kws.map((k) => `「${k}」`).join("と")}を与える`, until: "turn", power: 0, kws: g.kws, bplus: 0, ref: g.ref, srcName: g.srcName, n: 1 })))];
+}
+// ブレイクするシールドの中の呪文を、攻撃した側が唱える：ブルー・メルキス・光器マリアンナ（S・トリガーを持つ呪文："strig"）・ハカイ・デストロイヤー（すべての呪文："all"）
+export const brkSpellFB = (card) => { const t = N(card && card.e); return /相手はそのシールドを手札に加えるかわりに見せる。その中の「S・トリガー」を持つ呪文をすべて、自分がコストを支払わずに唱え/.test(t) ? "strig" : /そのシールドの中の呪文をすべて、自分がコストを支払わずに唱え/.test(t) ? "all" : null; };

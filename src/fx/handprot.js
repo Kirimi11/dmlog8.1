@@ -6,7 +6,7 @@ const RX = [
 ];
 export function handNoDiscard(card) {
   if (!card || !card.e) return false;
-  if (/その後、このクリーチャーは(?:そのシールド|それ)をブレイクする/.test(nk(card.e))) return false; // 全カード点検 fb：ガイアール・ベイビー・ガイアール・ゼロ・ハカイ・デストロイヤー（見せたあとでブレイクする。前は1枚もブレイクしなかった）
+  if (/その後、このクリーチャーは(?:そのシールド|それ)をブレイクする|それ以外のカードを、?持ち主の手札に加える/.test(nk(card.e))) return false; // 全カード点検 fb：ガイアール・ベイビー・ガイアール・ゼロ・ハカイ・デストロイヤー（見せたあとでブレイクする。前は1枚もブレイクしなかった）
   return nk(card.e).split("\n").some((l) => l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。").some((s) => RX.some((r) => r.test(s))));
 }
 // 担当 常在2：「自分は「S・トリガー」能力を使えない」（me）・「相手は「S・トリガー」能力を使えない」（opp）・「相手はS能力を使えない」（opp・S能力すべて）
