@@ -1,5 +1,5 @@
 // CPU の「次の中から選ぶ」（src/cpuModes.js）：node tools/cpu-modes-test.mjs
-import { modePick, discWant } from "../src/cpuModes.js";
+import { modePick, discWant, numPick, namePick } from "../src/cpuModes.js";
 let ng = 0; const ok = (c, m) => (console.log(c ? "OK" : "NG", m), c || ng++);
 const O = ["数字を1つ選ぶ。次の自分のターンのはじめまで、相手はその数字と同じコストの呪文を唱えられない。", "相手のパワー8000以下のクリーチャーを1体選び、破壊する。", "自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを2倍にし、「パワード・ブレイカー」を与える。"].map((text) => ({ text }));
 const q = { foe: [{ p: 7500, cost: 5, cre: true }, { p: 3000, cost: 3, cre: true }], ohand: 3, osh: 5, sh: 5, deck: 25, hand: 3, turn: 5, mana: 6, mine: true, ready: 0, my: 0, cand: {} };
@@ -11,4 +11,6 @@ const L = "自分の手札を1枚捨て、カードを2枚引く。こうして�
 const w = discWant(L, q);
 ok(w && w({ p: 15000 }) && !w({ p: 4000 }), "ドファドファ：パワー6000以上を捨てる");
 ok(!discWant(L, { foe: [] }), "相手にいなければ、ふつうに捨てる");
+ok(numPick('数字を1つ選ぶ。その数字と同じコストの相手のエレメントをすべて破壊する。', [{ cost: 5 }, { cost: 5 }, { cost: 8 }]) === 5, 'いちばん多く倒せる数字');
+ok(namePick(['切札混成 光隼 蒼斬丸', '烈しき切札 ドギラゴン逆'], [{ n: '烈しき切札 ドギラゴン逆', cost: 8 }, { n: '切札混成 光隼 蒼斬丸', cost: 6 }]) === 1, '相手の場でいちばん重いクリーチャーの名前');
 process.exit(ng ? 1 : 0);

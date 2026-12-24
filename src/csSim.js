@@ -10,6 +10,7 @@
 //     測っていない組は五分（50%）で計算する
 
 export const CS_KEY = "dmlog_cs_sim"; // 今の分布とリスト
+import { benchFresh } from "./cpuFlags.js"; // CPUの強化を入れたら相性を測り直す
 export const CS_BENCH_KEY = "dmlog_cs_bench"; // 相性（本物の CPU 対戦の結果）
 export const CS_EV = "dmlog-cs-sim";
 
@@ -169,6 +170,7 @@ export function hashSig(sig) {
 const pk = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 export function loadCsBench() {
   try {
+    benchFresh(CS_BENCH_KEY);
     const j = JSON.parse(localStorage.getItem(CS_BENCH_KEY) || "{}");
     return j && j.pairs ? j : { pairs: {} };
   } catch {

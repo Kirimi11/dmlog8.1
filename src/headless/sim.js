@@ -66,7 +66,8 @@ export async function makePair({ load, fetchPub, tag = "", Worker = null, resetS
       const s = P.S[k], d = J[k], ls = s.w.localStorage;
       s.rnd = rng(J.seed * 2 + (k === "a" ? 1 : 2));
       if (resetStorage) ls.clear();
-      ls.setItem("dmlog_cpu_job", JSON.stringify({ pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof }));
+      ls.setItem("dmlog_cpu_job", JSON.stringify({ pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, ...(d.flags ? { flags: d.flags } : {}) }));
+      delete s.w.__dmlogFlags; // 席ごとのスイッチ（自己対戦。CpuHost.jsx が job から入れる）
       for (const [n, v] of Object.entries(d.storage || {})) ls.setItem(n, typeof v === "string" ? v : JSON.stringify(v));
       for (const n of Object.keys(s.w)) if (/^__(so|dmlogCpu(Look|Esc|Trace|Pred|Intent|Z|Rv))/.test(n) && typeof s.w[n] !== "function") delete s.w[n];
       if (J.guide !== false) for (const x of [J.a, J.b]) await s.e.learnGuide({ name: x.name, cards: x.cards.map((c) => ({ ...c })) }, { builtinOnly: true }).catch(() => {});

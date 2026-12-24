@@ -6,6 +6,7 @@
 export const FLAGS_KEY = "dmlog_cpu_flags";
 export function cpuFlags() {
   try {
+    if (typeof window !== "undefined" && window.__dmlogFlags) return window.__dmlogFlags; // 自己対戦：この画面のCPUだけのスイッチ（CpuHost.jsx）
     const j = JSON.parse(localStorage.getItem(FLAGS_KEY) || "{}");
     return j && typeof j === "object" ? j : {};
   } catch {
@@ -22,4 +23,23 @@ export function setCpuFlag(k, on = true) {
     // ignore
   }
   return f;
+}
+// CPUどうしで測った相性（CPUと構築する・CSシミュレーター・環境デッキどうし）は、CPUの手が変わる強化を入れたら測り直す。
+// 前のCPUで測った分は「キー_old」に残し、新しいCPUの分だけを数える（混ぜると、弱かった頃の結果で相性がゆがむ）
+export const PLAY_FLAGS = ["cost", "swap", "first", "fxsel", "decl"];
+export const cpuSig = (f = cpuFlags()) => PLAY_FLAGS.filter((k) => f[k]).join("+");
+export function benchFresh(key) {
+  try {
+    const k = `${key}_cpu`, sig = cpuSig();
+    if ((localStorage.getItem(k) || "") === sig) return false;
+    const old = localStorage.getItem(key);
+    if (old) {
+      localStorage.setItem(`${key}_old`, old);
+      localStorage.removeItem(key);
+    }
+    localStorage.setItem(k, sig);
+    return !!old;
+  } catch {
+    return false; // 残せない（容量いっぱい）時は消さない
+  }
 }

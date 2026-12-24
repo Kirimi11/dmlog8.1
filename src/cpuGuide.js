@@ -6,6 +6,7 @@
 // ・費用：デッキ1つにつき1回（dmlog_cpu_guide にデッキの印で覚える。見つからなかった・失敗したときも、同じ週は聞き直さない）。
 //   端末の Gemini キーがあるとき・実験機能の端末だけ。無料枠の残りが GUIDE_KEEP 回以下なら聞かない。
 // ・Google の決まりにより、検索で調べた答えを見せるときは「Google 検索の候補」（searchEntryPoint）も見せる（CpuDeckTeach.jsx）。
+import { cpuFlags } from "./cpuFlags.js"; // 測る用：guide＝まとめの入れ方（slim・full・text・none）
 import { readGeminiKey, readGeminiUsage, geminiRequest, GEMINI_SEARCH_MODELS, GEMINI_DAILY_LIMIT } from "./gemini.js";
 import { deckKeyOf, editDeckTeach, DROLE, DTYPES } from "./cpuDeck.js";
 import { LOOP_RECIPES } from "./data/loopRecipes.js"; // 担当 looprec：環境のループデッキの手順
@@ -162,6 +163,7 @@ export function builtinGuide(names, guides = TT_GUIDES) {
 const SLIM_ROLES = new Set(["early", "boost"]);
 export function slimGuide(g, mode = "slim") {
   if (!g || mode === "full") return g;
+  if (mode === "none") return { none: 1 };
   if (String(mode).startsWith("roles=")) {
     // 確かめる用（tools/cpu-rl/tt-guide-eval.mjs）："roles=early,boost;want=fin"
     const [a, b = ""] = String(mode).split(";");
@@ -272,7 +274,7 @@ export async function learnGuide(deck, opt = {}) {
   // 担当 looprec：そのデッキのリストで、手順の確かなループの部品がそろう時は、そのループをいつも入れる（TopTier のまとめのループより優先）
   const rc = recipeFor(names, { cpu: true, match: true });
   if (bg) {
-    const g = slimGuide(parseGuide(JSON.stringify(rc ? { ...bg, loop: rc.loop } : bg), names), (globalThis.__ttGuideMode) || "slim");
+    const g = slimGuide(parseGuide(JSON.stringify(rc ? { ...bg, loop: rc.loop } : bg), names), cpuFlags().guide || globalThis.__ttGuideMode || "slim");
     if (g && !g.none) {
       const arch = `${bg.arch}（TopTier）`; // g は slimGuide 済み（none は parseGuide の段階で落ちる）
       const rec = { at: Date.now(), arch, names: names.slice(0, 60), ok: true, sum: g, src: [{ t: `TopTier の動画（${bg.date || ""}）`, u: `https://www.youtube.com/watch?v=${bg.video}` }], sugg: "", q: [], tt: bg.video };

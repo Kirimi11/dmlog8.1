@@ -29,7 +29,7 @@ import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
-import { modePick, discWant } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
+import { modePick, discWant, numPick, namePick } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
 import { evoPick } from "./cpuEvo.js"; // 担当 cpureal：進化元の選び方
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
 import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
@@ -16137,6 +16137,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 同じ画面のまま動けないときは、やめる・閉じるで抜ける
     const sig = JSON.stringify([!!fx && fx.key, fx && fx.i, !!pay, !!evo, s0.turn, s0.z.hand.length, s0.z.battle.length, !!s0.atk, !!s0.oppAtk, (fx && fx.sel) || []]);
     r.same = sig === r.last ? r.same + 1 : 0;
+    if (cpuFast && window.__dmlogBtn && sig !== r.last) { const B = window.__dmlogBtn, wh = `${vsTurn === "me" ? "自" : "相"}${fx ? "効" : s0.atk ? "攻" : s0.oppAtk ? "受" : pay ? "払" : ""}`; new Set(btns().map((y) => `${wh}|${y.t.replace(/《[^》]*》/g, "《》").replace(/\d+/g, "0").slice(0, 22)}`)).forEach((k) => ((B[k] = B[k] || [0, 0])[0]++)); r.btnW = wh; } // 測る用：出たボタンと押したボタン
     if (sig !== r.last || !r.since) r.since = now;
     r.last = sig;
     // 見張り：処理中の効果が90秒進まなければ、その効果をここで中止して先へ進む（CPUのターンが止まったままにならないように）。
@@ -16446,7 +16447,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!r.replN || r.replN.t !== s0.turn) r.replN = { t: s0.turn };
         if ((r.replN[k] = (r.replN[k] || 0) + 1) > 3) return setFx({ ...fx, sel: [ax.options.length - 1] }), pause(300);
       }
-      if (cpuFlags().fxsel && ax && ax.k === "modes" && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
+      if (cpuFlags().decl && ax && ax.k === "modes" && (ax.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].op === "declName") && !(fx.sel || []).length && r.modeK !== `${fx.key}:${fx.i}`) {
+        r.modeK = `${fx.key}:${fx.i}`;
+        const i = namePick(ax.options.map((o) => o.text), ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n).map((x) => ({ n: x.n, cost: costOf(oppCard(x.n) || {}) || 0, cre: !x.nc })));
+        trace("name", i >= 0 ? ax.options[i].text : "", {});
+        if (i >= 0) return setFx({ ...fx, sel: [i] }), pause(400);
+      }
+      if (cpuFlags().fxsel && ax && ax.k === "modes" && !(ax.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].op === "declName") && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
         r.modeK = `${fx.key}:${fx.i}`;
         const sel = modePick(ax.options, ax.n || 1, !!ax.rep, modeQ());
         trace("modes", fx.name || "", { pick: sel.join(",") });
@@ -16572,7 +16579,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const inp = document.querySelector('input[placeholder="数字"], input[placeholder*="名前"], input[placeholder*="カード名"]');
       if (inp && inp.offsetParent !== null && !inp.value) {
         const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
-        set.call(inp, /数字/.test(inp.placeholder) ? "3" : "ボルシャック・ドラゴン");
+        let numV = "3";
+        // 担当 cpureal：数字は、相手の場をいちばん多く倒せるコスト・相手のデッキに多いコスト（cpuModes.js numPick。前はいつも3）
+        if (cpuFlags().decl && /数字/.test(inp.placeholder)) {
+          try {
+            const pool = [...((oppSnap && oppSnap.mana) || []).map((x) => x && x.n), ...((oppSnap && oppSnap.grave) || []), ...((oppSnap && oppSnap.battle) || []).map((x) => x && x.n), ...((r.pred && r.pred.names) || [])].filter(Boolean).map((n) => { const c = oppCard(n); return c ? [c, ...(c.b || [])].map((f) => ({ cost: costOf(f) || 0, spell: /呪文/.test(f.t || ""), trig: /S・トリガー/.test(f.e || "") })) : []; }).flat();
+            numV = String(numPick(fx.steps.slice(fx.i).map((y) => y.text || "").join("。"), modeQ().foe, pool));
+          } catch { numV = "3"; }
+        }
+        set.call(inp, /数字/.test(inp.placeholder) ? numV : "ボルシャック・ドラゴン");
         inp.dispatchEvent(new Event("input", { bubbles: true }));
         return pause(300);
       }
@@ -17649,6 +17664,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 召喚より先に攻撃したあとでも、出したクリーチャーなどで攻撃できるなら攻撃する
     if (af && atkStep()) return;
     // 4. ターン終了
+    // 測る用（tools/headless）：使えたのに使わなかった方法（手札以外のゾーン・代わりのコスト）
+    if (cpuFast && window.__dmlogMiss) {
+      const miss = [];
+      ["mana", "grave", "shield", "hyper"].forEach((z) => (s0.z[z] || []).forEach((id) => { const c = s0.cards[id]; if (!c || !c.c || (z === "shield" && !c.up)) return; try { zoneOpts(id, z).filter((o) => !zoneNg(o, id)).forEach((o) => miss.push(`${z}:${o.key}:${c.n}`)); } catch { /* ignore */ } }));
+      s0.z.hand.forEach((id) => { try { altOptions(id).forEach((o) => miss.push(`hand:${o.key}:${s0.cards[id].n}:${o.cpuAlt ? effCostOf(id, o.cpuAlt.spell ? "spell" : "creature", o.cpuAlt.alt) : o.s6alt ? o.s6alt.cost : "?"}/${free.length}`)); } catch { /* ignore */ } });
+      window.__dmlogMiss.push([s0.turn, miss]);
+    }
     trace("end", "", { lethal: ctx.lethal, ready: ctx.ready, rdy: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id))).map((id) => s0.cards[id].n), can: s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0).map((x) => [x.n, x.cost]) });
     endTurn();
     pause(1500);

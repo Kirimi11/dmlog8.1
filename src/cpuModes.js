@@ -60,3 +60,26 @@ export function discWant(text, q) {
   const cv = m[1].match(/[光水闇火]|自然/g) || [];
   return (c) => cv.some((x) => (c.civ || []).includes(x));
 }
+// 「数字を1つ選ぶ」：text＝そのあとの効果の文。foe＝相手の場、pool＝相手のデッキに入っていそうなカード [{ cost, spell, trig }]
+export function numPick(text, foe, pool = []) {
+  const t = kan(text), sum = {};
+  if (/同じコストの相手の[^。]*(?:エレメント|クリーチャー|カード)[^。]*(?:破壊|戻|置|封印|タップ)/.test(t)) {
+    for (const x of foe) if (x.cost > 0) sum[x.cost] = (sum[x.cost] || 0) + 1 + x.cost;
+    const l = Object.entries(sum).sort((a, b) => b[1] - a[1]);
+    if (l.length) return +l[0][0];
+  }
+  if (/唱えられない|実行できない|使えない/.test(t)) {
+    const sp = /呪文/.test(t);
+    for (const x of pool) if (x.cost > 0 && (!sp || x.spell)) sum[x.cost] = (sum[x.cost] || 0) + (x.trig ? 2 : 1);
+    const l = Object.entries(sum).sort((a, b) => b[1] - a[1]);
+    if (l.length) return +l[0][0];
+  }
+  return 3;
+}
+// 「クリーチャーの名前を1つ選ぶ（能力を無視する）」：names＝選べる名前。相手の場でいちばん重いもの → 番号（いなければ -1）
+export function namePick(names, foe) {
+  const l = foe.filter((x) => x.n && x.cre !== false).sort((a, b) => b.cost - a.cost);
+  const key = (n) => kan(n).split("/")[0].replace(/[《》\s]/g, "");
+  for (const x of l) { const i = names.findIndex((n) => key(n) === key(x.n)); if (i >= 0) return i; }
+  return -1;
+}

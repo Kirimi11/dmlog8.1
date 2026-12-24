@@ -4,6 +4,7 @@
 // CPU の画面は ?cpufast=1 で間（ま）を短くする。勝ち負けは CPU の画面が window.top.__dmlogCpuResults に書く（SoloPlay.jsx の vsFinish）。
 // 測った結果は端末に残し（localStorage dmlog_build_bench。同期しない）、画面を開いている間に少しずつ続きから回す。
 
+import { benchFresh } from "../cpuFlags.js"; // CPUの強化を入れたら相性を測り直す
 const BENCH_KEY = "dmlog_build_bench";
 const JOB_KEY = "dmlog_cpu_job";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,8 +32,8 @@ export async function realGame(a, b, opt = {}) {
   box.style.cssText = "position:fixed;left:-5000px;top:0;width:800px;height:844px;opacity:0;pointer-events:none;overflow:hidden";
   document.body.appendChild(box);
   const oldJob = localStorage.getItem(JOB_KEY);
-  const add = (deck, pid) => {
-    localStorage.setItem(JOB_KEY, JSON.stringify({ pass: `cpu:${id}`, cards: deck.cards, deckName: `CPU：${deck.name || "デッキ"}` }));
+  const add = (deck, pid, flags) => {
+    localStorage.setItem(JOB_KEY, JSON.stringify({ pass: `cpu:${id}`, cards: deck.cards, deckName: `CPU：${deck.name || "デッキ"}`, ...(flags ? { flags } : {}) }));
     const f = document.createElement("iframe");
     f.title = "CPU";
     f.tabIndex = -1;
@@ -51,14 +52,14 @@ export async function realGame(a, b, opt = {}) {
     /* 入れられなくても試合はする */
   }
   try {
-    add(a, `${id}a`);
+    add(a, `${id}a`, opt.flagsA);
     for (let i = 0; i < 240; i++) {
       await sleep(250);
       if (opt.signal && opt.signal.aborted) throw new Error("止めました");
       const r = rooms() && rooms().get(room);
       if (r && r.seats.p1) break;
     }
-    add(b, `${id}b`);
+    add(b, `${id}b`, opt.flagsB);
     let last = -1;
     let lastAt = Date.now();
     while (Date.now() - t0 < timeout) {
@@ -76,6 +77,7 @@ export async function realGame(a, b, opt = {}) {
       try { ka = (window.__dmlogCpuLoopKit || {}).act || 0; } catch { ka = 0; }
       const n = (r ? r.log.length : 0) + ka;
       if (n !== last) {
+        if (opt.onMove) opt.onMove(n);
         last = n;
         lastAt = Date.now();
       } else if (Date.now() - lastAt > stall) {
@@ -107,6 +109,7 @@ export const deckSig = (cards) =>
     .join("|");
 export function loadBench() {
   try {
+    benchFresh(BENCH_KEY);
     const j = JSON.parse(localStorage.getItem(BENCH_KEY) || "{}");
     return j && typeof j === "object" ? j : {};
   } catch {

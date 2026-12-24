@@ -36,7 +36,7 @@ else {
   }
 }
 const s0c = has("append") && fs.existsSync(OUT) ? 1 + Math.max(-1, ...fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x).ch || 0)) : 0;
-const OPT = { ...(opt("look") === "0" ? { look: false } : {}), ...(opt("hook") ? { hook: path.resolve(opt("hook")) } : {}), ...(opt("hookopt") ? { ho: JSON.parse(opt("hookopt")) } : {}), ...(has("rec") ? { rec: 1 } : {}), ...(has("lab") ? { lab: 1 } : {}), ...(only ? { only } : {}) };
+const OPT = { ...(opt("look") === "0" ? { look: false } : {}), ...(opt("hook") ? { hook: path.resolve(opt("hook")) } : {}), ...(opt("hookopt") ? { ho: JSON.parse(opt("hookopt")) } : {}), ...(has("rec") ? { rec: 1 } : {}), ...(has("lab") ? { lab: 1 } : {}), ...(has("miss") ? { miss: 1 } : {}), ...(only ? { only } : {}) };
 const run = (list, on) => new Promise((ok) => {
   const p = spawn(process.execPath, ["--max-old-space-size=3000", path.join(HERE, "one.mjs")], { env: { ...process.env, JOBS: JSON.stringify(list), OPT: JSON.stringify(OPT) }, stdio: ["ignore", "pipe", "pipe"] });
   let so = "", se = "", k = 0;

@@ -6410,6 +6410,7 @@ export default function BattleRecord() {
   const cpuMeasureBusy = useRef(false);
   const screenNowRef = useRef("home");
   screenNowRef.current = screen;
+  if (typeof window !== "undefined") window.__dmlogScreen = screen; // 自己対戦は、デッキ・対戦の画面を開いている間は休む（cpuSelfBg.js）
   useEffect(() => {
     // デッキの画面（一人回し・対戦・CPU）を開いたら、裏の試合はすぐ止める（同じしくみを使うため）
     if (screen === "deck" && leagueAbort.current) leagueAbort.current.abort();
@@ -6420,7 +6421,7 @@ export default function BattleRecord() {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 回してよいとき：画面が見えている・デッキの画面（一人回し・対戦・CPU・CPUと構築する）を開いていない・「CPU対戦で相性を測る」が動いていない
     const canRun = () =>
-      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current && !window.__dmlogCsBusy; // CSシミュレーターが測っている間も止める
+      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current && !window.__dmlogCsBusy && !window.__dmlogSelfBusy; // CSシミュレーターが測っている間も止める
     const onVis = () => {
       if (document.visibilityState !== "visible" && leagueAbort.current) leagueAbort.current.abort();
     };

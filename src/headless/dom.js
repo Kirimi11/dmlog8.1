@@ -127,6 +127,7 @@ export function fire(target, type, native = {}) {
   return def;
 }
 export function dispatchClick(e) {
+  if (globalThis.__dmlogClick) globalThis.__dmlogClick(e);
   if (e.props.disabled && /^(button|input|select|textarea)$/.test(e.type)) return;
   const box = e.type === "input" && /^(checkbox|radio)$/.test(e.props.type || "");
   if (box) e.$c = e.props.type === "radio" ? true : !e.checked;

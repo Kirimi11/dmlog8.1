@@ -8,7 +8,9 @@ export default function CpuHost() {
   const { db } = useCards(true);
   const job = React.useMemo(() => {
     try {
-      return JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
+      const j = JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
+      if (j && j.flags) window.__dmlogFlags = j.flags; // 自己対戦：席ごとに違う考え方で戦わせる（cpuSelfReal.js）
+      return j;
     } catch {
       return null;
     }
