@@ -227,6 +227,7 @@ const HEADS = [
   [/^相手が自分の(他の、?)?([^、。]{1,20}?)を選んだ時/, (m) => (/この|その|それ/.test(m[2]) ? null : { ev: "chosen", what: m[2], other: !!m[1] })],
   // 担当 tail1：「このクリーチャーまたは自分の他のクリーチャーがバトルゾーンから（自分の）手札に戻された時」（ディープ・パープルドラゴン・魚籠びっくん）
   [/^(このクリーチャーまたは、?)?自分の(他の、?)?([^、。]{1,20}?)が(?:バトルゾーンから)?(?:自分の)?手札に戻された時/, (m) => (/この|その|それ|相手/.test(m[3]) ? null : { ev: "bounce", what: m[3], self: !!m[1], other: !!m[2] })],
+  [/^このクリーチャーがバトルゾーンから自分の手札に戻された時/, () => ({ ev: "bounce", what: "", self: true, onlySelf: true })], // 全カード点検 hc：アゲアゲ実況DJ・ショー
   // 担当 tail1：「自分の墓地からXが離れた時」（黒神龍ヘル・オベル）
   [/^自分の墓地から([^、。]{1,20}?)が離れた時/, (m) => (/カード$|この|その|それ/.test(m[1]) ? null : { ev: "gleave", what: m[1] })],
   // 担当 tail1：「相手のクリーチャーがバトルゾーンまたは持ち主の手札から墓地に置かれた時」（地獄魔槍 ブリティッシュ）
@@ -631,7 +632,7 @@ export function s1Hits(prev, n, ctx) {
         }
         case "bounce": // 担当 tail1：自分の（他の）クリーチャーがバトルゾーンから手札に戻された
           leftB.forEach((x) => {
-            if (x === w || !(n.z.hand || []).includes(x)) return;
+            if (x === w || d.onlySelf || !(n.z.hand || []).includes(x)) return;
             const pc = prev.cards[x];
             if (!pc || pc.up === false || !pc.c || !isCr(pc.c) || !fOk(d.f, pc.c)) return;
             push(w, d, i, x, `:${x}`);

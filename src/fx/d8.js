@@ -167,12 +167,8 @@ export function extra_d8(s0, ctx) {
     ];
   // 邪悪の面 ナム＝デッドマン（normD8 で1文に）
   if (/^自分のクリーチャーが持つ文明の数だけ、自分の山札の上からカードをタップしてマナゾーンに置く$/.test(s)) return [{ k: "top", n: 1, up: false, tap: true, to: "mana", may: false, dynN: { d8: "myCivs" } }];
-  // 「選んだカードを墓地に置く」（樹食の超人：召喚する時に選んだカード）：出た時に手札・マナゾーンから選び直す（仮）
-  if (/^選んだカードを墓地に置く$/.test(s))
-    return [
-      { k: "pick", from: "hand", n: 99, upTo: true, may: true, to: "grave", f: {}, cond: "召喚する時に選んだ手札（墓地に置く）" },
-      { k: "pick", from: "mana", n: 99, upTo: true, may: true, to: "grave", f: {}, cond: "召喚する時に選んだマナゾーンのカード（墓地に置く）" },
-    ];
+  // 「選んだカードを墓地に置く」（樹食の超人：召喚する時に選んだカード。全カード点検 hc：選んだものを覚えておく）
+  if (/^選んだカードを墓地に置く$/.test(s)) return [{ k: "shieldpick", hc: true, text: "召喚する時に選んだカードを墓地に置く" }];
   return null;
 }
 

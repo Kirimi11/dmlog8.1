@@ -1,7 +1,7 @@
 // 全カード点検 hc（12-24・3回目）のテスト（node tools/hc-test.mjs）
 import { kzOf, effectsOf, parseFilter, matchFilter } from "../src/effects.js";
-import { condHC, noTrigAllHC, oppExtraHC, allyEnterHC } from "../src/fx/hc.js";
-import { s1Watchers } from "../src/fx/s1.js";
+import { condHC, noTrigAllHC, oppExtraHC, allyEnterHC, pickRedHC, kaeriGuardHC, markAtkdHC } from "../src/fx/hc.js";
+import { s1Watchers, s1Hits } from "../src/fx/s1.js";
 import { s5Watchers } from "../src/fx/s5.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -39,5 +39,10 @@ ok(kzOf(C("偉大なる魔術師 コギリーザ")).steps[0].options.length === 
   ok(h([{ n: "A", u: 0 }], [{ n: "超竜バジュラ", u: 1 }], [{ n: "超竜バジュラ", from: "hand", to: "battle" }]) === "シャムシャム・カブキリ" && h([{ n: "A" }], [{ n: "A" }, { n: "B", u: 0 }], [{ n: "B", from: "hand", to: "battle" }]) === "", "カブキリ：相手の進化");
   ok(h([{ n: "A", tap: true }], [{ n: "A", tap: false }], []) === "鎧輪双翔ボルシャック・スカイ" && h([{ n: "A", tap: true }], [{ n: "A", tap: true }], []) === "", "スカイ：相手のアンタップ"); }
 ok(allyEnterHC(C("王道ダチ モンキッド"), C("超竜バジュラ"), 6).length === 1 && !allyEnterHC(C("王道ダチ モンキッド"), C("超竜バジュラ"), 9).length && !allyEnterHC(C("アクア・ガード"), C("超竜バジュラ"), 0).length, "モンキッド：自分のクリーチャーも");
+ok(pickRedHC(C("樹食の超人")).a.from2 === "mana" && !pickRedHC(C("アクア・ガード")) && st("樹食の超人", "creature")[0].k === "shieldpick" && st("樹食の超人", "creature")[0].hc, "樹食の超人：選んだ枚数だけ軽減");
+ok(by(st("ウルザの激怒", "spell"), "pick")[0].kickCiv === "火", "ウルザの激怒：火のマナ");
+{ const w = s1Watchers(C("アゲアゲ実況DJ・ショー")); ok(w.length === 1 && w[0].onlySelf && w[0].steps[0].k === "janken" && w[0].steps[1].f.name === "アゲアゲ実況DJ・ショー", "実況DJ・ショー：手札に戻った時");
+  const a = S({ battle: ["アゲアゲ実況DJ・ショー", "アゲアゲ実況DJ・ショー"] }); const b = { ...a, z: { ...a.z, battle: [2], hand: [1] } }; const h = s1Hits(a, b, { mem: {}, turn: 3, findCard }); ok(h.length === 1 && h[0].w === 1, "実況DJ・ショー：戻ったものだけ"); }
+{ const s = S({ battle: ["アクア・ガード", "返討ちの化身"] }); s.cards[2].tap = true; const g = () => kaeriGuardHC(s.cards[2], s.turn, 1); ok(g() && g().hb === 1 && !kaeriGuardHC({ ...s.cards[2], tap: false }, 3, 1) && !kaeriGuardHC(s.cards[1], 3, 0), "返討ち：タップしている間"); markAtkdHC(s, 1); ok(!g(), "返討ち：攻撃された後は働かない"); s.turn++; ok(!!g(), "返討ち：次のターン"); }
 console.log(ng ? `NG ${ng}件` : "OK hc-test");
 process.exit(ng ? 1 : 0);

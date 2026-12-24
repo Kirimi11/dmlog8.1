@@ -15,6 +15,8 @@ const RULES_HC = [
   [/自分のマナゾーンにあるカードをすべて自分の手札に戻し、同時に、自分の手札をすべて自分のマナゾーンにタップして置く。/g, "【HCSWAP】。"],
   // 腐敗勇騎ドルマークス：後半の「自身のマナゾーン」も相手の
   [/相手は自身のクリーチャーを1体破壊し、自身のマナゾーンからカードを1枚選んで墓地に置く。/g, "相手は自身のクリーチャーを1体破壊する。相手は自身のマナゾーンからカードを1枚選んで墓地に置く。"],
+  // アゲアゲ実況DJ・ショー：手札に戻した時のジャンケン
+  [/このクリーチャーをバトルゾーンから自分の手札に戻した(?:とき|時)、相手プレイヤーとジャンケンで勝敗を決める。自分が勝った場合、《([^》]+)》を自分の手札からバトルゾーンに出してもよい。/g, "このクリーチャーがバトルゾーンから自分の手札に戻された時、相手とジャンケンする。自分が勝ったら、《$1》を1体、自分の手札から出してもよい。"],
 ];
 export function normHC(t0) {
   let t = String(t0 || "");
@@ -72,8 +74,10 @@ export function postHC(text, steps) {
     if (y.k === "pick" && y.from === "mana" && y.to === "tap" && !y.tapf) y = { ...y, tapf: "untapped" };
     // ペテルギウス・ファイナルキャノン：6枚置かなくてもマナがすべて戻った
     if (y.k === "oact" && !y.ifPrev && i && steps[i - 1] && steps[i - 1].ifPrev && y.zone === "mana" && y.text === "相手のマナゾーンのカードをすべて手札に戻す") y = { ...y, ifPrev: true };
+    // キッカー[火(9)]：火のマナを1枚以上ふくめて支払う（ウルザの激怒：前は確かめていなかった）
+    if (y.kick && !y.kickCiv) { const k = String(y.cond || "").match(/キッカー\[(光|水|闇|火|自然)\(/); if (k) y = { ...y, kickCiv: k[1] }; }
     // 「カードを1枚引いてもよい。それが水の呪文であれば」：引いたカードを見ていなかった（龍素記号Ea パーレンチャン：引けばいつでもアンタップできた）
-    if (y.k === "if" && y.c && y.c.ref === "it" && y.c.w && i && steps[i - 1] && steps[i - 1].k === "draw" && steps[i - 1].n === 1) y = { ...y, c: { hc: { k: "drew", w: y.c.w }, ...(y.c.neg ? { neg: true } : {}) } };
+    if (y.k === "if" && y.c && y.c.ref === "it" && y.c.w && i && steps[i - 1] && steps[i - 1].k === "draw" && steps[i - 1].n === 1 && /^それが/.test(y.text || "")) y = { ...y, c: { hc: { k: "drew", w: y.c.w }, ...(y.c.neg ? { neg: true } : {}) } };
     return y;
   });
 }
@@ -145,4 +149,17 @@ export function allyEnterHC(card, ent, oppMana) {
   if (!/(?:^|\n)\s*相手のターン中、相手のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーが出た時、そのクリーチャーをマナゾーンに置く/.test(String((card && card.e) || "").normalize("NFKC"))) return [];
   if (!ent || !((parseInt(String(ent.k || ""), 10) || 0) > oppMana)) return [];
   return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "mana", f: {}, onlyThat: true, cond: "出たクリーチャー（マナゾーンに置く）" }];
+}
+
+// 樹食の超人「召喚する時、自分のマナゾーンまたは手札から、好きな枚数の他のカードを選んでもよい。選んだカード1枚につき召喚コストを1少なく」：支払いの画面で選ぶ（出た時に墓地へ）
+export const pickRedHC = (c) => (/(?:^|\n)\s*このクリーチャーを召喚する時、自分のマナゾーンまたは手札から、好きな枚数の他のカードを選んでもよい。このようにして選んだカード1枚につき、このクリーチャーの召喚コストを1少なくする/.test(String((c && c.e) || "").normalize("NFKC"))
+  ? { key: "hcpick", type: "act", a: { k: "act", act: "show", from: "hand", from2: "mana", f: {}, n: 99, perSel: true, per: 1, red: 1, what: "カード", zl: "手札かマナゾーンから" }, red: 1, label: "カードを選んで軽減", note: "選んだカード1枚につきコスト-1（出た時に、選んだカードを墓地に置く）" }
+  : null);
+
+// 返討ちの化身「相手のターン中、タップされていて、そのターンまだ攻撃されていない場合、これを攻撃できるクリーチャーは、自分を攻撃できない」：相手の画面の「自分は攻撃されない」（pg）に、これの位置 hb を入れて送る
+export const kaeriGuardHC = (c, turn, idx) => (c.tap && c.atkdT !== turn && /相手のターン中、このクリーチャーがタップされていて、このクリーチャーがそのターンまだ一度も攻撃されていない場合、このクリーチャーを攻撃できるクリーチャーは、自分を攻撃できない/.test(String((c.c && c.c.e) || "").normalize("NFKC")) ? { s: c.n, hb: idx } : null);
+// 相手に攻撃されたクリーチャーに、このターン攻撃された印を付ける（target：自分のバトルゾーンの位置）
+export function markAtkdHC(s, target) {
+  const id = Number.isInteger(target) ? s.z.battle[target] : null;
+  if (id != null && s.cards[id]) s.cards[id] = { ...s.cards[id], atkdT: s.turn };
 }
