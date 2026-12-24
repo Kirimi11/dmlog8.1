@@ -5,6 +5,7 @@
 //   --decks ファイル                 デッキの一覧を足す（DmLog の書き出し JSON の deckLists か [{name,cards:[{n,q}]}]）
 //   --vs <コミット>                 新旧くらべ：いまのプログラムと、そのコミットのプログラムを、同じデッキの組・同じ種で席を入れかえて2回ずつ戦わせ、新しいほうの勝率を出す
 //     --oldlook 0（前のほうだけ先読みなし）を足すと、先読みの効き目も測れる
+//     --lookmargin 0.15 / --lookkinds use,atk（新しいほう）、--oldmargin / --oldkinds（前のほう）：先読みの答えのしぼり方の試し
 //   --replay <id>                   前の結果（OUT）にある1試合を同じ種とデッキでもう一度流し、くわしく出す（コンマで並べると何試合でも。--vs と一緒なら新旧くらべ）
 //   --out /tmp/cpumatch             結果の置き場所（results.jsonl）
 // jsdom は環境変数 JSDOM でも渡せる（例：/tmp/jsd/node_modules/jsdom/lib/api.js）。仕組みは game.mjs の先頭
@@ -72,8 +73,9 @@ const N = +opt("jobs", "4"), escs = {}, tot = {}, wins = {};
 let next = 0, bad = 0, errN = 0;
 const t0 = Date.now();
 const fout = fs.createWriteStream(resF, { flags: replay || opt("append") ? "a" : "w" });
+const lk = { new: { margin: +opt("lookmargin", "0"), kinds: opt("lookkinds") }, old: { margin: +opt("oldmargin", "0"), kinds: opt("oldkinds") } };
 const one = (job) => new Promise((ok) => {
-  const p = spawn(process.execPath, ["--max-old-space-size=3000", "tools/cpumatch/game.mjs"], { cwd: R, env: { ...process.env, ...(replay ? { FULL: "1" } : {}), JOB: JSON.stringify({ ...job, bundle, worker, bundleOld, workerOld, look: opt("look") === "0" ? false : undefined, lookOld: opt("oldlook") === "0" ? false : undefined, maxTurn: +opt("maxturn", "60") }) }, stdio: ["ignore", "pipe", "pipe"] });
+  const p = spawn(process.execPath, ["--max-old-space-size=3000", "tools/cpumatch/game.mjs"], { cwd: R, env: { ...process.env, ...(replay ? { FULL: "1" } : {}), JOB: JSON.stringify({ ...job, bundle, worker, bundleOld, workerOld, look: opt("look") === "0" ? false : undefined, lookOld: opt("oldlook") === "0" ? false : undefined, lk, maxTurn: +opt("maxturn", "60") }) }, stdio: ["ignore", "pipe", "pipe"] });
   let so = "", se = "";
   p.stdout.on("data", (d) => (so += d));
   p.stderr.on("data", (d) => (se = (se + d).slice(-2000)));

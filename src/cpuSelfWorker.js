@@ -1,6 +1,7 @@
 // 自己対戦で鍛えるCPU（担当 cpurl。持ち主だけ。2026-12-22〜）の学習を、画面とは別の Web Worker で回す。
 // 1周：①CPU同士の自己対戦（cpuSim.js の簡単な対戦）で局面と勝ち負けを集める ②形勢の判断（cpuValue.js）を学ぶ
 //       ③「先読み＋形勢の判断」と「今のCPU（先読みを最後まで打つ）」を同じ配りで席を入れかえて戦わせ、勝率を測る
+// 1試合ごとに game { phase, game, total, a, b, w, l, last } も送る（「自己対戦中」の表示。selfNow.js）
 // 受ける：start { decks, cards, model, value, games, evalGames } / stop。送る：progress { round, pos, acc, mse, win, n, value } / done { why }
 import "./workerShim.js";
 import { prepDecks } from "./cpuTrain.js";
@@ -36,6 +37,9 @@ self.onmessage = async (e) => {
   let wins = 0;
   let games = 0;
   const R0 = Math.random;
+  let sentAt = 0;
+  const say = (x, must = false) => { const t = Date.now(); if (must || t - sentAt > 400) (sentAt = t), self.postMessage({ type: "game", ...x }); }; // 簡単な対戦は1秒に何十試合も進むので、間引いて知らせる
+  let gN = 0;
   for (let round = 1; !stop; round++) {
     // ① 自己対戦
     for (let g = 0; g < (m.games || 150) && !stop; g++) {
@@ -45,12 +49,15 @@ self.onmessage = async (e) => {
       const ag = [dA, dB].map((d) => Sim.makeAgent(m.model || null, { deckCtx: d.dc, roles: (d.dc && d.dc.roles) || {}, explore: 0.3 }));
       const G = Sim.newGame([dA.names, dB.names], ag, { rng, lookup, cardCache });
       selfPlaySamples(G, Sim, { keep: 0.6, rng }).forEach((x) => buf.push(x));
+      gN++;
+      say({ phase: `${round}周目：自己対戦で局面を集めています`, game: gN, total: 0, a: dA.name, b: dB.name, last: G.winner == null ? "引き分け" : `${(G.winner ? dB : dA).name}の勝ち` });
       if (g % 20 === 19) await sleep(0);
     }
     Math.random = R0;
     while (buf.length > 60000) buf.shift();
     // ② 学ぶ（最後の1割で当たり具合を測る）
     const cut = Math.floor(buf.length * 0.9);
+    say({ phase: `${round}周目：集めた局面から学んでいます`, game: gN }, true);
     trainValue(vm, buf.slice(0, cut), { epochs: 2, lr: 0.02 });
     const sc = valueScore(vm, buf.slice(cut));
     await sleep(0);
@@ -69,6 +76,8 @@ self.onmessage = async (e) => {
         games++;
         if (r.win === side) wins++;
         else if (r.win === -1) wins += 0.5;
+        gN++;
+        say({ phase: `${round}周目：鍛えたCPUと今のCPUを戦わせています`, game: gN, a: `鍛えたCPU（${(side ? dB : dA).name}）`, b: `今のCPU（${(side ? dA : dB).name}）`, w: wins, l: games - wins, wl: "鍛えたCPUの成績", last: r.win === side ? "鍛えたCPUの勝ち" : r.win === -1 ? "引き分け" : "今のCPUの勝ち" }, true);
         await sleep(0);
       }
     }

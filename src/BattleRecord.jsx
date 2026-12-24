@@ -14,6 +14,7 @@ const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScre
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
+import { SelfNowChip } from "./SelfNow.jsx"; // 「自己対戦中」の小さな印
 const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSelf.jsx")));
 // CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
 const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.jsx"))); // パスワードを変える（持ち主だけ）
@@ -7049,11 +7050,6 @@ export default function BattleRecord() {
                 <CpuChatLazy onClose={() => setCpuChatOpen(false)} cards={[...new Set((deckLists || []).flatMap((d) => (d.cards || []).map((x) => x.n)))]} />
               </React.Suspense>
             )}
-            {trainOpen && trainOk && (
-              <React.Suspense fallback={null}>
-                <TrainScreenLazy onClose={() => setTrainOpen(false)} />
-              </React.Suspense>
-            )}
             {csOpen && trainOk && (
               <React.Suspense fallback={null}>
                 <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} />
@@ -11094,6 +11090,13 @@ export default function BattleRecord() {
         >
           <Plus size={24} color={GAME_THEME ? "#ffffff" : th("#fdfaf4")} strokeWidth={2.4} />
         </button>
+      )}
+      {/* 自己対戦の画面（どの画面からでも開ける）と、動いている間の小さな印。対戦の画面（上に重なる）では隠れる */}
+      {trainOk && !trainOpen && <SelfNowChip onOpen={() => setTrainOpen(true)} />}
+      {trainOpen && trainOk && (
+        <React.Suspense fallback={null}>
+          <TrainScreenLazy onClose={() => setTrainOpen(false)} />
+        </React.Suspense>
       )}
       {tierNote && (
         <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", maxWidth: "90vw", textAlign: "center" }}>

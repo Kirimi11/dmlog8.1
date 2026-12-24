@@ -78,13 +78,18 @@ function screen(who, seed) {
       if (!/cpuLookWorker/.test(String(u))) throw new Error("この道具では使わない");
       const self = { console: { log() {}, warn() {}, error: (...a) => err(who + "先読み", a.join(" ")) }, __cmNow: () => now, __cmRandom: rng(seed ^ 0x5bd1e995), setTimeout: st, clearTimeout: clr, performance: { now: () => now }, fetch: w.fetch, URL };
       self.self = self;
-      self.postMessage = (m) => { const s = JSON.stringify(m); st(() => { if (this.onmessage && !this.dead) this.onmessage({ data: w.JSON.parse(s) }); }, 450); };
+      // 先読みの試し（--lookmargin・--lookkinds）：勝率の差が小さい答え・決めた種類のほかの答えは、ふつうの手（0番）にもどす
+      const LK = (J.lk || {})[J.old === who ? "old" : "new"] || {};
+      self.postMessage = (m) => {
+        if (m && m.best > 0 && m.rate && ((LK.margin && m.rate[m.best] - m.rate[0] < LK.margin) || (LK.kinds && !LK.kinds.includes(this.kinds.get(m.id))))) m = { ...m, best: 0 };
+        const s = JSON.stringify(m); st(() => { if (this.onmessage && !this.dead) this.onmessage({ data: w.JSON.parse(s) }); }, 450); };
+      this.kinds = new Map();
       this.ctx = vm.createContext(self);
       vm.runInContext(clockSrc, this.ctx);
       prog.w.runInContext(this.ctx);
       this.self = self;
     }
-    postMessage(m) { const s = JSON.stringify(m); st(() => { if (!this.dead && this.self.onmessage) this.self.onmessage({ data: vm.runInContext("JSON", this.ctx).parse(s) }); }, 0); }
+    postMessage(m) { this.kinds.set(m.id, m.kind); const s = JSON.stringify(m); st(() => { if (!this.dead && this.self.onmessage) this.self.onmessage({ data: vm.runInContext("JSON", this.ctx).parse(s) }); }, 0); }
     terminate() { this.dead = true; }
   };
   prog.b.runInContext(dom.getInternalVMContext());

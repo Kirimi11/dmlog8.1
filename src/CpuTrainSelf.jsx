@@ -8,6 +8,7 @@ import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
 import { setCpuFlag } from "./cpuFlags.js";
 import { addLesson } from "./cpuLesson.js";
 import { teachCpu } from "./cpu.js";
+import { SelfNowCard } from "./SelfNow.jsx";
 
 // 提案を入れた時の中身（kind ごと）
 const applyProp = (x) => {
@@ -77,6 +78,9 @@ export default function CpuTrainSelf({ onClose }) {
           <b style={{ flex: 1, fontSize: 15 }}>自己対戦と改善の提案</b>
           <button onClick={onClose} style={{ padding: "5px 12px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>閉じる</button>
         </div>
+        <div style={{ padding: "10px 12px 8px" }}>
+          <SelfNowCard P={P} />
+        </div>
         <div style={{ flex: 1, overflowY: "auto", padding: "12px", display: "flex", flexDirection: "column", gap: 10 }}>
           <Proposals P={P} />
           <b style={{ fontSize: 14, marginTop: 6 }}>自己対戦で鍛える</b>
@@ -84,7 +88,6 @@ export default function CpuTrainSelf({ onClose }) {
             CPU同士を何度も戦わせ、勝ち負けから「盤面のどちらが有利か」を答える小さなニューラルネットを鍛えます。CPUの先読みは、最後まで打たずに数ターン先でこの判断を使うので、同じ時間で多く読めます。今のCPUと同じ配りで席を入れかえて戦わせ、{USE_MIN}局以上で勝率{Math.round(USE_WIN * 100)}%を超えたら「改善の提案」に出します。「入れる」を押した時だけ、この端末のCPUで使います。学習はこの画面を閉じても、アプリを開いている間は続きます。
           </div>
           <div style={box}>
-            <div>状態：<b>{s.run ? (s.why === "stopping" ? "止めています…" : "学習中") : "止まっています"}</b></div>
             <div>周回：{s.round}・集めた局面：{s.pos.toLocaleString()}</div>
             <div>勝つ側を当てた割合：{pct(s.acc)}</div>
             <div>今のCPUとの勝率：<b>{s.n ? `${pct(s.win)}（${s.n}局）` : "まだ測っていません"}</b></div>
