@@ -716,7 +716,7 @@ export function s1OppHits(s0, a, b, mv, ctx) {
         times = hit.length;
         nm = hit[0] && hit[0].n;
       } else if (d.ev === "omanadeck") times = (mv || []).filter((x) => x.to === "mana" && x.from === "deck").length ? 1 : 0; // 担当 tail1：山札からマナへ（1回の置き方で1回（仮））
-      else if (d.ev === "oshleave") times = Math.max(0, shA - shB);
+      else if (d.ev === "oshleave") times = 0; // 12-24 tsweep：fx/fa.js の oppShLeaveFa が数える（前はここと二重に誘発した：頂上混成 BAKUONSOOO8th）
       else if (d.ev === "oshput") times = Math.max(0, shB - shA);
       else if (d.ev === "oleave") (times = fromBattle.length), (nm = fromBattle[0] && fromBattle[0].n);
       else if (d.ev === "odestroy") (times = destroyed.length), (nm = destroyed[0] && destroyed[0].n);

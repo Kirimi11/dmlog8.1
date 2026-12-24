@@ -9278,7 +9278,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => ((s.lastBrk = { id: wid0, n: m.broke }), b7Brk(s, b7Key(s), m.broke)));
         if (m.dEach && m.broke > 0) queue([mkEff(wid0, (live.current.cards[wid0] && live.current.cards[wid0].n) || "効果", [{ k: "draw", n: m.broke, may: false, upTo: false }], "brk")]); // 12-24 環境J：ボルメテウス・リバース「各プレイヤーは〜カードを引く」（自分の分）
         if (m.broke > 0) zrushOpp();
-        if (m.broke > 0 && opt.auto) { const ol = oppShieldLeftC5(live.current, m.broke).map((d) => mkEff(d.src, d.name, d.steps, "oppshleave")); if (ol.length) queue(ol); } // 担当 c（4回目）：相手のシールドが離れた時（src/fx/c5.js）
+        // 12-24 tsweep：「相手のシールドが離れた時」は、対戦では盤面の送りを比べる fx/fa.js の oppShLeaveFa で数える（ブレイク以外で離れた時も）
         if (m.gone) change("ブレイクする予定だったシールドがなくなったので、攻撃は中止（ダイレクトアタックにはならない）", () => {}); // 担当 breakcast
         flash(m.gone ? "ブレイクする予定だったシールドがなくなったので、攻撃は中止されました（ダイレクトアタックにはなりません）" : m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
       }

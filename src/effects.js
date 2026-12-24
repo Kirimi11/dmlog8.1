@@ -694,6 +694,8 @@ function cleanText0(e) {
   t = t.replace(/相手の手札を見る。その中から1枚選び、表向きにシールド化してもよい。/g, "【KAITAI】。"); // 464：密かで華麗なるカイタイ
   t = t.replace(/相手のクリーチャーを1体選ぶ。選んだクリーチャーとこのクリーチャーが両方バトルゾーンにある間、それらは攻撃もブロックもできない。/g, "【KOIZA】。"); // 464：地のぬし コイザムライ
   t = t.replace(/そのターン自分のクリーチャーが破壊されていて、自分のマナゾーンに/g, "自分のクリーチャーがそのターン破壊されていて自分のマナゾーンに"); // 464：「ちくしょおおおおおおっー!!」（条件を1つに）
+  t = t.replace(/相手は自分の手札を(\d+)枚選(んで|び、)捨てる/g, "相手は自身の手札を$1枚選$2捨てる"); // 12-24 tsweep：古い書き方の「自分の」は相手自身（地獄葬槍 ブリティッシュ）
+  t = t.replace(/(^|[、。\n])自分は、?相手の山札の上から(\d+)枚を墓地に置(く|いてもよい)。/g, (m0, p, n, e) => `${p}相手は自身の山札の上から${n}枚を墓地に置${e === "く" ? "く" : "いてもよい"}。`); // 12-24 tsweep：ドラグ変怪（使うかは自分が決める：効果を使うかの確認で聞く）
   t = t.replace(/(^|[、。\n])相手の山札の上から(\d+)枚を墓地に置かせ(る|てもよい)。/g, (m0, p, n, e) => `${p}相手は自身の山札の上から${n}枚を墓地に置${e === "る" ? "く" : "いてもよい"}。`); // 464：堕天左神エレクトラグライド
   t = t.replace(/(^|\n)このターン、相手のクリーチャーが相手のマナゾーンのカードをタップせずに出ていたら、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える。\n?/g, "$1"); // 続き14：原死殻と宙星始の決断（fx/e.js の selfStrigCond で、ブレイクされた時に見る）
   t = t.replace(/(^|\n)このゲームが2人以上の相手がいる状態で始まっていて、この呪文がシールドゾーンにあれば、この呪文に「S・トリガー」を与える。\n?/g, "$1"); // 464：ドラゴカリプス・デイ（2人の対戦では起きない）
@@ -6482,6 +6484,8 @@ export function oppUseWatchers(card) {
       const noTap = /^相手のターン中に、相手のマナゾーンのカードをタップせずに、相手のエレメントが出た時または相手が呪文を唱えた時、/.test(l);
       if (noTap) l = l.replace(/^相手のターン中に、相手のマナゾーンのカードをタップせずに、相手のエレメントが出た時または/, "相手のターン中、");
       if (tapOnly) l = l.replace(/^相手のターン中、このクリーチャーがタップしているなら、/, "相手のターン中、").replace(/、相手はターンの残りをとばす。?$/, "、ターンの残りをとばす。");
+      const eachFirst = /^各ターン、相手が(?:はじめて|初めて)、/.test(l); // 12-24 tsweep：地獄葬槍 ブリティッシュ（各ターン1回・どちらのターンでも）
+      if (eachFirst) l = l.replace(/^各ターン、相手が(?:はじめて|初めて)、/, "相手が");
       const m = l.match(/^(相手のターン(?:中)?(?:に1度)?(?:に)?、?)?相手が(?:自身のターン中に)?(?:コスト(\d+)以下の、?)?((?:(?:光|水|闇|火|自然)(?:または)?)+の)?(クリーチャーまたは呪文|カード|呪文|クリーチャー)を(唱えた|実行した|召喚した)時(または呪文を唱えた時)?、(.+)$/);
       if (!m) continue;
       const [, turnPre, max, civW, what, verb, orSpell, rest] = m;
@@ -6490,7 +6494,7 @@ export function oppUseWatchers(card) {
       if (!steps.length || steps.every((x) => x.k === "manual")) continue;
       const spell = what !== "クリーチャー" || !!orSpell;
       const creature = what === "クリーチャー" || what === "カード" || what === "クリーチャーまたは呪文";
-      out.push({ spell, creature, max: max ? +max : null, civs: civW ? civW.match(/光|水|闇|火|自然/g) : null, oppTurn: !!turnPre || /自身のターン中に/.test(l), once: /に1度/.test(turnPre || ""), steps, text: l, ...(tapOnly ? { tapOnly: true } : {}), ...(noTap ? { noTap: true } : {}) });
+      out.push({ spell, creature, max: max ? +max : null, civs: civW ? civW.match(/光|水|闇|火|自然/g) : null, oppTurn: !!turnPre || /自身のターン中に/.test(l), once: eachFirst || /に1度/.test(turnPre || ""), steps, text: l, ...(tapOnly ? { tapOnly: true } : {}), ...(noTap ? { noTap: true } : {}) });
     }
   }
   return out;
