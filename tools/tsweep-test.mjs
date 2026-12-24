@@ -82,6 +82,12 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
     const vk = (name, k) => { spawnSync(process.execPath, ["tools/sweep/vs-sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: name, OUT: res + "11", SLOW: "1", ONLYK: k }, timeout: 300000 }); const m = fs.existsSync(res + "11") ? JSON.parse(fs.readFileSync(res + "11", "utf8").split("\n")[0] || "{}") : {}; try { fs.unlinkSync(res + "11"); } catch { /* なし */ } return m; };
     const s7 = vk("キング・ザ・スロットン7／7777777", "oS7");
     ok(s7.t && s7.t.oS7 === 1 && s7.s7 && s7.s7.look2 && s7.s7.look2.length === 4, "7777777：山札の下に置かれる側が、除去されるクリーチャーと表向きの3枚の4枚の順番を選べる（ゆうた：「戻されるのも含めて4枚の順番を好きに選んで戻せる」。前は混ぜて置いていた）");
+    const od2 = vk("キング・ザ・ポップコーン7", "oOrd2");
+    ok(od2.t && od2.t.oOrd2 === 1, "ひとつの効果から2回に分けて山札の下へ送られても、置かれる側がまとめて順番を選べる（ポップコーン7・ジョリー Final など）");
+    process.env.ORDH3 = "1"; const od3 = vk("キング・ザ・ポップコーン7", "oOrd2"); delete process.env.ORDH3;
+    ok(od3.t && od3.t.oOrd2 === 1, "置かれる側が自分で山札の下へ置く形（黙示録の水晶・マーダン＝ダイロウなど）も、置いたあとで順番を選べる");
+    process.env.ORDC7 = "1"; const od4 = vk("キング・ザ・ポップコーン7", "oOrd2"); delete process.env.ORDC7;
+    ok(od4.t && od4.t.oOrd2 === 1, "相手の画面で自分が選んで山札の下へ置く形（完璧問題 オーパーツ）も、置いたあとで順番を選べる");
     const od = vk("ジョット・ガン・ジョラゴン Joe", "oOrd");
     ok(od.t && od.t.oOrd === 1, "相手の効果で「好きな順序で山札の下に置く」カードも、置かれる側が順番を選べる");
     const c4 = er("キャディ・ビートル", { ERGO: "inv", ERC: "獣軍隊 パインJr.", ERBASE: "ハッチッチ" });

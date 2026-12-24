@@ -9625,6 +9625,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const segSendRef = useRef(null);
   segSendRef.current = (q) => q.forEach((q0) => { const nm = typeof q0 === "string" ? q0 : q0.n; const dk = typeof q0 === "object" && q0.to === "deck"; vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: dk ? "deck" : "mana", bottom: dk, f: { name: nm, type: "クリーチャー" }, cond: `《${nm}》` }], f: {}, tapf: null, cond: "", text: `《${nm}》を${dk ? "山札の下" : "マナゾーン"}に置く（コストの大きいクリーチャーのかわりに置いた後）` }, nm); });
+  // 12-24 tsweep：相手の効果で山札の下に置かれたカードの順番を、まとめて選ぶ（7777777 と同じ形）
+  const ordBotRef = useRef(null);
+  const ordBotGo = (g) => {
+    const L1 = live.current;
+    const ids = g.ids.filter((id) => L1.z.deck.includes(id));
+    if (ids.length < 2) return; // 1枚なら選ぶ順番はない（あとから同じ効果の分が届けば、まとめなおす）
+    if (ordBotRef.current === g) ordBotRef.current = null;
+    if (L1.z.look.length || fxRef.current) { g.tm = setTimeout(() => ordBotGo(g), 600); if (!ordBotRef.current) ordBotRef.current = g; return; } // ほかの効果の途中なら、終わってから
+    queue([mkEff(null, `${g.by}`, [{ k: "look", ids, text: `${g.by}の効果：山札の下に置く${ids.length}枚の順番を選ぶ` }, { k: "rest", to: "deck", bottom: true, seen: true, text: `山札の下に置く${ids.length}枚の順番を選ぶ` }], "oppfx")]);
+  };
   const vsOact = (x, by, idx) => {
     const { k, text, eitherOf, ...a } = x; // eslint-disable-line no-unused-vars -- 担当 leftover-c：eitherOf は相手に送らない
     if (a.special === "h3" && a.loserName) { const ln = bwinDiffRef.current && bwinDiffRef.current.ln; if (!ln) return flash("このバトルで負けたクリーチャーの名前が分からないので、手で処理してください", 4000); a.steps = a.steps.map((y) => ({ ...y, f: { ...(y.f || {}), name: ln }, cond: `《${ln}》` })); delete a.loserName; } // 続き14：エクスプロード・カタストロフィー
@@ -9641,6 +9651,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (x.who === "me" && msg.names && fxRef.current) fxRef.current = { ...fxRef.current, oppSel: msg.names.filter(Boolean) };
     if (x.noEnt && msg.names) ignEntRef.current = { names: msg.names.filter(Boolean), at: Date.now() }; // 続き12：ジャストアイデア・ステートメント
     if (x.who === "all" && x.zone === "battle" && fxRef.current && oppSnap && Array.isArray(oppSnap.battle)) fxRef.current = { ...fxRef.current, oppSel: oppSnap.battle.filter((b) => b && b.n && oppCard(b.n) && (!x.tapf || (x.tapf === "tapped") === !!b.tap) && matchFilter(x.f || {}, oppCard(b.n), "battle")).map((b) => b.n) }; // 375：すべて動かした相手のクリーチャー（「こうして破壊したクリーチャー1体につき」） // 担当 常在2：選んだ相手のカード（続く「そのクリーチャーよりコストが小さい」用）
+    { // 12-24 tsweep：カードの文が「相手は（〜を）好きな順序で山札の下に置く」なら、山札の下へ送る効果に ord の印（置かれる側が順番を選ぶ。ポップコーン7・ジョラゴン Joe・ジョリー Final など）
+      const fs0 = fxRef.current && fxRef.current.src != null && live.current.cards[fxRef.current.src] ? live.current.cards[fxRef.current.src].c : null;
+      const ORDRX = /相手は[^。\n]{0,80}?好きな順序で[^。\n]{0,8}?山札の(?:一番)?下/;
+      const toBot = (msg.to === "deck" && msg.bottom) || ((msg.special === "h3" || (msg.special === "c7" && msg.rop === "steps")) && Array.isArray(msg.steps) && JSON.stringify(msg.steps).includes('"bottom":true'));
+      if (toBot && fs0 && ORDRX.test([fs0, ...(fs0.b || [])].map((f) => (f && f.e) || "").join("\n").normalize("NFKC"))) msg.ord = true;
+    }
     if (x.zone === "hand" && x.to === "grave" && x.who !== "me" && fxRef.current) fxRef.current = { ...fxRef.current, oHandN: Math.min(x.n || 1, oppZoneN(oppSnapRef.current, "hand") || 0) }; // 全カード点検 ga：「こうして捨てられたカード1枚につき」
     vsSend(msg);
     qa4NoteTap(oppSnapRef.current, x, idx);
@@ -9672,7 +9688,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (y && y.k === "oppwait" && !isRvKey(y.sq)) { const { [y.sq]: _d, ...rest } = sqPendRef.current; sqPendRef.current = rest; fxNext(); } // eslint-disable-line no-unused-vars
       return;
     }
+    if (m.special === "c7" && m.rop === "steps" && m.ord && Array.isArray(m.steps)) m = { ...m, steps: [...m.steps, { k: "ordlast", pre: live.current.z.deck.slice() }, { k: "rest", to: "deck", bottom: true, seen: true }] }; // 12-24 tsweep：完璧問題 オーパーツなど
     if (m.special === "c7") return fxc7Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, oppCard /* 並列 H */, live: () => live.current });
+    if (m.special === "h3" && m.ord && Array.isArray(m.steps)) m = { ...m, steps: [...m.steps, { k: "ordlast", pre: live.current.z.deck.slice() }, { k: "rest", to: "deck", bottom: true, seen: true }] }; // 12-24 tsweep：自分で置いたあと、山札の下に置いた順番を選ぶ
     if (m.special === "h3") return h3Recv(m, { flash, queue, mkEff }); // 担当 hunt3：「相手は自身の〜」を自分の効果として処理する（src/fx/h3.js）
     if (m.special === "c8") return fxc8Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, live: () => live.current }); // 担当 c（7回目）（src/fx/c8.js）
     // 担当 c（5回目）：nameIn（この名前のカードだけ）・crossed（クロスギアをクロスしているクリーチャーだけ）
@@ -9737,9 +9755,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!ids.length) return flash(`${by}の効果：${m.text}（対象がありませんでした）`, 4000);
     applyAct(ids, m.zone, m, by);
     // 12-24 tsweep：「相手は（選ばれたカードを）好きな順序で山札の下に置く」（ジョット・ガン・ジョラゴン Joe・オーパーツ・夢幻の無など）：置かれる側が順番を選ぶ（7777777 と同じ。前は選んだ順のまま置いていた）
-    if (m.to === "deck" && m.bottom && opt.auto && /好きな順序/.test(m.text || "")) {
+    //   ひとつの効果から何回かに分けて届く（ポップコーン7・ジョリー Final・レッド・スコーピオンなど）ので、少しの間まとめてから、まとめて順番を選ぶ
+    if (m.to === "deck" && m.bottom && opt.auto && (m.ord || /好きな順序/.test(m.text || ""))) {
       const L1 = live.current; const moved = ids.filter((id) => L1.z.deck.includes(id));
-      if (moved.length > 1 && !L1.z.look.length) queue([mkEff(null, `${by}`, [{ k: "look", ids: moved, text: `${by}の効果：山札の下に置く${moved.length}枚の順番を選ぶ` }, { k: "rest", to: "deck", bottom: true, seen: true, text: `山札の下に置く${moved.length}枚の順番を選ぶ` }], "oppfx")]);
+      const o0 = ordBotRef.current;
+      const g = o0 && o0.by === by && Date.now() - (o0.last || 0) < 6000 ? o0 : { by, ids: [] }; // 同じ効果から続けて届いた分（届くまで少しかかる）はまとめる
+      g.ids = [...g.ids, ...moved.filter((id) => !g.ids.includes(id))];
+      g.last = Date.now();
+      clearTimeout(g.tm);
+      g.tm = setTimeout(() => ordBotGo(g), 2500);
+      ordBotRef.current = g;
     }
     // 12-24 tsweep：《獣軍隊 シュパック》「相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーがタップした時、自分のクリーチャーをすべてアンタップする」
     if (m.to === "tap" && m.zone === "battle" && opt.auto && ids.some((id) => s0.cards[id] && !s0.cards[id].tap && isCreature(s0.cards[id].c || {}) && live.current.cards[id] && live.current.cards[id].tap)) {
@@ -11713,7 +11738,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表向きにしたカードの確認。残りを並べて戻す手順（カードが見える）が続くときは、確認を省いてその画面で見てもらう（押す回数を減らす）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck") && !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1)) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" || x.k === "decksw" || x.k === "zonetop" || x.k === "raceadd" || x.k === "memotta" || x.k === "polyall" || x.k === "polyset" || x.k === "blkswap" || x.k === "outevo" || x.k === "giveabil" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "ordlast" || x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" || x.k === "decksw" || x.k === "zonetop" || x.k === "raceadd" || x.k === "memotta" || x.k === "polyall" || x.k === "polyset" || x.k === "blkswap" || x.k === "outevo" || x.k === "giveabil" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -12896,6 +12921,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: s0.z.deck.slice(0, n) }; // 「そのシールドの上に」「それと同じ枚数」「それが多色なら」で使う
         return [];
+      case "ordlast": {
+        // 12-24 tsweep：この効果で山札の下に置いたカード（前の山札になかったもの）を見ているカードにする。2枚以上なら次の rest で順番を選ぶ
+        const ids = s0.z.deck.filter((id) => !(x.pre || []).includes(id));
+        if (ids.length > 1 && !s0.z.look.length) change(`効果：山札の下に置いた${ids.length}枚の順番を選ぶ`, (s) => { s.z.deck = s.z.deck.filter((id) => !ids.includes(id)); s.z.look = ids; s.lookFrom = "deck"; s.lookUp = true; ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })); });
+        return [];
+      }
       case "look":
         // 12-24 tsweep：決めたカード（山札の下に置いたばかりのカード：7777777）を見ているカードにする（このあと rest で戻す順番を選ぶ）
         if (Array.isArray(x.ids)) {

@@ -185,8 +185,31 @@ const T = [
     return { ...{}, go: async () => {
       const i1 = b.findIndex((x) => x && x.n === "予言者クルト"), i2 = b.findIndex((x) => x && x.n === "A・ザラシー");
       SA().vsSend({ t: "act", by: CUR, text: "相手はそれらを好きな順序で山札の下に置く", who: "me", zone: "battle", n: 2, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "カード", idx: [i1, i2], names: ["予言者クルト", "A・ザラシー"] });
-      await tick(1500);
+      await tick(4000);
       const L1 = SB().live.current; ER.o = { look: L1.z.look.map((y) => L1.cards[y].n) };
+      const want = [...L1.z.look].reverse();
+      const f = SB().fxRef.current; if (f) { SB().setF({ ...f, sel: want }); await tick(200); }
+      const bt = btnsOf(B.el).find((x) => /^この順で下に戻す/.test(x.textContent.trim())); if (bt) { click(bt); await tick(600); }
+      const L2 = SB().live.current; ER.o.want = want; ER.o.bottom = L2.z.deck.slice(-want.length);
+    } };
+  }],
+  // 12-24 夜：ord の印がついた山札の下へ送る効果（2回に分けて届く・相手が自分で置く h3）：置かれる側がまとめて順番を選べるか
+  ["oOrd2", /相手は[^。]{0,80}好きな順序で[^。]{0,8}山札の(?:一番)?下/, "B", async () => {
+    await fresh(SB, (p) => { p("battle", "予言者クルト"); p("battle", "A・ザラシー"); p("battle", "うごめく者ボーン・グール"); });
+    await fresh(SA, () => {});
+    const b = await waitSnap(SA, "うごめく者ボーン・グール"); await tick(800);
+    return { ...{}, go: async () => {
+      const i1 = b.findIndex((x) => x && x.n === "予言者クルト"), i2 = b.findIndex((x) => x && x.n === "A・ザラシー");
+      const H3 = process.env.ORDH3;
+      if (process.env.ORDC7) { SA().vsSend({ t: "act", by: CUR, text: "", who: "none", zone: "battle", n: 0, to: "none", special: "c7", rop: "steps", ord: true, f: {}, steps: [{ k: "pick", from: "battle", n: 2, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "自分のカード" }], idx: null, names: null }); await tick(1500); const LB = SB().live.current; const pk = LB.z.battle.filter((y) => ["予言者クルト", "A・ザラシー"].includes(LB.cards[y].n)); try { SB().fxDo(pk); } catch { /* なし */ } }
+      else if (H3) SA().vsSend({ t: "act", by: CUR, text: "相手は自身のクリーチャーをすべて山札の下に置く", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, ord: true, steps: [{ k: "all", from: "battle", to: "deck", bottom: true, tap: false, may: false, f: { max: 5, notColorless: true }, cond: "コスト5以下の無色ではないエレメント" }], f: {}, cond: "", idx: null, names: null });
+      else {
+        SA().vsSend({ t: "act", by: CUR, text: "相手のクリーチャーを1体選び、持ち主の山札の一番下に置く", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "deck", bottom: true, ord: true, f: {}, cond: "クリーチャー", idx: [i1], names: ["予言者クルト"] });
+        await tick(300);
+        SA().vsSend({ t: "act", by: CUR, text: "相手のクリーチャーを1体選び、持ち主の山札の一番下に置く", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "deck", bottom: true, ord: true, f: {}, cond: "クリーチャー", idx: [Math.max(0, i2 - 1)], names: ["A・ザラシー"] });
+      }
+      await tick(4500);
+      const L1 = SB().live.current; ER.o = { look: L1.z.look.map((y) => L1.cards[y].n), btn: btns(B.el).filter((t) => /戻す/.test(t)), fx: SB().fxRef.current && SB().fxRef.current.name, dbg: w.__ordDbg, hist: SB().hist.entries.slice(-5).map((e) => e.label.slice(0, 70)) };
       const want = [...L1.z.look].reverse();
       const f = SB().fxRef.current; if (f) { SB().setF({ ...f, sel: want }); await tick(200); }
       const bt = btnsOf(B.el).find((x) => /^この順で下に戻す/.test(x.textContent.trim())); if (bt) { click(bt); await tick(600); }
@@ -249,6 +272,7 @@ for (const n of names.slice(FROM, TO)) {
       const ok = await settle(o);
       await tick(150);
       r.e[key] = ex; r.t[key] = count();
+      if (key === "oOrd2") { r.ord = ER.o; const q = ER.o || {}; r.t[key] = q.want && q.want.length >= 2 && JSON.stringify(q.want) === JSON.stringify(q.bottom) ? 1 : 0; }
       if (key === "oOrd") { r.ord = ER.o; const q = ER.o || {}; r.t[key] = q.want && q.want.length === 2 && JSON.stringify(q.want) === JSON.stringify(q.bottom) ? 1 : 0; }
       if (key === "oS7") { r.s7 = ER.s7; const q = ER.s7 || {}; r.t[key] = q.want && q.bottom && JSON.stringify(q.want) === JSON.stringify(q.bottom) && q.krZone === "deck" ? 1 : 0; }
       if (key === "oEnterRepl") { const LA = SA().live.current, LB = SB().live.current; const zn = Object.keys(LA.z).find((z) => LA.z[z].includes(ER.id)) || "gone"; const effA = (w.__dmlogSweepLog || []).filter((e) => e.src !== X && e.kind !== "point").map((e) => `${(LA.cards[e.src] || LB.cards[e.src] || {}).n || e.src}:${e.kind}`); r.er = { zone: zn, base: ER.base ? [Object.keys(LA.z).find((z) => LA.z[z].includes(ER.base)), (LA.cards[ER.base] || {}).n, (LA.cards[ER.base] || {}).tap] : null, pressed: ER.pressed, btns: btns(A.el).slice(-8), effs: effA, histA: SA().hist.entries.slice(ER.h0).map((e) => e.label.slice(0, 90)), histB: SB().hist.entries.slice(ER.hb0).map((e) => e.label.slice(0, 90)), sumd: LA.cards[ER.id] && LA.cards[ER.id].sumd, sumN: LA.sumN, entCnt: LA.entCnt }; r.t[key] = zn !== "battle" && !effA.length ? 1 : 0; }
