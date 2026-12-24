@@ -135,6 +135,7 @@ ok(st("ポチザウルス", "creature")[0].op === "faRand" && st("光神龍ア�
 ok(st("失われし鎧亜の秘術", "spell")[0].op === "faOppModes" && st("失われし鎧亜の秘術", "spell")[0].options.length === 5, "鎧亜の秘術：相手が文明を選ぶ");
 ok(st("葬爪人形ザビ・カペラ", "creature")[2].shuffle, "残りをランダムな順番で");
 ok(st("神歌の天后 ヘブンズ・キリコ", "attack")[0].c.cx.once, "ヘブンズ・キリコ：各ターン1回");
+for (const n of ["龍装の調べ 初不／ホーリー・スパーク", "ナ・チュラルゴ・デンジャー／ナチュラル・トラップ", "龍装車 マグマジゴク／地獄スクラッパー"]) { const w = s5Watchers(F(n)); ok(w.length === 1 && w[0].steps.length && w[0].steps.every((x) => x.k !== "manual"), `${n}：名前の呪文を唱えた時も`); }
 
 console.log(ng ? `NG ${ng}件` : "OK fa-test");
 if (ng) process.exit(1);
