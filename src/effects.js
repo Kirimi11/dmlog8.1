@@ -2324,7 +2324,8 @@ function parseDeck(s, ctx) {
   if ((m = text.match(/^(相手の.+?を\d+体(?:まで)?選(?:んで|び、))(破壊|手札に戻)し、カードを(\d+)枚引(く|いてもよい)$/))) {
     const o = parseOppAct(`${m[1]}${m[2]}${m[2] === "破壊" ? "する" : "す"}。`);
     const may = /よい/.test(m[4]);
-    if (o) return [{ ...o, may: may || o.may, upTo: may || o.upTo, text }, { k: "draw", n: +m[3], may: false, upTo: false, ...(may ? { ifPrev: true } : {}) }];
+    // 12-24 ユーザーの答え（ザーディクリカ）：「〜破壊し、カードを1枚引いてもよい」は、破壊しなくても引ける（引くのも選べる）
+    if (o) return [{ ...o, may: may || o.may, upTo: may || o.upTo, text }, { k: "draw", n: +m[3], may, upTo: false, ...(may ? { text: `カードを${m[3]}枚引く（破壊しなくても引ける）` } : {}) }];
   }
   // 「各プレイヤーは、自身のマナゾーンのカードと手札をまるごと入れ替え、その後、マナゾーンのカードをすべてタップする」（魔天降臨）
   if ((m = text.match(/^各プレイヤーは、?自身のマナゾーンのカードと手札をまるごと入れ替え(る|、その後、マナゾーンのカードをすべてタップする)$/))) {

@@ -48,5 +48,14 @@ const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
   ok(n.cards[1].c.e === "W・ブレイカー" && !n.cards[1].c._sxB && !n.cards[1].bz, "5 超魂X：離れたら元に戻る");
   ok(/soulSync\(n\);/.test(src) && /return \[\]; \/\/ 12-24：超魂X/.test(src), "5 超魂X：前の別々の読み方は二重にならないよう外した");
 }
+{
+  const zd = effectsOf({ n: "x", t: "クリーチャー", e: "自分のターンの終わりに、そのターン自分が呪文を唱えていれば、相手のパワー5500以下のクリーチャーを1体選んで破壊し、カードを1枚引いてもよい。" }, "end").steps;
+  const dr = zd.find((x) => x.k === "draw");
+  ok(dr && dr.may && !dr.ifPrev, "6 ザーディクリカ：破壊しなくても1枚引ける（引くのも選べる）");
+}
+{
+  const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
+  ok(/lastCastAtRef\.current === at \? s0\.cards\[lastCastRef\.current\] : null/.test(src) && /if \(!lc \|\| !lc\.c\) \{[\s\S]{0,400}return neg\(false\);/.test(src), "7 唱えた呪文の記録がない・ほかのターンの記録なら「唱えたのが〜なら」を満たさない");
+}
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);
