@@ -84,7 +84,7 @@ function metaOfLine(s) {
   }
   if (pick) return out; // 「選び」「選んで」：その場の除去・止める効果（いつも効くメタではない）
   // 踏み倒し・手札以外
-  if (/コストを支払わずに|召喚以外の方法|マナゾーンにある(?:カードの)?枚数より[^。]*大きい/.test(s) && /出(?:た|る)時|出せない|かわりに|出した時/.test(s)) add("free");
+  if (/コストを支払わずに|召喚以外の方法|マナゾーン(?:にある|の)(?:カードの)?枚数より[^。]*大きい/.test(s) && /出(?:た|る)時|出せない|かわりに|出した時/.test(s)) add("free");
   if (/手札以外|召喚以外の方法|(?:墓地|マナゾーン|山札|シールドゾーン)(?:また|か)?[^。]{0,12}から[^。]{0,12}(?:出せない|出る時|召喚できない|出た時)/.test(s) && opp) add("nonhand");
   // 出た時
   if (/「出た時」|出た時(?:に)?トリガーする能力|出た時の能力|出た時」で始まる/.test(s) && restr.test(s)) add("cip");
@@ -151,7 +151,7 @@ export function usesOf(c) {
     .split(/[。\n]/)
     .filter((s) => !(OPP.test(s) && STOP.test(s) && !/自分の/.test(s)))
     .join("。");
-  if (/コストを支払わずに[^。]{0,30}(?:出|召喚)|革命チェンジ|侵略|ニンジャ・ストライク|ドロン・ゴー|メクレイド|J・O・E|マジボンバー|ガチンコ・ジャッジ[^。]*出|(?:手札|山札|墓地|マナゾーン)から[^。]{0,40}(?:バトルゾーンに)?出(?:す|してもよい)/.test(own)) set("free", 1);
+  if (/コストを支払わずに[^。]{0,30}(?:出|召喚)|革命チェンジ|侵略|ニンジャ・ストライク|ドロン・ゴー|メクレイド|J・O・E|マジボンバー|ガチンコ・ジャッジ[^。]*出|(?:手札|山札|墓地|マナゾーン)から[^。]{0,40}(?:バトルゾーンに)?出(?:す|してもよい)|手札にあれば[^。]*このクリーチャーを(?:バトルゾーンに)?出す|ジャストダイバー[^。]*出す/.test(own) || /手札にあれば/.test(e) && /このクリーチャーを(?:バトルゾーンに)?出す/.test(e)) set("free", 1); // 2026-12-23：《Dr.富士山ッピング》（手札にあれば〜このクリーチャーを出す）も踏み倒し
   if (/(?:山札|墓地|マナゾーン|超次元ゾーン|シールドゾーン)[^。]{0,10}(?:から|の上から)[^。]{0,50}(?:出す|出してもよい|召喚|バトルゾーンに出)|GR召喚/.test(own)) set("nonhand", 1);
   if (cre && /出た時/.test(own)) set("cip", 1);
   if (/墓地(?:から|にある)[^。]{0,40}(?:出|手札に|唱え|召喚|戻)|墓地進化|墓地ソース|墓地に[^。]{0,10}枚以上/.test(own)) set("grave", 1);
@@ -419,10 +419,36 @@ export function predDeckOf(pred, profiles, decks) {
   const d = (decks || []).find((x) => x.type === pred.type);
   return d ? [...d.names].map((n) => ({ n, q: 1 })) : [];
 }
+// 見た動きから：相手のバトルゾーンに、相手のマナの枚数よりコストが大きいクリーチャーがいる＝踏み倒して出した（2026-12-23）
+export function cheatSeen(snap, lookup) {
+  if (!snap || !lookup) return [];
+  const mana = (snap.mana || []).filter(Boolean).length;
+  return (snap.battle || [])
+    .map(nameOf)
+    .filter((n) => {
+      const c = n && lookup(n);
+      const k = c ? parseInt(String(c.k || ""), 10) : NaN;
+      return c && /クリーチャー/.test(typeOf(c)) && k > mana + 1; // マナ加速の1枚ぶんは見のがす
+    });
+}
 export function metaFromGame({ rows, snap, pred, lookup, profiles, decks }) {
   const seen = seenOfSnap(snap);
   const deck = predDeckOf(pred, profiles, decks);
   const conf = deck.length ? (pred && pred.conf) || 0 : 0;
-  const src = [seen.length ? `見えたカード${seen.length}枚` : "", deck.length && conf ? `読み「${pred.type}」（確からしさ${Math.round(conf * 100)}%）` : ""].filter(Boolean).join("＋");
-  return metaCtx(rows, seen, deck, conf, lookup, src);
+  const cheat = cheatSeen(snap, lookup);
+  const src = [seen.length ? `見えたカード${seen.length}枚` : "", deck.length && conf ? `読み「${pred.type}」（確からしさ${Math.round(conf * 100)}%）` : "", cheat.length ? `マナより重い${cheat.map((n) => `《${n.split("／")[0]}》`).join("")}が出ている` : ""].filter(Boolean).join("＋");
+  const m = metaCtx(rows, seen, deck, conf, lookup, src);
+  // 踏み倒しを実際に見たら、踏み倒しメタはよく刺さる（文から数えた使用度より、見た動きを優先）
+  if (m && cheat.length) {
+    m.usage.free = 1;
+    Object.values(m.cards).forEach((h) => {
+      const o = (h.cats || []).find((x) => x.k === "free");
+      if (!o) return;
+      o.u = 1;
+      o.hit = Math.round(o.w * 100) / 100;
+      o.ex = cheat.slice(0, 3);
+      if (o.hit > h.hit) Object.assign(h, { hit: o.hit, k: "free", f: o.f, why: "相手は踏み倒しを使う（マナより重いクリーチャーが出ている）", ex: o.ex });
+    });
+  }
+  return m;
 }

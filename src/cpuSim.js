@@ -13,7 +13,21 @@ const num = (x) => {
   return m ? +m[0] : null;
 };
 const NOT_MAIN = /GR|サイキック|ドラグハート|ゼニス・セレス|超次元/;
-const HOLD = /ニンジャ・ストライク|革命0トリガー|侵略|革命チェンジ/;
+const HOLD = /ニンジャ・ストライク|革命0トリガー|侵略|革命チェンジ|逆転撃|相手のターンの終わりに[^。]*コストを支払わずに/;
+// 手札から相手のターンに使われるカード（2026-12-23・担当 cpurl。G.opt.traps の時だけ動く）：
+// ニンジャ・ストライク N（攻撃された時、マナ N 枚以上・文明があればただで召喚。ターンの終わりに山札の下）／逆転撃[文明(N)]（攻撃された時ただで唱え、次の自分のターンのはじめに N 払う。払えなければ負け）／
+// 革命0トリガー（シールド0で攻撃された時）／相手のターンの終わりに出る（パーフェクト・ペテンシー：そのターンにクリーチャーが3体以上出た・ガイアッシュ・カイザー：相手がマナを使わずに出した）
+const CIVJ = { 光: "光", 水: "水", 闇: "闇", 火: "火", 自然: "自然" };
+function trapOf(ab) {
+  const nj = ab.match(/ニンジャ・ストライク\s*(\d+)(?:（([^）]*)）)?/);
+  if (nj) return { k: "ninja", n: +nj[1], civ: (nj[2] || "").split("/").map((x) => CIVJ[x.trim()]).filter(Boolean) };
+  const gy = ab.match(/逆転撃\[(光|水|闇|火|自然)\((\d+)\)\]/);
+  if (gy) return { k: "gyak", n: +gy[2], civ: [gy[1]] };
+  if (/革命0トリガー/.test(ab)) return { k: "rev0" };
+  const et = ab.match(/相手のターンの終わりに([^。]*)コストを支払わずに/);
+  if (et) return { k: "end", cond: /3体以上/.test(et[1]) ? "3" : /タップせずに/.test(et[1]) ? "free" : "any" };
+  return null;
+}
 // カード（cards.json の形）→ 練習用のカード
 export function simCard(c) {
   if (!c) return null;
@@ -45,6 +59,7 @@ export function simCard(c) {
     tt: ttTags(c),
     drawN: dn.length ? Math.max(...dn) : 1,
     notMain: NOT_MAIN.test(t),
+    trap: trapOf(ab),
     hold: HOLD.test(ab), // 手読み（cpuLook.js の readWeight）：相手のターン・攻撃の時に手札から使うので、わざと持っておくカード
   };
 }
@@ -126,6 +141,7 @@ export const enter = (G, p, card, sick = true) => {
       sick = false;
     }
     P[p].board.push({ ...card, tap: false, sick: sick && !card.c.speed });
+    G.entered = (G.entered || 0) + 1;
     effect(G, p, card);
   } else {
     effect(G, p, card);
@@ -167,25 +183,65 @@ const battle = (G, p, a, o, b) => {
 export const readyOf = (G, p) => G.P[p].board.filter((x) => x.c.creature && !x.tap && !x.sick && !x.c.noAtk && x.skip !== G.P[p].turn);
 // 攻撃を1回処理する（d：{ t: "pl" } か { t: "cr", x }）。bk：先読みが決めたブロック（undefined なら相手に聞く）
 export function resolveAttack(G, p, a, d, bk, more) {
-  const P = G.P;
   const o = 1 - p;
   a.tap = true;
-  if (d.t === "cr") {
-    const tgt = d.x;
-    // 相手がブロックできる
-    const bl = blockers(G, o).filter((x) => x !== tgt);
-    if (bk === undefined) bk = !a.c.unbl && bl.length ? G.agents[o].block(G, o, a, bl, "cr", 0) : null;
-    if (bk) (bk.tap = true), battle(G, p, a, o, bk);
-    else if (P[o].board.includes(tgt)) battle(G, p, a, o, tgt);
-  } else {
-    const bl = blockers(G, o);
-    if (bk === undefined) bk = !a.c.unbl && bl.length ? G.agents[o].block(G, o, a, bl, "player", more != null ? more : readyOf(G, p).filter((x) => x !== a).length) : null;
-    if (bk) {
-      bk.tap = true;
-      battle(G, p, a, o, bk);
-    } else if (!P[o].shield.length) G.winner = p;
-    else breakSh(G, o, a.c.brk);
+  if (G.opt && G.opt.traps) {
+    trapsOnAttack(G, o, a);
+    if (G.winner != null || !G.P[p].board.includes(a)) return; // 逆転撃などで攻撃したクリーチャーがいなくなった
   }
+  const tgt = d.t === "cr" ? d.x : null;
+  const bl = blockers(G, o).filter((x) => x !== tgt);
+  if (bk === undefined) bk = !a.c.unbl && bl.length ? G.agents[o].block(G, o, a, bl, d.t === "cr" ? "cr" : "player", d.t === "cr" ? 0 : more != null ? more : readyOf(G, p).filter((x) => x !== a).length) : null;
+  finishAttack(G, p, a, d, bk);
+}
+// ブロックを決めたあとの攻撃の処理（先読みのブロックの候補もここから続ける）
+export function finishAttack(G, p, a, d, bk) {
+  const P = G.P;
+  const o = 1 - p;
+  if (bk) {
+    bk.tap = true;
+    battle(G, p, a, o, bk);
+  } else if (d.t === "cr") {
+    if (P[o].board.includes(d.x)) battle(G, p, a, o, d.x);
+  } else if (!P[o].shield.length) G.winner = p;
+  else breakSh(G, o, a.c.brk);
+}
+// 攻撃された側 o が、手札からただで使う（ふつうのCPUと同じく、使える時は使う。逆転撃は払えるマナがある時だけ）
+function trapsOnAttack(G, o, a) {
+  const P = G.P[o];
+  const civOk = (civ) => (civ || []).every((v) => P.mana.some((m) => (m.c.civ || []).includes(v)));
+  const gy = P.hand.find((h) => h.c.trap && h.c.trap.k === "gyak" && !P.owe && P.mana.length >= h.c.trap.n && civOk(h.c.trap.civ));
+  if (gy) {
+    P.hand.splice(P.hand.indexOf(gy), 1);
+    P.owe = { n: gy.c.trap.n, civ: gy.c.trap.civ };
+    // 攻撃しているクリーチャーを選ぶ（逆転撃の多くは攻撃を止める除去・バトル）
+    if (gy.c.tags.removal || gy.c.tags.creature) destroy(G, 1 - o, a);
+    P.grave.push(gy);
+    G.free = (G.free || 0) + 1;
+    if (!G.P[1 - o].board.includes(a)) return;
+  }
+  const nj = P.hand.find((h) => h.c.trap && h.c.trap.k === "ninja" && P.mana.length >= h.c.trap.n && civOk(h.c.trap.civ));
+  if (nj) {
+    P.hand.splice(P.hand.indexOf(nj), 1);
+    enter(G, o, nj, true);
+    const x = P.board.find((y) => y.id === nj.id);
+    if (x) (x.nj = 1), (x.c = nj.c.blocker ? x.c : { ...x.c, blocker: true }); // シノビの多くは自分か味方をブロッカーにする（だいたい）
+    G.free = (G.free || 0) + 1;
+  }
+  if (!P.shield.length) {
+    const r0 = P.hand.find((h) => h.c.trap && h.c.trap.k === "rev0" && h.c.creature);
+    if (r0) P.hand.splice(P.hand.indexOf(r0), 1), enter(G, o, r0, true), (G.free = (G.free || 0) + 1);
+  }
+}
+// ターンの終わり：シノビを山札の下へ・相手のターンの終わりに出るカード
+function trapsAtEnd(G, p) {
+  const o = 1 - p;
+  G.P.forEach((S) => {
+    S.board.filter((x) => x.nj).forEach((x) => (S.board.splice(S.board.indexOf(x), 1), S.deck.push({ id: x.id, c: G.sc(x.c.n) || x.c })));
+  });
+  const P = G.P[o];
+  const e = P.hand.find((h) => h.c.trap && h.c.trap.k === "end" && (h.c.trap.cond === "3" ? (G.entered || 0) >= 3 : h.c.trap.cond === "free" ? (G.free || 0) > 0 : true));
+  if (e) P.hand.splice(P.hand.indexOf(e), 1), enter(G, o, e, false);
 }
 // 1ターン（from：0 はじめ・1 マナ・2 使う・3 攻撃。先読みは途中から続ける）
 export function playTurn(G, from = 0) {
@@ -198,6 +254,18 @@ export function playTurn(G, from = 0) {
     me.turn++;
     me.board.forEach((x) => ((x.tap = false), (x.sick = false)));
     me.mana.forEach((m) => (m.tap = false));
+    G.entered = 0;
+    G.free = 0;
+    // 逆転撃の支払い（払えなければ負け）
+    if (me.owe) {
+      const ow = me.owe;
+      delete me.owe;
+      if (me.mana.length < ow.n || !ow.civ.every((v) => me.mana.some((m) => (m.c.civ || []).includes(v)))) {
+        G.winner = o;
+        return;
+      }
+      pay(G, p, { c: { civ: ow.civ, cost: ow.n } });
+    }
     if (!(G.T === 0)) {
       if (!draw(G, p)) {
         G.winner = o;
@@ -247,6 +315,7 @@ export function playTurn(G, from = 0) {
     if (!acted) break;
   }
   me.board.forEach((x) => delete x.skip);
+  if (G.opt && G.opt.traps && G.winner == null) trapsAtEnd(G, p);
 }
 // 最後まで（from：今のターンをどこから続けるか）
 export function runGame(G, from = 0) {
@@ -266,6 +335,15 @@ export function playGame(decks, agents, opt = {}) {
   return { win: winner == null ? -1 : winner, turns: Math.max(G.P[0].turn, G.P[1].turn), first: G.first };
 }
 
+// 計画の覚え（デッキの理解ごと。roles も同じものを使う）
+const PLANS = new WeakMap();
+const NOCTX = {};
+function planCache(dc, roles) {
+  const k = dc || (roles && Object.keys(roles).length ? roles : NOCTX);
+  let m = PLANS.get(k);
+  if (!m) PLANS.set(k, (m = new Map()));
+  return m;
+}
 // ---- CPU（本物と同じ cpu.js の判断）。model があれば AI の点を足す（rec に判断を記録） ----
 export function makeAgent(model = null, opt = {}) {
   const A = { model, recs: [], deckCtx: opt.deckCtx || null, roles: opt.roles || {}, plan: null, planUsed: 0, used: [], prof: opt.prof || null }; // prof：まねるプレーの記録（cpu.js の記録の形。あなたの対戦から学ぶ・相手の動きの予測）
@@ -305,6 +383,7 @@ export function makeAgent(model = null, opt = {}) {
     };
     ctx.oLeth = ctx.olethal;
     if (opt.princ) ctx.princ = opt.princ;
+    if (opt.useJudge) ctx.useJudge = 1; // 使えるからといって使わない（cpu.js の useMerit）
     if (A.model) {
       ctx.rl = A.model;
       ctx.rlRec = A.recs;
@@ -334,7 +413,16 @@ export function makeAgent(model = null, opt = {}) {
     if (A.planKey !== key && !A.plan) {
       A.planKey = key;
       try {
-        A.plan = makePlan(me.hand.map((h) => infoOf(G, p, h)), me.mana.map((m) => m.c.civ || []), A.charged, { turn: me.turn, role: (n) => A.roles[n] || "", combo: (A.deckCtx && A.deckCtx.combo) || {}, prev: null, free: ctx.free, want: (A.deckCtx && A.deckCtx.want) || null, dq: (A.deckCtx && A.deckCtx.dq) || null, ocr: ctx.oboard });
+        // 同じ手札・マナ・状況の計画は覚えておいて使い回す（先読みの試し打ちで同じ局面がよく出る。速さ。2026-12-23。結果は同じ）
+        const pk = me.turn + "|" + A.charged + "|" + ctx.free + "|" + ctx.oboard + "|" + me.hand.map((h) => h.id + ":" + h.c.n).join(",") + "|" + me.mana.map((m) => (m.c.civ || []).join("")).join(",");
+        const pc = planCache(A.deckCtx, A.roles);
+        const hit = pc.get(pk);
+        if (hit !== undefined) A.plan = hit;
+        else {
+          A.plan = makePlan(me.hand.map((h) => infoOf(G, p, h)), me.mana.map((m) => m.c.civ || []), A.charged, { turn: me.turn, role: (n) => A.roles[n] || "", combo: (A.deckCtx && A.deckCtx.combo) || {}, prev: null, free: ctx.free, want: (A.deckCtx && A.deckCtx.want) || null, dq: (A.deckCtx && A.deckCtx.dq) || null, ocr: ctx.oboard });
+          if (pc.size > 20000) pc.clear();
+          pc.set(pk, A.plan);
+        }
       } catch {
         A.plan = null;
       }

@@ -5,6 +5,7 @@
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
 import { metaUseFx, metaChargeFx, metaTaught, metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
+import { altLine, altAnswer, lessonUseFx } from "./cpuLesson.js"; // 担当 cpurl：振り返りの「このターンは〜のほうがよくない？」
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel, attrMatch } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid, mergeDemo, mergeGames, mergePrinc } from "./importMerge.js";
 import { askKnown, askKnownNote } from "./cpuAskKnown.js";
@@ -546,6 +547,18 @@ export function deckDrain(c, when = "use") {
     return n;
   }));
 }
+// そのカードを今使う得があるか（2026-12-23）。クリーチャー・ドロー・マナ加速・ハンデスは、それだけで得。
+// 除去だけの呪文は、倒す価値のある相手がいる時だけ（大きい・ブロッカー・パワー3000以上・次のターンにとどめを刺されそう・手札に余裕がある）
+export function useMerit(c, ctx) {
+  const tg = (c && c.tags) || {};
+  if (tg.creature || tg.draw || tg.boost || tg.handes) return true;
+  if (!tg.removal) return true; // 効果がよく読めない呪文は止めない
+  if (!ctx) return true;
+  if (!ctx.oboard) return false;
+  return !!(ctx.obig || ctx.oblk > 0 || (ctx.omax || 0) >= 3000 || ctx.oLeth || ctx.olethal || (ctx.hand || 0) >= 5);
+}
+// 手札が少ないほど得なカードがデッキにある（手札を減らす得がある）か
+export const HAND_PAY = /手札(?:が|の枚数が)[^。]{0,10}(?:\d枚以下|0枚|1枚もなければ|なければ|ない時|少な)/;
 export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   if (!cands.length) return null;
   const pf = policyNow(p, ctx);
@@ -570,6 +583,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (tg.removal && !tg.creature && ctx && ctx.oboard === 0 && !tg.draw && !tg.boost && !tg.handes && pf.card[c.n] !== "use") return false;
     // 切り札は温存（とどめのときは出す）
     if (pf.fin === "keep" && roleOf(p, c.n) === "fin" && !lethalish) return false;
+    // 使えるからといって使わない（教えた方針 useJudge か、「改善の提案」で入れたスイッチ）：使う得がある時だけ（手札が減るほど得なデッキ・とどめは別）
+    if ((pf.useJudge || (ctx && ctx.useJudge)) && !lethalish && pf.card[c.n] !== "use" && !(ctx && ctx.handPay) && !useMerit(c, ctx)) return false;
     return true;
   });
   // コンボがそろうのがまだ先（2ターン以上）で、ほかに使うカードがない：ゴールのカードでも、それだけで役に立つ（ドロー・マナ加速・クリーチャー）なら使う
@@ -638,6 +653,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (ctx && ctx.combo) s += comboUseFx(ctx.combo, c, ctx) || 0;
     s += princFx(ctx && ctx.princ, "use", c, { ...(ctx || {}), turn });
     s += metaUseFx(ctx && ctx.meta, c, turn, metaTaught(pf, ex, c.n)); // 担当 cpumeta：今の相手に刺さるメタカードは早めに
+    s += lessonUseFx(ctx, c, cands); // 担当 cpurl：「改善の提案」で入れた、場面にしぼった教え
     return s + Math.random() * 0.6;
   };
   const ex = exOf(p, ctx);
@@ -1182,6 +1198,25 @@ export function discussTurn(G, T, th, text, opts = {}) {
     saveChat(c);
     chatNotify();
     return reply;
+  }
+  // 「このターンは《A》をマナに置いて《B》を出すほうがよくない？」：別の手として、CPUがした事と効果・相手の動きから比べて答える（カードのメモにはしない）
+  const alt = opts.card && T.snap ? altLine(t, T.snap.hand || []) : null;
+  if (alt) {
+    let r = null;
+    try {
+      r = altAnswer(T, alt, opts.card);
+    } catch {
+      r = null;
+    }
+    if (r && r.text) {
+      if (r.better && r.lesson && opts.onLesson) opts.onLesson(r.lesson);
+      const reply = r.text + (r.better && r.lesson && opts.onLesson ? "\nこの場面での教えとして「改善の提案」に出しておくね。" : "");
+      const c = loadChat();
+      c.push({ id: newId(), at: now + 1, kind: "query", qk: "query:rv" + now, user: t, a: "query", reply, ans: now + 1 });
+      saveChat(c);
+      chatNotify();
+      return reply;
+    }
   }
   return teachCpu(t, opts);
 }
