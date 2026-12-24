@@ -567,7 +567,7 @@ export function oppShLeaveFa(s0, prev, next, parse) {
     const c = s0.cards[b];
     if (!c || c.up === false || !c.c || (c.seal || []).length) return;
     for (const l of nk(c.c.e).split("\n")) {
-      const m = l.replace(/^\s*[■●]\s*/, "").trim().match(/^(?:[^。]{4,24}?時、?または、?)?(表向きの)?カードが相手のシールドゾーン(?:から|を)離れた時、(.+)$/);
+      const m = l.replace(/^\s*[■●]\s*/, "").trim().match(/^(?:[^。]{4,24}?時、?または、?)?(?:(表向きの)?カードが相手のシールドゾーン(?:から|を)離れた時|相手のシールドが(?:シールドゾーンを)?離れた時)、(.+)$/); // 12-24 tsweep：「相手のシールドが離れた時」（熱き邪道 レッドゾーンZ）も、ブレイク以外（相手自身の効果・焼却など）で離れた時を含めてここで数える
       if (!m) continue;
       const steps = parse(m[2].replace(/\([^()]*\)/g, ""));
       if (!steps.length || steps.some((y) => y.k === "manual")) continue;
