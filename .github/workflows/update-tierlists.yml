@@ -27,9 +27,19 @@ jobs:
         run: python tools/tierlists/update.py --selftest
       - name: Tier1〜2 のリストを取り込む
         run: python tools/tierlists/update.py
-      - name: 変わっていればコミット（public/tier-lists.json だけ）
+      # 田園補完計画の週間使用率：アプリは枝 meta-data を直に読む。ここでは読めない時の控えを、同じ1回の公開に乗せるだけ（src/metaAuto.js）
+      - name: 週間使用率の控えを、枝 meta-data から写す
+        continue-on-error: true
         run: |
+          git fetch --depth 1 origin meta-data
+          git show FETCH_HEAD:meta-shares.json > /tmp/meta-shares.json
+          python -c "import json; assert len(json.load(open('/tmp/meta-shares.json', encoding='utf8'))['weeks']) >= 1"
+          cp /tmp/meta-shares.json public/meta-shares.json
+      - name: 変わっていればコミット（public/tier-lists.json と控えだけ）
+        run: |
+          # 控えだけが変わった週は公開しない（アプリは枝を直に読むので、次に Tier のリストが変わる時でよい）
           git add public/tier-lists.json
+          git diff --cached --quiet || git add public/meta-shares.json
           if git diff --cached --quiet; then
             echo "変更なし"
             exit 0

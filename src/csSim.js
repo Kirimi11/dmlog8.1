@@ -351,6 +351,22 @@ export function saveCs(v) {
   return v;
 }
 
+// 人数の画像がない時：取りこんだ週間使用率のいちばん新しい週から、参加人数 players の分布を作る（端数の大きい順に1人ずつ足す）。→ 分布か null
+export function distFromShares(meta, players) {
+  const wk = (meta || []).reduce((a, e) => (e && e.weekKey > a ? e.weekKey : a), "");
+  const rows = (meta || []).filter((e) => e && e.weekKey === wk && +e.percentage > 0);
+  const sum = rows.reduce((n, e) => n + +e.percentage, 0);
+  if (!sum || !(players > 0)) return null;
+  const xs = rows.map((e) => {
+    const v = (+e.percentage / sum) * players;
+    return { name: e.deckType, count: Math.floor(v), rest: v - Math.floor(v) };
+  });
+  let left = players - xs.reduce((n, x) => n + x.count, 0);
+  [...xs].sort((a, b) => b.rest - a.rest).forEach((x) => left > 0 && (x.count++, left--));
+  const decks = xs.filter((x) => x.count > 0).sort((a, b) => b.count - a.count).map(({ name, count }) => ({ name, count }));
+  return { event: "週間使用率", date: wk, players, finalists: 0, decks, gap: 0 };
+}
+
 // CPU の相手デッキ読みに足す候補（改善の提案で「入れる」にしたとき、cpu.js の knownDecks が読む）
 export function csDecksProposal(decks) {
   const ds = (decks || []).filter((d) => d.list && d.list.cards && d.list.cards.length);

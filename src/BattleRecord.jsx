@@ -24,6 +24,7 @@ const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.
 import { openReport } from "./report/source.js"; // 不具合の報告
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
+import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js"; // 田園補完計画の週間使用率を、毎週自動で足す
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } from "./gemini.js";
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
@@ -4291,6 +4292,30 @@ export default function BattleRecord() {
     }
   };
 
+  // 田園補完計画の週間使用率を、まだない週だけ自動で足す（src/metaAuto.js）。手で入れた・直した週と、足したあとに消した週には触らない
+  const [metaAutoWeeks, setMetaAutoWeeks] = useState({}); // weekKey → 記事のURL（出典の表示用）
+  const metaAutoRef = useRef({});
+  metaAutoRef.current = { meta: externalMetaShares, profiles: deckProfiles, persist: persistExternalMeta };
+  const metaAutoReady = globalDataReady && boardsLoaded && !cloudWait;
+  useEffect(() => {
+    if (!metaAutoReady) return undefined;
+    let alive = true;
+    loadMetaWeeks().then((weeks) => {
+      if (!alive || !weeks) return;
+      setMetaAutoWeeks(Object.fromEntries(weeks.map((w) => [w.weekKey, w.url])));
+      const { meta, profiles, persist } = metaAutoRef.current;
+      const done = loadDone();
+      const { entries, added } = newWeekEntries(weeks, { meta, profiles, done });
+      if (!added.length) return;
+      persist([...meta, ...entries]);
+      saveDone([...done, ...added]);
+      setMetaMultiNote(`${METAPASTE_SOURCE.name}から自動で足しました：${added.map((wk) => formatWeekLabel(wk)).join("、")}`);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [metaAutoReady]);
+
   const persistPeriodOverrides = async (next) => {
     setPeriodOverrides(next);
     try {
@@ -7052,7 +7077,7 @@ export default function BattleRecord() {
             )}
             {csOpen && trainOk && (
               <React.Suspense fallback={null}>
-                <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} />
+                <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} metaShares={externalMetaShares} />
               </React.Suspense>
             )}
             {reviewOpen && labOk && (
@@ -7441,6 +7466,9 @@ export default function BattleRecord() {
             </a>
           </div>
           <div style={styles.desc}>
+            {METAPASTE_SOURCE.name}の週間使用率は、毎週自動で入ります（まだない週だけ。自分で入れた週や直した週は変わりません）。待たずに入れたい時は、上のボタンで貼り付けられます。
+          </div>
+          <div style={styles.desc}>
             毎週の「オリジナルCS入賞数ランキング」の記事で、本文をコピーしてからボタンを押すと、期間・デッキ・割合を読み取ってその週に登録します（ページ全体のコピーでも、何週分かまとめても可）。デッキ名は今の名前にそろえます。出典：{METAPASTE_SOURCE.name}
           </div>
           {metaPasteOpen && (
@@ -7510,6 +7538,14 @@ export default function BattleRecord() {
             複数週分の画像をまとめて読み込む（期間は画像から自動判定）
           </label>
           {metaMultiNote && <div style={styles.photoSavedNote}>{metaMultiNote}</div>}
+          {metaAutoWeeks[metaWeekKey] && (
+            <div style={styles.desc}>
+              出典：
+              <a href={metaAutoWeeks[metaWeekKey]} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+                {METAPASTE_SOURCE.name}「オリジナルCS入賞数ランキング」（{formatWeekLabel(metaWeekKey)}）
+              </a>
+            </div>
+          )}
           <label style={styles.photoUploadBtn}>
             <input
               type="file"
