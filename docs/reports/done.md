@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 持ち主の条件（claude/owner-latest・未本番）
+- 12-24 持ち主だけの画面（届いた報告・パスワードを変える）は、いつもいちばん新しいパスワード機能を開いた端末だけに出す。機能の一覧を src/unlockList.js の1か所にまとめた（足すだけで条件が移る。テスト owner-latest）。
+
 ## 不具合の報告（claude/bug-reports・未本番）
 - 12-24 「CPUと構築する」「自己対戦で鍛えるCPU」のパスワードを、設定の「パスワードを変える」で自分で決められる（持ち主の端末＋6桁のコード。置くのは scrypt のハッシュだけ。テスト passchange）。
 - 12-24 解放の6けたのコードと報告の知らせは Discord へ（報告は DISCORD_WEBHOOK_URL、コードは DISCORD_CODE_WEBHOOK_URL、コード用がなければ同じ所。なければ・送れなければ LINE。api/_notify.js・テスト notify）。

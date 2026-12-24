@@ -12,6 +12,9 @@
 - 試しのデプロイは、Vercel の dmlog 系のうち dmlog8-1・dmlog6-0 以外（dmlog, dmlog2.0, dmlog3-0〜dmlog8-0, dmlog8-0-2hth, dmlog-links など）を自由に使ってよい。dmlog8-1（公開中）と dmlog6-0（ほかの人が見ている）には触れない。Vercel API（api.vercel.com）はこの環境から認証済みで使える。
 - 自動モードの安全チェックで push などが止められたら、理由と必要な許可を短く伝えてユーザーに判断してもらう。
 
+## 持ち主だけの機能
+- 持ち主だけの画面は、いつも「いちばん新しく増えたパスワード機能」を開いた端末だけに出す（2026-12-24 ユーザーの決まり）。機能は src/unlockList.js の一番下に足し、条件は画面 `ownerOn()`・サーバー `ownerOk()` を使う（くわしくは docs/features/app-data.md）。
+
 ## 対戦エンジンを触る前に（必読）
 - **対戦・一人回し・CPU・効果の処理（src/SoloPlay.jsx・src/effects.js・src/fx・src/versus.js・src/cpu*.js）に触る前に、必ず docs/engine-spec/README.md を読む**。直したら `npm test`、読み取りを変えた時は `npm run parse:save`（変更前）／`npm run parse:diff`（変更後）。
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, deckOn, buildOn, trainOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
+import { UNLOCKS } from "./unlockList.js";
+import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
@@ -2554,6 +2555,12 @@ export default function BattleRecord() {
   const [trainMsg, setTrainMsg] = useState("");
   const [trainOpen, setTrainOpen] = useState(false);
   const [passOpen, setPassOpen] = useState(false); // パスワードを変える（持ち主だけ）
+  const [ownerOk, setOwnerOk] = useState(() => ownerOn()); // 持ち主の端末（いちばん新しいパスワード機能を開いている。src/unlockList.js）
+  // 一覧（unlockList.js）にあとから足した機能の、開く欄（CPUと構築する・自己対戦で鍛えるCPU は前からの欄）
+  const [, setMoreOn] = useState(0); // 開いた・確かめた時に数を増やして描き直す
+  const [moreCode, setMoreCode] = useState({});
+  const [moreMsg, setMoreMsg] = useState({});
+  const moreLocks = UNLOCKS.filter((x) => x.derived && !["build", "train"].includes(x.key) && !featureOn(x.key));
   const [reportsOpen, setReportsOpen] = useState(false); // 届いた不具合の報告（持ち主だけ）
   const [csOpen, setCsOpen] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
@@ -2561,14 +2568,17 @@ export default function BattleRecord() {
   const unlockBox = (f) => {
     const isDeck = f === "deck";
     const isTrain = f === "train";
-    const isBuild = f === "build" || isTrain;
-    const code = isTrain ? trainCode : isBuild ? buildCode : isDeck ? deckCode : labCode;
-    const setCode = isTrain ? setTrainCode : isBuild ? setBuildCode : isDeck ? setDeckCode : setLabCode;
-    const setMsg = isTrain ? setTrainMsg : isBuild ? setBuildMsg : isDeck ? setDeckMsg : setLabMsg;
+    const isMore = !["deck", "lab", "build", "train"].includes(f);
+    const isBuild = f === "build" || isTrain || isMore;
+    const code = isMore ? moreCode[f] || "" : isTrain ? trainCode : isBuild ? buildCode : isDeck ? deckCode : labCode;
+    const setCode = isMore ? (v) => setMoreCode((o) => ({ ...o, [f]: v })) : isTrain ? setTrainCode : isBuild ? setBuildCode : isDeck ? setDeckCode : setLabCode;
+    const setMsg = isMore ? (v) => setMoreMsg((o) => ({ ...o, [f]: v })) : isTrain ? setTrainMsg : isBuild ? setBuildMsg : isDeck ? setDeckMsg : setLabMsg;
     const rid = unlockStep[f];
     const done = () => {
       setCode("");
       setUnlockStep((s) => ({ ...s, [f]: null }));
+      setOwnerOk(ownerOn());
+      if (isMore) return setMoreOn((n) => n + 1);
       if (isTrain) setTrainOk(trainOn());
       else if (isBuild) setBuildOk(buildOn());
       else if (isDeck) setDeckOk(deckOn());
@@ -2612,7 +2622,7 @@ export default function BattleRecord() {
           value={code}
           onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
           placeholder={rid ? "届いた6桁のコード" : "パスワード"}
-          aria-label={(isTrain ? "自己対戦で鍛えるCPUの" : isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "届いたコード" : "パスワード")}
+          aria-label={(isMore ? "" : isTrain ? "自己対戦で鍛えるCPUの" : isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "届いたコード" : "パスワード")}
           autoCapitalize={rid ? "off" : "characters"}
           inputMode={rid ? "numeric" : undefined}
           autoComplete={rid ? "one-time-code" : "off"}
@@ -2761,6 +2771,8 @@ export default function BattleRecord() {
         setLabOk(r.lab);
         setBuildOk(!!r.build);
         setTrainOk(!!r.train);
+        setOwnerOk(ownerOn());
+        setMoreOn((n) => n + 1);
       })
       .catch(() => {});
     return () => {
@@ -7302,13 +7314,14 @@ export default function BattleRecord() {
             ["theme", "配色を変える", "全体の色を10種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             // 不具合の報告は、デッキ機能を開いた端末から上だけ（2026-12-24 のユーザー指示。サーバーでも確かめる）
             ...(deckOk ? [["report", "不具合を報告する", "エラーや、処理されない効果を知らせる", Bug, false, () => openReport()]] : []),
-            ...(trainOk ? [["reports", "届いた報告", "みんなから届いた不具合の報告を見る", Inbox, false, () => setReportsOpen(true)], ["passchange", "パスワードを変える", "CPUと構築する・自己対戦で鍛えるCPU", KeyRound, false, () => setPassOpen(true)]] : []),
+            ...(ownerOk ? [["reports", "届いた報告", "みんなから届いた不具合の報告を見る", Inbox, false, () => setReportsOpen(true)], ["passchange", "パスワードを変える", UNLOCKS.filter((x) => x.derived).map((x) => x.name).join("・"), KeyRound, false, () => setPassOpen(true)]] : []),
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
             ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
             // CPUと構築する：実験機能を開いた端末だけ、同じ場所に出す（開いたあとは出さない）
             ...(labOk && !buildOk ? [["cobuild", "CPUと構築する", "コードを入れると使えます", Sparkles, false, null]] : []),
             ...(labOk && !trainOk ? [["train", "自己対戦で鍛えるCPU", "コードを入れると使えます", Cpu, false, null]] : []),
+            ...(labOk ? moreLocks.map((x) => [`more:${x.key}`, x.name, "コードを入れると使えます", KeyRound, false, null]) : []),
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
@@ -7326,6 +7339,18 @@ export default function BattleRecord() {
                 </div>
                 {!deckOk && unlockBox("deck")}
                 {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
+              </div>
+            ) : key.startsWith("more:") ? (
+              <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Icon size={18} color={th("#8a7a5c")} />
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <span style={styles.settingsItemLabel}>{label}</span>
+                    <span style={styles.settingsItemDesc}>専用のパスワードを入れると、持ち主に届く6桁のコードで開きます。</span>
+                  </span>
+                </div>
+                {unlockBox(key.slice(5))}
+                {moreMsg[key.slice(5)] && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{moreMsg[key.slice(5)]}</div>}
               </div>
             ) : key === "train" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
@@ -9074,12 +9099,12 @@ export default function BattleRecord() {
         </div>
       )}
 
-      {passOpen && trainOk && (
+      {passOpen && ownerOk && (
         <React.Suspense fallback={null}>
           <PassChangeLazy onClose={() => setPassOpen(false)} />
         </React.Suspense>
       )}
-      {reportsOpen && trainOk && (
+      {reportsOpen && ownerOk && (
         <React.Suspense fallback={null}>
           <ReportInboxLazy onClose={() => setReportsOpen(false)} />
         </React.Suspense>

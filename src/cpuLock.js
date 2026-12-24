@@ -3,11 +3,12 @@
 // サーバーが返す署名つきの「券」を端末に置き、起動のたびに checkUnlocks() でサーバーに確かめる。
 // 券がない・正しくない端末は、端末の記録（下の LAB・DECK）を書きかえていても閉じる。
 // サーバーの準備（環境変数）がまだの機能だけは、前と同じ端末だけの判定（下の HASH）で開ける。
+import { derivedKeys, ownerKey } from "./unlockList.js";
 const LAB = "dmlog_lab";
 const DECK = "dmlog_deck_on";
-const BUILD = "dmlog_build_on"; // CPUと構築する（実験機能のあとに開ける。2026-12-20〜）
-const TRAIN = "dmlog_train_on"; // 自己対戦で鍛えるCPU（持ち主だけ。実験機能のあとに開ける。2026-12-22〜）
-const TOK = { lab: "dmlog_unlock_lab", deck: "dmlog_unlock_deck", build: "dmlog_unlock_build", train: "dmlog_unlock_train" };
+// ほかの機能（CPUと構築する・自己対戦で鍛えるCPU・これから足すもの）は dmlog_<名前>_on。一覧は src/unlockList.js
+const ON = (f) => (f === "lab" ? LAB : f === "deck" ? DECK : `dmlog_${f}_on`);
+const TOK = (f) => `dmlog_unlock_${f}`; // 券の置き場
 // サーバーの準備がまだのときだけ使う（前からの判定。SHA-256 の値だけ置く）
 const SALT = { lab: "dmlog-lab:", deck: "dmlog-deck:" };
 const HASH = {
@@ -64,17 +65,22 @@ async function call(body) {
 // コードを実際に送った先の名前（画面の言葉に使う）
 const sentTo = (via) => (via === "discord" ? "Discord" : "LINE");
 function open(f, token) {
-  if (token) set(TOK[f], token);
-  set(f === "lab" ? LAB : f === "build" ? BUILD : f === "train" ? TRAIN : DECK, "1");
+  if (token) set(TOK(f), token);
+  set(ON(f), "1");
   if (f === "lab") set(DECK, "1");
 }
+// 作ったパスワードの機能：実験機能も開いている端末だけ
+export const featureOn = (f) => labOn() && get(ON(f)) === "1";
+// 持ち主の端末か：いちばん新しいパスワード機能を開いている（届いた報告・パスワードを変える を出す条件。サーバーでも券を確かめる）
+export const ownerOn = () => featureOn(ownerKey());
+const nowOn = () => ({ deck: deckOn(), lab: labOn(), ...Object.fromEntries(derivedKeys().map((f) => [f, featureOn(f)])) });
 // CPUと構築する：実験機能を開いた端末だけ
 export function buildOn() {
-  return labOn() && get(BUILD) === "1";
+  return featureOn("build");
 }
 // 自己対戦で鍛えるCPU：実験機能を開いた端末だけ（CPUと構築すると同じ開き方。f で選ぶ）
 export function trainOn() {
-  return labOn() && get(TRAIN) === "1";
+  return featureOn("train");
 }
 // 1段目：デッキ機能・実験機能と同じ流れ。CPUと構築するのパスワード（実験機能とは別。サーバーが作り、持ち主の LINE に1回だけ届く）と
 // 実験機能の券を送り、合っていれば LINE にコードを送ってもらう。
@@ -84,7 +90,7 @@ export async function startBuildUnlock(code, f = "build") {
   if (!String(code || "").trim()) return { error: "code" };
   let r;
   try {
-    r = await call({ op: "start", feature: f, code, tokens: { lab: get(TOK.lab) } });
+    r = await call({ op: "start", feature: f, code, tokens: { lab: get(TOK("lab")) } });
   } catch {
     return { error: "net" };
   }
@@ -100,7 +106,7 @@ export async function startBuildUnlock(code, f = "build") {
 export async function finishBuildUnlock(rid, otp, f = "build") {
   let r;
   try {
-    r = await call({ op: "verify", feature: f, rid, otp, tokens: { lab: get(TOK.lab) } });
+    r = await call({ op: "verify", feature: f, rid, otp, tokens: { lab: get(TOK("lab")) } });
   } catch {
     return { error: "net" };
   }
@@ -119,7 +125,7 @@ export async function finishBuildUnlock(rid, otp, f = "build") {
 async function passCall(body) {
   let r;
   try {
-    r = await call({ ...body, token: get(TOK.train) });
+    r = await call({ ...body, token: get(TOK(ownerKey())) });
   } catch {
     return { error: "net" };
   }
@@ -140,7 +146,7 @@ export const finishPassChange = (rid, otp) => passCall({ op: "passset", rid, otp
 export async function startUnlock(f, code) {
   let r;
   try {
-    r = await call({ op: "start", feature: f, code, tokens: { deck: get(TOK.deck) } });
+    r = await call({ op: "start", feature: f, code, tokens: { deck: get(TOK("deck")) } });
   } catch {
     return { error: "net" };
   }
@@ -161,7 +167,7 @@ export async function startUnlock(f, code) {
 export async function finishUnlock(f, rid, otp) {
   let r;
   try {
-    r = await call({ op: "verify", feature: f, rid, otp, tokens: { deck: get(TOK.deck) } });
+    r = await call({ op: "verify", feature: f, rid, otp, tokens: { deck: get(TOK("deck")) } });
   } catch {
     return { error: "net" };
   }
@@ -181,29 +187,26 @@ export async function finishUnlock(f, rid, otp) {
 export async function checkUnlocks() {
   let r;
   try {
-    r = await call({ op: "check", tokens: { deck: get(TOK.deck), lab: get(TOK.lab), build: get(TOK.build), train: get(TOK.train) } });
+    r = await call({ op: "check", tokens: Object.fromEntries(["deck", "lab", ...derivedKeys()].map((f) => [f, get(TOK(f))])) });
   } catch {
-    return { deck: deckOn(), lab: labOn(), build: buildOn(), train: trainOn() };
+    return nowOn();
   }
   if (r.status === 200 && r.on) {
     if (r.on.lab && !r.lab) {
       set(LAB, null);
-      set(TOK.lab, null);
+      set(TOK("lab"), null);
     }
     if (r.on.deck && !r.deck) {
       set(DECK, null);
-      set(TOK.deck, null);
+      set(TOK("deck"), null);
     }
-    if (r.on.build && !r.build) {
-      set(BUILD, null);
-      set(TOK.build, null);
-    }
-    if (r.on.train && !r.train) {
-      set(TRAIN, null);
-      set(TOK.train, null);
-    }
+    for (const f of derivedKeys())
+      if (r.on[f] && !r[f]) {
+        set(ON(f), null);
+        set(TOK(f), null);
+      }
   }
-  return { deck: deckOn(), lab: labOn(), build: buildOn(), train: trainOn() };
+  return nowOn();
 }
 
 // 前と同じ名前で残す（1段で開いたときだけ true。LINE のコードが要るときは false）
