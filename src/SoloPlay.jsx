@@ -89,6 +89,7 @@ import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions 
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
+import { rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
@@ -12034,6 +12035,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       x = y0 || { ...x, lfc: 1 };
     }
     if (x.faAns) { const { faAns, ...z } = x; const a = faAnsTake(); return a === "none" ? { ...z, only: [] } : a != null && s0.cards[a] ? { ...z, only: [a] } : z; } // eslint-disable-line no-unused-vars -- 全カード点検 fa：相手が選んだカード（src/fx/fa.js）
+    if (x.evoOk) { // 全カード点検 ga：「このクリーチャーから進化できる〜」：進化元に合うものだけ
+      const { evoOk, ...z } = x; // eslint-disable-line no-unused-vars
+      const s0 = live.current, bs = s0.cards[x.evoOnThat && x.that != null ? x.that : x.src != null ? x.src : f && f.src];
+      return { ...z, ...(bs && bs.c ? { only: evoOkIds([x.from, x.from2].filter(Boolean).flatMap((q) => s0.z[q] || []).filter((q) => !x.only || x.only.includes(q)), s0.cards, bs.c, evoInfo, evoMatch) } : {}) };
+    }
     if (x.onlySrc) { const { onlySrc, ...z } = x; const sid = x.src != null ? x.src : f && f.src; return { ...z, only: sid != null ? [sid] : [] }; } // eslint-disable-line no-unused-vars -- 続き8：このカード自身だけ（～脅威の盾～）
     if (x.h2 === "ask") { const { h2, ...z } = x; return z; } // eslint-disable-line no-unused-vars -- 417：捨てたカードの名前を覚えるための印だけ
     if (x.h2 === "cast") { // 382：捨てさせたカードが呪文なら、相手の墓地から唱える
@@ -12629,7 +12635,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             back.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));
             const dz = s0.lookFrom === "gr" ? "gr" : "deck"; // 担当 d（6回目）：超GRから見たカードは超GRへ戻す
             s.z[dz] = x.bottom ? [...s.z[dz], ...back] : [...back, ...s.z[dz]];
-          } else back.forEach((id) => (place(s, id, x.to, x.down ? { faceDown: true } : undefined) /* 全カード点検 fa：裏向きのままマナゾーンへ */, x.tap && x.to === "mana" && (s.cards[id] = { ...s.cards[id], tap: true }))); // tap：担当b「タップしてマナゾーンに置く」
+          } else if (x.to === "under") back.forEach((id) => (x.src != null && s.z.battle.includes(x.src) ? tuckInto(s, id, x.src) : place(s, id, "grave"))); // 全カード点検 ga：残りをこのクリーチャーの下に（クエーサー・BEN-K1000）
+          else back.forEach((id) => (place(s, id, x.to, x.down ? { faceDown: true } : undefined) /* 全カード点検 fa：裏向きのままマナゾーンへ */, x.tap && x.to === "mana" && (s.cards[id] = { ...s.cards[id], tap: true }))); // tap：担当b「タップしてマナゾーンに置く」
           s.lookFrom = null;
         });
         return [];
@@ -14106,6 +14113,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
+      if (x.ifRoot && !x.skipped && rootSkipGA(steps, i)) { // 全カード点検 ga：「〜してもよい。そうしたら、A。その後、B」の B も飛ばす
+        steps[i] = { ...x, skipped: true };
+        i++;
+        continue;
+      }
       // 「〜してもよい」をしなかったときは、続く「そうしたら、」を飛ばす
       // 担当 jagaist：ただし「そうしたら、メクレイドする」で何も使わなかった時も、見たカードは山札の下へ（mekAll：見ているカードがあれば飛ばさない）
       if (x.ifPrev && skipIf && !(x.mekAll && live.current.z.look.length)) {
@@ -14365,7 +14377,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      if (x.faAns /* 全カード点検 fa */ || (x.f && x.f.loose && x.cond && !x.lfc) /* 全カード点検 fc */ || (x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && (x.f.costOppSel || x.f.civOppSel || x.f.pltTapManaW)) /* 続き9・10 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.memoNotRace) || x.onlySrc || (x.f && x.f.movedNames) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
+      if (x.evoOk /* 全カード点検 ga */ || x.faAns /* 全カード点検 fa */ || (x.f && x.f.loose && x.cond && !x.lfc) /* 全カード点検 fc */ || (x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && (x.f.costOppSel || x.f.civOppSel || x.f.pltTapManaW)) /* 続き9・10 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.memoNotRace) || x.onlySrc || (x.f && x.f.movedNames) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };

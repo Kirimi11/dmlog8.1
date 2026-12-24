@@ -2474,6 +2474,7 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) { // 全カード点検 fa：決まった文を先に読み、落ちていた印を足す（src/fx/fa.js）
+  if (/^【GAR】/.test(String(s0 || "").trim())) return (parseSentence(String(s0).trim().slice(5), ctx) || []).map((x) => ({ ...x, ifRoot: true })); // 全カード点検 ga：「そうしたら、A。その後、B」の B
   return postGA(s0, postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx)));
 }
 function parseSentenceX(s0, ctx) {

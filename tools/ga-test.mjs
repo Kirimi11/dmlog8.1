@@ -1,7 +1,7 @@
 // 全カード点検（2回目）ga（12-24）のテスト（node tools/ga-test.mjs）
 import fs from "node:fs";
-import { effectsOf, matchFilter } from "../src/effects.js";
-import { gaRun } from "../src/fx/ga.js";
+import { effectsOf, matchFilter, evoInfo, evoMatch } from "../src/effects.js";
+import { gaRun, rootSkipGA, evoOkIds } from "../src/fx/ga.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -22,6 +22,19 @@ t("オブリビオン：呪文は「ブロッカー」がなくてよい", () =>
 t("名前が異なる：再興・アセビ", () => st("最高にして彩光なる再興", "spell")[0].difName && st("星宿の巫女 アセビ＝アンドロメダ＝クシナダ", "creature")[1].difName);
 t("野生への回帰：3枚まで", () => st("野生への回帰", "spell").some((x) => x.k === "top" && x.upTo));
 t("バザガベルグ・閃光：クロスギアを1枚ずつ別のクリーチャーに", () => { const s = st("バザガベルグ・閃光・ドラゴン", "creature"); let got = null; gaRun({ op: "gaCrossEach" }, { s0: { z: { battle: [1, 2, 3] }, cards: { 1: { n: "a" }, 2: { n: "b" }, 3: { n: "c" } } }, cur: { moved: [1, 2] }, insert: (y) => ((got = y), []) }); return s.some((x) => x.op === "gaCrossEach") && got.length === 2 && got[1].gear === 2 && /x\.gear != null/.test(src); });
+
+// ---- A2-03 ----
+t("マナゾーンと同じ文明のウエポンだけ", () => ["伝説龍覇 モルトLEGEND", "アーシー", "最終龍覇 グレンモルト", "龍覇 ラブエース"].every((n) => st(n, "creature")[0].f.civMana));
+t("残りを1枚ずつ：クエーサー・BEN-K1000・アリス", () => J(st("超愛銀河クエーサー・ラブエクスパンジョン", "creature").map((x) => x.to || "")) === J(["", "shield", "hand", "mana", "grave", "under"]) && J(st("無頼BEN-K1000", "creature").map((x) => x.to || "")) === J(["", "shield", "mana", "under"]) && J(st("電脳の女王 アリス／不埒な再侵入", "creature").map((x) => x.to || "")) === J(["", "hand", "grave", "deck"]));
+t("そうしたら、A。その後、B：もとをしなければ B もしない", () => { const s = st("愛銀河ジュピター・カリストエフェクト", "attack"); const x = s.length - 1; return s[x].ifRoot && s[x].to === "mana" && rootSkipGA(s.map((y, i) => (i ? y : { ...y, skipped: true })), x) && !rootSkipGA(s, x) && [["愛銀河プルート・タイドロック", "attack"], ["戦慄の死神アゲゾール／「我が一撃に戦慄せよ」", "creature"], ["真滅神官フェンネル", "creature"], ["ARC REALITY COMPLEX", "attack"]].every(([n, m]) => st(n, m).slice(-1)[0].ifRoot) && /rootSkipGA\(steps, i\)/.test(src); });
+t("このクリーチャーから進化できる：NEOも・合うものだけ", () => {
+  const s = st("エヴォ・ルピア", "creature").find((x) => x.k === "pick"); const base = F("エヴォ・ルピア");
+  const C = (t0, e) => ({ c: { n: "x", t: t0, k: "4", c: ["火"], r: [], e } });
+  const cs = { 1: C("NEOクリーチャー", "NEO進化:自分の火のクリーチャー1体の上に置いてもよい"), 2: C("進化クリーチャー", "進化:自分の闇のクリーチャー1体の上に置く"), 3: C("進化クリーチャー", "進化:自分の火のクリーチャー1体の上に置く"), 4: C("クリーチャー", "") };
+  return s.evoOk && matchFilter(s.f, cs[1].c) && matchFilter(s.f, cs[2].c) && !matchFilter(s.f, cs[4].c) && J(evoOkIds([1, 2, 3, 4].map(String), cs, base, evoInfo, evoMatch)) === J(["1", "3"]);
+});
+t("ピットアウト・時空の庭園：置く先のクリーチャーを選ぶ", () => [["ZEROの邪道 ピットアウト", "attack"], ["時空の庭園", "spell"]].every(([n, m]) => { const s = st(n, m).slice(-2); return s[0].to === "sel" && s[0].f.any[0].type === "進化" && s[1].hostMoved && s[1].to === "under"; }));
+t("ボルメテウス・エコー：相手の呪文を唱える", () => /"op":"ocastg"[^}]*"selOnly":true.*gaHyGrave/.test(J(st("模倣の炎 ボルメテウス・エコー", "creature"))));
 
 console.log(ng ? `NG ${ng}件` : "ga OK");
 process.exit(ng ? 1 : 0);

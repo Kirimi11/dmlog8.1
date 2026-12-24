@@ -1,6 +1,7 @@
 // 全カード点検（2回目）担当 ga（12-24）：機械の照合では見つからなかった読み漏れを、文の型ごとに直す
 //   normGA：能力の文を、決まった形のものだけ印（【GA:…】）に書きかえる（effects.js の cleanText0）
 //   sentGA：印や決まった文 → 手順（effects.js の parseSentenceX）
+import { parseFilter } from "../effects.js";
 const opt = (text, steps) => ({ text, steps });
 const modes = (text, options) => ({ k: "modes", n: 1, rep: false, text, options });
 const ogr = (o) => ({ k: "oact", who: "me", zone: "grave", n: 1, upTo: false, may: false, f: {}, tapf: null, cond: "相手の墓地のカード", ...o });
@@ -15,13 +16,49 @@ export function normGA(t0) {
   t = t.replace(/いずれかのプレイヤーの墓地から、すべてのカードを持ち主の山札に加えてシャッフルする。/g, "【GA:ANYSHUF】。"); // 流離の頭目 鬼流院 刃
   t = t.replace(/いずれかのプレイヤーの墓地からカードを(\d+)枚選び、そのプレイヤーはそれらを好きな順序で山札の下に置く。/g, "【GA:ANYBOT:$1】。"); // 芸魔獅子 レオジンロ
   t = t.replace(/自分のマナゾーンにあるカードを(\d+)枚墓地に置く。/g, "カードを$1枚、自分のマナゾーンから墓地に置く。"); // 大感動！ディス・イズ・大横綱（前は自分のバトルゾーンから選んでいた）
+  // 「〜してもよい。そうしたら、A。その後、B」：しなかった時は B もしない（公式Q&A 42366）。B の文に印を付けて、もとの「してもよい」を見る（ifRoot）
+  t = t.replace(/(もよい。そうし(?:たら|た場合)、[^。\n]*。)(その後、(?:自分の山札の上から2枚をマナゾーンに置く|相手のクリーチャーを1体選んで破壊する|相手は自身の手札を1枚選び、捨てる|相手は自身のクリーチャー1体を破壊する|コスト9以下のカードを1枚、自分の手札からコストを支払わずに実行してもよい|相手のパワー11000以下のクリーチャー1体を破壊する)。)/g, "$1【GAR】$2");
   return t;
 }
+
+// 「そうしたら」のもとになった「〜してもよい」（ifPrev でない、いちばん近い選べる手順）をしなかったか（SoloPlay の advance）
+export function rootSkipGA(steps, i) {
+  for (let j = i - 1; j >= 0; j--) if (steps[j] && (steps[j].may || steps[j].upTo) && !steps[j].ifPrev && !steps[j].ifRoot) return !!steps[j].skipped;
+  return false;
+}
+
+// 「このクリーチャー（タマシード）から進化できる（コストN以下の）クリーチャーを〜この上に置いてもよい」：NEOクリーチャーも選べ、進化元に合わないものは選べない（evoOk は resolveDyn が見る）
+const evoOkGA = (s, steps) => steps.map((x) => {
+  if (x.k === "modes" && Array.isArray(x.options)) return { ...x, options: x.options.map((o) => ({ ...o, steps: evoOkGA(s, o.steps || []) })) };
+  if (x.k !== "pick" || !(x.evoOnSrc || x.evoOnThat)) return x;
+  const f = x.f || {};
+  const wide = /から進化できる、?(?:コスト\d+以下の)?クリーチャー/.test(s) && f.type === "進化";
+  if (!wide) return { ...x, evoOk: true };
+  const { type, evo, ...rest } = f; // eslint-disable-line no-unused-vars
+  return { ...x, evoOk: true, f: { ...rest, any: [{ type: "進化" }, { type: "クリーチャー", word: "NEO" }] }, cond: String(x.cond || "").replace(/進化クリーチャー/, "進化クリーチャー（NEOもよい）") };
+});
+// 候補のうち、base の上に進化できるもの（info＝effects.js の evoInfo、match＝evoMatch）
+export const evoOkIds = (ids, cards, base, evoInfo, evoMatch) => ids.filter((id) => {
+  const c = cards[id] && cards[id].c;
+  const info = c && evoInfo(c);
+  return !!info && (info.froms || [info.from]).includes("battle") && !(info.n > 1 && !info.many) && evoMatch(info, base);
+});
 
 // 読んだ手順に、落ちていた印を足す（parseSentence の最後）
 export function postGA(s0, steps) {
   if (!Array.isArray(steps) || !steps.length) return steps;
   const s = String(s0 || "");
+  if (/マナゾーンにあるカード[とを]同じ文明を持つ/.test(s)) steps = steps.map((x) => (x.k === "pick" && x.from === "hyper" && x.f && !x.f.civMana ? { ...x, f: { ...x.f, civMana: true } } : x)); // モルトLEGEND など：マナゾーンにない文明のウエポンも出せた
+  { // 「残りを1枚ずつ、マナゾーン、墓地、このクリーチャーの下に置く」：最後の場所にまとめて置いていた（クエーサー・ラブエクスパンジョン、BEN-K1000、電脳の女王 アリス）
+    const m = s.match(/残りを1枚ずつ、?([^。]+?)に置く/), i = steps.findIndex((x) => x.k === "rest");
+    if (m && i >= 0 && !steps[i].markCost) {
+      const ZG = { マナゾーン: ["mana"], 墓地: ["grave"], 手札: ["hand"], 山札の上: ["deck"], 山札の下: ["deck", true] };
+      const ps = m[1].split(/、|と/).map((x) => x.trim()).filter(Boolean);
+      if (ps.length > 1 && ps.slice(0, -1).every((p) => ZG[p])) steps = [...steps.slice(0, i), ...ps.slice(0, -1).map((p) => ({ k: "pick", from: "look", n: 1, upTo: false, may: false, to: ZG[p][0], bottom: !!ZG[p][1], tap: false, f: {}, cond: `${p}に置くカード（残りは${ps[ps.length - 1]}）` })), ...steps.slice(i)];
+    }
+  }
+  if (/^それが呪文なら、自分はコストを支払わずに唱えてもよい/.test(s) && steps.length === 1 && steps[0].k === "pick" && steps[0].from === "look") steps = [{ k: "fxc7", op: "ocastg", n: 1, selOnly: true, text: "超次元ゾーンに置いた相手のカードが呪文なら、コストを支払わずに唱えてもよい" }, { k: "fxc7", op: "gaHyGrave", text: "唱えた呪文を持ち主の墓地に置く" }]; // 模倣の炎 ボルメテウス・エコー（前は見ている自分のカードから選ぼうとして何も出なかった）
+  if (/(?:このクリーチャー|このタマシード|そのタマシード)から進化できる/.test(s)) steps = evoOkGA(s, steps);
   const dn = /名前が異なる|異なる名前|名前の異なる/;
   steps = steps.map((x) => (x.k === "pick" && (dn.test(s) || dn.test(x.cond || "")) && (x.n > 1 || x.dynN) && !x.difName && !(x.f && x.f.difName) && !x.onlyMoved ? { ...x, difName: true } : x)); // 最高にして彩光なる再興・アセビ＝アンドロメダ
   if (/山札の上から\d+枚まで、?(?:タップして|裏向きで)/.test(s)) steps = steps.map((x) => (x.k === "top" && !x.upTo ? { ...x, upTo: true } : x)); // 野生への回帰：「3枚まで」
@@ -68,6 +105,15 @@ export function sentGA(s0) {
         return null;
     }
   }
+  // 「〜を1枚、自分の墓地から、自分の、NEOクリーチャーまたは進化クリーチャーの下に置く」（ピットアウト・時空の庭園）：前はこのカード自身の下に置こうとしていた
+  if ((m = s.match(/^(?:その後、)?([^。、]+?)を1(?:枚|体)、自分の(墓地|マナゾーン|手札)から、?自分の、?(進化クリーチャー|NEOクリーチャーまたは進化クリーチャー|NEOクリーチャー)(?:1体)?の下に置(く|いてもよい)$/))) {
+    const may = m[4] !== "く", from = { 墓地: "grave", マナゾーン: "mana", 手札: "hand" }[m[2]], w = m[1];
+    const any = [...(/進化/.test(m[3]) ? [{ type: "進化" }] : []), ...(/NEO/.test(m[3]) ? [{ word: "NEO" }] : [])];
+    return [
+      { k: "pick", from: "battle", n: 1, upTo: false, may, to: "sel", f: { type: "クリーチャー", any }, cond: `下にカードを置く${m[3]}` },
+      { k: "pick", from, n: 1, upTo: false, may, ifPrev: true, to: "under", hostMoved: true, f: w === "カード" ? {} : parseFilter(w), cond: w },
+    ];
+  }
   // 桜龍パーフェクト・スターズ：前は手順はあったが、何も起きなかった
   if (/^次の自分のターンのはじめまで、このクリーチャーはそのクリーチャーになる$/.test(s)) return [{ k: "become", until: "mystart", mv: true, text: "次の自分のターンのはじめまで、このクリーチャーは、超次元ゾーンに置いたクリーチャーになる" }];
   return null;
@@ -80,6 +126,11 @@ export function gaRun(x, api) {
     case "gaCrossEach": { // バザガベルグ・閃光・ドラゴン：選んだクロスギアを1枚ずつ、別々のクリーチャーにもクロスできる（公式Q&A 48742）
       const gs = ((api.cur && api.cur.moved) || []).filter((g) => s0.z.battle.includes(g));
       return api.insert(gs.map((g) => ({ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "crossmoved", gear: g, f: { type: "クリーチャー" }, cond: `《${s0.cards[g].n}》をクロスするクリーチャー` })));
+    }
+    case "gaHyGrave": { // 唱えた相手の呪文を、相手の超次元ゾーンから墓地へ
+      const nm = api.cur && api.cur.ocastName;
+      if (!nm || !api.vs) return [];
+      return api.insert([{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", text: `唱えた《${nm}》を持ち主の墓地に置く`, steps: [{ k: "pick", from: "hyper", n: 1, upTo: false, may: false, to: "grave", f: { name: nm }, cond: `唱えられた《${nm}》` }] }]);
     }
     default:
       return null;
