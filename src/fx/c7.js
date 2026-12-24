@@ -4,7 +4,7 @@
 // fxc7Run：{ k: "fxc7", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
 // fxc7Recv：対戦で、相手のカードの効果を受ける側で動かす（SoloPlay.jsx の vsApply から呼ぶ。special: "c7"）
 //   相手のカードを選ぶ効果のうち、「その持ち主が〜する」もの（山札をめくる・上か下かを選ぶなど）は、選ばれた側の画面で処理する
-import { faRun, faAnsRecv, deckAtRecv } from "./fa.js"; // 全カード点検 fa
+import { faRun, faAnsRecv, deckAtRecv, faShowRecv, faDiscRecv } from "./fa.js"; // 全カード点検 fa
 import { parseFace } from "../effects.js";
 import { normC8, extra_c8 } from "./c8.js";
 
@@ -902,6 +902,8 @@ export function fxc7Recv(m, api) {
   const fl = (t) => api.flash(`${by}の効果：${t}`, 4000);
   switch (m.rop) {
     case "fadeckat": deckAtRecv(m, api, ids[0], by); return []; // 全カード点検 fa：終葬 5.S.D.
+    case "fashow": faShowRecv(m); return [];
+    case "fadisc": faDiscRecv(m, api, by); return [];
     case "faans": faAnsRecv(m); return []; // 全カード点検 fa：相手が選んだ答え
     case "flipup": {
       const tg = ids.filter((id) => s0.z.shield.includes(id) && s0.cards[id].up === false);

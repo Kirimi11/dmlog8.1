@@ -1,10 +1,12 @@
 // 全カード点検 fa（12-24）のテスト（node tools/fa-test.mjs）
 import fs from "node:fs";
-import { condOkFa, civMatchFa, splitsFa, faRun, faAnsRecv, faAnsTake, hyperCastFa, manaAllFa, selfCostFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa } from "../src/fx/fa.js";
+import { condOkFa, civMatchFa, splitsFa, faRun, faAnsRecv, faAnsTake, hyperCastFa, manaAllFa, selfCostFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa, faShowRecv } from "../src/fx/fa.js";
 import { s1Watchers } from "../src/fx/s1.js";
+import { godLinkA16 } from "../src/fx/a16.js";
+import { s4BreakTo } from "../src/fx/s4.js";
 import { s5Watchers } from "../src/fx/s5.js";
 import { altCostE, selfStrigCond } from "../src/fx/e.js";
-import { effectsOf, selfShieldWatchers, parseIf, exlLeaveSteps, parseBody } from "../src/effects.js";
+import { effectsOf, selfShieldWatchers, parseIf, exlLeaveSteps, parseBody, matchFilter } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -97,6 +99,21 @@ ok(st("ジョジョジョ・マキシマム", "spell")[1].dynPow.b === 1 && st("
 { const g = [{ id: "g1" }]; const sent = []; const api = { vs: true, isCreature: () => true, s0: { z: { grave: ["a", "b", "c"] }, cards: { a: { n: "A", c: {} }, b: { n: "B", c: {} }, c: { n: "C", c: {} } } }, insert: (x) => { sent.push(x); return []; } }; void g;
   faRun({ op: "faJean" }, api, () => {}); faAnsRecv({ ans: 2 }); faRun(sent[0][1], api, () => {}); faAnsRecv({ ans: 1 }); faRun(sent[1][1], api, () => {}); ok(J(sent[2][0].only) === '["b","c"]', "【問3】ジーン：相手が2体選ぶ"); 
   faRun({ op: "faJean" }, api, () => {}); faAnsRecv({ ans: 0 }); faRun(sent[3][1], api, () => {}); ok(sent[4][0].k === "draw", "【問3】ジーン：選ばなければ2枚引く"); }
+
+// ---- A1-05 ----
+ok(st("爆熱 キラー・ドライブ", "spell")[0].alt.n === 2, "爆熱：多色クリーチャーがある場合は両方");
+ok(godLinkA16(F("爆裂右神ストロークス")).length === 1 && godLinkA16(F("夢幻左神スクエア・プッシャー")).length === 1, "ゴッドとリンクした時も");
+{ const s = st("紺碧術者 フューチャー", "attack"); ok(s[1].from === "grave" && s[1].onlyMoved, "フューチャー：墓地に置いた呪文"); }
+ok(st("希望の絆 鬼修羅", "creature")[1].options[0].steps[0].f.vicOr === 10, "鬼修羅：VICかコスト10以上");
+ok(st("天運ゼニスクラッチ", "spell")[2].to === "cast", "ゼニスクラッチ：召喚");
+{ const s = st("独走状態！鬼無双・カイザー「真剣」", "attack"); ok(s[1].kws[0] === "ブロックされない" && tmpKwFa([{ id: 1, kws: s[2].kws }], 1, /シールドをブレイクする時/).length === 1 && s4BreakTo({ e: s[2].kws[0] + "。" }).to === "grave", "鬼無双：ブロックされず、シールドは墓地へ"); }
+ok(tmpKwFa([{ id: 1, kws: st("超次元パワード・ホール", "spell")[1].kws }], 1, /^このクリーチャーは、?パワー(\d+)以下のクリーチャーにブロックされない$/)[0][1] === "3000", "パワード・ホール：パワー3000以下にブロックされない");
+ok(st("大勇者「銀河の誘発」", "creature")[0].f.faUlt && matchFilter({ faUlt: true }, { t: "進化クリーチャー", e: "究極進化：進化ドラゴン1体の上に置く。" }) && !matchFilter({ faUlt: true }, F("大勇者「銀河の誘発」")), "銀河の誘発：究極進化だけ");
+ok(st("ファイナル・ドッペル", "attack")[0].f.soul.length === 6, "ファイナル・ドッペル：同じソウル");
+ok(st("超次元ごっつぁん・ホール", "spell").length === 1, "ごっつぁん・ホール：唱えた時には使わない行");
+ok(st("スーパーハッカー サイバー・クーン", "creature")[0].exact && st("超竜G・紫電・ドラゴン", "attack")[0].exact, "ちょうど3つ選んだ時だけ");
+{ const sent = []; const api = { vs: true, cur: { moved: ["a"] }, s0: { z: { hand: ["a"] }, cards: { a: { n: "A", c: {} } } }, insert: (x) => { sent.push(x); return []; } }; let out = null;
+  faRun({ op: "faShow" }, api, (r, e) => (out = [r, e])); faShowRecv(out[1]); faRun({ op: "faKita" }, api, () => {}); ok(out[0] === "fashow" && sent[0][0].options[0].steps[0].id === "a", "キタロウ：見せた手札から自分が選ぶ"); }
 
 console.log(ng ? `NG ${ng}件` : "OK fa-test");
 if (ng) process.exit(1);

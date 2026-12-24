@@ -71,11 +71,20 @@ export function normFa(t0) {
   t = t.replace(/(次の自分のターンのはじめまで)、そのクリーチャーのパワーを\+(\d+)し、相手のクリーチャーが攻撃する(?:なら|時)、可能ならそのクリーチャーを攻撃する。/g, "$1、そのクリーチャーのパワーを+$2する。$1、相手のクリーチャーが攻撃する時、可能ならそのクリーチャーを攻撃する。");
   // 「A。（条件）あれば、かわりにB。」：前はAもして、Bは「相手に頼む」になっていた → 条件を満たせばB、満たさなければA
   t = t.replace(/(^|[\n▶►]|時、)(相手の[^。\n]{1,60}?(?:破壊する|戻す|置く))。((?:自分の|バトルゾーンに自分の)[^。、\n]{1,40}?)があれば、かわりに(相手の[^。\n]{1,60}。)/g, "$1$3がなければ、$2。$3があれば、$4");
-  if (/アンタップされている|数える。|それぞれ1体|または|種族に|カードをすべてアンタップ|相手の[^、。]+は攻撃できない|可能であれば|相手がそうしたら|各相手|ドラゴン・エレメント|サソリス|選ばれたクリーチャー|から墓地に置き|出したのが|1つをブレイク|火か闇の呪文|バトルさせる|山札から1枚目|同じ文明を持つ|裏向きにし|シビルカウント|1体は|自身のマナゾーン|最大マナ|5\.S|終わりにアンタップ|山札に加えて|可能ならクリーチャー|能力がトリガー|パワーの合計が|ジ・アンサー|束に分ける|ターンの終わりに|攻撃でなければ|次の攻撃の終わり|それが呪文なら|このクリーチャーが攻撃する時、好きな|見せなかった|横向きに刺す/.test(t)) t = normFaCards(t);
+  if (/がある場合は|墓地に置く。それが|VICを持つ|ブロックされ|究極進化|・ソウル|バトルに勝った時、そのクリーチャーをアンタップしてもよい|アンタップされている|数える。|それぞれ1体|または|種族に|カードをすべてアンタップ|相手の[^、。]+は攻撃できない|可能であれば|相手がそうしたら|各相手|ドラゴン・エレメント|サソリス|選ばれたクリーチャー|から墓地に置き|出したのが|1つをブレイク|火か闇の呪文|バトルさせる|山札から1枚目|同じ文明を持つ|裏向きにし|シビルカウント|1体は|自身のマナゾーン|最大マナ|5\.S|終わりにアンタップ|山札に加えて|可能ならクリーチャー|能力がトリガー|パワーの合計が|ジ・アンサー|束に分ける|ターンの終わりに|攻撃でなければ|次の攻撃の終わり|それが呪文なら|このクリーチャーが攻撃する時、好きな|見せなかった|横向きに刺す/.test(t)) t = normFaCards(t);
   return t;
 }
 // 決まったカードの言い回し（前は「手で処理」「相手に頼む」・条件の読み落としになっていたもの）
 function normFaCards(t) {
+  t = t.replace(/(自分の[^、。]{1,16}?(?:カード|クリーチャー))がある場合は、(両方を選んでもよい)/g, "$1があれば、$2"); // 爆熱 キラー・ドライブ など
+  t = t.replace(/(自分の山札の上から1枚目を墓地に置く。それが呪文)であれば、(コストを支払わずに唱えてもよい。)/g, "$1なら、墓地から$2"); // 紺碧術者 フューチャー
+  t = t.replace(/VICを持つクリーチャーを1体、またはコスト10以上のクリーチャーを1体、自分の手札から出す。/g, "【FAVIC】。"); // 希望の絆 鬼修羅
+  t = t.replace(/(このターン、このクリーチャーは)ブロックされず、(このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに)自身の(墓地に置く)。/g, "$1ブロックされない。このターン、このクリーチャーに「$2持ち主の$3」を与える。"); // 鬼無双・カイザー「真剣」
+  t = t.replace(/(?:このターン|このターンの終わりまで)、(?:バトルゾーンにある)?自分のクリーチャーすべてのパワーは\+(\d+)され、(パワー\d+以下のクリーチャーにブロックされない)。/g, "このターン、自分のクリーチャーすべてのパワーを+$1する。このターン、自分のクリーチャーすべてに「このクリーチャーは、$2」を与える。"); // 超次元パワード・ホール
+  t = t.replace(/その中から究極進化クリーチャーまたは究極進化MAXクリーチャーを好きな組み合わせで2体まで選び、/g, "その中から進化クリーチャーを2体まで選び、【FAULT】"); // 大勇者「銀河の誘発」
+  if (/(?:^|\n)\s*[HMEKWB]・ソウル/.test(t)) { const sl = [...new Set([...t.matchAll(/(?:^|\n)\s*([HMEKWB])・ソウル/g)].map((x) => x[1]))].join(""); t = t.replace(/このクリーチャーと同じソウルをひとつでも持つクリーチャーを(\d+)体、自分の手札から/g, `【SL-${sl}】クリーチャーを$1体、自分の手札から`); } // ファイナル・ドッペル
+  t = t.replace(/その(?:クリーチャー)がこのターン、はじめてバトルに勝った時、そのクリーチャーをアンタップしてもよい。/g, "【FAWIN1】。"); // 獣達の輪舞
+  t = t.replace(/このターン、そのクリーチャーがバトルに勝った時、そのクリーチャーをアンタップしてもよい。/g, "【FAWIN1】。");
   t = t.replace(/アンタップされている/g, "アンタップしている"); // 凶器の雨・ザ・ストロング・ブレスなど（「タップされている」と読んでいた）
   t = t.replace(/自分のクリーチャーを数える。このターン、自分のクリーチャー1体はその数のシールドを追加でブレイクし、そのクリーチャーの攻撃中、相手は呪文を唱えられない。/g, "自分のクリーチャーを1体選ぶ。【FAJOJO】。"); // ジョジョジョ・マキシマム
   t = t.replace(/コスト1のクリーチャー、コスト2のクリーチャー、コスト3のクリーチャーをそれぞれ1体、自分の墓地から(?:バトルゾーンに)?出す。/g, "コスト1のクリーチャーを1体、自分の墓地から出す。コスト2のクリーチャーを1体、自分の墓地から出す。コスト3のクリーチャーを1体、自分の墓地から出す。"); // ウノドス・トレス
@@ -176,6 +185,8 @@ function markFa(s) {
   if ((m = s.match(/^【FADECKAT:(\d+)】$/))) return [oa({ to: "none", special: "c7", rop: "fadeckat", pos: m[1] - 1, text: `相手のクリーチャーを1体選び、持ち主の山札の上から${m[1]}枚目に横向きに刺す` })];
   if (/^【FADBL】$/.test(s)) return [{ k: "fxc7", op: "faDbl", text: "このターン、次に出る自分のクリーチャーの「出た時」の能力は2度トリガーする" }];
   if (/^【FARAND】$/.test(s)) return [{ k: "all", from: "look", to: "hand", bottom: false, tap: false, may: false, f: { civ: ["水"], any: [{ word: "侵略者" }, { word: "???" }, { word: "ジ・アンサー" }] }, cond: "水の、侵略者・???・ジ・アンサー" }, { k: "rest", to: "deck", bottom: true, shuffle: true }];
+  if (/^【FAVIC】$/.test(s)) return [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", vicOr: 10 }, cond: "VICを持つクリーチャー、またはコスト10以上のクリーチャー", text: "VICを持つクリーチャー、またはコスト10以上のクリーチャーを1体、自分の手札から出す" }];
+  if (/^【FAWIN1】$/.test(s)) return [{ k: "fxa", op: "a4tw", on: "bwin", who: "moved", f: null, steps: [{ k: "fxc7", op: "faWin1", atk: true, text: "はじめてバトルに勝ったので、アンタップしてもよい" }], text: "このターン、そのクリーチャーがはじめてバトルに勝った時：アンタップしてもよい" }];
   if (/^【FAJOJO】$/.test(s)) return [{ k: "grant", target: "last", f: null, until: "turn", text: "このターン、そのクリーチャーは自分のクリーチャー1体につきシールドをさらに1つブレイクする", power: 0, kws: [], bplus: 0, dynPow: { per: { zone: "battle", f: { type: "クリーチャー" } }, n: 0, b: 1 } }, { k: "grant", target: "last", f: null, until: "turn", text: "このターン、このクリーチャーの攻撃中、相手は呪文を唱えられない", power: 0, kws: ["このクリーチャーの攻撃中、相手は呪文を唱えられない"], bplus: 0 }];
   if ((m = s.match(/^【FARACE:(.+)】$/))) return [{ k: "raceadd", race: m[1], until: "turn", moved: true, text: `このターン、そのクリーチャーの種族に${m[1]}を追加する` }];
   if (/^【FAGLEN】$/.test(s)) { const p = (n, f, cond) => ({ k: "pick", from: "hyper", n, upTo: n > 1, may: false, to: "battle", bottom: false, tap: false, f, cond }); return [{ k: "modes", n: 1, text: "どちらかを選ぶ", options: [{ text: "コスト3以下のドラグハート・フォートレスを2枚まで出す", steps: [p(2, { max: 3, word: "ドラグハート・フォートレス" }, "コスト3以下のドラグハート・フォートレス")] }, { text: "コスト5以下の火のドラグハートを1枚出す", steps: [p(1, { max: 5, civ: ["火"], word: "ドラグハート" }, "コスト5以下の火のドラグハート")] }] }]; }
@@ -191,6 +202,9 @@ export function postFa(s0, steps) {
   if (/残りを(?:すべて)?裏向き(?:のまま|にして)、?(?:タップして)?(?:自分の)?マナゾーンに置/.test(s)) steps = steps.map((x) => (x.k === "rest" && x.to === "mana" ? { ...x, down: true } : x)); // 「戦鬼」の頂天 ベートーベン
   if (/山札の上から\d+枚(?:目)?を、?裏向き(?:のまま|にして|で)[^。]{0,12}マナゾーンに置/.test(s)) steps = steps.map((x) => (x.k === "top" && x.to === "mana" && !x.down ? { ...x, up: false, down: true } : x));
   if (/下(?:に重ねた|にある)カードを1枚見ないで選び/.test(s)) steps = steps.map((x) => (x.k === "pick" && x.from === "under" ? { ...x, rnd: true } : x)); // ガチャレンジ ガチャロボ
+  if (/【FAULT】/.test(s)) steps = steps.map((x) => (x.k === "pick" ? { ...x, f: { type: "クリーチャー", faUlt: true }, cond: "究極進化クリーチャー" } : x)); // 大勇者「銀河の誘発」
+  if (/コストを支払わずに召喚してもよい/.test(s)) steps = steps.map((x) => (x.k === "pick" && x.from === "look" && x.to === "battle" && /^それが[^。]+なら/.test(s) ? { ...x, to: "cast" } : x)); // 天運ゼニスクラッチ：召喚（「召喚によって出た時」も使える）
+  if (/^相手は自身の手札から2枚|^【KITAROU】/.test(s)) steps = [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hand", n: 2, upTo: false, may: false, to: "sel", f: {}, cond: "見せる手札2枚" }, { k: "fxc7", op: "faShow", text: "選んだ手札を相手に見せる" }], text: "相手の画面で相手が、手札から2枚を選んで見せる" }, { k: "fxc7", op: "faKita", text: "見せた2枚のうち1枚を選び、捨てさせる" }]; // 呪いのシカバネ・キタロウ
   if (/この呪文を自分の手札から唱えた後、.*超次元ゾーンに置/.test(s)) steps = steps.map((x) => (x.k === "spellto" ? { ...x, handOnly: true } : x)); // フューチャー・スクラッパー
   return steps;
 }
@@ -201,8 +215,13 @@ export function dlyNoTrigFa(steps) {
 }
 
 // 「このクリーチャーが相手プレイヤーを攻撃する時、A。その後、B」（ボウダン＝ロウ・エルボロム）：前はAだけに条件がかかり、クリーチャーを攻撃してもBが働いた → 全部にかける
+// 「〜をN体（2体以上）破壊してもよい。そうしたら」：ちょうどN体か、しないか（手札を捨てる分は jagaistExact）。サイバー・クーン、スタジェム など
+export function exactFa(steps) {
+  if (!Array.isArray(steps)) return steps;
+  return steps.map((x, i) => (x && x.k === "pick" && x.may && !x.upTo && !x.exact && x.n >= 2 && x.n < 99 && !x.dynN && !x.nMoved && ["battle", "under", "mana", "grave", "shield"].includes(x.from) && steps[i + 1] && steps[i + 1].ifPrev ? { ...x, exact: true } : x));
+}
 export function gateFa(text, steps0) {
-  const steps = oppPickFa(text, dlyNoTrigFa(steps0));
+  const steps = exactFa(oppPickFa(text, dlyNoTrigFa(steps0)));
   if (!Array.isArray(steps) || steps.length < 3 || !steps[0] || steps[0].k !== "if" || !steps[0].c || !steps[0].c.atkTgt || !/^このクリーチャーが(?:相手プレイヤー|クリーチャー)を攻撃しているなら、/.test(String(text || "").trim())) return steps;
   const g = steps[0].g;
   return steps.map((x, i) => (!i || x.ig === g || x.og != null ? x : x.ig == null ? { ...x, ig: g } : { ...x, og: g }));
@@ -388,6 +407,27 @@ export function faRun(x, api, send) {
       const b = faAnsTake();
       return pick2(api, [x.one, b != null ? b : (x.rest || [])[0]].filter((id) => id != null && s0.z.grave.includes(id)));
     }
+    case "faWin1": { // このターンはじめてバトルに勝った時だけ
+      const id = x.src;
+      if (!s0.z.battle.includes(id) || s0.cards[id].faW1 === s0.turn) return [];
+      api.change("", (s) => void (s.cards[id] = { ...s.cards[id], faW1: s.turn }));
+      return api.insert([{ k: "tapself", tap: false, may: true, src: id }]);
+    }
+    case "faShow": { // 選んだ手札（2枚まで）の名前を相手に知らせる
+      const ids = ((api.cur && api.cur.moved) || []).filter((id) => s0.z.hand.includes(id));
+      send("fashow", { list: ids.map((id) => ({ id, n: s0.cards[id].n })) }, "選んだ手札を見せる");
+      return [];
+    }
+    case "faKita": {
+      const L = Array.isArray(ANS.list) ? ANS.list : [];
+      ANS.list = null;
+      if (!api.vs) return api.insert([{ k: "oact", who: "me", zone: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "手札", text: "相手が見せた2枚のうち1枚を捨てさせる" }]);
+      if (!L.length) return [];
+      return api.insert([{ k: "modes", n: 1, text: "相手が見せた手札から、捨てさせる1枚を選ぶ", options: L.map((q) => ({ text: `《${q.n}》を捨てさせる`, steps: [{ k: "fxc7", op: "faDisc", id: q.id, text: `《${q.n}》を捨てさせる` }] })) }]);
+    }
+    case "faDisc":
+      send("fadisc", { id: x.id }, "選んだ手札を捨てさせる");
+      return [];
     case "faSplit": { // ドンドン選べナウ：相手が2つの束に分け、自分がどちらを手札に加えるか選ぶ
       const L = s0.z.look.slice();
       ANS.v = null;
@@ -430,6 +470,13 @@ export function deckAtRecv(m, api, id, by) {
   return [];
 }
 // 相手の答え（fxc7Recv の rop faans）：番号 → カードの id（faAsk の時）
+// 見せた手札（キタロウ）：名前を受け取る ／ 選ばれた手札を捨てる
+export const faShowRecv = (m) => void (ANS.list = Array.isArray(m.list) ? m.list : []);
+export function faDiscRecv(m, api, by) {
+  const s0 = api.s0;
+  if (!s0.z.hand.includes(m.id)) return api.flash(`${by}：捨てるカードがありませんでした`, 3000);
+  api.queue([api.mkEff(m.id, m.by || "相手の効果", [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", bottom: false, tap: false, f: {}, only: [m.id], cond: `${nmF(s0, m.id)}（相手が選んだ1枚を捨てる）` }], "oppfx")]);
+}
 export function faAnsRecv(m) { ANS.v = Array.isArray(ANS.ids) ? ANS.ids[m.ans] ?? null : m.ans; }
 
 const nk = (t) => String(t || "").normalize("NFKC");
@@ -450,7 +497,7 @@ export function hyperCastFa(card) {
 // 唱えた時の効果ではない行（きっかけの行）：呪文の手順に入れない
 export function spellSkipFa(l) {
   const t = nk(l);
-  return /^相手のクリーチャーが自分を攻撃する時、.+?、この呪文をコストを支払わずに唱えてもよい。?$/.test(t) /* ジョギライド・ファイナルフィーバー */ || /^相手のターンの(?:はじめ|終わり)に、このカードが自分のシールドゾーンに表向きであり/.test(t) /* 裁キノ聖堂 ル・キャッソー */;
+  return /^相手のクリーチャーが攻撃する時、.*このカードを自分の手札から捨ててもよい/.test(t) /* 超次元ごっつぁん・ホール */ || /^相手のクリーチャーが自分を攻撃する時、.+?、この呪文をコストを支払わずに唱えてもよい。?$/.test(t) /* ジョギライド・ファイナルフィーバー */ || /^相手のターンの(?:はじめ|終わり)に、このカードが自分のシールドゾーンに表向きであり/.test(t) /* 裁キノ聖堂 ル・キャッソー */;
 }
 // 「相手のクリーチャーが自分を攻撃する時、(条件)、この呪文をコストを支払わずに唱えてもよい」（ジョギライド・ファイナルフィーバー）→ { cond, text }
 export function oppAtkCastFa(card) {
@@ -494,3 +541,8 @@ export function lastShieldFa(s0, parse) {
     return steps.length && !steps.some((y) => y.k === "manual") ? [{ src: b, name: c.n, steps: steps.map((y) => ({ ...y, src: b })) }] : [];
   });
 }
+
+// 究極進化・究極進化MAX のクリーチャーか（大勇者「銀河の誘発」）
+export const isUltFa = (c) => /(?:^|\n)\s*[■●]?\s*究極進化/.test(nk(c && c.e));
+// 効果で得た「シールドをブレイクする時、手札に加えるかわりに〜」（鬼無双・カイザー「真剣」）・「パワーN以下のクリーチャーにブロックされない」（超次元パワード・ホール）
+export const tmpKwFa = (tmp, id, rx) => (tmp || []).filter((t) => t && t.id === id).flatMap((t) => t.kws || []).map((k) => nk(k).match(rx)).filter(Boolean);
