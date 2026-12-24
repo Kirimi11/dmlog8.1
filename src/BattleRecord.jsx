@@ -1660,7 +1660,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {

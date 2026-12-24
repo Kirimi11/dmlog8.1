@@ -115,7 +115,7 @@ export function DemoList({ P, keys }) {
 }
 
 // CPUのデッキの理解
-export function DeckView({ P, rows, seqs, keys, cards, cardAttr, meKeys }) {
+export function DeckView({ P, rows, seqs, keys, cards, cardAttr, meKeys, db = null }) {
   useCpuChat();
   const [, setN] = useState(0);
   const [openN, setOpenN] = useState("");
@@ -136,7 +136,7 @@ export function DeckView({ P, rows, seqs, keys, cards, cardAttr, meKeys }) {
       <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUが自分のデッキをどう考えているかです。役わりや動き方はタップで直せます。直した所は、自動の分析より先に効きます。</div>
       <div style={{ ...box(P), whiteSpace: "pre-wrap" }}>{deckPlanText(du)}</div>
       <Head P={P}>CPUへの動き方（このデッキを使う時）</Head>
-      <CpuDeckTeach P={P} names={names} attr={cardAttr} compact />
+      <CpuDeckTeach P={P} names={names} attr={cardAttr} db={db} compact />
       <Head P={P}>デッキの動き方{du.type !== du.autoType ? "（直した）" : ""}</Head>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         {DTYPES.map((t) => (
