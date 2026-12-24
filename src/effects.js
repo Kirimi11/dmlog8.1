@@ -1,5 +1,5 @@
 import { rwRuleP1 } from "./fx/p1.js"; // 中途半端の点検 1
-import { outZoneGC, leaveSkipGC, hyperFGC, ordIfGC, normGC, shuuGC, fixEnterGC, stepGC, atkItGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
+import { outZoneGC, leaveSkipGC, hyperFGC, ordIfGC, normGC, shuuGC, fixEnterGC, stepGC, atkItGC, filterGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
 import { evoCondFC, redFC, reducersFC, ASK_FC_RX, fcText, bodyFC, condFC, sentFC, filterFC, mergeS3FC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
@@ -1138,7 +1138,7 @@ const num = (s) => {
 
 // 「コスト5以下の呪文」「光のクリーチャー」「《ボルシャック・ドラゴン》」「ドラゴン」などの条件
 export function parseFilter(phrase) {
-  if (/ゴッド・ノヴァ ?OMG/.test(phrase || "")) return { ...parseFilter(phrase.replace(/ゴッド・ノヴァ ?OMG/g, "ゴッド・ノヴァ")), omg: true }; // 全カード点検 gc：「ゴッド・ノヴァ」とは別の種族
+  { const y = filterGC(phrase, parseFilter); if (y) return y; } // 全カード点検 gc
   { const y = filterFC(phrase); if (y) return y; } // 全カード点検（src/fx/fc.js）
   { const y = filterFa(phrase, parseFilter); if (y) return y; } // 全カード点検 fa：「〜、または名前に《X》とあるカード」
   { const sm = String(phrase || "").match(/【SL-([A-Z]+)】/); if (sm) { const g = parseFilter(String(phrase).replace(sm[0], "").replace(/^の/, "")); return { ...g, soul: [...sm[1]] }; } } // ソウル（matchFilter で「X・ソウル」の行を見る）

@@ -4,7 +4,7 @@ import { s4Repl } from "../src/fx/s4.js";
 import { eqAtkWatchers } from "../src/fx/a2.js";
 import { s1Watchers, s1Hits } from "../src/fx/s1.js";
 import { s5Watchers } from "../src/fx/s5.js";
-import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC, castHandGC, anyDesGC, selThatGC } from "../src/fx/gc.js";
+import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC, castHandGC, anyDesGC, selThatGC, batRoleNgGC } from "../src/fx/gc.js";
 import { oppEnterC4 } from "../src/fx/c4.js";
 import { magnumHits } from "../src/fx/magnum.js";
 import { findCard } from "./cpu-cards.mjs";
@@ -75,6 +75,13 @@ ok(st("死皇帝ベルセバ", "oppenter").length === 1, "ベルセバ：1回だ
 { const o = st("ガラティア・ドラグーン", "block")[0].options[1].steps[0]; ok(o.k === "oact" && o.f.oppAtkr && o.power === -2000, "ガラティア：ブロックされたクリーチャー"); }
 ok(st("時空の嵐ストームXX", "start").find((x) => x.k === "pick").exact, "ストームXX：ちょうど5枚");
 ok(s1Watchers(C("時空の脅威スヴァ"))[0].steps[0].c.gc.k === "linkN", "スヴァ：リンク");
+// ---- C2-08 ----
+{ const ev = s1Watchers(C("海王龍聖ラスト・アヴァタール")).map((d) => d.ev).sort().join(); ok(ev === "oshput,shput", "ラスト・アヴァタール：両方のシールド " + ev); }
+ok(st("轟撃兵フレンディオス", "oppenter").length === 1 && enterWatchers(C("轟撃兵フレンディオス")).length === 1 && oppEnterC4(C("鎧亜の剣邪ミストジアス"))[0].multi, "他のクリーチャーが出た時：相手も");
+ok(!s5Watchers(C("鬼面超人エル・アンドレ"))[0].steps[0].f.word, "エル・アンドレ：自分のクリーチャー");
+ok(st("火之鳥ペリュトン", "destroy")[0].wasU, "ペリュトン：下にあったカード");
+ok(batRoleNgGC(C("パナオン"), "atk") && !batRoleNgGC(C("パナオン"), "blk") && batRoleNgGC(C("バイバイ・アメーバ"), "blk") && !batRoleNgGC(C("バイバイ・アメーバ"), "atkd"), "ブロックする時・攻撃された時のバトルの後");
+{ const f = leaveWatchers(C("魔光大帝ネロ・グリフィス"))[0].steps[0].f; ok(f.anyF && !matchFilter(f, C("歓喜の歌")) && !f.loose, "ネロ・グリフィス"); }
 void s1Hits;
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);
