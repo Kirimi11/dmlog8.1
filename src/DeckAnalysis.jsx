@@ -368,7 +368,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column" }}>
       {/* 12-24：横向きのスマホで対戦している間は、この帯を隠して盤面を広くする（閉じるボタンは盤面の左上に出る） */}
-      <div style={{ display: short && vsOn && tab === "solo" ? "none" : "flex", alignItems: "center", gap: 8, padding: short ? "calc(env(safe-area-inset-top, 0px) + 2px) 12px 0" : "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
+      <div style={{ display: short && vsOn && tab === "solo" ? "none" : "flex", alignItems: "center", gap: 8, padding: short ? "calc(env(safe-area-inset-top, 0px) + 2px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px))" : "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
         <b style={{ flex: short ? "0 1 auto" : 1, maxWidth: short ? "32%" : "none", fontSize: short ? 13.5 : 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${title}` : title}</b>
         {short && <div style={{ display: vsOn ? "none" : "flex", flex: 1, minWidth: 0 }}>{tabs}</div>}
         {short && vsOn && <span style={{ flex: 1 }} />}

@@ -43,7 +43,7 @@ globalThis.__shot = opp ? { lab: !!q.lab, vs: { room: q.lab ? "cpu-shot" : "cpu:
 createRoot(document.getElementById("root")).render(
   <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", background: q.duel ? "#0b1226" : "#f4efe4", fontFamily: "sans-serif" }}>
     <div style={{ height: q.head ?? 41, flexShrink: 0, borderBottom: "1px solid #d9cfb8" }} />
-    <div id="sc" style={{ flex: 1, overflowY: "auto", "--dmSL": `${q.sl || 0}px`, "--dmSR": `${q.sr || 0}px` }}>
+    <div id="sc" style={{ flex: 1, overflowY: "auto", "--dmSL": `${q.sl || 0}px`, "--dmSR": `${q.sr || 0}px`, "--dmSB": `${q.sb || 0}px` }}>
     <SoloPlay rows={rows} deckName="t" onZoom={(o) => { window.__zoom = o; }} boot={{ entries: [{ label: "場面", turn: 5, st }], opp }} />
     </div>
   </div>
