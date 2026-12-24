@@ -61,6 +61,25 @@ const mk = (zs, o = {}) => { const cards = {}, z = { battle: [], mana: [], grave
   s.cards[9] = { n: "x", c: {} }; G.fxgbRun({ op: "gbSeal", src: 9, vid: 1 }, api); ok(s.cards[1].seal.length === 1 && s.z.deck.length === 2, "ドキンダムエリア");
   s.cards[5].wasU = [6]; G.fxgbRun({ op: "gbContro", src: 5 }, api); ok(s.z.shield.join() === "5" && s.cards[5].under.join() === "6", "コントロ");
 }
+// B2-03（同じ見つけ方の、ほかの束の分も）
+{
+  const U = (n, cx) => G.untapLineGB(F(n).e, cx);
+  ok(!U("勝利のガイアール・カイザー") && !U("偽りの名 バザガジー・ラゴン") && !U("育ち盛りのホーンα") && !U("武闘将軍 カツキング"), "アンタップしているクリーチャーへの攻撃：いつでもではない");
+  ok(U("スパルタ・ルピア") && U("轟音 ザ・ジェットV"), "アンタップしているクリーチャーを攻撃できる");
+  ok(!U("プロペ・ポルカ", { cond: () => false }) && U("プロペ・ポルカ", { cond: () => true }) && U("肉弾兵ウルティモ", { tr: true }) && !U("肉弾兵ウルティモ") && U("炎舞闘士サピエント・アークGR", { ws: true }) && !U("炎舞闘士サピエント・アーク"), "条件つき");
+  ok(G.condNoBlkGB(F("キューティー・ハート"), () => true) && G.condNoBlkGB(F("奇天烈X グランドダイス"), (t) => /10枚/.test(t)) && !G.condNoBlkGB(F("キューティー・ハート"), () => false), "条件つきのブロックされない");
+  const wat = F("アクア・ハルカス"), gd = { n: "x", t: "クリーチャー", c: ["闇"], r: ["グランド・デビル"], p: "1000", k: "3", e: "" };
+  ok(G.teamNoBlkGB(F("レジェンダリー・バイロン"), wat, false, true) && !G.teamNoBlkGB(F("レジェンダリー・バイロン"), wat, false, false) && G.teamNoBlkGB(F("キング・ノーチラス"), wat, false, false) && G.teamNoBlkGB(F("デモメイト・エリダヌス"), gd, false, true), "まわりに与えるブロックされない");
+  ok(G.untouchGB(F("S級宇宙 νアダムスキー／スペース・ウィズイン"), wat, true) || G.untouchGB(F("S級宇宙 νアダムスキー／スペース・ウィズイン"), F("S級宇宙 νアダムスキー／スペース・ウィズイン"), true), "νアダムスキー");
+}
+{
+  const e = s4Repl(F("身代わり人形トレント"))[0];
+  ok(!e.dest && parseBody(s4CostText(e.cost))[0].k === "self" && !s7Repl(F("身代わり人形トレント")).length && s4Repl(F("ゲイルマッチ・ビートル"))[0].cost && s4Repl(F("優雪妖精バケット・バケコ"))[0].cost, "身代わり：書いてあるカードが動く");
+  ok(s4Repl(F("オブラディ・ホーネット"))[0].dest.to === "mana", "自分自身の行き先はそのまま");
+  const r = reducersOf(F("ノワー・ルピア"))[0];
+  ok(G.redExtraGB(r, 7, 2).red === 2 && G.redExtraGB(r, 5, 1).red === 1 && G.redExtraGB(r, 6, 5).red === 1 && G.redExtraGB({ n: 3, text: "x" }, 5, 1).red === 3, "ノワー・ルピア");
+  ok(G.auraRedGB(F("接続 CS-20")) && staticBuffs(F("“E-闘”ララッタ"))[0].kws.includes("パワーアタッカー+5000"), "CS-20・E-闘");
+}
 //ADD
 console.log(ng ? `NG ${ng}件` : "OK gb-test");
 process.exit(ng ? 1 : 0);

@@ -6,7 +6,7 @@
 // ・s4CipLock(card)   … 「相手のクリーチャーが出て、その能力がトリガーする時、かわりにその能力はトリガーしない」
 // ・s4LoseOnLeave(card)… 「このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける」（ドキンダムX・零龍）
 // ・normS4(t)         … cleanText の言いかえ：「手札から捨てられる時、墓地に置くかわりに出す」→「捨てられた時、墓地から出す」（selfdisc/selfdisco で処理）
-import { costTextGB, s4SkipGB, s4DestGB } from "./gb.js"; // 全カード点検 gb
+import { selfPayGB, costTextGB, s4SkipGB, s4DestGB } from "./gb.js"; // 全カード点検 gb
 import { fcText } from "./fc.js"; // 全カード点検
 import { s4CostFB } from "./fb.js"; // 全カード点検 fb
 import { parseFilter, matchFilter } from "../effects.js";
@@ -103,7 +103,7 @@ export function s4Repl(card) {
     }
     let body = body0.replace(/(?:し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
     if (may) body = body.replace(/て$/, "");
-    const dh = DEST.find(([r]) => r.test(body));
+    const dh = selfPayGB(who, body) ? null : DEST.find(([r]) => r.test(body)); // 全カード点検 gb
     const e = { who, f, other, tapped, ev, civCost, byOpp: label === "龍解O", once: !!once || once1, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
     if (dh) e.dest = { ...dh[1] };
     else {

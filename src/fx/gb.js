@@ -55,6 +55,9 @@ export function lblNoBlkGB(s0, id, ctx = {}) {
   if (has(me, L("SF")) && sfOn(me)) return "all";
   if (has(me, L("WS")) && ctx.ws && ctx.ws(id)) return "all";
   const live = s0.z.battle.map((b) => s0.cards[b]).filter((c) => c && c.up !== false && c.c && !(ctx.sIg && ctx.sIg(c)));
+  if (ctx.cond && condNoBlkGB(me.c, ctx.cond)) return "all";
+  if (live.some((c) => teamNoBlkGB(c.c, me.c, c === me, true) || untouchGB(me.c, c.c, c === me)) || (ctx.opp || []).some((c) => c && teamNoBlkGB(c, me.c, false, false))) return "all";
+  if (live.some((c) => c.cross === id && /(?:^|\n)\s*これをクロスしたクリーチャーは、?「[^」]+」を得、(?:それ|これをクロスしたクリーチャー|そのクリーチャー)よりパワー[がの]小さいクリーチャーにブロックされない/.test(TX(c.c)))) return "small"; // 次元のロード・オブ・レジェンドソード
   if (matchFilter({ word: "サバイバー" }, me.c, "battle") && live.some((c) => has(c, L("SV")))) return "all";
   if (live.some((c) => sfOn(c) && has(c, /(?:^|\n)\s*SF\s*[−\-ー―:]\s*自分のクリーチャーは、?それよりパワーの?が?小さいクリーチャーにブロックされない/))) return "small";
   return null;
@@ -98,6 +101,7 @@ export function normGB(t) {
   t = t.replace(/＜?<?フシギバース[>＞]?\[([^\]()（）]{1,6}[（(]\d+[)）])(?=[（(]自分の)/g, "<フシギバース>[$1]"); // 不筋男（カードの文に「]」が抜けていて、文明が読めなかった）
   t = t.replace(/(^|\n)このクリーチャーに含まれるカード1枚につき、このクリーチャーのパワーを\+(\d+)する。?/g, "$1このクリーチャーのパワーを+$2する。\n$1このクリーチャーの下にあるカード1枚につき、このクリーチャーのパワーを+$2する。"); // 王子（前は枚数にかかわらず+1000だけ）
   t = t.replace(/進化した後、それよりコストが小さい相手のクリーチャーを1体破壊する/g, "相手の、このクリーチャーよりコストが小さいクリーチャーを1体破壊する"); // “罰星怒”ブランド（前は比べるコストが0で、選べなかった）
+  t = t.replace(/「パワー・アタッカー(?=\s*[+＋]\d)/g, "「パワーアタッカー"); // “E-闘”ララッタ
   // 破壊される時に墓地に置くかわりに行き先を選ぶもの：いったん破壊してから、その行き先へ（とまとん・ナッコー・チュリス・サムニダ・リガイト・ホルモン・時空男／コヴ・シディア／コントロ）
   t = t.replace(/(^|\n)このクリーチャーが破壊される時、墓地に置くかわりに、?(?:バトルゾーンにある)?自分の(NEO|進化)クリーチャー(?:1体)?の下に置いてもよい。?/g, "$1このクリーチャーが破壊された時、このクリーチャーを自分の$2クリーチャー1体の下に置いてもよい。");
   t = t.replace(/(^|\n)このクリーチャーが破壊される時、墓地に置くかわりに、表向きのまま、自分のシールド1つの上に置く。?/g, "$1このクリーチャーが破壊された時、自分のシールド1つの上に表向きにして置く。");
@@ -140,8 +144,57 @@ export function fxgbRun(x, api) {
   });
   return [];
 }
+// 「かわりにこのクリーチャーをマナゾーンに置く（山札の下に置く）」：動くのは書いてあるカード自身で、離れるはずのクリーチャーは残る（ゲイルマッチ・ビートル・バケット・バケコ・トレント：前は逆だった）
+export const selfPayGB = (who, body) => who === "ally" && /^このクリーチャーを(?:自分の)?(?:マナゾーン|山札|手札|シールド)/.test(String(body || ""));
+// ノワー・ルピア：コスト6以上ならさらに1少なく。コストは文明の数より少なくならない → { red, floor }
+export function redExtraGB(r, base, civN) {
+  const m = String(r.text || "").match(/コストを(\d+)少なくする。それがコスト(\d+)以上なら、さらに(\d+)少なくする/);
+  if (!m) return { red: r.n };
+  const floor = /文明の数より少なくならない/.test(r.text) ? Math.max(1, civN) : 1;
+  return { red: Math.max(0, Math.min(+m[1] + (base >= +m[2] ? +m[3] : 0), base - floor)), floor };
+}
+// 接続 CS-20：この軽減で使ったオーラは、このクリーチャーに付ける
+export const auraRedGB = (c) => /このようにしてオーラを使った時、それをこのクリーチャーに付ける/.test(TX(c));
 // 相手の場の「すべてのクリーチャーの召喚コストを1少なくする」（フィーバー・ナッツ：前は持ち主の側だけ軽くなった）
 export function oppRedRowsGB(oppCards, mode) {
   if (mode !== "creature") return [];
   return (oppCards || []).filter(Boolean).flatMap((c, i) => { const m = TX(c).match(/(?:^|\n)\s*すべてのクリーチャーの召喚コストを(\d+)少なくする/); return m ? [{ key: `gbo${i}`, type: "toggle", red: +m[1], floor: 1, label: `相手の《${c.n}》：コストを${m[1]}少なく`, note: "強制", on: true }] : []; });
+}
+// カードに書かれた常在の「アンタップしているクリーチャーを攻撃できる」が、いま働いているか（（）の中の説明・「出た時、このターン」・ほかのクリーチャーに与える文は数えない）
+// 前は文のどこかにこの言葉があれば、いつでも攻撃できた（マッハファイターの説明・勝利のガイアール・カイザーなど）
+// ctx：{ cond(text) → true/false/null, ws, tr（ほかのクリーチャーがこのターンにシールドをブレイクした） }
+export function untapLineGB(e, ctx = {}) {
+  for (const l of N(e).replace(/[(（][^()（）]*[)）]/g, "").split("\n")) for (const s0 of l.split("。")) {
+    let s = s0.trim();
+    if (!/(?:アンタップしている|アンタップされている|タップされていない)(?:相手の)?クリーチャーを(?:も)?攻撃でき/.test(s) || /[時際]、|たび、|(?:この|その)ターン|次の|出たターン|時がある|^「/.test(s)) continue;
+    if (/^WS\s*[−\-ー―]/.test(s)) { if (!ctx.ws) continue; s = s.replace(/^WS\s*[−\-ー―]\s*/, ""); }
+    else if (/^TR\s*[−\-ー―]/.test(s)) { if (!ctx.tr) continue; s = s.replace(/^TR\s*[−\-ー―]\s*/, ""); }
+    s = s.replace(/^革命\d+\s*[−\-ー―:]\s*/, "");
+    const m = s.match(/^(.{4,40}?(?:なら|れば))、(.+)$/);
+    if (m) { if (!ctx.cond || ctx.cond(m[1]) !== true) continue; s = m[2]; }
+    if (/^(?:このクリーチャー(?:は|の)、?)?(?:[^、]*?(?:され|得)、)?(?:タップまたは)?(?:アンタップしている|アンタップされている|タップされていない)(?:相手の)?クリーチャーを(?:も)?攻撃でき(?:る$|、)/.test(s)) return true;
+  }
+  return false;
+}
+// 条件つきの「〜なら（あれば）、このクリーチャーは…、ブロックされない」：キューティー・ハート・奇天烈X グランドダイス
+export function condNoBlkGB(card, cond) {
+  for (const l of TX(card).split("\n")) for (const s of l.split("。")) { const m = s.trim().match(/^(.{4,40}?(?:なら|れば))、このクリーチャーは?の?[^。]*(?:され|得)、ブロックされない$/); if (m && cond(m[1]) === true) return true; }
+  return false;
+}
+// 自分（すべて）のクリーチャーに「ブロックされない」を与える：デモメイト・エリダヌス・レジェンダリー・バイロン・キング・ノーチラス。src：場のカード、ac：攻撃するクリーチャー、self：同じカード、mine：同じ持ち主か
+export function teamNoBlkGB(src, ac, self, mine) {
+  for (const l of TX(src).split("\n")) for (const s0 of l.split("。")) {
+    const s = s0.trim().replace(/^このクリーチャーがバトルゾーンにある間、/, "").replace(/^バトルゾーンにある/, "");
+    const m = s.match(/^(自分の|すべての)(他の)?([^、。「」]{2,20}?)(?:すべてのパワーは\+\d+され、|は(?:すべて)?、?)ブロックされない$/);
+    if (!m || (m[1] === "自分の" && !mine) || (m[2] && self)) continue;
+    const f = parseFilter(m[3]);
+    if (!f.loose && matchFilter(f, ac, "battle")) return true;
+  }
+  return false;
+}
+// 主語のない「攻撃もブロックもされない」（S級宇宙 νアダムスキー）・「自分のX は攻撃もブロックもされず、〜」（極限の精霊インフィニティ・シリウス）
+export function untouchGB(card, src, self) {
+  if (self && TX(card).split("\n").some((l) => /^\s*攻撃もブロックもされない。?\s*$/.test(l))) return true;
+  for (const l of TX(src).split("\n")) { const m = l.trim().match(/^自分の([^、。「」]{2,30}?)は攻撃もブロックもされず、/); if (m) { const f = parseFilter(m[1]); if (!f.loose && matchFilter(f, card, "battle")) return true; } }
+  return false;
 }
