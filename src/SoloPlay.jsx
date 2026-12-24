@@ -4542,7 +4542,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
     // 12-24 tsweep：「出る時、かわりに〜に置く」（キャディ・ビートル・ベイB セガーレ・ダブル・リボルバードラゴン・レッドゾーンZ・マバユキなど）で
-    //   バトルゾーンのかわりに置いたカードは、一度も出ていない扱い（ゆうた 12-24：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）。
+    //   バトルゾーンのかわりに置いたカードは、一度も出ていない扱い（ユーザー 12-24：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）。
     //   出ようとした印（enterReq）を、かわりに置く先の place へ渡し、そこで「出なかった」に入れる（前は一部の置き換えだけが入れていて、出た時の能力が残っていた）
     if (o.enterReq && to !== "battle") noEnterRef.current.add(id);
     if (to === "battle" && from !== "battle" && from && !o.force && !o.enterReq) o = { ...o, enterReq: true };
@@ -4882,7 +4882,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           break;
         }
       }
-      // 12-24 tsweep：召喚の印・召喚の数は、置き換え（キャディ・ビートルなど「出る時、かわりに〜」）で出なかった時はつけない（ゆうた：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）
+      // 12-24 tsweep：召喚の印・召喚の数は、置き換え（キャディ・ビートルなど「出る時、かわりに〜」）で出なかった時はつけない（ユーザー：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）
       if (to === "battle") {
         if (summoned) justSumRef.current.add(id);
         if (s.cards[id]) s.cards[id] = { ...s.cards[id], sumd: summoned ? 1 : 0 }; // 常在2：召喚によって出たか（邪帝類五龍目 プラドックス）
@@ -9603,7 +9603,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const lk = (s0.s7Ids || []).filter((id) => s0.z.look.includes(id) || s0.z.deck.includes(id));
       if (!s0.s7Ids && s0.lookFrom === "deck") lk.push(...s0.z.look);
       // 好きな順序で山札の下に置く（セプトンはランダム）
-      // 12-24 tsweep：7777777 は「相手は好きな順序で山札の下に置く」（ゆうた：「戻されるのも含めて4枚の順番を好きに選んで戻せる」）。
+      // 12-24 tsweep：7777777 は「相手は好きな順序で山札の下に置く」（ユーザー：「戻されるのも含めて4枚の順番を好きに選んで戻せる」）。
       //   いったん山札の下へ置き（離れた時などは山札へ行ったとして働く）、そのあと下の枚数を見ているカードに戻して、戻す順番を選ぶ（前は混ぜて置いていた）
       const sept = /セプトン/.test(m.by || "");
       const ord = sept ? [...cs, ...lk].map((id) => [Math.random(), id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]) : [...cs, ...lk];

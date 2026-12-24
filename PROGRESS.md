@@ -3,6 +3,7 @@
 最終更新: 2026-12-20
 
 ## 引きつぎ（新しいセッションは最初にここを読む。終わるときに書きかえる）
+- 2026-12-25 release-1225 を dmlog8-1 に反映（続きから・リプレイ・横画面・略称・予想・自己対戦・カードの直し）。全テスト160本中159本OK（cobuild は前から）・CPUどうし39試合決着。くわしくは docs/reports/done.md。
 - 2026-12-23 133d391 を dmlog8-1 に反映（中途半端なカードの点検 29 まで・山札の公開の分け方・流星アーシュ）。全テストOK（cobuild/hunt6 は前から）・CPU対戦は未実施。
 - 2026-12-23 点検 29 まで（3つ目のセッション）：高89・中8・要確認123。全テストOK（cobuild/hunt6 は前から）。残り：CPU対戦1戦（node_modules を入れて vite build が要る）→ユーザーの本番の返事待ち。くわしくは docs/reports/done.md の一番上。
 - 2026-12-23 中途半端なカードの点検（ユーザーの依頼「部分的にしか処理できていないカードを全部確認してレポートにまとめて直して」）：ブランチ claude/partial-cards（未本番、最新は git log）。一覧は docs/reports/partial-cards.md（数は先頭、直したものは「直したもの」）。直したものの判定は src/fx/p1.js の HANDLED_P1（直した・確かめた文）と tools/partial-prune.mjs（直したら実行して一覧から消す。partial-scan は node_modules がないので動かない）。テスト tools/p1-test.mjs・p2-test.mjs。同じブランチに「山札の公開は見せた側が待たない」（rvwait）と流星アーシュのシンパシー。いまの数：高102・中14・要確認150。残りは一つずつ型がちがう重いもの（相手の盤面に効く・バトルの後・リンク・置きかえなど）。いまの読み取りで当たる行はもう残っていない（新しい仕組みが要る）。次の候補：龍素記号wD サイクルペディア・邪眼の魔法陣・マイケル・ギャンドル・堕魔 ドゥベル・アクア・バッド。次：残りを続ける→全部終わったら全テスト（npm test、cobuild/hunt6 は前からNG）＋CPU対戦1戦（node tools/bot-cpuvs.mjs）→done.md に追記→/mnt/project-files/dmlog/reports/ に done.md と partial-cards.md を写す→ユーザーに1回だけ報告して本番の確認。

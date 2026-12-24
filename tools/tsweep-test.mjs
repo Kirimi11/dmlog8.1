@@ -71,7 +71,7 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
     const m9 = fs.existsSync(res + "9") ? JSON.parse(fs.readFileSync(res + "9", "utf8").split("\n")[0] || "{}") : {};
     ok(m9.t && m9.t.oTapped === 1 && m9.z && m9.z.oTapped === "battle", "獣軍隊 シュパック：相手の効果でタップされたら、自分のクリーチャーをすべてアンタップ（前は働かなかった）");
     try { fs.unlinkSync(res + "9"); } catch { /* なし */ }
-    // 12-24 夜：「出る時、かわりに〜に置く」（ゆうた：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）
+    // 12-24 夜：「出る時、かわりに〜に置く」（ユーザー：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）
     const er = (name, env) => { spawnSync(process.execPath, ["tools/sweep/vs-sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: name, OUT: res + "10", SLOW: "1", ONLYK: "oEnterRepl", ...env }, timeout: 300000 }); const m = fs.existsSync(res + "10") ? JSON.parse(fs.readFileSync(res + "10", "utf8").split("\n")[0] || "{}") : {}; try { fs.unlinkSync(res + "10"); } catch { /* なし */ } return m; };
     const c1 = er("キャディ・ビートル", { ERGO: "use" });
     ok(c1.t && c1.t.oEnterRepl === 1 && c1.er && c1.er.zone === "mana" && c1.er.sumd == null, "キャディ・ビートル：召喚したクリーチャーはマナへ。出た時・相手の「召喚した時」・自分の「出た時」の見はりは働かず、召喚の印もつけない");
@@ -81,7 +81,7 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
     ok(c3.er && c3.er.zone === "mana" && c3.er.base && c3.er.base[0] === "battle" && !(c3.er.effs || []).length, "進化クリーチャーが出なかったら、進化元はバトルゾーンに残り、シンカパワーも働かない");
     const vk = (name, k) => { spawnSync(process.execPath, ["tools/sweep/vs-sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: name, OUT: res + "11", SLOW: "1", ONLYK: k }, timeout: 300000 }); const m = fs.existsSync(res + "11") ? JSON.parse(fs.readFileSync(res + "11", "utf8").split("\n")[0] || "{}") : {}; try { fs.unlinkSync(res + "11"); } catch { /* なし */ } return m; };
     const s7 = vk("キング・ザ・スロットン7／7777777", "oS7");
-    ok(s7.t && s7.t.oS7 === 1 && s7.s7 && s7.s7.look2 && s7.s7.look2.length === 4, "7777777：山札の下に置かれる側が、除去されるクリーチャーと表向きの3枚の4枚の順番を選べる（ゆうた：「戻されるのも含めて4枚の順番を好きに選んで戻せる」。前は混ぜて置いていた）");
+    ok(s7.t && s7.t.oS7 === 1 && s7.s7 && s7.s7.look2 && s7.s7.look2.length === 4, "7777777：山札の下に置かれる側が、除去されるクリーチャーと表向きの3枚の4枚の順番を選べる（ユーザー：「戻されるのも含めて4枚の順番を好きに選んで戻せる」。前は混ぜて置いていた）");
     const od2 = vk("キング・ザ・ポップコーン7", "oOrd2");
     ok(od2.t && od2.t.oOrd2 === 1, "ひとつの効果から2回に分けて山札の下へ送られても、置かれる側がまとめて順番を選べる（ポップコーン7・ジョリー Final など）");
     process.env.ORDH3 = "1"; const od3 = vk("キング・ザ・ポップコーン7", "oOrd2"); delete process.env.ORDH3;
