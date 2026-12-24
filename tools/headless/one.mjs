@@ -15,7 +15,7 @@ for (const J of JOBS) {
   const u = J.onStep;
   if (O.rec) J.onStep = (Q) => { const r = Q.room(), n = r ? r.log.length : 0; if (n !== tn) { for (let i = tn; i < n; i++) if (r.log[i].t === "turn" && Q.S.b.w.__dmlogCpuNow) rec.push([r.log[i].from === "p1" ? "b" : "a", ...shot(Q)]); tn = n; } return u ? u(Q) : false; };
   const { lab, ...r } = await P.play(J);
-  if (r.why !== "決着" || r.errs.length || O.only === J.id) r.lab = { a: lab.a.slice(O.only ? -400 : -25), b: lab.b.slice(O.only ? -400 : -25) };
+  if (O.lab || r.why !== "決着" || r.errs.length || O.only === J.id) r.lab = { a: lab.a.slice(O.only || O.lab ? -400 : -25), b: lab.b.slice(O.only || O.lab ? -400 : -25) };
   if (H && H.stats) r.hook = H.stats();
   fs.writeSync(1, "\nRESULT " + JSON.stringify({ id: J.id, ...r, ...(O.rec ? { rec } : {}) }) + "\n");
   if (O.only === J.id) break;

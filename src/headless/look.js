@@ -33,7 +33,7 @@ export async function lookReal(P, win, q, o = {}) {
       let on = 0, on0 = 0, t0 = 0, v = null;
       const res = await P.play({
         seed: (seed + i * 104729) >>> 0, first: "a", guide: false, maxTurn: 200, maxWall: 20,
-        a: { name: "先読み", cards: q.rows, storage: o.storage || {} }, b: { name: "相手", cards: odeck, storage: {} },
+        a: { name: "先読み", cards: q.rows, storage: o.storage || {} }, b: { name: "相手", cards: odeck, storage: o.storage || {} },
         onStep(Q) {
           const wa = Q.S.a.w, wb = Q.S.b.w;
           if (!wa.__dmlogCpuNow || !wb.__dmlogCpuNow) { if (o.dbg && Q.C.now > 60000 && !on0) { on0 = 1; o.dbg({ no: [!!wa.__dmlogCpuNow, !!wb.__dmlogCpuNow], b: wb.document.body.textContent.slice(0, 400), job: wb.localStorage.getItem("dmlog_cpu_job").slice(0, 800) }); } return false; }

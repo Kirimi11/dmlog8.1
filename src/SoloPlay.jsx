@@ -28,6 +28,7 @@ import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ル�
 import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
+import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
 import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
 import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改善の提案（持ち主だけ） // 担当 cpurl：自己対戦で鍛えるCPU（持ち主だけ）
 import { reviewNote, reviewFinish, reviewOn } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
@@ -7440,6 +7441,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const org = s0.cards[a.oid != null ? a.oid : a.id];
     return atkCondOk(f, atC(org), atC(cur), (ff, c) => matchCond(ff, c, "battle"));
   };
+  // 担当 cpureal：CPU が今の攻撃で使う侵略・革命チェンジ・アタック・チャンス（なければ null）。swapFor は「このクリーチャーが攻撃したら」
+  const swapNow = (s0, skip) => {
+    const cur = s0.cards[s0.atk.id];
+    const seen = new Set();
+    const cl = [...s0.z.hand, ...sInvade(s0)].flatMap((h) => {
+      const z = zoneOf(s0, h);
+      const c = s0.cards[h];
+      if (!c || !c.c || z === "battle" || seen.has(z + c.n)) return [];
+      seen.add(z + c.n);
+      return attackAbilities(c.c)
+        .filter((a) => /^(invade|change|chance)$/.test(a.k) && a.f && atkKindOpen(s0.atk, a.k) && !(skip && skip(h, a.k)) && (z === "hand" ? !(a.zones && !a.zones.includes("hand")) : zoneAtkOk(s0, h, z, a)) && atkCondNow(s0, a.f) && !dreamBlocked(s0, h) && !exileBlocked(s0, h))
+        .map((a) => ({ h, k: a.k, c: c.c, from: z }));
+    });
+    return cl.length ? swapPick(cl, cur.c, { shields: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, foe: ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n).length, player: s0.atk.target === "player", stacked: !!s0.atk.inv, deck: s0.z.deck.length }) : null;
+  };
+  const swapFor = (s0, id) => (cpuFlags().swap && s0.cards[id] ? swapNow({ ...s0, atk: { id, target: "player" } }) : null);
   // S級侵略：手札以外（バトルゾーン・墓地・マナゾーン・超次元ゾーン）から重ねられるカード
   // S革命チェンジ（表向きのシールドから）・P革命チェンジ（超次元ゾーンから）も、ここで手札以外から入れ替えられるカードとして出す
   const zoneAtkOk = (s0, x, z, a) =>
@@ -8484,7 +8501,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.z.battle[s.z.battle.indexOf(at)] = h;
         s.cards[at] = { ...t, under: [] };
         s.cards[h] = { ...s.cards[h], up: true, tap: !!t.tap, /* 担当 atkpool：侵略（進化）も下のクリーチャーの向きを引きつぐ */ under: [at, ...(t.under || []), ...(s.cards[h].under || [])], bt: s.turn }; // 担当 neosick：侵略で出たターン（進化なので召喚酔いはしない）
-        s.atk = { ...s.atk, id: h };
+        s.atk = { ...s.atk, id: h, inv: 1 };
       });
     } else {
       // S革命チェンジ（表向きのシールドから）は、攻撃していたクリーチャーを表向きでシールドへ。P革命チェンジ（超次元ゾーンから）は手札へ（仮）
@@ -16655,6 +16672,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     r.blkTried = false;
     // 自分の攻撃中（侵略・革命チェンジなどを選べる画面）：そのまま攻撃を通す
     if (vsTurn === "me" && s0.atk && !vsWait) {
+      // 担当 cpureal：侵略・革命チェンジ・アタック・チャンスを使う（前は一度も使わず、切り札が手札に残っていた。src/cpuSwap.js）
+      if (cpuFlags().swap && s0.cards[s0.atk.id] && zoneOf(s0, s0.atk.id) === "battle") {
+        const ak = `${s0.turn}:${s0.atk.oid != null ? s0.atk.oid : s0.atk.id}:${r.atkN}`;
+        if (r.swK !== ak) (r.swK = ak), (r.swT = new Set());
+        const sw = swapNow(s0, (h, k) => r.swT.has(h + k));
+        if (sw) {
+          r.swT.add(sw.h + sw.k);
+          trace("swap", s0.cards[sw.h].n, { k: sw.k, on: s0.cards[s0.atk.id].n });
+          useAtk(sw.h, sw.k);
+          return pause(900);
+        }
+      }
       if (press(/^(攻撃を通す.*|ダイレクトアタック|攻撃を終える)$/)) return pause(1200);
       return;
     }
@@ -17047,7 +17076,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 本物の処理の先読み（12-24・「改善の提案」で入れた時だけ）：大事な場面は、カードの処理をそのまま動かして比べる。答えがなければ簡単な先読み
       const real = window.__dmlogReal && realLookWhen(key[0], { q, ctx, s0, used: r.used, lethal: ctx.lethal }) ? window.__dmlogReal({ k: key[0], ids, who: key[0] === "a" ? key.split(":")[1] : null, st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: !!r.charged, used: r.used || [], atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + (key[0] === "a" ? key.split(":")[1] : "")), aim: r.aim || null, ex: r.ex, pol: r.pol }, opp: oppSnap, pool: q.view.opp.pool, known: (q.view.opp.read || {}).known || [], rows: rows.map((x) => ({ n: x.n, q: x.q })) }) : null;
       if (real) r.wait = Date.now() + 15000;
-      (real ? Promise.all([real.catch(() => null), askLook(q)]).then(([a, b]) => mergeReal(a, b)) : askLook(q))
+      (real ? Promise.all([real.catch(() => null), askLook(q)]).then(([a, b]) => (window.__dmlogAudit ? (window.__dmlogAudit(key[0], labels, a, b, s0.turn), b) : mergeReal(a, b))) : askLook(q))
         .then((a) => ((L.ans[key] = a), a && a.n ? W.ans++ : W.none++, (W.ms += Date.now() - t0)))
         .catch(() => (L.ans[key] = null))
         .finally(() => (r.wait = 0));
@@ -17208,7 +17237,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 jazzy：「ブロックされない」（ジャジーブラッドなどで与えられたものも）クリーチャーは、相手のブロッカーを気にしない
       const unbOf = (x) => !!(bs[x] && bs[x].kws && bs[x].kws.has("ブロックされない")) || equipNoBlk(s0, x);
       const ctxOf = (x) => (unbOf(x) ? { ...ctx, oblk: 0, oblkP: 0 } : ctx);
-      const edgeOf = (x) => attackEdge(prof, ctxOf(x), { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
+      // 担当 cpureal：侵略・革命チェンジで大きいクリーチャーになれるなら、迷わず攻撃する（swP＝入れ替わった後のパワー）
+      const swM = {};
+      const swOf = (x) => (x in swM ? swM[x] : (swM[x] = (() => { const w = canAttack(x) && (!sickOf(x) || plHaste(x)) ? swapFor(s0, x) : null; return w && w.k !== "chance" && w.v >= 2 ? w : null; })()));
+      const edgeOf = (x) => Math.max(swOf(x) ? 0.95 + Math.min(0.04, swOf(x).v / 500) : 0, attackEdge(prof, ctxOf(x), { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker }));
       // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える。
       // ほかに攻撃できるクリーチャーがいなくても考える（前は先に「攻撃できるものがない」で終わり、相手のブロッカーがタップしてとどめをさせるのにターンを終えていた）
       Object.keys(r.dec || {}).forEach((x) => {
@@ -17288,7 +17320,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         } }
       r.tried.add("a" + id);
       const bswA = bswapOf(s0, id); // 担当 abyssbattle：「バトルする時、かわりに相手のクリーチャーを深淵送り（破壊など）」はバトルに負けない：どのクリーチャーも倒せる・ブロックされても負けない
-      const myP = bswA && bswA.foe && !bswA.self ? 1e9 : (bs[id] || {}).power || 0;
+      const swA = swOf(id);
+      const myP = bswA && bswA.foe && !bswA.self ? 1e9 : Math.max((bs[id] || {}).power || 0, swA ? powOf(swA.c) : 0);
       const ob = (oppSnap && oppSnap.battle) || [];
       // 担当 お手本：倒せるクリーチャーは、ブロッカー・大きいものから狙う
       const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n)) && (pf.aim === "cr" || worthHit(ctx, { p: x.p, blk: !!cardTags(oppCard(x.n)).blocker, cost: costOf(oppCard(x.n) || {}) }))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
@@ -17313,7 +17346,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return true;
       }
       // 担当 cpurl：先読み。プレイヤーを攻撃・倒せるクリーチャー（2体まで）を攻撃・攻撃しない、を比べる（とどめ・全員で攻撃・教えた方針のときは使わない）
-      if (!lethal && !pf.all && lookOk() && !teachHard("atk", [], prof, ctx)) {
+      if (!lethal && !pf.all && !swA && lookOk() && !teachHard("atk", [], prof, ctx)) {
         const okPl = !sickOf(id) || plHaste(id);
         const crs = tgt.slice(0, 2);
         const opts = suicideAtk(ctxOf(id), myP) ? [-1, ...(okPl ? ["pl"] : []), ...crs] : [...(okPl ? ["pl"] : []), ...crs, -1];
