@@ -1,7 +1,7 @@
 // 全カード点検（2回目）ga（12-24）のテスト（node tools/ga-test.mjs）
 import fs from "node:fs";
 import { effectsOf, matchFilter, evoInfo, evoMatch } from "../src/effects.js";
-import { movedCountGA, plOppGA, gaRun, rootSkipGA, evoOkIds, gateAllGA, eitherSplitGA, eitherRestGA } from "../src/fx/ga.js";
+import { movedCountGA, plOppGA, gaRun, rootSkipGA, evoOkIds, gateAllGA, eitherSplitGA, eitherRestGA, condOppGA, oppCannotGA } from "../src/fx/ga.js";
 import { s5Watchers } from "../src/fx/s5.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -60,7 +60,7 @@ t("ガチャック2：選んだ相手のクリーチャーのコスト", () => J
 t("ブルッチ・T・T・T：次に召喚したクリーチャーにスピードアタッカー", () => st("クック・驚・ブルッチ", "creature").some((x) => x.op === "nextsa") && /nextsa/.test(J(st("T・T・T", "spell"))));
 t("マンカラダイル：クリーチャーが攻撃する時も", () => s5Watchers(F("芸魔香車 マンカラダイル")).some((d) => d.ev === "atk" && d.any) && st("芸魔香車 マンカラダイル", "creature").length === 1);
 t("ライオネル・ゲート：無色のブロッカーも", () => { const f = st("ライオネル・ゲート", "spell").find((x) => x.k === "pick").f; const C = (c, e) => ({ n: "x", t: "クリーチャー", e, c }); return matchFilter(f, C(["光"], "ブロッカー")) && matchFilter(f, C([], "ブロッカー")) && !matchFilter(f, C(["闇"], "ブロッカー")) && !matchFilter(f, C([], "")); });
-t("相手の分もタップしてマナゾーンへ", () => st("シス＝魔＝シャル", "creature")[1].tap && st("マーチングドラム ミドリ／ハーメルン・ハーモニー", "spell")[1].tap && /m\.tap && m\.to === "mana"/.test(src));
+t("相手の分もタップしてマナゾーンへ", () => st("シス＝魔＝シャル", "creature")[0].options[0].steps[1].tap && st("マーチングドラム ミドリ／ハーメルン・ハーモニー", "spell")[1].tap && /m\.tap && m\.to === "mana"/.test(src));
 // A2-06
 t("条件つきの「その後」も条件を満たさなければしない", () => ["“轟轟轟”ブランド", "鬼ヶ伝双 VSジャオウガ"].filter((n) => { try { F(n); return true; } catch { return false; } }).every((n) => { const s = st(n, "creature"); return !s.length || s[0].k !== "if" || s.slice(1).every((x) => x.ig != null || x.og != null || x.elsePrev); }));
 t("gateAllGA：全部に印・別の条件や別の行はそのまま", () => {
@@ -85,6 +85,29 @@ t("ゴブレット＝ブレゴ：相手が選んだカードは破壊できな�
   return st("ゴブレット＝ブレゴ", "creature")[0].op === "gaKeep1" && r[0].op === "faOppModes" && r[0].options[0].steps[0].f.notName === "A" && !r[0].options[1].steps[0].f.notName && go(["A"]) === null;
 });
 t("カタパルト・チャージ：次に出たクリーチャー（手札以外からも）", () => st("カタパルト・チャージ", "spell")[0].put === true && /r\.put \|\| came\.includes\(id\)/.test(src));
+// A2-08
+const allSt = (n, m) => { const c = F(n); return [c, ...(c.b || [])].flatMap((y) => ((effectsOf({ ...y, b: undefined }, m) || {}).steps || [])); };
+t("「それ」が相手のカード：選んだ・捨てさせた相手のカードを見る", () => {
+  const oc = (n) => ({ a: { n: "a", t: "呪文" }, b: { n: "b", t: "クリーチャー" } })[n];
+  const mt = (w, c) => c.t === w;
+  return st("シャッフの海幻", "creature")[1].c.gaOpp === "多色クリーチャー" && st("ブチクダキ・ハンマー", "spell")[1].h2 === "ask" && st("天気君", "attack")[1].c.gaOpp === "コスト5以下" && st("奇天烈 ベガス", "creature")[0].look &&
+    condOppGA({ gaOpp: "呪文" }, { oppSel: ["a"] }, oc, mt) && !condOppGA({ gaOpp: "呪文" }, { oppSel: ["b"] }, oc, mt) && !condOppGA({ gaOpp: "呪文", neg: true, h2: true }, {}, oc, mt) && condOppGA({ gaOpp: "呪文", neg: true, h2: true }, { h2: { name: "b" } }, oc, mt) &&
+    st("龍素記号Bs ボラパール", "attack").find((x) => x.k === "if").c.ref === "it";
+});
+t("相手がその数だけ捨てられなければ「そうしなければ」へ", () => {
+  const s = st("トゥリナーツァッチ ＜エンパペ.Star＞", "attack");
+  return s[1].elsePrev && oppCannotGA(s, 0, 1, [], () => true) && !oppCannotGA(s, 0, 2, [], () => true) && !oppCannotGA(s, 0, null, [], () => true) && oppCannotGA(st("死神覇王 ブラックXENARCH", "leave"), 0, 5, [], () => true) && !oppCannotGA([s[0], { k: "draw" }], 0, 0, [], () => true);
+});
+t("クリーチャーまたはタマシードの数", () => ["式神デイズ", "ギュウジン丸の海幻"].every((n) => st(n, "creature")[0].per.f.anyF.length === 2));
+t("お互いのをすべて〜してもよい：選ぶのは1回", () => ["シス＝魔＝シャル", "偽りの星夜 スター・イン・ザ・ラブ"].every((n) => { const x = st(n, "creature")[0]; return x.k === "modes" && x.may && x.options[0].steps.every((y) => !y.may); }) && st("偽りの星夜 スター・イン・ザ・ラブ", "creature")[1].ifPrev);
+t("ギガジャドウ：できない分はブレイク", () => {
+  let r; gaRun({ op: "gaGigaja" }, { s0: {}, vs: true, cur: { moved: [1, 2, 3] }, oppSnap: { battle: [{ n: "a" }, { n: "f", nc: 1 }] }, insert: (x) => (r = x) });
+  return st("ギガジャドウ", "creature")[1].op === "gaGigaja" && r[0].n === 1 && r[1].n === 2 && r[1].brk;
+});
+t("A・A・A：墓地も選べる", () => st("A・A・A", "spell").find((x) => x.alt === "mana").may);
+t("ダブル・ディフェンス：ターンの終わりに", () => st("ダブル・ディフェンス", "spell")[0].op === "later");
+t("スペクトラム・サイン：コスト5以下を1枚", () => { const s = allSt("神聖岐 スターゲイザー／スペクトラム・サイン", "spell"); return s.some((x) => x.k === "pick" && x.n === 1 && x.f.max === 5) && s.some((x) => x.c && x.c.gaFace); });
+t("ウルザの激怒：キッカーを支払ったらOD", () => { const s = st("ウルザの激怒", "spell"), i = s.findIndex((x) => x.kick); return i > 0 && s[i].n === 9 && s[i + 1].ifPrev && s[i + 1].od == null; });
 
 console.log(ng ? `NG ${ng}件` : "ga OK");
 process.exit(ng ? 1 : 0);

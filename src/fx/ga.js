@@ -22,6 +22,15 @@ export function normGA(t0) {
   t = t.replace(/自分のマナゾーンにあるカードを(\d+)枚墓地に置く。/g, "カードを$1枚、自分のマナゾーンから墓地に置く。"); // 大感動！ディス・イズ・大横綱（前は自分のバトルゾーンから選んでいた）
   // 「〜してもよい。そうしたら、A。その後、B」：しなかった時は B もしない（公式Q&A 42366）。B の文に印を付けて、もとの「してもよい」を見る（ifRoot）
   t = t.replace(/(もよい。そうし(?:たら|た場合)、[^。\n]*。)(その後、(?:自分の山札の上から2枚をマナゾーンに置く|相手のクリーチャーを1体選んで破壊する|相手は自身の手札を1枚選び、捨てる|相手は自身のクリーチャー1体を破壊する|コスト9以下のカードを1枚、自分の手札からコストを支払わずに実行してもよい|相手のパワー11000以下のクリーチャー1体を破壊する)。)/g, "$1【GAR】$2");
+  t = t.replace(/キッカー\[火\]\n【OD:】/g, "【GA:KICK:火:9】。そうしたら、"); // ウルザの激怒（このカードだけ。数字は前の整理で消えている）：追加の支払いができず、OD能力が使えなかった
+  // 「水のクリーチャー1体または水のタマシード1枚につき」：クリーチャーしか数えていなかった（ギュウジン丸の海幻・式神デイズ）
+  t = t.replace(/自分の([光水闇火]|自然)のクリーチャー1体または\1のタマシード1枚につき、(?=カードを1枚引い|自分の山札の上から1枚目を)/g, "自分の$1のクリーチャーまたは$1のタマシード1つにつき、");
+  t = t.replace(/(相手は自身の手札を\d+枚選んで捨てる。)相手がそうしなければ、/g, "$1そうしなければ、"); // トゥリナーツァッチ：いつも引けた（公式Q&A 41167・41168）
+  t = t.replace(/相手は自身の山札の上から1枚目を見せ、その後、山札の一番下に置く。そのカードがコスト(\d+)以上なら、/g, "【OTOP1B】。相手が見せたカードのコストが$1以上なら、"); // 奇天烈 ベガス
+  t = t.replace(/相手は自身の山札の上から1枚目を墓地に置く。それがコスト(\d+)以上なら、([^。\n]+。)(?:それが)?コスト(\d+)以下なら、([^。\n]+。)/g, "【OTOP1G】。それがコスト$3以下なら、$4それがコスト$1以上なら、$2"); // 天気君（先に「以下」を見る：どちらか一方しか当てはまらない）
+  t = t.replace(/自分のシールドをすべて墓地に置く。このようにして墓地に置いたシールド1枚につき、相手は自身のクリーチャーを1体選んで破壊し、それができない場合、このクリーチャーは相手のシールドを1枚ブレイクする。/g, "自分のシールドをすべて墓地に置く。【GA:GIGAJA】。");
+  if (/^\s*(?:S・トリガー[^\n]*\n\s*)?自分のターンの終わりに、バトルゾーンにある自分のクリーチャーを2体まで、アンタップする。\s*$/.test(t)) t = t.replace("自分のターンの終わりに、バトルゾーンにある自分の", "このターンの終わりに、自分の"); // ダブル・ディフェンス（すぐにアンタップしていた）
+  t = t.replace(/自分の手札またはマナゾーンから無色でない、コスト(\d+)以下のツインパクト・呪文1枚をコストを支払わずに唱える。/g, "無色ではないコスト$1以下のツインパクトの呪文を1枚、自分の手札またはマナゾーンからコストを支払わずに唱える。"); // スペクトラム・サイン（コストの上限がなく5枚まで選べた）
   t = t.replace(/(もよい。そうし(?:たら|た場合)、[^。\n]*。[^。\n]*。)(その後、進化ではないクリーチャーを1体、自分の墓地から出す。)/g, "$1【GAR】$2"); // 超神星DOOM・ドラゲリオン
   return t;
 }
@@ -72,11 +81,25 @@ export const evoOkIds = (ids, cards, base, evoInfo, evoMatch) => ids.filter((id)
 export function movedOppGA(steps) {
   if (!Array.isArray(steps)) return steps;
   const out = steps.map((x) => (x && x.k === "modes" && Array.isArray(x.options) ? { ...x, options: x.options.map((o) => (o && Array.isArray(o.steps) ? { ...o, steps: movedOppGA(o.steps) } : o)) } : x));
+  for (let i = 0; i + 1 < out.length; i++) { // 「（お互いの）〜をすべて破壊してもよい」：自分の分と相手の分を別々に聞いていた → 1回だけ選ぶ（禁断竜王 Vol-Val-8・スター・イン・ザ・ラブ・シス＝魔＝シャル）
+    const p = out[i], q = out[i + 1];
+    if (p && q && p.k === "all" && p.both && p.may && q.k === "oact" && q.who === "all" && q.may && q.zone === p.from) {
+      const { may: m1, ...p1 } = p; // eslint-disable-line no-unused-vars
+      out.splice(i, 2, { k: "modes", n: 1, rep: false, may: true, text: `${p.cond || "カード"}（お互い）をすべて${p.to === "mana" ? "マナゾーンに置く" : "破壊する"}（しなくてもよい）`, options: [{ text: `すべて${p.to === "mana" ? "マナゾーンに置く" : "破壊する"}`, steps: [{ ...p1, may: false }, { ...q, may: false, ...(q.to === "mana" && p.tap ? { tap: true } : {}) }] }], ...(p.ig != null ? { ig: p.ig } : {}), ...(p.og != null ? { og: p.og } : {}), ...(p.ifPrev ? { ifPrev: true } : {}) });
+    }
+  }
   const prevOf = (i) => { let j = i - 1; while (j >= 0 && out[j] && /^(?:if|note|ask)$/.test(out[j].k)) j--; return j; };
   return out.map((x, i) => {
     if (i && x && x.k === "oact" && x.who === "all" && x.zone === "battle" && x.to === "mana" && !x.tap && out[i - 1].k === "all" && out[i - 1].both && out[i - 1].to === "mana" && out[i - 1].tap) return { ...x, tap: true }; // シス＝魔＝シャル・ハーメルン・ハーモニー：相手の分もタップして置く
     if (x && x.k === "pick" && x.from === "battle" && x.to === "tap" && x.may && !x.either && !x.tapf && (x.n === 99 || (steps[i + 1] && steps[i + 1].ifPrev))) return { ...x, tapf: "untapped" }; // 「自分のクリーチャーを1体タップしてもよい。そうしたら」：もうタップしているカードは代価にできない（カラカラ・警・ルピア ほか）
     if (x && x.k === "if" && x.c && x.c.ref === "it" && /^\d枚とも/.test(x.c.w || "")) return { ...x, c: { lookAll: x.c.w.replace(/^\d枚とも/, "").replace(/・カード$/, ""), mv: true, ...(/^こうして表向きに/.test(x.text || "") ? { both: true } : {}), ...(x.c.neg ? { neg: true } : {}) } }; // 「2枚ともアビスなら」：最初の1枚しか見ていなかった（カンフーパンヤオ カツドン・カーペット＝ガペット・爆熱DX バトライ武神）
+    if (x && x.k === "if" && x.c && x.c.ref === "it" && !/^(?:見せた|リンク|でき)/.test(x.text || "") && !/^(?:でき|リンク)/.test(x.c.w || "")) { // 「相手のクリーチャーを1体選び…。それが多色クリーチャーなら」：自分が動かしたカードを見ていた（なければいつも満たす扱い）→ 選んだ（捨てさせた）相手のカードを見る
+      const q = out[prevOf(i)] || out[i - 1];
+      const op = [...out.slice(0, i)].reverse().find((y) => y && !/^(?:if|note|ask)$/.test(y.k) && y.ig == null);
+      const p0 = q && q.k === "oact" && !q.special ? q : op && op.k === "oact" && op.look && op.zone === "deck" ? op : null;
+      if (p0 && p0.zone === "hand" && p0.to === "grave") return { ...x, c: { gaOpp: x.c.w, h2: true, ...(x.c.neg ? { neg: true } : {}) }, h2: "ask" };
+      if (p0 && p0.who === "me" && (p0.zone === "battle" || (p0.zone === "deck" && p0.look))) return { ...x, c: { gaOpp: x.c.w, ...(x.c.neg ? { neg: true } : {}) } };
+    }
     const key = x && x.per && x.per.moved ? "per" : x && x.dynN && x.dynN.moved ? "dynN" : null;
     if (!key || x.k === "pick") return x;
     const j = prevOf(i), p = out[j];
@@ -98,6 +121,25 @@ export function gateAllGA(text, steps) {
   if (!rest.length || rest.some((x) => /^(?!それ|その|こうして|そう|この)[^、]*(?:あれば|なければ|なら|いれば|ければ)、/.test(x))) return steps;
   const g = steps[0].g;
   return steps.map((x, i) => (!i || !x || x.ig != null || x.og != null || x.elsePrev ? x : { ...x, ig: g }));
+}
+// 条件「それが〜なら」（相手のカード）：c.gaOpp。cur＝いまの効果（oppSel・h2）、match(文, カード) → 真偽。相手のカードがなければ満たさない
+export function condOppGA(c, cur, oppCard, match) {
+  const h = cur && cur.h2;
+  const ns = c.h2 ? (h && h.name ? String(h.name).split("》《") : []) : (cur && cur.oppSel) || [];
+  if (!ns.length) return false;
+  const cd = oppCard(ns[0]);
+  if (!cd) return true;
+  return c.neg ? !match(c.gaOpp, cd) : match(c.gaOpp, cd);
+}
+// 「相手は自身の手札を2枚選んで捨てる。そうしなければ、〜」：相手がその数だけできなければ、1つもせずに「そうしなければ」へ（公式Q&A 41168）
+//   handN・battle：相手の手札の枚数・バトルゾーン（分からなければ null）。次の手順が「そうしなければ」でなければ見ない
+export function oppCannotGA(steps, i, handN, battle, fit) {
+  const x = steps[i];
+  if (!x || x.k !== "oact" || x.who !== "opp" || x.special || x.may || x.upTo || x.dynN) return false;
+  if (!steps.slice(i + 1, i + 2).some((y) => y && y.elsePrev)) return false;
+  if (x.zone === "hand") return handN != null && handN < (x.n || 1);
+  if (x.zone === "battle") return Array.isArray(battle) && battle.filter(fit).length < (x.n || 1);
+  return false;
 }
 // 「（どちらの）クリーチャーをN体まで選ぶ」：相手のクリーチャーを選んだ後、残りの数を自分のクリーチャーから選べるように2つに分ける（前は片方の側からしか選べなかった）
 //   opp は「相手のクリーチャーから選ぶ」の手順（oact）
@@ -132,6 +174,9 @@ export function postGA(s0, steps, ctx) {
   }
   if (/^それが呪文なら、自分はコストを支払わずに唱えてもよい/.test(s) && steps.length === 1 && steps[0].k === "pick" && steps[0].from === "look") steps = [{ k: "fxc7", op: "ocastg", n: 1, selOnly: true, text: "超次元ゾーンに置いた相手のカードが呪文なら、コストを支払わずに唱えてもよい" }, { k: "fxc7", op: "gaHyGrave", text: "唱えた呪文を持ち主の墓地に置く" }]; // 模倣の炎 ボルメテウス・エコー（前は見ている自分のカードから選ぼうとして何も出なかった）
   if (/(?:このクリーチャー|このタマシード|そのタマシード)から進化できる/.test(s)) steps = evoOkGA(s, steps);
+  if (/1枚目を見て、手札、マナゾーン、墓地のいずれかに置く/.test(s)) steps = steps.map((x) => (x.k === "pick" && x.from === "look" && x.alt === "mana" && !x.may ? { ...x, may: true, cond: "カード（手札かマナゾーンに置く。選ばなければ墓地に置く）" } : x)); // A・A・A：墓地に置けなかった
+  if (/^そのクリーチャー側のコストが自分の最大マナ以下なら/.test(s)) steps = steps.map((x) => (x.k === "ask" ? { ...x, k: "if", c: { gaFace: true } } : x)); // スペクトラム・サイン
+  steps = steps.map((x) => (x.k === "pick" && x.cond === "出したクリーチャーにリンクして出すゴッド（好きな数）" ? { ...x, f: { loose: true }, cond: "そのゴッドにリンクできるゴッド・クリーチャー" } : x)); // ヨミとイズモの計画：リンクできないゴッドも選べた
   if (/^各プレイヤーは、「ウェーブストライカー」を持つクリーチャー、サバイバー、ダイナモをすべて/.test(s)) { // 漂流大陸の復活：「ウェーブストライカー」はクリーチャーだけの条件（サバイバー・ダイナモにも求めていた）
     const F1 = { anyF: [{ type: "クリーチャー", kw: "ウェーブストライカー" }, { word: "サバイバー" }, { word: "ダイナモ" }] };
     const g = (y) => (y.k === "all" && y.from === "grave" ? { ...y, f: F1 } : Array.isArray(y.steps) ? { ...y, steps: y.steps.map(g) } : y);
@@ -163,6 +208,8 @@ export function sentGA(s0) {
   if ((m = s.match(/^(?:その後、)?【GA:([A-Z0-9]+)(?::([^】]*))?】$/))) {
     const a = (m[2] || "").split(":");
     switch (m[1]) {
+      case "KICK": return [{ k: "pick", from: "mana", n: +a[1], upTo: false, may: true, exact: true, to: "tap", f: {}, tapf: "untapped", kick: true, cond: `キッカー[${a[0]}(${a[1]})]を支払うマナ（${a[0]}を1枚以上ふくむ。支払ったら、続くOD能力も使う）` }];
+      case "GIGAJA": return [{ k: "fxc7", op: "gaGigaja", text: "墓地に置いたシールド1枚につき、相手は自身のクリーチャーを1体選んで破壊する（できない分は相手のシールドをブレイク）" }];
       case "ANYCAST": {
         const w = `${a[0] ? `コスト${a[0]}以下の` : ""}呪文`, bot = a[1] === "bot";
         const f = { ...(a[0] ? { max: +a[0] } : {}), type: "呪文" };
@@ -219,6 +266,15 @@ export function gaRun(x, api) {
     case "gaCrossEach": { // バザガベルグ・閃光・ドラゴン：選んだクロスギアを1枚ずつ、別々のクリーチャーにもクロスできる（公式Q&A 48742）
       const gs = ((api.cur && api.cur.moved) || []).filter((g) => s0.z.battle.includes(g));
       return api.insert(gs.map((g) => ({ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "crossmoved", gear: g, f: { type: "クリーチャー" }, cond: `《${s0.cards[g].n}》をクロスするクリーチャー` })));
+    }
+    case "gaGigaja": { // ギガジャドウ：墓地に置いたシールド1枚につき、相手は自分のクリーチャーを1体選んで破壊。できなかった分、相手のシールドをブレイク
+      const N = ((api.cur && api.cur.moved) || []).length;
+      const M = ((api.oppSnap && api.oppSnap.battle) || []).filter((b) => b && !b.nc && !b.ns).length;
+      const k = api.vs ? Math.min(N, M) : N;
+      return api.insert([
+        ...(k ? [{ k: "oact", who: "opp", zone: "battle", n: k, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `相手は自身のクリーチャーを${k}体選んで破壊する` }] : []),
+        ...(N > k ? [{ k: "oact", who: "me", zone: "shield", n: N - k, upTo: false, may: false, to: "hand", brk: true, f: {}, tapf: null, cond: "", text: `破壊できなかった${N - k}枚分、このクリーチャーは相手のシールドを${N - k}枚ブレイクする`, ...(x.src != null ? { src: x.src } : {}) }] : []),
+      ]);
     }
     case "gaKeep1": { // ゴブレット＝ブレゴ：相手が自分のカードを1枚選び（残す）、その後、残りから1枚選んで破壊する
       const L = ((api.oppSnap && api.oppSnap.battle) || []).map((b) => b && b.n).filter(Boolean);
