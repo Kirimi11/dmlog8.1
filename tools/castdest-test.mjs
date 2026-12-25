@@ -19,7 +19,7 @@ const put = (P, o) => { P.S().clearUI(); P.S().change("点検：盤面を決め�
 }); };
 const id = (P, n) => (Object.values(P.st().cards).find((c) => c.n === n && Object.values(P.z()).some((q) => q.includes(c.id))) || {}).id;
 const at = (P, i) => { const z = Object.keys(P.z()).find((k) => P.z()[k].includes(i)); return z === "deck" ? (P.z().deck.at(-1) === i ? "山札の下" : "山札") : z || (Object.values(P.st().cards).some((c) => (c.under || []).includes(i)) ? "下" : "なし"); };
-const NO = /^(使わない|選ばない|唱えない|しない|閉じる|引かない|次へ|決定|確認した)/;
+const NO = /^(使わない|選ばない|唱えない|しない|閉じる|引かない|次へ|決定|確認した|今の並びで)/;
 const go = async (sec, want = []) => { for (let i = 0; i < sec * 2; i++) { const P = A, st = P.step(), h = P.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand")).filter((c) => want.includes((P.st().cards[c] || {}).n));
   if (V > 1) console.log("  ", JSON.stringify(st || null).slice(0, 160), "|", P.bs().slice(0, 200));
   if (st && st.k === "modes" && st.must) { ok(!P.btn(/^選ばない/), "必ず選ぶ時は「選ばない」を出さない"); const i = st.options.findIndex((o) => want.some((w) => o.text.includes(w))); P.w.document.querySelectorAll("button").find((b) => b.textContent.includes(st.options[Math.max(0, i)].text)).click(); await T.run(0.5); P.click(/^決定/); }
@@ -60,6 +60,15 @@ for (const n of [BV, DS]) { await scene(`${n}`, { battle: [n], hand: [DR] }, asy
   await scene(`${n}・効果で唱える`, { battle: [n], grave: [DR] }, async (t) => { const x = id(A, DR); eff(pickG); await go(8, [DR]); t(at(A, x) === "mana", "マナゾーン", at(A, x)); }); }
 await scene("クランヴィア", { battle: [KW], hand: [DR] }, async (t) => { const x = id(A, DR); cast(x); await go(8); t(at(A, x) === "下", "下に置く", at(A, x)); });
 await scene("クランヴィア・離れた", { battle: [KW, F], hand: [SH] }, async (t) => { const x = id(A, SH); cast(x); await go(10, [KW]); t(at(A, x) === "grave", "墓地", at(A, x)); });
+// 効果で墓地から唱えた呪文では「自分の手札から呪文を唱えた時」は働かない（働くと2回唱えてしまう）
+await scene("効果で墓地から・手札からではない", { battle: [W, F], grave: [DR] }, async (t) => { eff(pickG); await go(14, [DR, "唱える"]); const n = A.S().hist.entries.filter((e) => /サイバー・ブレイン.*唱える/.test(e.label)).length; t(n === 1, "唱えるのは1回だけ", n + "回"); });
+const VG = "超神龍バイラス・ゲイル", SK = "卍 新世壊 卍", MD = "堕呪 ゴンパドゥ";
+await scene("バイラス・ゲイル", { battle: [VG], hand: [DR] }, async (t) => { const x = id(A, DR); eff([{ k: "strig", src: x }]); await go(8, ["使う"]); t(at(A, x) === "hand", "S・トリガーで唱えたら手札に戻る", at(A, x)); });
+await scene("バイラス・ゲイル・離れた", { battle: [VG, F], hand: [SH] }, async (t) => { const x = id(A, SH); cast(x, { label: "S・トリガー" }); await go(10, [VG]); t(at(A, id(A, VG)) !== "battle" && at(A, x) === "grave", "墓地", at(A, x)); });
+await scene("バイラス・ゲイル・効果で唱える", { battle: [VG], grave: [DR] }, async (t) => { const x = id(A, DR); eff(pickG); await go(8, [DR]); t(at(A, x) === "grave", "S・トリガーではないので墓地", at(A, x)); });
+await scene("新世壊", { battle: [SK], hand: [MD] }, async (t) => { const x = id(A, MD); cast(x); await go(10); t(at(A, x) === "下", "下に置く", at(A, x)); });
+await scene("新世壊・効果で唱える", { battle: [SK], grave: [MD] }, async (t) => { const x = id(A, MD); eff(pickG); await go(10, [MD]); t(at(A, x) === "下", "下に置く", at(A, x)); });
+await scene("新世壊・離れた", { battle: [SK, F], hand: [MD] }, async (t) => { const x = id(A, MD); cast(x); await T.run(0.3); if (at(A, x) !== "use") return t(false, "唱えている途中", at(A, x)); leave(A, SK); await go(10); t(at(A, x) === "grave", "墓地", at(A, x)); });
 await scene("サイクルペディアとブロッケン", { battle: [W, BV], grave: [DR] }, async (t) => { const x = id(A, DR); cast(x); await go(10, ["マナゾーン"]); t(at(A, x) === "mana", "行き先を選べる（総合ルール609.8・公式Q&A 46249）", at(A, x)); });
 await scene("サイクルペディアとブロッケン・山札", { battle: [W, BV], grave: [DR] }, async (t) => { const x = id(A, DR); eff(pickG); await go(12, [DR, "山札の下"]); t(at(A, x) === "山札の下", "山札の下も選べる", at(A, x)); });
 console.log(ng ? `${ng} NG` : "ALL OK"); process.exit(ng ? 1 : 0);
