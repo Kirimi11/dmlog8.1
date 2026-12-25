@@ -298,7 +298,7 @@ export function toSaved(c, z, now = Date.now()) {
   const acts = (c.acts || []).map((m) => ({ ...m }));
   const base = { z, gain: gain.map(({ key, n }) => ({ key, n })), oppD: c.oppD || 0, nActs: acts.length || c.nActs || 0 };
   // id：同じ始めの盤面・同じストックなら同じループ（一人回しと対戦で相手への効果の数え方がちがっても1つ）
-  return { id: "lp" + hash(zoneSig(z) + JSON.stringify(base.gain)), name: loopName(c.labels), k: c.k || (c.labels || []).length, labels: (c.labels || []).slice(0, 60), z, gain, oppD: c.oppD || 0, oppE: c.oppE || 0, acts, nActs: base.nActs, at: now };
+  return { id: "lp" + hash(zoneSig(z) + JSON.stringify(base.gain)), name: loopName(c.labels), k: c.k || (c.labels || []).length, labels: (c.labels || []).slice(0, SAVE_LABELS), z, gain, oppD: c.oppD || 0, oppE: c.oppE || 0, acts, nActs: base.nActs, at: now };
 }
 function hash(s) {
   let h = 5381;
@@ -315,4 +315,28 @@ export function mergeLoops(a, b) {
   const m = {};
   [...(a || []), ...(b || [])].forEach((x) => { if (x && x.id && (!m[x.id] || (x.at || 0) > (m[x.id].at || 0))) m[x.id] = x; });
   return Object.values(m).sort((x, y) => (y.at || 0) - (x.at || 0));
+}
+
+// ───────── 12-25 ユーザー「1回登録されたループと同じ挙動が繰り返された場合のみ、そのループにしますかというウィンドウを表示してほしい」─────────
+// 登録ずみ＝保存したループ（本人が「ループとしてN回」まで押したもの。この端末に残り、次の対戦でも使う）。
+// 同じかどうかは、1周の操作（カードと操作の文）が同じ並び・同じ数の時だけ。似ているだけでは同じにしない
+export const SAVE_LABELS = 400; // 保存する1周の手数の上限（前は60手まで。60手より長い前の保存は、残っている60手と全体の手数で比べる）
+const headSame = (sv, l, r) => sv.labels.every((x, i) => x === l[(i + r) % l.length]);
+const isReg = (sv) => !!(sv && Array.isArray(sv.labels) && sv.labels.length && (sv.k || sv.labels.length) >= sv.labels.length);
+// 見つけた1周 labels が、登録ずみのどれかと同じか（1周のどこから数え始めたかは見ない）
+export function regLoop(list, labels) {
+  const l = labels || [];
+  return (list || []).find((sv) => isReg(sv) && (sv.k || sv.labels.length) === l.length && l.some((_, r) => headSame(sv, l, r))) || null;
+}
+// いま終わった操作までの並び labs（{ q, label }）の最後の1周が、登録ずみのどれかと、始めから終わりまで同じか。{ sv, at：1周の始めの1つ前の番号 }
+export function regTail(list, labs) {
+  const L = labs || [];
+  for (const sv of list || []) {
+    if (!isReg(sv)) continue;
+    const k = sv.k || sv.labels.length, at = L.length - k - 1;
+    if (at < 0) continue; // 1周の前の盤面を覚えていない
+    const l = L.slice(at + 1).map((x) => x.label);
+    if (headSame(sv, l, 0) && !l.some((x) => OPP_LABEL.test(x))) return { sv, at };
+  }
+  return null;
 }

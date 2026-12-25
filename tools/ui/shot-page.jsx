@@ -8,6 +8,7 @@ const q = JSON.parse(new URLSearchParams(location.search).get("q") || "{}");
 const DK = { "#f4efe4": "#0b1226", "#fdfaf4": "#141d3a", "#d9cfb8": "#33416e", "#2b2620": "#eef2ff", "#ece3cf": "#202c50", "#8a7a5c": "#9fb0dc", "#b5432e": "#5b8cff" };
 if (q.duel) { setCardTheme((h) => DK[String(h).toLowerCase()] || h); setGameTheme(true); }
 if (q.pay) localStorage.setItem("dmlog_solo_opt", JSON.stringify({ payMana: true, simple: true })); // q.pay：マナを払う設定
+for (const [k, v] of Object.entries(q.ls || {})) localStorage.setItem(k, JSON.stringify(v)); // q.ls：端末に残っているもの（保存したループなど）
 const load = async (f) => (await fetch(f)).json();
 const [cs, tx] = await Promise.all([load("/cards.json"), load("/cards-text.json")]);
 const list = Array.isArray(cs) ? cs : cs.list || Object.values(cs);
