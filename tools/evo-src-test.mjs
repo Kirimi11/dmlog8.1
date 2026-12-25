@@ -6,7 +6,7 @@ const ME = process.argv[1], PART = process.env.PART;
 const J = "アビスラブ＝ジャシン帝", G = "アビスガルド＝ジャシン帝", SF = "愛銀河マーキュリー・スターフォージ", F = "A・ザラシー", K = "一王二命三眼槍の封", CS = "CRY-S-MAX ジャオウガ", GR = "鬼黒皇グレイテスト・ジャオウガ";
 let ng = 0;
 const ok = (c, m, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}${c ? "" : "　" + x}`); };
-const SC = ["cpu", "leave", "back", "over", "wait"];
+const SC = ["cpu", "leave", "back", "over", "wait", "none"];
 if (!PART) {
   const run = process.env.UNIT ? [] : Promise.all(SC.map((p) => new Promise((r) => { const q = spawn(process.execPath, [ME], { env: { ...process.env, PART: p } }); let o = ""; q.stdout.on("data", (x) => (o += x)); q.stderr.on("data", (x) => (o += x)); q.on("close", (code) => r({ code, o })); })));
   const { findCard } = await import("./cpu-cards.mjs");
@@ -58,6 +58,20 @@ if (PART === "cpu") {
   A.click(/^ターン終了/); for (let i = 0; i < 24 && !B.names("battle").includes(J); i++) await T.run(1); await T.run(1);
   const j = B.z().battle.find((i) => B.st().cards[i].n === J);
   ok(j && under(B, j).join() === G && B.names("battle").includes("邪魂のジャシン帝"), "CPU：S-NEO進化（墓地）で墓地のアビスに重ね、場のクリーチャーは残す", labs(B, 0).slice(-300));
+} else if (PART === "none") { // 進化元なしでは出せない（総合ルール 801.1）
+  const D1 = "死神術士デスマーチ", D2 = "死神竜凰ドルゲドス", NB = /^進化元なしで出す/, free = () => A.z().mana.filter((i) => !A.st().cards[i].tap).length, clear = async () => { A.S().setF(null); A.S().clearUI(); await T.run(0.5); };
+  const put = async (names) => { const S = A.S(), ids = names.map((n) => A.z().hand.find((i) => A.st().cards[i].n === n)), x = A.z().battle[0]; S.queue([S.mkEff(x, "点検", [{ k: "pick", from: "hand", to: "battle", n: names.length, f: {}, upTo: true, src: x }], "creature")]); await T.run(1); A.S().fxDo(ids); await T.run(1.5); };
+  B.set({ battle: [F], hand: 3 });
+  A.set({ battle: [F], hand: [D1], grave: [], mana: Array(6).fill(D2) }); await T.run(2);
+  const id = A.z().hand[0], m0 = free();
+  A.S().useCard(id, "battle", "creature", { cost: 0, label: "点検" }); await T.run(1); if (A.btn(/^(支払う|決定|出す)/)) A.click(/^(支払う|決定|出す)/); await T.run(1);
+  ok(A.z().hand.includes(id) && !A.btn(NB) && free() === m0, "召喚：進化元がなければ出せず、手札に残る（マナも減らない）", labs(A, 0).slice(-200)); await clear();
+  await put([D1]); ok(A.names("hand").includes(D1) && !A.btn(NB), "効果：進化元がなければ手札に残る", labs(A, 0).slice(-200)); await clear();
+  A.set({ battle: [F], hand: [D1, D2, F], grave: [D2] }); await T.run(1);
+  await put([D1]); ok(!!A.S().evoNow && /進化して出す/.test(A.bs()) && !/進化元なしで出す/.test(A.bs()), "効果：進化元がある時も「進化元なしで出す」は出ない"); await clear();
+  await put([D1, D2, F]);
+  for (let i = 0; i < 4 && A.S().evoNow; i++) { A.S().evoPick([A.z().grave[0]]); await T.run(1.5); }
+  ok(A.names("hand").join() === D2 && A.names("battle").includes(D1) && A.names("battle").filter((n) => n === F).length === 2, "まとめて出す：進化元が足りない1枚だけ手札に残り、ほかは出る", `手札 ${A.names("hand")}／場 ${A.names("battle")} ${labs(A, 0).slice(-300)}`);
 } else {
   A.set({ battle: [SF, F], hand: 3, deck: 14, shield: 3 }); B.set({ battle: [F, "予言者クルト"], hand: 3 }); await T.run(2);
   const x = A.z().battle[0], S = A.S();

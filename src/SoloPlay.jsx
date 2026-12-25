@@ -6389,16 +6389,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!info) return evoDeckAsk(e);
     const pool = evoPoolOf(s0, e.id, info, evoHostFor(e.id, s0)); // 担当 evozone：墓地・マナ・手札・シールド・S-NEO進化（バトルゾーンまたは墓地）・info.top（山札の上からN枚だけ）
     // 担当 evozone2：効果で出す進化クリーチャー（NEO 以外）は、決まりに合う進化元がなければ出せない（元のゾーンに残る。総合ルール 801.1）
-    if (e.kind === "fx" && !info.opt && fxRef.current && !fxRef.current.mRest && !evoCanMeet(info, pool.filter((x) => evoMatch(info, s0.cards[x].c)).map((x) => ({ z: zoneOf(s0, x), c: s0.cards[x].c, under: (s0.cards[x].under || []).length })))) {
+    const cant = !info.opt && !info.hidden && e.kind !== "move" && !evoCanMeet(info, pool.filter((x) => evoMatch(info, s0.cards[x].c)).map((x) => ({ z: zoneOf(s0, x), c: s0.cards[x].c, under: (s0.cards[x].under || []).length })));
+    // 12-25：自分で召喚する時も、進化元がそろわなければ出せない（マナは払わず、元のゾーンに残る）
+    if (cant && (e.kind === "use" || pool.length) && e.kind !== "fx") return flash(`《${s0.cards[e.id].n}》は${evoZoneLabel(info, ZN)}に進化元がそろわないので出せません`, 3500), true;
+    if (cant && e.kind === "fx" && fxRef.current) {
       const nm = s0.cards[e.id].n;
       change(`《${nm}》は${evoZoneLabel(info, ZN)}に進化元にできるカードがないので出せない（${info.name}）`, () => {});
       flash(`《${nm}》は進化元がないので出せません`, 3500);
       const cur = fxRef.current;
       const self = cur.steps[cur.i] && cur.steps[cur.i].k !== "pick";
-      const f2 = { ...cur, evo: null, evoDone: false, ...(self ? { evoNo: true } : {}) };
+      // 12-25：まとめて出す途中なら、このカードだけ残して続ける
+      const f2 = { ...cur, evo: null, evoDone: false, ...(cur.mAll ? { mAll: cur.mAll.filter((x) => x !== e.id), mRest: null } : {}), ...(self ? { evoNo: true } : {}) };
       fxRef.current = f2;
       setFx(f2);
-      if (fxDoRef.current) fxDoRef.current([], undefined, f2);
+      if (fxDoRef.current) fxDoRef.current(cur.mRest || [], undefined, f2);
       return true;
     }
     if (!pool.length && !always) return false;
@@ -16651,6 +16655,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ev1 = ids.find((id) => evoInfo(st.cards[id].c));
         if (ev1 != null) {
           fxRef.current = { ...fxRef.current, mAll: (fxRef.current && fxRef.current.mAll) || ids, mRest: ids.filter((i) => i !== ev1) };
+          setFx(fxRef.current); // 12-25：画面を描き直しても、残りのカードを忘れない（前は進化元を選ぶと、いっしょに出すほかのカードが出なかった）
           if (evoAsk({ id: ev1, kind: "fx" })) return;
           fxRef.current = { ...fxRef.current, mRest: null };
         }
@@ -16675,6 +16680,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const mRest = fxRef.current && fxRef.current.mRest;
       if (mRest && mRest.length) {
         fxRef.current = { ...fxRef.current, mRest: null, evo: null, evoDone: false };
+        setFx(fxRef.current);
         setTimeout(() => fxDoRef.current && fxDoRef.current(mRest.filter((i) => live.current.cards[i] && zoneOf(live.current, i) === x.from), undefined, { ...fxRef.current, evoDone: false }), 60);
         return;
       }
@@ -26652,7 +26658,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 items={list.map((x) => { const on = chosen.includes(x), z = zoneOf(st, x), b = z === "battle"; return { k: x, c: st.cards[x].c, n: st.cards[x].n, img: st.cards[x].art, face: st.cards[x].up !== false || b, can: okIds.includes(x), on, tap: b && !!st.cards[x].tap, ord: chosen.length > 1 ? chosen.indexOf(x) + 1 : 0, tags: b ? (atkInfo(x).length ? atkInfo(x) : [st.cards[x].tap ? "タップ中" : "アンタップ"]) : [ZN[z] || z] }; })}
                 top={<>《{st.cards[id].n}》：{info.name}<span style={{ display: "block", fontSize: 11.5, fontWeight: 400, color: "#dfe6fb" }}>{evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{need}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}{evoRuleText(info) ? `　決まり：${evoRuleText(info)}` : ""}{info.alts.some((f) => f.loose) ? "　条件を一部読み取れないので、手で確認してください" : ""}</span>{inBz && tapIn && <span style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#ffb199" }}>横向き（タップ中）のカードに重ねると、タップして出ます</span>}</>}
                 none={`${evoZoneLabel(info, ZN)}に進化元にできるカードがありません`}
-                bar={{ count: `${chosen.length}/${info.many ? "" : info.n || 1}`.replace(/\/$/, "体"), btns: [{ l: "進化して出す", main: true, off: !enough, go: () => go(chosen) }, ...(info.opt || !list.length || evo.kind !== "use" ? [{ l: info.opt ? "重ねずに出す" : "進化元なしで出す", go: () => go([]) }] : []), { l: "盤面を見る", go: () => setPayPeek(`evo${id}`) }, zoneBtn, { l: "キャンセル", go: () => setEvo(null) }] }}
+                bar={{ count: `${chosen.length}/${info.many ? "" : info.n || 1}`.replace(/\/$/, "体"), btns: [{ l: "進化して出す", main: true, off: !enough, go: () => go(chosen) }, ...(info.opt || evo.kind === "move" /* 進化元なしは、手で動かして盤面を直す時だけ（総合ルール 801.1） */ ? [{ l: info.opt ? "重ねずに出す" : "進化元なしで出す", go: () => go([]) }] : []), { l: "盤面を見る", go: () => setPayPeek(`evo${id}`) }, zoneBtn, { l: "キャンセル", go: () => setEvo(null) }] }}
                 glow={GLOW} back={(w) => <CardBack w={w} />}
                 bind={(x) => tapHold(() => { if (!x.can && !x.on) return; const one = !info.many && !info.upTo && (info.n || 1) === 1; if (x.on) setEvo({ ...evo, chosen: chosen.filter((y) => y !== x.k) }); else if (one || evoCanAdd(info, picks, pk(x.k))) setEvo({ ...evo, chosen: one ? [x.k] : [...chosen, x.k] }); }, x.c ? () => onZoom({ c: x.c, n: x.n, img: x.img }) : null)}
                 style={{ position: "fixed", left: 0, right: 0, zIndex: 40, color: "#fff", padding: "0 max(6px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) max(6px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", paddingTop: "max(6px, var(--sa-top, env(safe-area-inset-top, 0px)), var(--dmST, 0px))", boxSizing: "border-box" }}
@@ -26694,7 +26700,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 <button onClick={() => go(chosen)} disabled={!enough} style={sbtn(enough, enough ? {} : { opacity: 0.45, cursor: "default" })}>
                   進化して出す
                 </button>
-                {(info.opt || !list.length || evo.kind !== "use") && (
+                {(info.opt || evo.kind === "move") && (
                   <button onClick={() => go([])} style={sbtn(!enough && info.opt)}>
                     {info.opt ? "重ねずに出す（NEOクリーチャーとして）" : "進化元なしで出す"}
                   </button>
