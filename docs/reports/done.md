@@ -11,6 +11,10 @@
 - 同時に誘発した効果は、全部そろってから順番を選ぶ（後から待機に入る物は setTimeout でなく late() で入れる。ターン側が先）。テスト same-time。レポート entry-replacement-2.md
 - 小さい残り（12-25）：《ア：ニーオ：マクア》は出す前に持ち主へ使うか聞く（nioGate／nioq・nioa。CPUは一番コストの大きい物に使う）。「このクリーチャーが出た時」で始まる能力を持つかは文で決める（src/fx/cipstart.js）。ゾロ・ア・スタートは手札進化などの進化元もいっしょに超次元へ、戻る時に進化元がなければ残る。テスト nio・cipstart。tsweep は8分以上かかるので時間切れに注意
 
+## 強制の効果から「しない」ボタンを外す（12-25・枝 claude/mandatory-effects・未公開）
+- 《カンゴク入道》など、「してもよい」「まで」「好きな数」と書いていない効果は断るボタンを出さず、できる数まで選ぶ（3,628枚。決まりは src/fx/mand.js の isMand / modesMin、印は must / free）。見えないゾーンから条件つきで選ぶ時は公式Q&Aどおり断れる。テスト mand-ui。レポート mandatory-effects.md
+- 「〜してもよい。そうしたら、このカードを出す」は、前の部分を決めたら「する」を聞かずに続ける（《Dr.富士山ッピング》など38枚。mand.js の isFollow。前の部分をしたか分からない時は聞く＝askPrev）
+
 ## 毎週のサンプルリストをデッキ機能の全員に（12-25・枝 claude/samples-all・release-1225b で本番）
 - サンプル（tierSamples.js）の取り込みと「サンプルリスト」のタブを labOn → deckOn に。Gemini・提案・図鑑への自動追加は実験機能だけのまま（noLearn の印）。図鑑で自分のリスト（deckListId）を付けたデッキは上書きしない。テスト samples-all。画面・ビルドは公開前に。レポート samples-all.md
 
