@@ -350,9 +350,20 @@ function subseq(hay, q) {
 // 読み込み済みのカードのデータ（まだなら null）
 export const cardsNow = () => cardsCache;
 
+// 記号をのぞくと同じ名前になる別のカード（《帝王坂∞》と《帝王坂∞＜…………！＞》、《雪精 サエポヨ》と《雪精 サエポヨ。》など4組）は、記号まで見て分ける。前は片方しか引けなかった
+const liteName = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+function twinsOf(db, k) {
+  if (!db.twinBy) {
+    const m = (db.twinBy = new Map());
+    (db.list || []).forEach((c) => { const n = c._n || normCard(c.n), o = db.byName.get(n); if (o && o !== c && o.n !== c.n && o._n === n) m.has(n) ? m.get(n).push(c) : m.set(n, [o, c]); });
+  }
+  return db.twinBy.get(k);
+}
 export function findCard(db, name) {
   if (!db || !name) return null;
   const k = normCard(name);
+  const tw = twinsOf(db, k);
+  if (tw) { const e = liteName(name), x = tw.find((y) => liteName(y.n) === e); if (x) return x; }
   const c = db.byName.get(k);
   return c && !(c.b && /WDフィールド/.test(c.t || "") && k !== c._n) ? c : faceOfFC(db, k) || c || null;
 }

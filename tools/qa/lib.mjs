@@ -66,7 +66,7 @@ export async function scene(o, V = 0) {
     for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !/行動の制限/.test(t) && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
     return l;
   };
-  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && !DEAD.test(b.textContent.trim()));
+  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$/.test(b.textContent.trim())));
   const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())); // 決定は後ろ（重なった画面）から
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
   const DEC = /^(決定(?!（0)|進化して出す|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|出す$)/;

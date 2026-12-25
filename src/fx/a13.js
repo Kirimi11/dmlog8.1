@@ -161,18 +161,17 @@ export function fxa13Run(x, api) {
     }
     case "a13atkPick": {
       // 「攻撃する時」の能力を持つ自分のクリーチャーから1体選び、その能力を使う
-      const cands = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c) && api.effFor(id, "attack"));
+      const cands = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c) && api.atkAbils(id).length);
       if (!cands.length) return api.flash("「攻撃する時」の能力を持つ自分のクリーチャーがいません", 3000), [];
       return [api.mkEff(src, (s0.cards[src] && s0.cards[src].n) || "効果", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", only: cands, f: {}, cond: "「攻撃する時」の能力を使う自分のクリーチャー" }, { k: "fxa", op: "a13useAtk", text: "選んだクリーチャーの「攻撃する時」の能力を1つ使う" }], "spell")];
     }
     case "a13useAtk": {
       const id = moved.find((y) => s0.z.battle.includes(y));
       if (id == null) return [];
-      const e = api.effFor(id, "attack");
-      if (!e) return [];
-      if (!e.split) return [e];
-      // 能力が2つ以上：1つ選ぶ
-      return [api.mkEff(id, s0.cards[id].n, [{ k: "modes", n: 1, text: "使う「攻撃する時」の能力を選ぶ", options: e.split.map((p, i) => ({ text: `能力${i + 1}`, steps: p.steps })) }], "attack")];
+      const l = api.atkAbils(id), N = (s0.cards[src] && s0.cards[src].n) || "効果";
+      if (!l.length) return [];
+      // 能力を使うのは呪文（選ばれないなども呪文として見る：49222）
+      return [api.mkEff(src, N, l.length === 1 ? l[0].steps : [{ k: "modes", n: 1, text: `《${s0.cards[id].n}》のどの能力を使うか選ぶ`, options: l }], "spell")];
     }
     case "a13handEvo": {
       if (src == null || !s0.z.hand.includes(src)) return [];
