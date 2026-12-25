@@ -39,7 +39,7 @@ export const scene = async (name, o) => {
       if (st && st.k === "pick" && st.from === "shield" && !st.may) { P.S().fxDo(P.z().shield.slice(0, st.n)); continue; }
       const b = P.btn(/^(攻撃を受ける|攻撃を通す|おまかせで通す|確認した|わかった|決定(?!（0))/) || P.btn(/^(使わない|選ばない|しない|ブロックしない)/); if (b && V > 2) console.log("  押す", P.k, b.textContent.slice(0, 40)); if (b) b.click();
     }
-    const idle = !A.fx() && !A.st().atk && (!B || (!B.fx() && !B.st().oppAtk)); still = idle ? still + 1 : 0;
+    const idle = !A.fx() && !A.st().atk && !(B && A.st().oppAtk) && (!B || (!B.fx() && !B.st().oppAtk)); still = idle ? still + 1 : 0;
   }
   if (V > 1) console.log(name, tl, labs(A, h), B && labs(B, hb));
   ok(still >= 12, `${name}：止まらずに終わる`, [A.step(), B && B.step(), A.bs().slice(0, 300)]);

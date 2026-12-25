@@ -289,7 +289,7 @@ const HEADS = [
   [/^相手のクリーチャーがブロックした時/, () => ({ ev: "blocked", any: true })], // 全カード点検 gc：自分の攻撃がブロックされた時
   [/^相手のクリーチャーが攻撃またはブロックした時/, () => ({ ev: "oatk", target: "" })],
   [/^自分の(.{0,20}?)クリーチャーが攻撃(?:された|される)時/, (m) => ({ ev: "atked", what: m[1] + "クリーチャー" })],
-  [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:、?相手プレイヤーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "unblk", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
+  [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:、?相手プレイヤーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "unblk", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]), pl: /相手プレイヤーを攻撃/.test(m[0]) })],
   [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:相手プレイヤーを攻撃して)?ブロックされ(?:た|る)(?:時|とき)/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "blocked", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
   [/^このクリーチャーの攻撃がブロックされた場合/, () => ({ ev: "blocked", selfOnly: true })],
   [/^自分の(.{1,30}?)がブロックした時または攻撃された時/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "block", what: m[1], alsoAtked: true })], // 手が空いた時の点検 A：聖霊龍王 プロテジェレ
@@ -820,6 +820,7 @@ export function s5Atk(s0, ev, info, ctx) {
           else if (d.any) ok = true;
           else ok = isCr(ac.c) && fOk(d.f, ac.c);
           if (ev === "atk" && d.target && info.target && d.target !== (info.target === "player" ? "player" : "creature")) ok = false;
+          if (ev === "unblk" && d.pl && info.target === "creature") ok = false; // 12-25
           if (ok && d.newOnly && ac.bt !== s0.turn) ok = false; // 出たターンの攻撃だけ
           if (ok && d.nth && (s0.atkN || 0) !== d.nth) ok = false; // このターン N 度目の攻撃だけ
           if (ok && d.kf && s0.cards[w].kfT !== s0.turn) ok = false; // 並列 D：キリフダッシュで出たターンの間だけ
