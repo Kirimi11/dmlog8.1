@@ -134,6 +134,7 @@ import { condOppGA, oppCannotGA, eitherSplitGA, eitherRestGA, movedCountGA, plOp
 import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { askCostHD, answerFirstHD, tmpExtraHD, atkKillHD, linkFitHD, raceSetOkHD, exactSetHD, manualBtnHD } from "./fx/hd.js"; // 全カード点検 hd
+import { evoCarry } from "./fx/evocarry.js"; // 進化・再構築で効果を引きつぐ
 import { oppUntapHQ, joDueHQ, joStepsHQ, joCleanHQ, colorlessAllHQ, CIV5 } from "./fx/hq.js"; // 全カード点検（質問3〜6）
 import { condHA, perHA } from "./fx/ha.js"; // 全カード点検（担当 ha）
 import { condHC, noTrigAllHC, oppExtraHC, allyEnterHC, pickRedHC, kaeriGuardHC, markAtkdHC } from "./fx/hc.js"; // 全カード点検（担当 hc）
@@ -1000,11 +1001,11 @@ const ignNames = () => {
   const src = IGN_SRC() || {}, { me, find } = src, opp = src.opp && IGN_OPP ? IGN_OPP : src.opp;
   if (IGN_CACHE.me === me && IGN_CACHE.opp === opp) return IGN_CACHE.set;
   const set = new Set();
-  if (me && me.z && me.cards) for (const b of me.z.battle || []) { const x = me.cards[b]; if (x && x.up !== false && x.c && x.declN && !(x.seal || []).length && IGN_NAME_RE.test(String(x.c.e || ""))) set.add(x.declN); }
+  if (me && me.z && me.cards) for (const b of me.z.battle || []) { const x = me.cards[b]; if (x && x.up !== false && x.c && x.declN && !sealN(x) && IGN_NAME_RE.test(String(x.c.e || ""))) set.add(x.declN); }
   if (opp && Array.isArray(opp.battle) && find) for (const b of opp.battle) { if (!b || !b.n || !b.dn || b.sl) continue; const c = find(b.n); if (c && IGN_NAME_RE.test(String(c.e || ""))) set.add(b.dn); }
   // Q&A 45583・41413・40608：「コスト5以下の、クリーチャーの能力と呪文の効果を無視する」（∞龍 ゲンムエンペラー・切札電融 モモムゲン）：常在の能力・与えられた能力も働かない
   const rules = [], crI = (c) => /クリーチャー/.test(c.t || ""), rul = (c, n, id) => { const g = c && !set.has(n) && s4Ignore(c); if (g) rules.push(crI(c) && s4Ignored(g, c, civsOf(c).length) ? { ...g, only: id } : g); }; // 自分の能力まで無視したら（49550）、ほかのクリーチャーは無視しない
-  if (me && me.z && me.cards) for (const b of me.z.battle || []) { const x = me.cards[b]; if (x && x.up !== false && x.c && !(x.seal || []).length) rul(x.c, x.n, x.id); }
+  if (me && me.z && me.cards) for (const b of me.z.battle || []) { const x = me.cards[b]; if (x && x.up !== false && x.c && !sealN(x)) rul(x.c, x.n, x.id); }
   if (opp && Array.isArray(opp.battle) && find) for (const b of opp.battle) if (b && b.n && !b.sl) rul(find(b.n), b.n, "opp");
   IGN_CACHE = { me, opp, set, rules };
   return set;
@@ -2760,6 +2761,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     tamaCreFix(n);
     entGrantFB(prev, n, b7Key(n), isCreature); // 全カード点検 fb：鎧亜戦隊ディス・ミュージック
     civAddApply(n);
+    { // 進化した・一番上だけ離れた時に、受けていた効果を引きつぐ（src/fx/evocarry.js）
+      const cy = evoCarry(prev, n);
+      cy.forEach(([p, x]) => {
+        if (afterAtkRef.current.some((a) => a.id === p)) afterAtkRef.current = afterAtkRef.current.map((a) => (a.id === p ? { ...a, id: x } : a));
+        Object.values(declSeenRef.current).forEach((l) => Array.isArray(l) && l.includes(p) && !l.includes(x) && l.push(x));
+      });
+    }
     raceStatApply(n);
     try { raceApplyFB(n, { isCr: isCreature, ig: sIg, sfOn: (b) => n.cards[b].sf != null && n.z.shield.includes(n.cards[b].sf), cond: condEval }); } catch (e) { /* 種族の追加が読めなくても盤面は進める */ } // 全カード点検 fb：種族・名前の追加
     STAT_CACHE.delete(n);
@@ -5784,7 +5792,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は召喚以外の方法では出ないので、元のゾーンに残る`]; // 担当 常在2：ブルージャイアント・フルバーンアウト
         return;
       }
-      const zb = myRules().find((r) => (!r.ownTurn || !(vs && vsTurnRef.current === "opp")) /* 328：自身のターン中だけの制限 */ && (r.act === "put" && restrictHits(r, s.cards[id].c, "put", fz, from === "use")) || (r.act === "creature" && r.put && r.limit == null && r.eq == null && restrictHits(r, s.cards[id].c, "creature")));
+      const zb = myRules().find((r) => (!r.ownTurn || !(vs && vsTurnRef.current === "opp")) /* 328：自身のターン中だけの制限 */ && (r.act === "put" && restrictHits(r, s.cards[id].c, "put", fz, from === "use")) || (r.act === "creature" && r.put && (r.limit == null || (from !== "use" && !r.sum && (s.entCnt && s.entCnt.k === `${s.turn}:${vs ? vsTurn : "me"}` ? s.entCnt.n : 0) >= r.limit)) /* Q&A 49856・46859：効果で出す時も「1体しか出せない」を数える */ && r.eq == null && restrictHits(r, s.cards[id].c, "creature")));
       if (zb) {
         s.exlMsg = [...(s.exlMsg || []), `行動の制限：${zb.text}。《${s.cards[id].n}》は出せないので、元のゾーンに残る`];
         if (from === "use") place(s, id, fz === "use" ? "hand" : fz, { force: true });
@@ -5887,6 +5895,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (m.notHand && (from === "hand" || (from === "use" && s.cards[id].uFrom === "hand"))) return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
           return entryMetaHit(m, s.cards[id].c, manaNow(s, id, from) /* マナゾーンから出るカードは数えない（Q&A 2021.12.17・2023.12.15） */, cip) && (!m.may || (!w.mine && m.once && opt.auto && !(s.mayE && s.mayE.k === `${s.turn}:${vs ? vsTurn : "me"}` && s.mayE.l.includes(mayK)) && nioSay(id))) /* 12-25：使うかは、出す前に持ち主に聞いてある（nioGate） */;
         });
+        if (hit && hit.after && vs && !w.mine) continue; // Q&A 43594・34195：対戦では、《奇石 ミクセル》の持ち主の画面が誘発として処理する（前はここでも動かしていて、EXライフのクリーチャーが2回離れたり、無視されるはずの能力が働いたりしていた）
         if (hit && hit.after) {
           // 出たあとで山札の下へ（出た時の能力は使える）：変更の終わりに動かす
           s.toBottom = [...(s.toBottom || []), { id, by: w.n }];
@@ -6165,7 +6174,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.cards[next] = { ...s.cards[next], under: rest, tap: !!s.cards[id].tap, bt: s.cards[next].bt != null ? s.cards[next].bt : s.cards[id].bt, up: true }; // 担当 neosick：残るカードは、自分がバトルゾーン（下を含む）に来たターン
         s.z.battle.push(id);
         if (s.atk && s.atk.id === id) s.atk = { ...s.atk, id: next };
-        s.topNx = { ...(s.topNx || {}), [id]: next }; // 残ったカードは同じクリーチャー：攻撃の終わりの能力（モモキングJO のシンカパワー）で使う
         s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next })); // 残るクリーチャーは同じクリーチャー：装備・クロスはそのまま
         s.z.battle.forEach((g) => s.cards[g].aura === id && (s.cards[g] = { ...s.cards[g], aura: next })); // オーラも付いたまま
         place(s, id, to, { ...o, noExl: true, noMR: true });
@@ -6665,6 +6673,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     vsSend({ t: "nioa", k: q.k, pick });
   };
   const stackEvo = (s, id, ev, all) => {
+    if (all) s.noInh = id; // 無月の門は進化ではないので、効果を引きつがない（49536）
     // 12-25：置き換えで出なかった時、バトルゾーン以外（手札・墓地・山札・マナ）から下に重ねるはずだったカードも、いっしょに同じ場所へ置く（公式Q&A 39123〜39125・47078、ゾロ・ア・スタートは qa.json 298・301。無月の門（all）はバトルゾーンの魔導具も：39117・45074）。
     // 「手札以外から出る時」の置き換えだけは、元のゾーンに残る（公式Q&A 47056）。前は出なかったカードの下に入って、どのゾーンからも消えていた
     if (!s.z.battle.includes(id) && noEnterRef.current.has(id)) {
@@ -9615,6 +9624,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return n >= +m[1];
   };
   const atkEnd = (id) => {
+    // Q&A 40624・44117：攻撃中に一番上だけが離れても、残ったカードは同じクリーチャー（evocarry.js の topNx）
+    { const L = live.current, nx = L.topNx || {}; for (let k = 0; k < 9 && !L.z.battle.includes(id) && nx[id] != null; k++) id = nx[id]; }
     {
       const L = live.current;
       if (L.z.battle.includes(id) && L.cards[id].tap && moltLeg(L, id) && (L.atkL || []).filter((x) => x === id).length === 1) change(`《${L.cards[id].n}》の龍マナ武装：このターンはじめての攻撃の後、アンタップする`, (s) => void (s.cards[id] = { ...s.cards[id], tap: false }));
@@ -9637,12 +9648,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     { // 未来王龍 モモキングJO：このターンの攻撃のたびに（src/fx/hq.js）
-      // Q&A 40624：攻撃中にスター進化の一番上だけが破壊されても、残ったモモキングJO で使える
-      const L = live.current, nx = L.topNx || {};
-      let jid = id;
-      for (let k = 0; k < 9 && !L.z.battle.includes(jid) && nx[jid] != null; k++) jid = nx[jid];
-      const nmJ = (live.current.cards[jid] || {}).n;
-      joDueHQ(live.current, jid, `${live.current.turn}:${vsTurnRef.current || "me"}`).forEach(({ jo, n }) => queue(Array.from({ length: n }, () => mkEff(jid, nmJ, joStepsHQ(jo).map((y) => ({ ...y, src: jid })), "atkend"))));
+      const nmJ = (live.current.cards[id] || {}).n;
+      joDueHQ(live.current, id, `${live.current.turn}:${vsTurnRef.current || "me"}`).forEach(({ jo, n }) => queue(Array.from({ length: n }, () => mkEff(id, nmJ, joStepsHQ(jo).map((y) => ({ ...y, src: id })), "atkend"))));
     }
     let due = afterAtkRef.current.filter((a) => a.id === id && (!a.turn || a.turn === `${live.current.turn}:${vsTurnRef.current || "me"}`));
     // 担当 a（12回目）：その攻撃の終わりに、自分のドラグハートをすべてクリーチャー側に裏返し、アンタップする（爆炎龍覇 モルトSAGA。このクリーチャーが離れていても）
@@ -9859,15 +9866,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return flash(`置換効果で《${hn}》がバトルゾーンに出られないので、侵略で重ねませんでした（《${an}》がそのまま攻撃します）`, 4500);
       }
       change(`${hz !== "hand" ? `S級侵略（${ZN[hz]}から）` : "侵略"}：《${hn}》を《${an}》の上に重ねる`, (s) => {
-        const t = s.cards[at];
-        s.z[hz] = s.z[hz].filter((x) => x !== h);
-        s.z.battle[s.z.battle.indexOf(at)] = h;
-        s.cards[at] = { ...t, under: [] };
-        s.cards[h] = { ...s.cards[h], up: true, tap: !!t.tap, /* 担当 atkpool：侵略（進化）も下のクリーチャーの向きを引きつぐ */ under: [at, ...(t.under || []), ...(s.cards[h].under || [])], bt: s.turn }; // 担当 neosick：侵略で出たターン（進化なので召喚酔いはしない）
+        // 12-26：前はここで直接重ねていて、出る時の処理（相手の《神判のカルマ コットン》・出た数・EXライフ・シンカパワー・オーラなど）を通らなかった（Q&A 44670・40624）。ふつうの進化と同じ道を通す
+        const tp = !!s.cards[at].tap; // 担当 atkpool：侵略（進化）も下のクリーチャーの向きを引きつぐ
+        place(s, h, "battle", { tap: tp });
+        if (!s.z.battle.includes(h)) return;
+        stackEvo(s, h, [at]);
+        if (tp !== !!s.cards[h].tap && !tp) s.cards[h] = { ...s.cards[h], tap: false };
         s.atk = { ...s.atk, id: h, inv: 1 };
-        // Q&A 40624：侵略も進化なので、下になったクリーチャーのシンカパワーが使える（前は侵略だけ stackEvo を通らず、使えなかった：モモキングJO など）
-        if (!sIg(t)) evoPowers(t.c).forEach((w) => evoPendRef.current.push({ k: `${h}:${at}:${s.turn}`, id: h, name: t.n, w }));
-        s.z.battle.forEach((g) => s.cards[g].aura === at && (s.cards[g] = { ...s.cards[g], aura: h })); // GRクリーチャーに付いたオーラも引きつぐ（stackEvo と同じ）
       });
     } else {
       // S革命チェンジ（表向きのシールドから）は、攻撃していたクリーチャーを表向きでシールドへ。P革命チェンジ（超次元ゾーンから）は手札へ（仮）
@@ -17140,6 +17145,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.alt && fx.dest && fx.dest !== x.to) x = { ...x, to: fx.dest, tap: fx.dest === "mana" ? x.tap : false };
       // 何枚かまとめて出すうちに進化クリーチャーがあれば（メラベンチャー・ザ・ジョニーで手札のジョニーを出すなど）、1枚ずつ進化元を選んで出す
       // 担当 evo-rare：まとめて出すうちの進化クリーチャー（NEO 以外）で、決まりに合う進化元がないものは出さない（元のゾーンに残る。総合ルール 801.1。いっしょに出るカードは進化元にできない）
+      // Q&A 43291：いっしょに選んだクリーチャーからしか進化できない進化クリーチャーは、ほかを先に出してから、その上に出す（キユリのASMラジオのデドダムとサンマックス）
+      if (x.to === "battle" && ids.length > 1 && !fx.evoDone && !x.evoOnSrc && !x.evoOnThat) {
+        const dep = ids.filter((id) => {
+          const inf = evoInfo(st.cards[id].c);
+          if (!inf || (inf.n || 1) > 1 || (inf.froms && inf.froms.length && !inf.froms.includes("battle")) || (!(inf.froms && inf.froms.length) && inf.from && inf.from !== "battle")) return false;
+          if (evoPoolOf(st, id, inf, evoHost).some((y) => !ids.includes(y) && evoMatch(inf, st.cards[y].c))) return false;
+          return ids.some((y) => y !== id && !evoInfo(st.cards[y].c) && evoMatch(inf, st.cards[y].c));
+        });
+        if (dep.length) {
+          ids = ids.filter((id) => !dep.includes(id));
+          const more = dep.map((id) => ({ ...x, n: 1, upTo: false, may: false, all: false, only: [id], sel: undefined }));
+          fxRef.current = { ...fxRef.current, insY: [...((fxRef.current && fxRef.current.insY) || []), ...more], ...(fxRef.current && fxRef.current.mAll ? { mAll: fxRef.current.mAll.filter((id) => !dep.includes(id)) } : {}) };
+        }
+      }
       if (x.to === "battle" && ids.length > 1 && !fx.evoDone && !x.evoOnSrc && !x.evoOnThat) {
         const noSrc = ids.filter((id) => {
           const inf = evoInfo(st.cards[id].c);
@@ -17818,11 +17837,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`《${s0.cards[id].n}》は進化元にできるカードがないので出せない（${info.name}）`, () => {});
         return [];
       }
-      if (info && evoPoolOf(s0, id, info, evoHostFor(id, s0)).length) { // 担当 evozone
+      // Q&A 47055：コストを支払わずに召喚するデッキ進化（メクレイドで出した愛銀河マーズ・シンギュラリティなど）も、山札の上に重ねて出す（前は進化元なしで出ていた）
+      const dkE = mode === "creature" && !info && to === "battle" && (deckEvoA14(c) || {}).kind !== "gr" && !!deckEvoPlan(s0, deckEvoA14(c), deckEvoCount(c), isCreature, id);
+      if (dkE || (info && evoPoolOf(s0, id, info, evoHostFor(id, s0)).length)) { // 担当 evozone
         if (byFx) delete viaRef.current[id];
         else viaRef.current[id] = "S・トリガー";
         if (!byFx) strigUsed(id);
-        return [{ k: "self", to: "battle", src: id, sum: true /* 担当 twin：召喚して出す */, text: `《${s0.cards[id].n}》をバトルゾーンに出す（${info.opt ? "進化するか選ぶ" : "進化元を選ぶ"}）` }];
+        return [{ k: "self", to: "battle", src: id, sum: true /* 担当 twin：召喚して出す */, text: `《${s0.cards[id].n}》をバトルゾーンに出す（${dkE ? "デッキ進化" : info.opt ? "進化するか選ぶ" : "進化元を選ぶ"}）` }];
       }
     }
     // 担当 twin：コストを支払わずに「実行・使う・召喚」したクリーチャー（メクレイド・S・トリガーなど）は召喚して出る（「召喚以外の方法で出る時」に当たらない）。相手の画面は記録の「コストを支払わずに召喚」で見分ける

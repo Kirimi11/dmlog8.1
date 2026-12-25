@@ -48,6 +48,6 @@ ok(/data-borrow-jd="1"/.test(src) && /usableCip\(st\.cards\[id\]\.c\)\.length \|
 const jw = E.tapUntapWatchers(findCard("至高の魂 アビスベル＝ジャシン帝"));
 ok(jw.length === 1 && jw[0].per === "src", "ジャシン帝：「各ターン、はじめて自分の、進化クリーチャーまたはアビス・クリーチャーをタップした時、それをアンタップする」を読める");
 ok(/const atTap = !!s\.cards\[at\]\.tap;/.test(src) && /place\(s, h, "battle", \{ tap: atTap \}\);/.test(src), "革命チェンジ：出るクリーチャーは入れ替える前のクリーチャーの向きで出る");
-ok(/tap: !!t\.tap, \/\* 担当 atkpool/.test(src), "侵略：上に重ねたクリーチャーも下のクリーチャーの向きを引きつぐ");
+ok(/const tp = !!s\.cards\[at\]\.tap; \/\/ 担当 atkpool/.test(src), "侵略：上に重ねたクリーチャーも下のクリーチャーの向きを引きつぐ");
 console.log(fail ? `NG ${fail}` : "すべてOK");
 process.exit(fail ? 1 : 0);
