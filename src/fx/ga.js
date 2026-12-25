@@ -151,7 +151,7 @@ export function eitherSplitGA(x, opp) {
 // 2つに分けた後ろの手順（自分のクリーチャーから残りを選ぶ）：残りの数。0 ならこの手順はいらない
 export function eitherRestGA(steps, i, oppSel) {
   const p = steps[i - 1];
-  if (!p || p.k !== "oact") return 0;
+  if (!p || (p.k !== "oact" && p.k !== "oppwait")) return 0; // 12-26：対戦では、相手の処理を待つ手順（oppwait）に置きかわっている。前は残りの数を自分のクリーチャーから選べなかった（Q&A 42962 ノチェス）
   return Math.max(0, steps[i].eitherRest - (p.skipped ? 0 : (oppSel || []).length));
 }
 export function movedCountGA(p, own, oppNames, oHandN, fit, oppCard) {

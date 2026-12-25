@@ -661,6 +661,7 @@ export function s5Hits(prev, n, ctx) {
     }
     out.push({ w, name: c ? c.n : "カード", steps, that, d });
   };
+  const undP = new Set((((prev || {}).z || {}).battle || []).flatMap((b) => ((prev.cards || {})[b] || {}).under || []));
   sources(n).forEach(({ w, z }) => {
     s5Watchers(n.cards[w].c).forEach((d, i) => {
       if (!zoneMatch(d, z) && !(z === "battle" && d.ev === "destroyed" && !d.zone)) return;
@@ -694,6 +695,7 @@ export function s5Hits(prev, n, ctx) {
           });
           break;
         case "destroyed":
+          if (z === "battle" && undP.has(w)) break; // Q&A 43345：離れる直前まで下にあったカードは、まだ能力がない
           if ((z === "grave" || z === "hand") && !((prev.z || {})[z] || []).includes(w)) break; // 全カード点検 gc：同時に墓地に置かれたもの（公式Q&A 34315）
           (d.what && !/クリーチャー|カード|エレメント|タマシード/.test(d.what) ? destroyedA : destroyed).forEach((x) => { // Q&A 41067：「ドラゴンが破壊された時」のように種族だけなら、タマシード（ヴィオラの黒像）も
             if (d.other && x === w) return;

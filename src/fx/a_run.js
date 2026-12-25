@@ -223,7 +223,7 @@ export function fxaRun(x, api) {
       const ns = (api.src != null && s0.cards[api.src] && s0.cards[api.src].kOpp) || [];
       if (!ns.length) return api.flash(`${x.text}：覚えているカードがないので、手で処理してください`, 3500), [];
       if (!api.vsOact) return [];
-      ns.forEach((n) => api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hyper", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { nameEq: n }, cond: `超次元ゾーンから出す《${n}》` }], text: `相手の画面で相手が：《${n}》を超次元ゾーンから出す` }));
+      ns.forEach((n) => api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hyper", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { nameEq: n }, hyOf: n, cond: `超次元ゾーンから出す《${n}》` }], text: `相手の画面で相手が：《${n}》を超次元ゾーンから出す` }));
       return [];
     }
     case "tapCrStack": {
