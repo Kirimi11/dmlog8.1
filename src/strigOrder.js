@@ -14,11 +14,12 @@ export const nextDg = (list) => Math.max(0, ...(list || []).filter(Boolean).map(
 // 効果の続きを止めずに、先に済ませてよい手順（唱え終わった呪文を置く・注意書きなど）
 const TAIL = new Set(["finish", "castend", "castput", "note", "oppwait"]);
 // 効果の途中（次の手順 x の前）で、割り込む宣言（cut）が待機にあるか
-export const cutNow = (x, wait) => !!x && !x.skipped && !TAIL.has(x.k) && (wait || []).some((w) => w.decl && w.cut);
+export const cutNow = (x, wait) => !!x && !x.skipped && !TAIL.has(x.k) && (wait || []).some((w) => (w.decl || w.sba) && w.cut) /* sba：S-MAX進化が2体以上（12-25） */;
 // 割り込む：f＝止める効果（いまの手順 i から続ける）。戻り値：待機の一覧
 export const cutIn = (f, skipIf, wait) => {
   const { wait: _w, hold: _h, only: _o, settle: _s, cut: _c, ...b } = f;
-  return [...wait.map(unCut), { ...b, sel: [], all: false, cont: true, contSkip: !!skipIf, dg: Math.min(...wait.filter((w) => w.decl && w.cut).map((w) => w.dg || 0)) - 1 }];
+  const dl = wait.filter((w) => w.decl && w.cut);
+  return [...wait.map(unCut), { ...b, sel: [], all: false, cont: true, contSkip: !!skipIf, dg: dl.length ? Math.min(...dl.map((w) => w.dg || 0)) - 1 : nextDg(wait) }];
 };
 export const unCut = (w) => { if (!w.cut) return w; const { cut, ...b } = w; return b; };
 

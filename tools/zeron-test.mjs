@@ -27,7 +27,7 @@ eq("フォーエバー・オカルト：クリーチャーを3体破壊して召
 const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
 eq("代わりのコストの候補から離れないクリーチャーを外す", /const myCr = [^\n]*!cantLeave\(st, b\)/.test(src), true);
 eq("place で零龍を残す", /zeronStay\(s\.cards\[id\]\.c, 0, true\) \? cantLeave\(s, id\)/.test(src), true);
-eq("S-MAXの置換でも離れないカードは選べない", /const ups = [^\n]*!cantLeave\(s0, b\)/.test(src), true);
+eq("S-MAXの置換でも離れないカードは選べない", /const ups = upPool\(s0, cantLeave\)/.test(src), true); // 選び方は src/upCards.js（tools/oniend-test.mjs）
 // 3. 破壊の儀の数え方
 const isCr = (c) => /クリーチャー/.test(c.t || "");
 const C = (n) => ({ n, c: { n, t: n === "オーラ" ? "オーラ" : n === "GR" ? "GRクリーチャー" : n === "サイキ" ? "サイキック・クリーチャー" : "クリーチャー" } });
