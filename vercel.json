@@ -95,6 +95,22 @@
     {
       "source": "/matimg/ex5.jpg",
       "destination": "https://dm.takaratomy.co.jp/wp-content/themes/dm2019/img/product/dm26ex5/sp3.jpg"
+    },
+    {
+      "source": "/matimg/bd01.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol19/dmbd01-mat.png"
+    },
+    {
+      "source": "/matimg/bd02.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol19/dmbd02-mat.png"
+    },
+    {
+      "source": "/matimg/bol.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol44/25.png"
+    },
+    {
+      "source": "/matimg/dmp19.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol44/s01.png"
     }
   ],
   "functions": {
