@@ -85,7 +85,7 @@ export const ChooseBar = ({ count, btns, style }) => (
 // マナ・墓地・手札・山札などから選ぶ時の画面：暗い中に、選べるカードを大きく並べる（選べないカードは下に小さく）。選び方の決まりは処理パネルのまま
 const fitW = (n, W, H) => { for (let w = 132; w >= 72; w -= 4) if (Math.ceil(n / Math.max(1, Math.floor((W + 10) / (w + 10)))) * (Math.round(w * 1.4) + 14) <= H) return w; return 72; };
 // side：左に出す中身（コストの軽減など）、headR：上の帯の右に出す中身、none：選べる物がない時の字
-export function ChooseTray({ items, top, bar, glow, bind, back, style, side = null, headR = null, none = "選べるカードがありません" }) {
+export function ChooseTray({ items, top, bar, glow, bind, back, style, side = null, headR = null, tall = false /* 縦画面：side を上、headR を題の下に */, none = "選べるカードがありません" }) {
   const el = useRef(null), [sz, setSz] = useState([600, 220]);
   useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
   const A = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
@@ -101,11 +101,11 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
   return (
     <div data-tray="1" style={{ position: "absolute", top: 0, bottom: 0, zIndex: 10, display: "flex", flexDirection: "column", gap: 6, background: "rgba(6,9,20,.97)", boxShadow: "0 0 0 100vmax rgba(6,9,20,.97)", ...style }}>
       <div style={{ position: "relative", flexShrink: 0 }}>
-        <ChooseTop text={top} style={{ position: "relative", ...(headR ? { left: "auto", marginRight: 184, justifyContent: "flex-start", paddingLeft: 10 } : {}) }} />
-        {headR && <div style={{ position: "absolute", right: 10, top: 2 }}>{headR}</div>}
+        <ChooseTop text={top} style={{ position: "relative", ...(headR && !tall ? { left: "auto", marginRight: 184, justifyContent: "flex-start", paddingLeft: 10 } : {}) }} />
+        {headR && <div style={tall ? { display: "flex", justifyContent: "center", marginTop: 6 } : { position: "absolute", right: 10, top: 2 }}>{headR}</div>}
       </div>
-      <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-      {side && <div data-trayside="1" style={{ width: "min(38%, 320px)", flexShrink: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "4px 10px", boxSizing: "border-box" }}>{side}</div>}
+      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: tall ? "column" : "row" }}>
+      {side && <div data-trayside="1" style={{ ...(tall ? { maxHeight: "36%" } : { width: "min(38%, 320px)" }), flexShrink: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "4px 10px", boxSizing: "border-box" }}>{side}</div>}
       <div ref={el} data-trayscroll="1" style={{ flex: 1, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "6px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
         <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", gap: 8 }}>
           {A.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>{A.map((x) => one(x, w))}</div>}
