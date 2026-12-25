@@ -17,6 +17,9 @@ const cardImgProxy = {
     rewrite: (p) => p.replace(/^\/prodimg/, "/wp-content/themes/dm2019/img/product"),
   },
 };
+// 大会のマットの画像（/matimg/番号.jpg）。読み込み先は vercel.json に1枚ずつ書いてある所だけ
+for (const { source, destination } of JSON.parse(fs.readFileSync(new URL("./vercel.json", import.meta.url), "utf8")).rewrites)
+  if (source.startsWith("/matimg/")) { const u = new URL(destination); cardImgProxy[`^${source.replace(".", "\\.")}$`] = { target: u.origin, changeOrigin: true, rewrite: () => u.pathname }; }
 
 // 手元（npm run dev / preview）でも対戦の api/room.js を動かす（データ置き場がなければメモリに置く）
 const apiRoom = () => {

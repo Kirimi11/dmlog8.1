@@ -18,7 +18,7 @@ export async function serve() {
       if (Date.now() < net.down) { s.statusCode = 503; return s.end("{}"); }
       let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { q.body = b; s.status = (c) => { s.statusCode = c; if (c >= 400) net.bad.push(c); return s; }; s.json = (o) => { s.setHeader("content-type", "application/json"); s.end(JSON.stringify(o)); }; room(q, s); }); return;
     }
-    if (/^\/(cardimg|prodimg)\//.test(p)) return send("image/svg+xml", art(p.replace(/^\/\w+\//, "").replace(/\.jpg$/, "")));
+    if (/^\/(cardimg|prodimg|matimg)\//.test(p)) return send("image/svg+xml", art(p.replace(/^\/\w+\//, "").replace(/\.jpg$/, "")));
     const f = path.join(DIST, path.normalize(p === "/" ? "/index.html" : p));
     if (f.startsWith(DIST) && fs.existsSync(f) && fs.statSync(f).isFile()) return send((MT[f.split(".").pop()] || "application/octet-stream") + ";charset=utf-8", fs.readFileSync(f));
     s.statusCode = 404; s.end("{}");

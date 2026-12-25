@@ -10,10 +10,18 @@ const KEY = "dmlog_solo_opt";
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { return {}; } };
 const SA = (k, n) => `max(${n}px, var(--sa-${k}, env(safe-area-inset-${k}, 0px)))`;
 
+// マットの小さい絵：絵の所（crop）だけを、ゆがめずに枠いっぱいに出す。画面に入るまで読まない
+function MatPic({ m }) {
+  const [st, setSt] = useState({ opacity: 0 });
+  const fit = (e) => { const i = e.currentTarget, W = i.parentElement.clientWidth, H = i.parentElement.clientHeight, [x, y, w, h] = m.crop || [0, 0, 1, 1], iw = i.naturalWidth, ih = i.naturalHeight, k = Math.max(W / (iw * w), H / (ih * h)); setSt({ width: iw * k, height: ih * k, left: W / 2 - (x + w / 2) * iw * k, top: H / 2 - (y + h / 2) * ih * k }); };
+  return <img src={m.thumb} alt="" loading="lazy" decoding="async" onLoad={fit} style={{ position: "absolute", maxWidth: "none", width: "100%", height: "100%", left: 0, top: 0, ...st }} />;
+}
+
 export default function MatSettings({ onClose }) {
   const P = palette();
   const [o, setO] = useState(() => ({ mat: "none", matVeil: 45, matOpp: true, ...read() }));
   const [img, setImg] = useState(null), [err, setErr] = useState(""), [help, setHelp] = useState(false);
+  const groups = [...new Set(offMatList.map((m) => m.group))], big = offMatList.length > 24, [grp, setGrp] = useState(() => (offMat(o.mat) || offMatList[0] || {}).group); // 多い時は、組を選んで1つずつ出す
   useEffect(() => { let on = true; matLoad().then((d) => on && setImg(d), () => {}); return () => { on = false; }; }, []);
   const save = (x) => { setO((v) => ({ ...v, ...x })); try { localStorage.setItem(KEY, JSON.stringify({ ...read(), ...x })); } catch { setErr("保存できませんでした"); } };
   const pickImg = async (e) => {
@@ -23,10 +31,10 @@ export default function MatSettings({ onClose }) {
     try { const d = await matShrink(f); await matSave(d); setImg(d); save({ mat: "img" }); } catch (x) { setErr(x.message || "保存できませんでした"); }
   };
   const now = MATS.find((m) => m.id === o.mat) || offMat(o.mat) || MATS[0];
-  const bgOf = (m) => (m.id === "img" ? (img ? `url("${img}") center / cover` : P.card) : m.thumb /* 写真の四隅の白が見えないように、少し大きく */ ? `url("${m.thumb}") center / 106% auto` : m.bg || P.card);
+  const bgOf = (m) => (m.id === "img" ? (img ? `url("${img}") center / cover` : P.card) : m.bg || P.card);
   const cell = (m, h) => (
     <button key={m.id} data-mat={m.id} aria-pressed={o.mat === m.id} aria-label={`プレイマット：${m.label}`} onClick={() => save({ mat: m.id })} style={{ padding: 3, border: `2.5px solid ${o.mat === m.id ? P.accent : "transparent"}`, borderRadius: 11, background: "none", color: P.text, fontFamily: "inherit", cursor: "pointer" }}>
-      <span style={{ display: "flex", alignItems: "center", justifyContent: "center", height: h, borderRadius: 7, border: `1px solid ${P.line}`, boxSizing: "border-box", background: bgOf(m), color: P.sub, fontSize: 15 }}>{m.id === "none" ? "－" : ""}</span>
+      <span style={{ position: "relative", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", height: h, borderRadius: 7, border: `1px solid ${P.line}`, boxSizing: "border-box", background: bgOf(m), color: P.sub, fontSize: 15 }}>{m.id === "none" ? "－" : ""}{m.thumb && <MatPic m={m} />}</span>
       <span style={{ display: "block", marginTop: 3, fontSize: 11, lineHeight: 1.35, minHeight: 15 }}>{m.label}</span>
     </button>
   );
@@ -40,7 +48,9 @@ export default function MatSettings({ onClose }) {
           <span style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 17 }}>プレイマット</b><span style={{ display: "block", fontSize: 12, color: P.sub }}>いま：{now.label}</span></span>
           <button onClick={onClose} style={bt(false)}>閉じる</button>
         </div>
-        {offMatList.length > 0 && <>{head("公式のラバーマット", "人との対戦では相手にも見えます")}{grid(130, offMatList, 76)}</>}
+        {offMatList.length > 0 && head("本物のマット", "人との対戦では相手にも見えます")}
+        {big && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>{groups.map((g) => <button key={g} aria-pressed={g === grp} onClick={() => setGrp(g)} style={{ ...bt(g === grp), padding: "6px 12px" }}>{g}（{offMatList.filter((m) => m.group === g).length}）</button>)}</div>}
+        {groups.filter((g) => !big || g === grp).map((g) => <div key={g} data-matgroup={g} style={{ marginBottom: 8 }}>{!big && <div style={{ margin: "2px 2px 4px", fontSize: 12, color: P.sub }}>{g}</div>}{grid(130, offMatList.filter((m) => m.group === g), 76)}</div>)}
         {head("色と柄", "人との対戦では相手にも見えます")}
         {grid(84, MATS.filter((m) => m.id !== "img"), 44)}
         {head("自分の画像", "自分の画面にだけ出ます")}

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { OFF_MATS, offMat, offMatList, offCrop } from "../src/officialMats.js";
+import { OFF_MATS, EVENT_MATS, offMat, offMatList } from "../src/officialMats.js";
 let ng = 0; const ok = (c, m) => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}`); };
 const src = readFileSync(new URL("../src/playmat.js", import.meta.url), "utf8");
 const matFit = new Function(`${src.match(/const matFit = [\s\S]*?\n};/)[0]} return matFit;`)();
@@ -12,8 +12,10 @@ for (const [iw, ih] of [[1000, 583], [550, 943], [800, 800]]) for (const [W, H] 
   const f = matFit(iw, ih, W, H), all = Math.min(W / iw, H / ih);
   ok(Math.abs(f.w / f.h - iw / ih) < 1e-6 && f.w / iw >= all - 1e-9 && f.w / iw <= all * 1.2 + 1e-9 && Math.abs(f.x + f.w / 2 - W / 2) < 1e-6, `${iw}×${ih} の絵を ${W}×${H} に：ゆがまず、まん中で、全体の1.2倍まで`);
 }
-ok(OFF_MATS.length === offMatList.length && offMatList.every((o) => /^\/prodimg\/protect\/\d+_o\.jpg$/.test(o.src) && (offCrop(o) === null || offCrop(o).every((x) => x >= 0 && x <= 1)) && o.label), "公式のマットは番号と名前だけ・読み込み先は決まった場所だけ");
-ok(["o0", "o169x", "../x", "https://example.com/a.jpg", "__proto__", "", null, 169, {}].every((x) => offMat(x) === null) && offMat("o169"), "知らない番号や住所は受け付けない");
+const rw = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")).rewrites.filter((r) => /matimg/.test(r.source));
+ok(OFF_MATS.length + EVENT_MATS.length === offMatList.length && new Set(offMatList.map((o) => o.id)).size === offMatList.length && offMatList.every((o) => /^\/(prodimg\/protect\/\d+_o|matimg\/[\w-]+)\.jpg$/.test(o.src) && (o.crop === null || (o.crop.every((x) => x >= 0 && x <= 1) && o.crop[0] + o.crop[2] <= 1 && o.crop[1] + o.crop[3] <= 1)) && o.label && o.group), "公式のマットは番号と名前だけ・読み込み先は決まった場所だけ");
+ok(rw.length === EVENT_MATS.length && EVENT_MATS.every(([k]) => rw.filter((r) => r.source === `/matimg/${k}.jpg`).length === 1) && rw.every((r) => !/[:*(]/.test(r.source) && /^https:\/\/(dm\.takaratomy\.co\.jp|www\.hbst\.net|cardbox\.nextone-iga\.co\.jp)\/[\x21-\x7e]+\.(png|jpg)$/.test(r.destination) && !/[:*]/.test(r.destination.slice(8))), "大会のマットの読み込み先は、vercel.json に1枚ずつ（まとめて通す形がない）");
+ok(["o0", "o169x", "../x", "https://example.com/a.jpg", "__proto__", "o119", "e-x", "e-../x", "", null, 169, {}].every((x) => offMat(x) === null) && offMat("o169"), "知らない番号や住所は受け付けない");
 ok(!/fetch\(|vsSend|vsMat/.test(src) && /id !== "img"/.test(src), "自分で読み込んだ画像は相手に送らない（送る仕組みがない）");
 // 四隅の白：角の丸いマット・まわりの白い写真は切る。白い絵・四隅が白くない絵は切らない
 const cutWhite = new Function(`${src.match(/export function cutWhite[\s\S]*?\n}\n/)[0].replace("export ", "")} return cutWhite;`)();

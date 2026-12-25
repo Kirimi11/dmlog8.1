@@ -7,6 +7,26 @@
     {
       "source": "/prodimg/:path*",
       "destination": "https://dm.takaratomy.co.jp/wp-content/themes/dm2019/img/product/:path*"
+    },
+    {
+      "source": "/matimg/dmp-top.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/dmp_ranking/new/prize4.png"
+    },
+    {
+      "source": "/matimg/gp231a.jpg",
+      "destination": "https://www.hbst.net/dmgp2023-1st/wp-content/uploads/2023/03/DMGP2023%E5%8F%82%E5%8A%A0%E8%B3%9E%E3%82%AC%E3%82%A4%E3%82%A2%E3%83%83%E3%82%B7%E3%83%A5%E3%83%BB%E3%82%AB%E3%82%A4%E3%82%B6%E3%83%BC%E3%83%97%E3%83%AC%E3%82%A4%E3%83%9E%E3%83%83%E3%83%88%E5%85%A5%E7%A8%BF%E3%83%87%E3%83%BC%E3%82%BF-1024x509.jpg"
+    },
+    {
+      "source": "/matimg/gp231b.jpg",
+      "destination": "https://www.hbst.net/dmgp2023-1st/wp-content/uploads/2023/03/25%E5%80%8B%E3%82%B9%E3%82%BF%E3%83%B3%E3%83%97%E4%BA%A4%E6%8F%9BDMGP2023%E6%99%AF%E5%93%81%E7%94%A8%E3%83%97%E3%83%AC%E3%82%A4%E3%83%9E%E3%83%83%E3%83%88%E3%82%AD%E3%83%A6%E3%83%AA%E3%81%AEASM%E3%83%A9%E3%82%B8%E3%82%AA-1-1024x507.jpg"
+    },
+    {
+      "source": "/matimg/gp231c.jpg",
+      "destination": "https://www.hbst.net/dmgp2023-1st/wp-content/uploads/2023/03/25%E5%80%8B%E3%82%B9%E3%82%BF%E3%83%B3%E3%83%97%E4%BA%A4%E6%8F%9BDMGP2023%E6%99%AF%E5%93%81%E7%94%A8%E3%83%97%E3%83%AC%E3%82%A4%E3%83%9E%E3%83%83%E3%83%88%E3%83%98%E3%83%96%E3%83%B3%E3%82%BA%E3%83%BB%E3%82%B2%E3%83%BC%E3%83%88-1-1024x511.jpg"
+    },
+    {
+      "source": "/matimg/cs9a.jpg",
+      "destination": "https://cardbox.nextone-iga.co.jp/wp-content/uploads/2026/05/pkg_2026.jpg"
     }
   ],
   "functions": {
@@ -43,6 +63,23 @@
     },
     {
       "source": "/prodimg/:path*",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "1"
+        },
+        {
+          "key": "CDN-Cache-Control",
+          "value": "public, max-age=2592000, stale-while-revalidate=604800"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/matimg/:file",
       "headers": [
         {
           "key": "x-vercel-enable-rewrite-caching",

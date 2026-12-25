@@ -4,7 +4,7 @@
 // 相手に送るのは番号だけ（用意された柄の名前か、公式のマットの番号）。自分で読み込んだ画像は自分の画面だけで、相手には何も送らない
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { rectIn } from "./rotate.js";
-import { offMat, offCrop } from "./officialMats.js";
+import { offMat } from "./officialMats.js";
 
 // ---- 選べる柄と、自分の画像のしまい場所 ----
 // 自分の画像は端末の中（IndexedDB）にだけ保存する
@@ -98,7 +98,7 @@ async function paint(src, W, H, flip, crop) {
   const [c, g] = canvas(w, h);
   if (flip) { g.translate(w, h); g.rotate(Math.PI); }
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-  const [s, sg] = canvas(20, Math.max(6, (20 * h) / w)); cover(sg, im, s.width, s.height); // 小さく描いて引きのばす＝ぼかし
+  let s = im; for (const n of [160, 40, 12]) { const [c1, g1] = canvas(n, Math.max(6, (n * h) / w)); g1.imageSmoothingQuality = "high"; cover(g1, s, c1.width, c1.height); s = c1; } // 少しずつ小さく描いて引きのばす＝ぼかし（一度に縮めると市松もようが出る）
   g.drawImage(s, 0, 0, w, h);
   g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, 0, w, h);
   const f = matFit(im.width, im.height, w, h), [m, mg] = canvas(w, h);
@@ -137,7 +137,7 @@ function usePainted(src, W, H, flip, crop) {
 export function usePlaymats({ root, list, id, img, vs, off, showOpp, oppMt, foot = 0, veil }) {
   const [z, setZ] = useState({ y: 0, w: 0, h: 0 });
   const real = !!vs && !off && !/^cpu-/.test(String(vs.room)); // 人どうしの対戦だけ
-  const look = (k) => { const d = list.find((m) => m.id === k && m.bg), o = d ? null : offMat(k); return { def: d, src: o ? o.src : null, crop: o ? offCrop(o) : null }; }; // 知っている番号だけ
+  const look = (k) => { const d = list.find((m) => m.id === k && m.bg), o = d ? null : offMat(k); return { def: d, src: o ? o.src : null, crop: o ? o.crop : null }; }; // 知っている番号だけ
   const M = id === "img" ? { src: img, crop: "auto" } : look(id), O = real && showOpp && typeof oppMt === "string" ? look(oppMt) : {};
   const mt = real && id !== "img" && (M.def || M.src) ? id : "";
   // ---- 範囲 ----
