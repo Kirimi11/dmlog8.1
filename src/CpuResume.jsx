@@ -5,6 +5,7 @@ import SoloPlay, { KEEP_VER, KEEP_NAMES } from "./SoloPlay.jsx";
 import { loadCards, loadCardText, findCard, palette } from "./cards.jsx";
 import { pickKeep, dropKeep, revive } from "./cpuKeep.js";
 import ReplayBtn from "./CpuReplayBtn.jsx";
+import { RAND_NAME } from "./cpuRandom.js";
 
 // 続きを始めた時に画面が落ちたら、こわれた保存を消して、新しく始められるようにする
 class Guard extends React.Component {
@@ -59,7 +60,7 @@ export default function CpuResume(props) {
   const btn = (main) => ({ width: "100%", padding: "15px 0", borderRadius: 12, fontSize: 16, fontWeight: 800, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${main ? P.accent : P.line}`, background: main ? P.accent : P.card, color: main ? "#fff" : P.text });
   const fresh = () => { setSv(null); setNote(""); }; // 前の対戦は、新しい対戦が始まった時に消える（始めずに戻れば、まだ続けられる）
   const i = sv && sv.info;
-  const job = (() => { try { return JSON.parse(sv.ls.dmlog_cpu_job).deckName.replace(/^CPU：/, ""); } catch { return ""; } })();
+  const job = (() => { try { const j = JSON.parse(sv.ls.dmlog_cpu_job); return j.rand ? RAND_NAME : j.deckName.replace(/^CPU：/, ""); } catch { return ""; } })();
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 40, background: `radial-gradient(ellipse at 50% 18%, ${P.card} 0%, ${P.bg} 70%)`, color: P.text, display: "flex", flexDirection: "column", alignItems: "center", padding: "calc(env(safe-area-inset-top, 0px) + 12px) 16px 24px", boxSizing: "border-box", overflowY: "auto" }}>
       <div style={{ width: "100%", maxWidth: 520, display: "flex", alignItems: "center", gap: 8 }}>
