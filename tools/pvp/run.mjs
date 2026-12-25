@@ -40,11 +40,12 @@ const drag = async (p, i, z) => {
   await p.g.mouse.move(a.x + 12, a.y + 26); await p.g.mouse.down(); await p.g.mouse.move(a.x + 12, a.y + 4, { steps: 2 }); await p.g.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 }); await p.g.mouse.up(); await p.g.waitForTimeout(150);
 };
 // 自動の打ち手：マナを置く → 1枚使ってみる → 攻撃できるものは攻撃 → 番を終える。選ぶ画面は、選べる物があれば先に進む答え、なければ使わない
-const ANS = [/^対戦開始$/, /^確認した/, /^決定(?!（0)/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/, /^次へ$/];
+const ANS = [/^対戦開始$/, /^確認した/, /^決定(?!（0)/, /^この効果を処理する/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/, /^次へ$/];
 const bot = async (p) => {
   const L = await btns(p), has = (re) => L.find((x) => re.test(x[1]));
   const seen = L.map((x) => x[1]).join("|"); p.same = seen === p.key ? p.same + 1 : 0; p.key = seen;
   for (const r of ANS) { const x = has(r); if (x) { await press(p, x[0]); p.last = x[1]; return; } }
+  if (p.same > 1 && (await p.g.evaluate(() => { const e = document.querySelector("[data-opttray] [data-opt]"); if (e) e.click(); return !!e; }))) { p.last = "効果を選ぶ"; return; } // 12-25：効果を選ぶ画面
   // 必ず選ぶ効果：処理の箱に並んだカードを左から1枚押す（決定は次の回）
   if (p.same > 2 && (await p.g.evaluate((k) => { const V = [...document.querySelectorAll(".dmCard")].filter((e) => e.offsetWidth), on = [...document.querySelectorAll("button")].some((b) => b.offsetWidth && b.innerText.trim() === "盤面を見る"), o = V.filter((e) => !e.closest("[data-zone]")), l = o.length || !on ? o : V.filter((e) => e.closest('[data-zone="battle"],[data-zone="opp"]')) /* 12-25：縦も暗い画面になり、盤面のカードを押して選ぶ */; const e = l[k % Math.max(1, l.length)]; if (e) e.click(); return !!e; }, p.same))) { p.last = "カードを選ぶ"; return; }
   if (!has(/^ターン終了$/)) return;
