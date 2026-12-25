@@ -2,7 +2,7 @@
 //   A＝いまのターンのプレイヤー、B＝相手（Q&Aの「自分／相手」は場面ごとに読みかえる）
 //   場面：{ q:番号, t:"メモ", A:{…}, B:{…}, go:[操作…], a:[Aの答え…], b:[Bの答え…], end:(A,B,x)=>正しいか }
 //   盤面：{ battle:["名", {n,under:[…],tap:1,sick:1}], hand, mana, grave, shield, deck, hyper }。数なら《予言者クルト》をその枚数。shield の {n,up:1} は表向き
-//   操作："sum 名"（マナなしで召喚）・"put 名"（効果で手札から出す）・"spell 名"（唱える）・"use 名"（人が使う時と同じ入口）・"atk 名"（プレイヤーへ）・"atk 名 > 相手の名"・"end"・"b:…"（Bがする）・関数
+//   操作："sum 名"（マナなしで召喚）・"put 名"（効果で手札から出す）・"spell 名"（唱える）・"use 名"（人が使う時と同じ入口）・"zuse 名"（墓地・マナから使うボタン）・"atk 名"（プレイヤーへ）・"atk 名 > 相手の名"・"end"・"b:…"（Bがする）・関数
 //     "kill 名"（《デーモン・ハンド》を唱える）・"bounce 名"（《スパイラル・ゲート》）・"tomana 名"（《ナチュラル・トラップ》）。関数の中では x.fx(P, 手順)
 //   答え：順に使う。カード名（の一部）＝そのカードを選ぶ、"+"でつなぐと同時に選ぶ、"/文/"＝そのボタンを押す、"no"＝次の「してもよい」を断る。
 //     "=…"＝それより前の答えを使い終えてから使う
@@ -127,6 +127,7 @@ export async function scene(o, V = 0) {
         else if (op === "use") S.useAny(x.find(P, n));
         else if (op === "put") { if (n !== "*") Q[P.k].unshift(n); const id = x.find(P, n, ["hand", "grave", "mana", "deck"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)); x.fx(P, [{ k: "pick", from: z, n: 1, may: false, to: "battle", f: {}, only: [id], cond: "クリーチャー" }]); }
         else if (op === "atk") { const [me, tg] = n.split(" > "); const id = x.find(P, me, ["battle"]); if (S.canAttack && !S.canAttack(id)) { say(P, "　攻撃できない"); continue; } if (tg) S.attack(id, "creature", (S.oppSnap.battle || []).findIndex((y) => y && norm(y.n).includes(norm(tg)))); else S.attack(id, "player"); }
+        else if (op === "zuse") { const id = x.find(P, n, ["grave", "mana", "hyper", "battle"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)), zo = S.zoneOpts(id, z); if (!zo.length || S.zoneNg(zo[0], id)) say(P, "　使えない" + (zo.length ? S.zoneNg(zo[0], id) : "")); else zo[0].run(); } // 墓地・マナのカードの「使えます」のボタン
         else if (op === "end") S.endTurn();
         else if (KILL[op]) { const cn = KILL[op], id = "t" + ++uid; if (n !== "*") Q[P.k].unshift(n); S.change("点検：呪文を手札に", (s) => { const e = T.P.S[P.k].e, c = e.findCard(e.cardsNow(), cn); s.cards[id] = { id, n: c.n, c, up: true, tap: false, under: [] }; s.z.hand.push(id); }); await T.run(0.4); P.S().useCard(id, "grave", "spell"); }
         else if (op === "wait") await T.run(+n || 1);

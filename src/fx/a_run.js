@@ -185,13 +185,21 @@ export function fxaRun(x, api) {
     }
     case "heartRest": {
       // 続き9：ジョーカーズの心絵：残すもの以外の自分のクリーチャーとタマシードをすべて山札に加えてシャッフルし、その枚数だけ山札の上からシールド化する
+      // Q&A 43448：「離れる時、かわりに」も使え、この効果で実際に山札に加わった枚数をシールド化する（置き換えを選び終えてから数える）
       const keep = [...(s0.heartKeep || []), ...((api.cur && api.cur.moved) || [])];
       const ids = s0.z.battle.filter((id) => !keep.includes(id) && s0.cards[id] && s0.cards[id].c && /クリーチャー|タマシード/.test(s0.cards[id].c.t || ""));
+      const d0 = s0.z.deck.length;
       api.change(`効果：${x.text}`, (s) => {
         delete s.heartKeep;
-        ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "deck", { noExl: true }));
+        ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "deck"));
+      });
+      return [api.mkEff(api.src, "ジョーカーズの心絵", [{ k: "fxa", op: "heartSh", d0, text: "山札に加えた枚数だけシールド化する" }], "oppfx")];
+    }
+    case "heartSh": {
+      const n = s0.z.deck.length - x.d0;
+      if (n > 0) api.change(`効果：山札をシャッフルし、上から${n}枚をシールド化`, (s) => {
         for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
-        for (let k = 0; k < ids.length && s.z.deck.length; k++) api.place(s, s.z.deck[0], "shield", { noExl: true });
+        for (let k = 0; k < n && s.z.deck.length; k++) api.place(s, s.z.deck[0], "shield", { noExl: true });
       });
       return [];
     }
