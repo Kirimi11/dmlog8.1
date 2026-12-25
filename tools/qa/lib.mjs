@@ -1,0 +1,133 @@
+// 公式の「よくある質問」の場面を、画面なしの2画面で動かして、公式の答えと比べる道具（12-26）
+//   A＝いまのターンのプレイヤー、B＝相手（Q&Aの「自分／相手」は場面ごとに読みかえる）
+//   場面：{ q:番号, t:"メモ", A:{…}, B:{…}, go:[操作…], a:[Aの答え…], b:[Bの答え…], end:(A,B,x)=>正しいか }
+//   盤面：{ battle:["名", {n,under:[…],tap:1,sick:1}], hand, mana, grave, shield, deck, hyper }。数なら《予言者クルト》をその枚数。shield の {n,up:1} は表向き
+//   操作："sum 名"（マナなしで召喚）・"put 名"（効果で手札から出す）・"spell 名"（唱える）・"use 名"（人が使う時と同じ入口）・"atk 名"（プレイヤーへ）・"atk 名 > 相手の名"・"end"・"b:…"（Bがする）・関数
+//     "kill 名"（《デーモン・ハンド》を唱える）・"bounce 名"（《スパイラル・ゲート》）・"tomana 名"（《ナチュラル・トラップ》）。関数の中では x.fx(P, 手順)
+//   答え：順に使う。カード名（の一部）＝そのカードを選ぶ、"+"でつなぐと同時に選ぶ、"/文/"＝そのボタンを押す、"no"＝次の「してもよい」を断る。
+//     "相:名"＝「相手のクリーチャーから選ぶ」に切りかえてから選ぶ。待機の一覧では、名前を書くとその効果を先に処理する
+//     答えが書いてない所は、選ばなければならない物は先頭、「してもよい」は断る
+import { two } from "../pvp/two.mjs";
+export const F = "予言者クルト";
+const KILL = { kill: "デーモン・ハンド", bounce: "スパイラル・ゲート", tomana: "ナチュラル・トラップ", killall: "アポカリプス・デイ" }; // 本物の呪文で動かす
+let uid = 0;
+// 暗い選ぶ画面のカードに、カードの番号と名前の目印を付けて読む
+globalThis.__srcPatch = (f, s) => (/DuelBoard\.jsx$/.test(f) ? s.replace("data-tcard={", 'data-tk={String(x.k)} data-tn={x.n || (x.c && x.c.n) || ""} data-ton={x.on ? "1" : "0"} data-tok={x.can ? "1" : "0"} data-tcard={') : null);
+const ZONES = { deck: 20, hand: 0, shield: 5, mana: 0 };
+const norm = (s) => String(s || "").normalize("NFKC").replace(/\s/g, "");
+export function setBoard(T, P, o) {
+  P.S().change("点検：盤面を決める", (s) => {
+    const e = T.P.S[P.k].e, db = e.cardsNow();
+    s.cards = {}; for (const z of Object.keys(s.z)) s.z[z] = [];
+    const mk = (x, z) => {
+      if (typeof x === "string") x = { n: x };
+      const id = "t" + ++uid, c = e.findCard(db, x.n); if (!c) throw new Error("カードがない：" + x.n);
+      s.cards[id] = { id, n: c.n, c, up: x.up != null ? !!x.up : !["deck", "shield"].includes(z), tap: !!x.tap, under: (x.under || []).map((u) => mk(u, "battle")), ...(z === "battle" ? { bt: x.sick ? s.turn : 0 } : {}), ...(x.st || {}) };
+      if (x.seal) s.cards[id].seal = x.seal.map((u) => { const i = mk(u, "battle"); s.cards[i].up = false; return i; });
+      return id;
+    };
+    for (const [z, v] of Object.entries({ ...ZONES, ...o })) if (s.z[z]) for (const n of Array.isArray(v) ? v : Array.from({ length: v }, () => F)) s.z[z].push(mk(n, z));
+  });
+}
+const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|ドロー|\?|×|閉じる|自動|手札|墓地|マナ|山札|記録|投了|ループ|チャット)/;
+export async function scene(o, V = 0) {
+  if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear();
+  const T = await two("q" + ++uid, o.cpu ? { cpu: true } : {});
+  if (!(await T.start())) return { ng: "始まらない" };
+  const { A, B } = T;
+  setBoard(T, A, o.A || {}); setBoard(T, B, o.B || {});
+  for (let q = 0, w = 0; q < 6 && w < 60; w++) { await T.run(0.5); q++; for (const P of [A, B]) if (P.fx()) { P.S().setF(null); q = 0; } } // 置いた時に誘発した物は消す
+  if (o.pre) { o.pre(T); await T.run(2); }
+  const base = { a: new Set(A.bs().split("|")), b: new Set(B.bs().split("|")) };
+  for (const P of [A, B]) base[P.k + "d"] = new Set(P.w.document.querySelectorAll("div").filter((e) => e.props.onClick && !e.closest("[data-zone]")).map((e) => { const im = e.querySelector("img"); return (im && im.getAttribute("alt")) || e.textContent.trim(); }));
+  const h = { a: A.S().hist.entries.length, b: B.S().hist.entries.length };
+  const Q = { a: [...(o.a || [])], b: [...(o.b || [])] }, log = [], idle = { a: 0, b: 0 }, last = { a: "", b: "" };
+  const say = (P, m) => { log.push(`${P.k.toUpperCase()} ${m}`); };
+  const doc = (P) => P.w.document;
+  const oppN = (P, k) => { const sn = P.S().oppSnap || {}, st = P.step() || {}, z = sn[st.zone || "battle"] || []; const m = /^u:(\d+):(\d+)$/.exec(k); if (m) return `下:${((z[+m[1]] || {}).un || [])[+m[2]]}`; const x = z[+k]; return typeof x === "string" ? x : (x && x.n) || "?"; };
+  const cands = (P) => {
+    const s = P.st(), l = [], D = doc(P), nm = (i) => (s.cards[i] ? s.cards[i].n : "?"), seen = new Set(), add = (o) => { if (!seen.has(o.e)) { seen.add(o.e); l.push(o); } };
+    for (const e of D.querySelectorAll('[data-evocand="1"]')) if (e.dataset.evoid) add({ e, n: nm(e.dataset.evoid) });
+    for (const e of D.querySelectorAll("[data-tk]")) { seen.add(e); if (e.props["data-ton"] !== "1" && e.props["data-tok"] === "1") { seen.delete(e); const k = e.props["data-tk"]; add({ e, n: e.props["data-tn"] || (s.cards[k] ? s.cards[k].n : /^(u:|\d)/.test(k) ? oppN(P, k) : k), k }); } }
+    for (const e of D.querySelectorAll("[data-ocand]")) { if (e.dataset.osel) seen.add(e); else add({ e, n: oppN(P, e.dataset.ocand) }); }
+    for (const e of D.querySelectorAll("[data-pcand]")) add({ e, n: nm(e.dataset.pcand), id: e.dataset.pcand });
+    for (const e of D.querySelectorAll("[data-shpick]")) add({ e, n: "シールド" + e.dataset.shpick });
+    // そのほかの押せる箱（カードの絵・選択肢）。場・手札などの、いつも出ているカードは除く
+    for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
+    return l;
+  };
+  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && !DEAD.test(b.textContent.trim()));
+  const press = (P, re) => { const b = btns(P).find((x) => re.test(x.textContent.trim())); if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
+  const DEC = /^(決定(?!（0)|進化して出す|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|出す$)/;
+  const act = async (P) => {
+    const cs = cands(P), bs = btns(P), q = Q[P.k], st = P.step(), f = P.fx();
+    const see = `${f ? f.name + ":" + (st ? st.k + (st.cond ? "「" + String(st.cond).slice(0, 40) + "」" : "") : "待") : ""}〔${[...new Set(cs.map((c) => c.n))].slice(0, 12).join("、")}〕{${bs.map((b) => b.textContent.trim().slice(0, 26)).slice(0, 14).join("|")}}`;
+    if ((cs.length || bs.length) && see !== last[P.k]) { last[P.k] = see; say(P, "　見える " + see); idle[P.k] = 0; }
+    if (!cs.length && !bs.length) return false;
+    // 答えの列から、いま使える最初の物
+    for (let i = 0; i < Math.min(q.length, 4); i++) {
+      const a = q[i];
+      if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
+      if (/^\/.*\/$/.test(a)) { if (press(P, new RegExp(a.slice(1, -1)))) { q.splice(i, 1); return true; } continue; }
+      if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
+      const want = a.split("+"), used = new Set(), got = want.map((w) => { const c = cs.find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
+      if (got.every(Boolean)) {
+        say(P, `選ぶ ${a}（${st ? st.k : ""}）`); q.splice(i, 1);
+        const cnt = {};
+        for (const w of want) { const l = cands(P).filter((x) => norm(x.n).includes(norm(w)) && !(x.id && ((P.fx() || {}).sel || []).includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
+        const s1 = P.step(); if (!st && f && f.wait && f.wait.length) return press(P, /^この効果を処理する/), true; if ((s1 && s1 === st) || !s1) { if (!press(P, DEC) && s1) say(P, "　決めるボタンが見つからない {" + btns(P).map((b) => b.textContent.trim().slice(0, 30)).join("|") + "}"); }
+        return true;
+      }
+      if (want.length === 1) { const b = bs.find((x) => norm(x.textContent).includes(norm(a))); if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); q.splice(i, 1); await T.run(0.3); if (P.step() === st) press(P, DEC); return true; } }
+    }
+    if (++idle[P.k] < (o.patience || 6)) return true; // 画面が落ち着くのを少し待つ（相手の答えを待つ時も）
+    idle[P.k] = 0;
+    if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
+    if (press(P, /^(攻撃を受ける|この順で|今の並びで|攻撃を通す|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|ブロックしない|宣言しない|出さない|唱えない)/)) return true;
+    if (press(P, DEC)) return true;
+    if (press(P, /^使う$/)) return true;
+    if (cs.length && !(cs[0].n.startsWith("シールド") && (!st || st.k !== "pick"))) { say(P, `先頭 ${cs[0].n}`); cs[0].e.click(); await T.run(0.3); press(P, DEC); return true; }
+    if (press(P, /^(する|はい|このまま|払う|支払|マナを|召喚|唱える|使う)/)) return true;
+    return false;
+  };
+  const x = { A, B, T, log, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z]) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
+  const settle = async (sec = o.sec || 40) => {
+    let still = 0;
+    for (let i = 0; i < sec * 5 && still < 14; i++) {
+      await T.run(0.2);
+      for (const P of [A, B]) await act(P);
+      const free = !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !A.st().z.use?.length;
+      still = free ? still + 1 : 0;
+    }
+    return still >= 14;
+  };
+  let stuck = "";
+  try {
+    for (let g of o.go || []) {
+      let P = A, O = B; if (typeof g === "string" && g.startsWith("b:")) { P = B; O = A; g = g.slice(2); }
+      say(P, "▶ " + (typeof g === "string" ? g : "関数"));
+      if (typeof g === "function") await g(x);
+      else {
+        const [op, ...r] = g.split(" "), n = r.join(" "), S = P.S();
+        if (op === "sum") S.useCard(x.find(P, n), "battle", "creature");
+        else if (op === "spell") S.useCard(x.find(P, n), "grave", "spell");
+        else if (op === "use") S.useAny(x.find(P, n));
+        else if (op === "put") { const id = x.find(P, n, ["hand", "grave", "mana", "deck"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)); x.fx(P, [{ k: "pick", from: z, n: 1, may: false, to: "battle", f: {}, only: [id], cond: "クリーチャー" }]); }
+        else if (op === "atk") { const [me, tg] = n.split(" > "); const id = x.find(P, me, ["battle"]); if (tg) S.attack(id, "creature", (S.oppSnap.battle || []).findIndex((y) => y && norm(y.n).includes(norm(tg)))); else S.attack(id, "player"); }
+        else if (op === "end") S.endTurn();
+        else if (KILL[op]) { const cn = KILL[op], id = "t" + ++uid; if (n !== "*") Q[P.k].unshift(n); S.change("点検：呪文を手札に", (s) => { const e = T.P.S[P.k].e, c = e.findCard(e.cardsNow(), cn); s.cards[id] = { id, n: c.n, c, up: true, tap: false, under: [] }; s.z.hand.push(id); }); await T.run(0.4); P.S().useCard(id, "grave", "spell"); }
+        else if (op === "wait") await T.run(+n || 1);
+        else throw new Error("操作がわからない：" + op);
+      }
+      await T.run(0.6);
+      if (!(await settle())) { const w = (P) => { const f = P.fx(), st = P.step(); return `${P.k}:${f ? `${f.name}/${st ? st.k : "待"}${(f.wait || []).length}` : "-"}${P.st().atk ? "攻" : ""}${P.st().oppAtk ? "守" : ""}${(P.z().use || []).length ? "使" : ""}`; }; stuck = `${typeof g === "string" ? g : "関数"}（${w(A)} ${w(B)}）`; break; }
+    }
+  } catch (e) { stuck = "例外 " + ((e && e.message) || e); }
+  const view = (P) => { const s = P.st(), c = s.cards, z = s.z, nm = (i) => (c[i].tap ? "↷" : "") + c[i].n + ((c[i].under || []).length ? `{${c[i].under.map((u) => c[u].n).join(",")}}` : "") + ((c[i].seal || []).length ? "[封]" : ""); return { b: z.battle.map(nm), h: z.hand.map((i) => c[i].n), m: z.mana.map((i) => (c[i].tap ? "↷" : "") + c[i].n), g: z.grave.map((i) => c[i].n), s: z.shield.map((i) => (c[i].up ? "表" : "") + c[i].n), d: z.deck.map((i) => c[i].n), st: s, L: P.S().hist.entries.slice(h[P.k]).map((e) => e.label) }; };
+  const a = view(A), b = view(B); a.has = b.has = null;
+  const res = { log, a, b, stuck, left: [...Q.a.map((y) => "A:" + y), ...Q.b.map((y) => "B:" + y)], errs: T.P.errs.slice(0, 2).map((e) => e.m || e) };
+  try { res.ok = !stuck && !!(o.end ? o.end(a, b, { ...x, log: log.join("\n"), all: [...a.L, ...b.L].join("\n") }) : true); } catch (e) { res.ok = false; res.endErr = e.message; }
+  return res;
+}
+const n1 = (l) => { const m = {}; for (const x of l) m[x] = (m[x] || 0) + 1; return Object.entries(m).map(([k, v]) => (v > 1 ? `${k}×${v}` : k)).join("、"); };
+export const brief = (r) => [`　A 場:${n1(r.a.b)}／手:${n1(r.a.h)}／マ:${n1(r.a.m)}／墓:${n1(r.a.g)}／盾:${n1(r.a.s)}／山:${r.a.d.length}`, `　B 場:${n1(r.b.b)}／手:${n1(r.b.h)}／マ:${n1(r.b.m)}／墓:${n1(r.b.g)}／盾:${n1(r.b.s)}／山:${r.b.d.length}`].join("\n");

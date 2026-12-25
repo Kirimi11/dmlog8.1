@@ -8,7 +8,8 @@
 // 12-25（ユーザー「公式通りの正しい処理にして」）：S・トリガーなどを使っている途中・効果の途中で新しくシールドが割れたら、新しい分が必ず先（101.4g・Q&A 49146・49147・40961）。
 //   dg：宣言した組の番号（新しいほど大きい）。cont：割り込まれて止めている効果の続き（新しい分のあと、前の宣言の残り・「出た時」より先）。どちらも 3 以上 4 未満の中で、新しい物が先
 const grpPri = (e) => 3 + (e.dg || 0) / ((e.dg || 0) + 1);
-export const waitPri = (e) => (e.sba ? 5 : e.cont ? grpPri(e) : (e.kind === "spell" && !e.decl) || e.kind === "manabonus" || e.use ? 4 : e.decl ? grpPri(e) : e.ap || 0);
+// 12-26：「かわりに」を使うか選ぶ物（s4repl・escape）は置き換えなので、同時に誘発したほかの効果より先
+export const waitPri = (e) => (e.sba || e.kind === "s4repl" || e.kind === "escape" ? 5 : e.cont ? grpPri(e) : (e.kind === "spell" && !e.decl) || e.kind === "manabonus" || e.use ? 4 : e.decl ? grpPri(e) : e.ap || 0);
 // 新しい宣言の番号。間を1つあけて、止める効果の続き（番号 −1）を入れられるようにする
 export const nextDg = (list) => Math.max(0, ...(list || []).filter(Boolean).map((e) => e.dg || 0)) + 2;
 // 効果の続きを止めずに、先に済ませてよい手順（唱え終わった呪文を置く・注意書きなど）

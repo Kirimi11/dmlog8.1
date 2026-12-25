@@ -102,7 +102,7 @@ export function s4Repl(card) {
       f = w === "クリーチャー" || !w ? { type: "クリーチャー" } : w === "【ブロッカー持ち】" ? { kw: "ブロッカー", type: "クリーチャー" } : parseFilter(w); // 続き7：「ブロッカー」を持つ
       if (!f || f.loose) continue;
     }
-    let body = body0.replace(/(?:し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
+    let body = body0.replace(/(?:し|出し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 出し: "出す", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
     if (may) body = body.replace(/て$/, "");
     const dh = selfPayGB(who, body) ? null : DEST.find(([r]) => r.test(body)); // 全カード点検 gb
     const e = { who, f, other, tapped, ev, civCost, byOpp: label === "龍解O", once: !!once || once1, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };

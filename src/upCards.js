@@ -45,7 +45,7 @@ export function moveSel(s, ids, put) {
   const L = splitSel(s, ids), un = {};
   for (const b of L.whole) un[b] = [...s.cards[b].under];
   for (const id of L) {
-    put(id, un[id] ? {} : { top1: true });
+    put(id, un[id] ? {} : { top1: true, ...(!s.z.battle.includes(id) && upHost(s, id) == null ? { und: true } : {}) }); // und：先に切り離した下のカード
     for (const u of un[id] || []) if (s.z.battle.includes(u) || upHost(s, u) != null) put(u, { top1: true });
   }
 }
