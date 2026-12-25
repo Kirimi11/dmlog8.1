@@ -18,7 +18,20 @@ const safeNow = () => {
 
 const small = { flex: 1, minWidth: 0, minHeight: 42, padding: "4px 6px", borderRadius: 9, border: "1px solid #55659a", background: "#1b2546", color: "#fff", fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer", touchAction: "manipulation" };
 
-export default function FieldPop({ id, name, sub, cost, text, acts, plain, tall, onClose }) {
+// ほかのカードから受けている効果：何のカードから・何を・いつまで
+export const RecvList = ({ list, onName, style }) => (
+  <div data-recv={list.length} style={{ padding: "6px 9px 7px", borderRadius: 9, border: "1px solid #3f8f63", background: "#12301f", color: "#fff", fontSize: 12.5, lineHeight: 1.45, ...style }}>
+    <b style={{ fontSize: 11, color: "#8fe3a8" }}>受けている効果</b>
+    {list.map((x, i) => (
+      <div key={i} style={{ marginTop: 3 }}>
+        <button onClick={() => onName && onName(x.n)} style={{ padding: "1px 7px", marginRight: 6, borderRadius: 7, border: `1px solid ${x.o ? "#e08a7d" : "#6f9bff"}`, background: x.o ? "#4a1d18" : "#1b2f63", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", textAlign: "left" }}>{x.o ? "相手の" : ""}《{x.n}》{x.k > 1 ? `×${x.k}` : ""}</button>
+        <b>{x.t}</b>{x.u ? <span style={{ fontSize: 11, color: "#b9d8c6" }}>　{x.u}</span> : null}
+      </div>
+    ))}
+  </div>
+);
+
+export default function FieldPop({ id, name, sub, cost, text, acts, plain, recv = [], onName, tall, onClose }) {
   const el = useRef(null), at = useRef(0), [pos, setPos] = useState(null);
   const place = () => {
     const c = document.querySelector(`[data-zone="battle"] .dmCard[data-cid="${id}"]`), r = c && rectIn(c.getBoundingClientRect());
@@ -44,7 +57,7 @@ export default function FieldPop({ id, name, sub, cost, text, acts, plain, tall,
           </div>
           {cost != null && <span aria-label={`コスト${cost}`} style={{ flexShrink: 0, minWidth: 28, height: 28, boxSizing: "border-box", padding: "0 5px", borderRadius: 14, background: "#fff", color: "#16203f", fontSize: 15, fontWeight: 900, lineHeight: "28px", textAlign: "center" }}>{cost}</span>}
         </div>
-        <div data-poptext="1" style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "7px 10px 9px", fontSize: 12.5, lineHeight: 1.5, }}><KwText text={text || "能力はありません"} /></div>
+        <div data-poptext="1" style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "7px 10px 9px", fontSize: 12.5, lineHeight: 1.5 }}>{recv.length > 0 && <RecvList list={recv} onName={onName} style={{ marginBottom: 8 }} />}<KwText text={text || "能力はありません"} /></div>
       </div>
       {acts.length > 0 && (
         <div style={{ flexShrink: 0, maxHeight: "62%", overflowY: "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", gap: 6 }}>

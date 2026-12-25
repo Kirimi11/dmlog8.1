@@ -35,5 +35,16 @@ await T.run(2); ok(!one(A, "[data-discshow]"), "約1秒で勝手に消える"); 
 // ③ 相手に捨てさせられた時
 const sp = "ゴースト・クラッチ"; A.set({ hand: [sp], mana: 7 }); B.set({ hand: [W, FC] }); await T.run(4); A.cast(sp);
 sb = null; await T.run(12, () => (sb = one(B, "[data-discshow]"))); ok(sb && new RegExp(`相手の.*${sp}.*捨てたカード`).test(sb.textContent), "捨てさせられた時は、何の効果かも出る", [B.names("hand"), sb && sb.textContent, A.bs().slice(0, 200)]);
+await T.run(3); if (A.fx()) A.S().fxStop(); await T.run(8);
+// ④ ツインパクト・能力の言葉・受けている効果・攻撃中のパワー・とどめ
+const TW = "ゴリガン砕車 ゴルドーザ／ダイナマウス・スクラッパー", GR = "DASH 総帥 グレッグ", PA = "Angry Maple";
+A.set({ hand: [TW], battle: [PA, GR], mana: 7 }); B.set({ battle: 0, shield: 0, hand: 0 }); await T.run(5);
+A.S().useAny(A.z().hand[0], true); await T.run(0.4); v = one(A, "[data-twinpick]");
+ok(v && q(A, "[data-twin]").length === 2 && /召喚する/.test(v.textContent) && /唱える/.test(v.textContent) && !/【/.test(v.textContent), "ツインパクトは、上下を見くらべて選ぶ", v && v.textContent.slice(0, 200));
+const kw = q(A, "[data-kw]").find((e) => e.getAttribute("data-kw") === "ラスト・バースト"); if (kw) kw.click(); await T.run(0.2);
+ok(one(A, "[data-kwhelp]") && /破壊された時/.test(one(A, "[data-kwhelp]").textContent) && one(A, "[data-twinpick]"), "言葉を押すと、選ばずに説明が出る");
+A.click(/^やめる/); await T.run(0.4); ok(!one(A, "[data-twinpick]") && A.z().hand.length === 1, "やめると、使わずに閉じる");
+{ const o = (B.S().oppSnap.battle || []).find((x) => x.n === PA) || {}; ok(o.pa === 1000 * (o.pa / 1000) && o.pa > 0 && (o.rf || []).some((x) => x.n === GR && /パワー\+500/.test(x.t)), "相手の画面に、攻撃中のパワーと受けている効果が届く", o); ok(B.txt().includes(`${o.p}+`), "「2000+」の形で出る"); }
+A.S().attack(id(A, "battle", PA), "player"); await T.run(1); ok(!!one(A, "[data-finish]"), "シールドが0の相手への攻撃は「とどめ」"); ok(!one(B, "[data-finish]"), "受ける側には出さない");
 ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 console.log(ng ? `NG ${ng}` : "ALL OK"); process.exit(ng ? 1 : 0);
