@@ -3,7 +3,7 @@
 古い行は短くまとめ直してよい。
 
 ## 強制の効果から「しない」ボタンを外す（12-25・枝 claude/mandatory-effects・未公開）
-- 《カンゴク入道》など、「してもよい」「まで」「好きな数」と書いていない効果は断るボタンを出さず、できる数まで選ぶ（3,631枚。決まりは src/fx/mand.js の isMand / modesMin、印は must / free）。見えないゾーンから条件つきで選ぶ時は公式Q&Aどおり断れる。テスト mand-ui。レポート mandatory-effects.md
+- 《カンゴク入道》など、「してもよい」「まで」「好きな数」と書いていない効果は断るボタンを出さず、できる数まで選ぶ（3,628枚。決まりは src/fx/mand.js の isMand / modesMin、印は must / free）。見えないゾーンから条件つきで選ぶ時は公式Q&Aどおり断れる。テスト mand-ui。レポート mandatory-effects.md
 - 「〜してもよい。そうしたら、このカードを出す」は、前の部分を決めたら「する」を聞かずに続ける（《Dr.富士山ッピング》など38枚。mand.js の isFollow。前の部分をしたか分からない時は聞く＝askPrev）
 
 ## 毎週のサンプルリストをデッキ機能の全員に（12-25・枝 claude/samples-all・release-1225b で本番）
