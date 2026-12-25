@@ -14,11 +14,12 @@ const num = (v) => v.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCode
 export function StockPlan({ S, P, sbtn, rows, onSet, onGo, onClose }) {
   const [step, setStep] = useState(10);
   const T = sumCount(S.cnt), left = S.max == null ? null : S.max - T;
+  const kind = rows.some((r) => !String((r.c && r.c.t) || "").includes("クリーチャー")) ? "カード" : "クリーチャー"; // タマシードも当てられる効果なら「カード」
   return (
     <div data-stockplan="1" style={{ ...box(P), maxWidth: 860, maxHeight: "min(calc(100dvh - 20px), 720px)" }}>
-      <b style={{ fontSize: 16 }}>どのクリーチャーの効果をためますか？</b>
+      <b style={{ fontSize: 16 }}>どの{kind}の効果をためますか？</b>
       <div style={{ color: P.sub, fontSize: 12, margin: "4px 0 8px", lineHeight: 1.5 }}>
-        {S.via && S.via !== S.name ? `《${S.name}》の効果の《${S.via}》` : `《${S.name}》の効果`}を当てる回数を決めてください。当てた数だけ、そのクリーチャーの「出た時」がたまります。
+        {S.via && S.via !== S.name ? `《${S.name}》の効果の《${S.via}》` : `《${S.name}》の効果`}を当てる回数を決めてください。当てた数だけ、その{kind}の「出た時」がたまります。
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontSize: 12, color: P.sub }}>
         1回に増やす数
@@ -41,7 +42,7 @@ export function StockPlan({ S, P, sbtn, rows, onSet, onGo, onClose }) {
             </div>
           );
         })}
-        {!rows.length && <div style={{ color: P.sub, padding: 8 }}>当てられるクリーチャーがバトルゾーンにいません。</div>}
+        {!rows.length && <div style={{ color: P.sub, padding: 8 }}>当てられるカードがバトルゾーンにいません。</div>}
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
         <span style={{ flex: 1, fontSize: 12, color: P.sub, lineHeight: 1.4 }}>合計 <b style={{ color: P.text, fontSize: 16 }}>{T}</b>回{S.from !== "wait" && T > 0 ? `（ループをあと${lapsFor(T, S.per)}周）` : ""}</span>

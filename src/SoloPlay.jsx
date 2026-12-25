@@ -163,7 +163,7 @@ import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
-import { sgOf, reuseSteps, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
+import { sgOf, reuseSteps, blinkOk, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
 import { StockPlan, BulkAsk, BulkBar } from "./LoopStockUI.jsx"; // 12-25
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナティック進化 // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」
@@ -3215,14 +3215,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     R.list.push({ sg: sgOf(x), fn, ...a, names: Array.isArray(a.ids) ? a.ids.map((id) => (typeof id === "number" ? (ob[id] || {}).n : (live.current.cards[id] || {}).n)) : null });
   };
   // この効果を「自分のクリーチャーに当てて、出た時の効果をためる」のに使えるか：効果そのもの・いま墓地などから唱えられる呪文・前に1回見せた使い方
-  const reuseOf = (e) => {
+  const reuseOf = (e, away) => {
     if (!e) return null;
     const s0 = live.current, own = reuseSteps(e.steps);
-    if (own) return { via: e.name, f: own.f || {} };
+    if (own) return { via: e.name, f: own };
     const cr = castReuse(e.steps, s0.z, (x, id) => id !== e.src && s0.cards[id] && s0.cards[id].c && matchFilter(x.f || {}, s0.cards[id].c, zoneOf(s0, id)), (id) => (effFor(id, "spell") || {}).steps);
-    if (cr) return { via: s0.cards[cr.ids[0]].n, f: (reuseSteps(effFor(cr.ids[0], "spell").steps) || {}).f || {} };
+    if (cr && (cr.away || s0.z.battle.some((b) => /(?:^|\n)自分の墓地から呪文を唱えた後、墓地のかわりに/.test(String((s0.cards[b].c && s0.cards[b].c.e) || "").normalize("NFKC"))))) return away ? { away: true } : null; // 唱えた呪文が墓地に残らない（《イエス・ザナドゥ》など）：続けては使えないので、1周の中で当てる相手を変えてもう1度ループにしてもらう
+    if (cr) return { via: s0.cards[cr.ids[0]].n, f: reuseSteps(effFor(cr.ids[0], "spell").steps) };
     const r = (loopRef.current.recipe || {})[stockKeyN(e)];
-    return r && r.list.length ? { via: e.name, f: {}, rec: r } : null;
+    return r && r.list.length ? { via: e.name, f: null, rec: r } : null;
   };
   // 1周の結果 L から、クリーチャーに当てられる効果を探す（1周の中でもう1体に当てていたら、その前の形に直す）→ { key, e, per, gain, via }
   const stockSrc = (L) => {
@@ -3232,17 +3233,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const stockAskBtn = (L, from) => {
     const S = !cpuMode && L ? stockSrc(L) : null;
-    if (!S) return null;
+    if (!S) return !cpuMode && L && (L.gain || []).some((g) => (reuseOf(g.e, true) || {}).away) ? <div data-stockaway="1" style={{ fontSize: 12, color: P.sub, lineHeight: 1.5, marginBottom: 8 }}>ほかのクリーチャーの効果をためたい時は、1周の中で呪文を当てる相手だけを変えて、もう1度「ループ開始」から見せてください。</div> : null;
+    const noun = stockRows(S).some((x) => !isCreature(x.c)) ? "カード" : "クリーチャー";
     const max = L.res && !L.res.ok && L.res.left != null ? L.res.left * S.per : null;
     return (
-      <button data-stockask="1" onClick={() => (setLoopAsk(null), setStockPlan({ from, key: S.key, name: S.e.name, via: S.via, f: S.f, per: S.per, gain: S.gain, max, cnt: {} }))} style={{ ...sbtn(true), width: "100%", marginBottom: 8, fontSize: 13 }}>
-        どのクリーチャーの効果をいくつためるか選ぶ
+      <button data-stockask="1" onClick={() => (setLoopAsk(null), setStockPlan({ from, key: S.key, name: S.e.name, src: S.e.src, via: S.via, f: S.f, per: S.per, gain: S.gain, max, cnt: {} }))} style={{ ...sbtn(true), width: "100%", marginBottom: 8, fontSize: 13 }}>
+        どの{noun}の効果をいくつためるか選ぶ
       </button>
     );
   };
   const stockRows = (S) => {
     const s0 = live.current;
-    return s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c) && matchFilter(S.f || {}, s0.cards[id].c, "battle")).map((id) => {
+    const fits = (id) => { // 当てられて、しかも同じカードを出し直せるもの（タマシードなども）
+      const c = s0.cards[id].c;
+      if (!S.f) return isCreature(c);
+      if (/サイキック|ドラグハート|GR/.test(String(c.t || "")) || (!isCreature(c) && !effFor(id, "creature"))) return false; // 超次元・超GR のカードは、墓地や手札から出し直せない
+      return blinkOk(S.f, { fit: (f, z) => matchFilter(f, c, z), word: (w) => refMatch(w, c), mana: s0.z.mana.length, cost: parseInt(c.k, 10) || 0, self: id === S.src });
+    };
+    return s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && fits(id)).map((id) => {
       const e = effFor(id, "creature"), l = ((e && e.steps) || []).filter((y) => y.k !== "finish").map(stepLabel).filter(Boolean);
       return { id, c: s0.cards[id].c, n: s0.cards[id].n, img: s0.cards[id].art, tap: !!s0.cards[id].tap, text: l.slice(0, 2).join("・") + (l.length > 2 ? " など" : ""), self: !!S.key && e && [e, ...(e.split || [])].some((y) => stockKeyN(y) === S.key) };
     }).sort((a, b) => (a.text ? 0 : 1) - (b.text ? 0 : 1));
@@ -3266,7 +3274,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = reuseOf(cur);
     return (
       <>
-        {r && <button data-stockaim="1" onClick={() => setStockPlan({ from: "wait", key, name: cur.name, via: r.via, f: r.f, per: 1, max: dup, cnt: {} })} style={sbtn(true, { padding: "9px 12px" })}>当てるクリーチャーと数を選ぶ</button>}
+        {r && <button data-stockaim="1" onClick={() => setStockPlan({ from: "wait", key, name: cur.name, src: cur.src, via: r.via, f: r.f, per: 1, max: dup, cnt: {} })} style={sbtn(true, { padding: "9px 12px" })}>当てるクリーチャーと数を選ぶ</button>}
         {!r && <button data-bulkask="1" onClick={() => setBulkAsk({ key, name: cur.name, max: dup, n: "" })} style={sbtn(false, { padding: "9px 12px" })}>まとめて使う</button>}
         {cur.opt && <button data-bulkdrop="1" onClick={() => fxDiscard(cur.key, true)} style={sbtn(false, { padding: "9px 12px" })}>×{dup}を全部破棄</button>}
       </>
@@ -3334,10 +3342,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const bulkAns = (B, it, f, x) => {
     const at = `${f.key}:${f.i}`, C = candRef.current && candRef.current.at === at ? candRef.current : null;
     if (x.k === "pick" && !C) return "wait";
+    if (x.k === "modes" && it.x != null && !B.hit) { const m = reuseSteps([x]); if (m && m.mode != null) return { fn: "next", ins: x.options[m.mode].steps.map((y) => ({ ...y, src: y.src != null ? y.src : f.src })) }; }
     if (x.k === "pick" && it.x != null) {
       if (!C.ids.length) return B.hit ? { fn: "do", ids: [] } : "stop"; // 選べるカードがない：出し直せなかったなら先へ、そもそも唱える呪文などがなければ止める（ためた効果をむだに減らさない）
       if (x.from === "battle" && x.to !== "battle" && !B.hit && C.ids.includes(it.x)) return (B.hit = true), { fn: "do", ids: [it.x] };
-      if ((x.only || x.onlyMoved) && x.to === "battle" && C.ids.includes(it.x)) return { fn: "do", ids: [it.x] };
+      if ((x.only || x.onlyMoved || B.hit) && x.to === "battle" && C.ids.includes(it.x)) return { fn: "do", ids: [it.x] };
       if (x.to === "cast" && !B.hit) { const id = C.ids.find((y) => reuseSteps((effFor(y, "spell") || {}).steps)); if (id) return { fn: "do", ids: [id] }; }
     }
     const sg = sgOf(x), p = useRecRef.current.list.length, S = B.script || [], r = S[p] && S[p].sg === sg ? S[p] : S.find((y) => y.sg === sg);
@@ -12221,6 +12230,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
   const viaRef = useRef({});
+  const sstOkRef = useRef({}); // 12-25：スーパー・S・トリガーで使った時に自分のシールドが1つもなかったか（id → true/false）。効果を解決する時ではなく、使った時に決まる
+  const sstStamp = (id, l) => (sstOkRef.current[id] === undefined ? l : l.map((y) => (y && y.k === "if" && y.c && y.c.sst ? { ...y, c: { ...y.c, sstOk: sstOkRef.current[id] } } : y)));
   const sstAsRef = useRef({}); // 続き10：「自分のシールドがないものとしてそのS能力を使ってもよい」（魔王ザダン）：id → ターン
   const feRef = useRef({}); // フォートE：召喚するときにタップしたマナ
   const odOk = (id, x) => x.od == null || (odPaidRef.current[id] || []).includes(x.od) || (x.od === "" && (odPaidRef.current[id] || []).length > 0);
@@ -14565,7 +14576,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // S・トリガー・プラス：相手のターンに、このターン自分のシールドが2つ以上ブレイクされていて、S・トリガーで使った
     if (c.stp) return neg(viaRef.current[src] === "S・トリガー" && (vs ? vsTurn === "opp" : true) && (s0.brokenMe || 0) >= 2);
     // スーパー・S・トリガー：S・トリガーで使った時、自分のシールドが1つもない
-    if (c.sst) return neg((viaRef.current[src] === "S・トリガー" && s0.z.shield.length === 0) || (src != null && sstAsRef.current[src] === s0.turn)); // 続き10：sstAsRef（魔王ザダン）
+    if (c.sst) return neg((c.sstOk != null ? c.sstOk : viaRef.current[src] === "S・トリガー" && sstOkRef.current[src] === undefined && s0.z.shield.length === 0) /* 12-25：使った時に決まる。後で効果で出し直した時は、S能力はつかない */ || (src != null && sstAsRef.current[src] === s0.turn)); // 続き10：sstAsRef（魔王ザダン）
     if (c.manaInT) { const k = `${s0.turn}:${vs ? vsTurnRef.current || "" : ""}`; return neg(((s0.mInT && s0.mInT.k === k ? s0.mInT.n : 0) >= c.manaInT)); } // 並列 F：このターン自分のマナゾーンに置かれた枚数（時空の護りフィオナ）
     if (c.linked) return neg(!!src && s0.cards[src] && isLinked(s0, src) && (!c.linkMin || linkGrp(s0, src).size >= c.linkMin) /* 並列 D */ && (!c.underMin || (s0.cards[src].under || []).length >= c.underMin) /* 並列 E：ADAM */ && (!c.linkNames || c.linkNames.every((nm) => [...linkGrp(s0, src)].some((g) => g !== src && s0.cards[g] && s0.cards[g].n === nm))));
     if (c.crossed) return neg(!!src && s0.z.battle.some((g) => s0.cards[g].cross === src));
@@ -16376,24 +16387,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     // S・トリガー・プラス／スーパー・S・トリガーの条件で使う（効果で唱えたときは S・トリガーではない）
     if (byFx) delete viaRef.current[id];
-    else viaRef.current[id] = "S・トリガー";
+    else (viaRef.current[id] = "S・トリガー"), (sstOkRef.current[id] = live.current.z.shield.length === 0);
     if (!byFx) strigUsed(id);
+    const stamp = byFx ? (l) => l : (l) => sstStamp(id, l);
     if (mode === "spell") { const g0 = [...live.current.z.grave]; setTimeout(() => castWatch(id, g0), 0); }
     // S・トリガーX：クロスギアはジェネレートして、自分のクリーチャーにクロスする（クリーチャーがいれば必ず）
     // 担当 magnum：相手のターンに出した時、相手（ターン・プレイヤー）のマグナムを先に解決し、そのあとで「出た時」（公式Q&A 40280）
     const mh = magHoldRef.current;
     magHoldRef.current = null;
     if (mh && mh.effs.length) {
-      const cip = stepsFor(id, mode);
+      const cip = stamp(stepsFor(id, mode));
       const effs = [...mh.effs, ...(cip.length ? [mkEff(id, live.current.cards[id] ? live.current.cards[id].n : "", cip, "creature")] : [])];
       setTimeout(() => queueRef.current && queueRef.current(effs), 0); // S・トリガーの宣言の処理が終わってから待機に入れる（その場で入れると消えることがある）
       return [];
     }
-    if (/クロスギア/.test(c.t || "") && hasKwLine(c, "S・トリガーX") && live.current.z.battle.some((b) => b !== id && isCreature(live.current.cards[b].c))) return [{ k: "crossto", src: id }, ...stepsFor(id, mode)];
+    if (/クロスギア/.test(c.t || "") && hasKwLine(c, "S・トリガーX") && live.current.z.battle.some((b) => b !== id && isCreature(live.current.cards[b].c))) return [{ k: "crossto", src: id }, ...stamp(stepsFor(id, mode))];
     // 担当 tsweep（12-24）：S・トリガーで出したクリーチャーの「出た時」は、ふつうに召喚した時と同じく能力ごとに別々の効果にする（順番を選べる）。
     // 召喚として出している間（sumRef）に作っておき、呼んだ側（strig）が手順のかわりに使う（前は2つの「出た時」が1つの効果にまとまっていた）
-    strigSplitRef.current = mode === "creature" && to === "battle" && live.current.z.battle.includes(id) ? { id, effs: flatEffs([effFor(id, "creature")].filter(Boolean)) } : null;
-    return stepsFor(id, mode);
+    strigSplitRef.current = mode === "creature" && to === "battle" && live.current.z.battle.includes(id) ? { id, effs: flatEffs([effFor(id, "creature")].filter(Boolean)).map((e) => ({ ...e, steps: stamp(e.steps) })) } : null;
+    return stamp(stepsFor(id, mode));
     } finally {
       sumRef.current = sum0; // 担当 spec
     }

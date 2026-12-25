@@ -10,7 +10,7 @@ const FA = "フォース・アゲイン", ZN = "ループ点検Z", ZT = Array(2)
   const s = { turn: 3, castT: { t: 3, n: 2 }, entT: ["a", "b"], tmp: [{ p: 1 }], drawT: 1, z: {}, cards: {} }, a = ctrOf({ ...s, castT: { t: 3, n: 1 }, entT: ["a"] }), d = ctrDiff(a, ctrOf(s));
   ok(JSON.stringify(d) === '{"castT.n":1,"entT#":1}', "回数の増え方を読む", d);
   const t = ctrAdd({ ...s }, d, 10); ok(t.castT.n === 12 && t.entT.length === 12 && s.castT.n === 2, "10回分の回数を足す", t.castT);
-  ok(!!reuseSteps([{ k: "pick", from: "battle", n: 1, to: "grave", f: {} }, { k: "pick", from: "grave", to: "battle", onlyMoved: true }]) && !reuseSteps([{ k: "pick", from: "battle", n: 1, to: "grave" }, { k: "pick", from: "grave", to: "battle", f: {} }]), "「そのクリーチャーを出す」だけを当てる効果とみなす（ほかのクリーチャーを出すものは違う）");
+  ok(!!reuseSteps([{ k: "pick", from: "battle", n: 1, to: "grave", f: {} }, { k: "pick", from: "grave", to: "battle", onlyMoved: true }]) && reuseSteps([{ k: "pick", from: "battle", n: 1, to: "grave" }, { k: "pick", from: "grave", to: "battle", f: { max: 4 } }]).loose && !reuseSteps([{ k: "pick", from: "battle", n: 1, to: "grave" }, { k: "pick", from: "grave", to: "battle", f: { dyn: { key: "eq", cnt: ["movedCost"], add: 1 } } }]), "どかしたカードを出し直せる形だけを当てる効果とみなす（コストが1多いものを出すなどは違う）");
   const S = (k, o = {}) => ({ sig: "s", stk: { K: 9 - k, A: k }, opp: 5, once: [], ctr: { n: k }, oth: "", os: "", acts: "0", ...o });
   ok(sameRun(S(0), S(1), S(2), "K", "x").ok, "2回とも同じなら、残りをまとめてよい");
   ok(!sameRun(S(0), S(1), S(2, { once: ["w:3"] }), "K", "x").ok, "ほかのカードの「ターンに1回」を使ったら、まとめない");

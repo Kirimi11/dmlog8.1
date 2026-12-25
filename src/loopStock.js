@@ -15,24 +15,43 @@ const LIST_CAP = 300; // 「このターンに出たクリーチャー」など�
 export const sgOf = (x) => (x ? [x.k, x.from || "", x.to || "", x.who || "", x.zone || "", x.n || "", x.cond || "", x.text || ""].join("|") : "");
 
 // 「自分のクリーチャーを1体〜する。その後、そのクリーチャーを出す」の手順か（《フォース・アゲイン》）。x：どける手順
+// 12-25：「1つ破壊し、墓地から〜を出す」のように、どかしたカード自身を選び直せる形（《アトランティスの海幻》・《聖沌忍法 7r0y》・《深淵なる大地》）も読む。
+// 返り値：どかす手順 a に、出し直す手順の条件 back・「こうして破壊したカードが〜なら」backW・ゆるい形か loose を足したもの
+const BLINK_TO = ["grave", "hand", "mana", "deck", "shield"];
 export function reuseSteps(steps) {
   const l = (steps || []).filter(Boolean);
   for (let i = 0; i < l.length; i++) {
     const a = l[i];
     if (a.k !== "pick" || a.from !== "battle" || a.n !== 1 || !a.to || ["battle", "tap", "untap", "sel", "cast", "keep", "mark"].includes(a.to)) continue;
-    const b = l.slice(i + 1).find((y) => y.k === "pick" && y.to === "battle" && (y.onlyMoved || y.only) && y.from === a.to);
-    if (b) return a;
+    const rest = l.slice(i + 1), j = rest.findIndex((y) => y.k === "pick" && y.to === "battle" && [y.from, y.from2, y.from3].includes(a.to));
+    const b = j < 0 ? null : rest[j];
+    if (!b) continue;
+    const own = !!(b.onlyMoved || b.only);
+    if (!own && (!BLINK_TO.includes(a.to) || (b.f && (b.f.dyn || b.f.loose)) || b.sumOnly)) continue; // 「それよりコストが1多い」などは、同じカードでは出し直せない
+    const w = rest.slice(0, j).find((y) => y.k === "if" && y.c && y.c.movedW && !y.c.neg);
+    return { ...a, back: b.f || {}, backW: w ? w.c.movedW : null, loose: !own };
   }
-  return null;
+  const m = l.find((y) => y.k !== "note"), o = m && m.k === "modes" && !m.rep && (m.n || 1) === 1 ? (m.options || []).findIndex((y) => reuseSteps(y.steps)) : -1; // 「プレイヤーを1人選ぶ」など、先に選ぶ形（《魔龍バベルギヌス》）
+  return o < 0 ? null : { ...reuseSteps(m.options[o].steps), mode: o };
+}
+// x を当てられるか：どかす条件と、出し直す条件の両方に合う。fit(条件, 場所)・word(言葉)・mana（マナの枚数）・cost（x のコスト）・self（効果の持ち主自身）
+export function blinkOk(r, { fit, word, mana = 0, cost = 0, self = false }) {
+  if (!r) return false;
+  const { other, ...f } = r.f || {}, { dynMax, dynMaxAdd, nameThat, other: o2, ...g } = r.back || {};
+  if (other && self) return false;
+  if (dynMax === "mana" && cost > mana + (r.to === "mana" ? 1 : 0) + (dynMaxAdd || 0)) return false;
+  if (dynMax && dynMax !== "mana") return false;
+  return fit(f, "battle") && fit(g, r.to) && (!r.backW || word(r.backW));
 }
 // 「呪文を1枚、コストを支払わずに唱える」で、いま唱えられる呪文に reuseSteps の使い方があるか。
 // fits(x, id)：その手順で選べるカードか、spellOf(id)：呪文面の手順 → { x, ids } か null
 export function castReuse(steps, z, fits, spellOf) {
   const l = (steps || []).filter(Boolean), x = l.find((y) => y.k !== "finish" && y.k !== "note");
   if (!x || x.k !== "pick" || x.to !== "cast") return null;
+  const away = l.some((y) => y.k === "spellto" && y.to && y.to !== "grave"); // 唱えた後、その呪文が墓地に残らない：くり返すには、1周ごとに戻す必要がある
   const pool = [x.from, x.from2, x.from3, x.from4].filter(Boolean).flatMap((k) => (z && z[k]) || []);
   const ids = pool.filter((id) => fits(x, id) && reuseSteps(spellOf(id)));
-  return ids.length ? { x, ids } : null;
+  return ids.length ? { x, ids, away } : null;
 }
 
 // 記録の中の数（「このターンに〜した数」など）を平らにする：{ "castT.n": 3, "b7T.ent#": 2（一覧の長さ） }
