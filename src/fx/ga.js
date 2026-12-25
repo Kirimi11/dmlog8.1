@@ -214,10 +214,10 @@ export function sentGA(s0) {
         const w = `${a[0] ? `コスト${a[0]}以下の` : ""}呪文`, bot = a[1] === "bot";
         const f = { ...(a[0] ? { max: +a[0] } : {}), type: "呪文" };
         return [modes("どちらの墓地の呪文を唱えるか", [
-          opt("自分の墓地から唱える", [{ k: "pick", from: "grave", n: 1, upTo: false, may: true, to: "cast", bottom: false, tap: false, f, cond: w }, ...(bot ? [{ k: "spellto", to: "deck", bottom: true, target: "it", may: false, text: "それを唱えた後、墓地のかわりに山札の下に置く" }] : [{ k: "spellto", to: "grave", bottom: false, target: "it", now: true, ifPrev: true, may: false, text: "唱えた呪文を墓地に置く" }])]),
-          opt("相手の墓地から唱える", [{ k: "fxc7", op: "ocastg", n: 1, ...(bot ? { bot: true } : {}), ...(a[0] ? { kmax: +a[0] } : {}), text: `相手の墓地にある${w}を1枚、コストを支払わずに唱える（その後、持ち主の${bot ? "山札の下" : "墓地"}へ）` }]),
+          opt("自分の墓地から唱える", [{ k: "pick", from: "grave", n: 1, upTo: false, may: true, ...(bot ? { must: true } : {}), to: "cast", bottom: false, tap: false, f, cond: w }, ...(bot ? [{ k: "spellto", to: "deck", bottom: true, target: "it", may: false, text: "それを唱えた後、墓地のかわりに山札の下に置く" }] : [{ k: "spellto", to: "grave", bottom: false, target: "it", now: true, ifPrev: true, may: false, text: "唱えた呪文を墓地に置く" }])]),
+          opt("相手の墓地から唱える", [{ k: "fxc7", op: "ocastg", n: 1, ...(bot ? { bot: true, must: true } : {}), ...(a[0] ? { kmax: +a[0] } : {}), text: `相手の墓地にある${w}を1枚、コストを支払わずに唱える（その後、持ち主の${bot ? "山札の下" : "墓地"}へ）` }]),
           opt("唱えない", []),
-        ])];
+        ])].map((y) => (bot ? { ...y, anyc: { f, kmax: a[0] ? +a[0] : null } } : y)); // 12-25 anyc：グリモア-I章は「唱えてもよい」と書いていないので、唱えられる呪文がどちらかの墓地にあれば唱える（SoloPlay で選べる物だけにする）
       }
       case "ANYTB": {
         const w = a[0] || "カード", f = a[0] ? { type: a[0] } : {};

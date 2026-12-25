@@ -10984,7 +10984,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const gone1 = idx && (a.cl || a.und) ? idx.filter((i) => !((srcList[i] || {}).un || []).length) : idx; // 下のカードが残るクリーチャーは、いなくなったと数えない
     if (noStayNow(live.current)) a.noStay = true; // 担当 leftover-b：鬼槍の一撃の鬼タイム（このターン、離れない効果を無視する）を相手の画面にも
     const msg = { t: "act", by, text, ...(live.current.atk ? { an: live.current.atkN || 1 } : {}), ...a, idx: idx || null, names: idx ? idx.map((i) => srcList[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null };
-    if (x.who === "me" && msg.names && fxRef.current) fxRef.current = { ...fxRef.current, oppSel: [...msg.names, ...(a.und || []).map((u) => u.n)].filter(Boolean) };
+    if (x.who === "me" && msg.names && fxRef.current && !x.keepSel /* 12-25：選んだカードを覚えたまま残りを戻す */) fxRef.current = { ...fxRef.current, oppSel: [...msg.names, ...(a.und || []).map((u) => u.n)].filter(Boolean) };
     if (x.noEnt && msg.names) ignEntRef.current = { names: msg.names.filter(Boolean), at: Date.now() }; // 続き12：ジャストアイデア・ステートメント
     if (x.who === "all" && x.zone === "battle" && fxRef.current && oppSnap && Array.isArray(oppSnap.battle)) fxRef.current = { ...fxRef.current, oppSel: oppSnap.battle.filter((b) => b && b.n && oppCard(b.n) && (!x.tapf || (x.tapf === "tapped") === !!b.tap) && matchFilter(x.f || {}, oppCard(b.n), "battle")).map((b) => b.n) }; // 375：すべて動かした相手のクリーチャー（「こうして破壊したクリーチャー1体につき」） // 担当 常在2：選んだ相手のカード（続く「そのクリーチャーよりコストが小さい」用）
     { // 12-24 tsweep：カードの文が「相手は（〜を）好きな順序で山札の下に置く」なら、山札の下へ送る効果に ord の印（置かれる側が順番を選ぶ。ポップコーン7・ジョラゴン Joe・ジョリー Final など）
@@ -16250,6 +16250,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           steps[i] = { ...x, options: mo, mdDone: true, n: Math.min(x.n || 1, mo.length) };
           continue; // 選べるものだけにした手順を、もう一度この場所から読む
         }
+      }
+      // 12-25：どちらかの墓地の呪文を唱える（強制。裏魔導書グリモア-I章）：呪文のある墓地だけを選べるようにして、「唱えない」は出さない。1つだけなら聞かない
+      if (x.k === "modes" && x.anyc && vs) {
+        const s1 = live.current, a = x.anyc, og = ((oppSnapRef.current && oppSnapRef.current.grave) || []).map((o) => oppCard(o && typeof o === "object" ? o.n : o)).filter((c) => c && isSpell(c) && (a.kmax == null || (costOf(c) || 0) <= a.kmax));
+        const os = [s1.z.grave.some((g) => matchFilter(a.f, s1.cards[g].c, "grave")) ? x.options[0] : null, og.length ? x.options[1] : null].filter(Boolean);
+        if (!os.length) { change(`効果：唱えられる呪文がどちらの墓地にもない（《${f.name || "効果"}》）`, () => {}); steps.splice(i, 1); continue; }
+        if (os.length === 1) { steps.splice(i, 1, ...os[0].steps.map((y) => ({ ...y, src: y.src != null ? y.src : x.src }))); continue; }
+        steps[i] = { ...x, anyc: null, options: os };
+        continue;
       }
       // 続き17：「次の能力を順にひとつ使う」（静謐の啓き 真悠）：このカードで使った数を覚えて、次の1つだけ
       if (x.k === "seqmode") {
@@ -22829,9 +22838,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       ))}
                     </div>
                     <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                      <button onClick={() => ((fxRef.current = { ...(fxRef.current || {}), ocastName: null }), fxNext([], true))} style={sbtn(false)}>
+                      {!x.must && <button onClick={() => ((fxRef.current = { ...(fxRef.current || {}), ocastName: null }), fxNext([], true))} style={sbtn(false)}>
                         唱えない
-                      </button>
+                      </button>}
                     </div>
                   </>
                 );
@@ -22977,7 +22986,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 };
                 const idxs = list.map((o, i) => i);
                 const undC = qa6UndCands(x, list, oppCard, (c) => fx.all || ((!x.f || x.f.loose || matchFilter(x.f, c, "battle")) && h2CostOk(x, fx, costOf(c)))); // 担当 qa6：相手のクリーチャーの下のカード
-                const cands = [...(fx.all ? idxs : idxs.filter((i) => fits(list[i]) && (!x.hiLo || (Array.isArray(fx.hiLo) && fx.hiLo.includes(i))))), ...undC.map((u) => u.key)]; // 続き10：hiLo（ジェニー・ジェーン）は2枚だけ
+                // 12-25：直前に選んだ相手のカード（nameIn・nameNot）。山札を見て選んだ時（ギャブル・クエビコ）は、残りを戻す時に選べず、墓地に置く時はそれだけ選べる
+                const nAt = (l) => l.map((n) => idxs.find((i) => (ocard(list[i]) || {}).n === n));
+                const selFit = (i) => (x.nameNot && x.look ? !nAt(x.nameNot).includes(i) : true) && (x.nameIn ? (x.look ? nAt(x.nameIn).includes(i) : !ocard(list[i]) || x.nameIn.includes(ocard(list[i]).n)) : true);
+                const cands = [...(fx.all ? idxs : idxs.filter((i) => selFit(i) && fits(list[i]) && (!x.hiLo || (Array.isArray(fx.hiLo) && fx.hiLo.includes(i))))), ...undC.map((u) => u.key)]; // 続き10：hiLo（ジェニー・ジェーン）は2枚だけ
                 const uOf = (k) => (typeof k === "number" ? null : undC.find((u) => u.key === k)), kcard = (k) => (typeof k === "number" ? ocard(list[k]) : (uOf(k) || {}).c); // 12-25：下のカードの番号は "u:i:j"
                 const undTag = (u) => `${(list[u.i] && list[u.i].n) || "クリーチャー"}の下`;
                 const pcL = (a) => civMatchFa(a.map((i) => { const oc = kcard(i); return oc ? civsOf(oc) : []; })); // 全カード点検 fa：各文明1枚ずつ（メガ・マナロック・ドラゴン）

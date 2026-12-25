@@ -565,7 +565,7 @@ export function fxc7Run(x, api) {
       if (!og.length) return api.flash("相手の墓地に呪文がありません", 3000), [];
       const uniq = [...new Set(og)];
       const st = [];
-      for (let i = 0; i < Math.min(x.n || 1, og.length); i++) st.push({ k: "ocast", names: uniq, may: true, by: x.srcName || "", text: `相手の墓地の呪文を1枚、コストを支払わずに唱える（任意${x.n > 1 ? `・${i + 1}枚目` : ""}）` }, ...(x.bot ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : []));
+      for (let i = 0; i < Math.min(x.n || 1, og.length); i++) st.push({ k: "ocast", names: uniq, may: true, ...(x.must ? { must: true } : {}) /* 12-25：断れない */, by: x.srcName || "", text: x.must ? "相手の墓地の呪文を1枚、コストを支払わずに唱える" : `相手の墓地の呪文を1枚、コストを支払わずに唱える（任意${x.n > 1 ? `・${i + 1}枚目` : ""}）` }, ...(x.bot ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : []));
       return api.insert(st);
     }
     case "omanacast": { // 全カード点検 fa：ミノガミ＆オウ禍武斗：相手のマナゾーンのツインパクト呪文（相手のマナゾーンの枚数以下のコスト）を1枚まで唱え、その後そのエレメント側を相手のバトルゾーンに出す
