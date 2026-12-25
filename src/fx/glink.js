@@ -26,6 +26,13 @@ export function linkGrp(s, id) {
   return grp;
 }
 
+// リンクしているゴッドは1体のクリーチャーとして扱う：コストは全部の合計（公式Q&A 40114・40115）。1枚ずつの「カード」を選ぶ時は、それぞれのコスト
+const kNum = (c) => parseInt(String((c && c.k) || "").replace(/[^\d]/g, ""), 10) || 0;
+export const linkCost = (s, id) => [...linkGrp(s, id)].reduce((a, g) => a + kNum(s.cards[g].c), 0);
+const creF = (f) => !!f && (/クリーチャー/.test(f.type || "") || !!f.anyF);
+export const linkC = (s, id, f, c, all) => (c && (all || creF(f)) && inBattle(s, id) && linkGrp(s, id).size > 1 ? { ...c, k: String(linkCost(s, id)) } : c);
+export const glSnapC = (o, c, f) => (c && o && o.gk != null && creF(f) ? { ...c, k: String(o.gk) } : c); // 相手の画面の写しから
+
 export const isLinked = (s, id) => linkGrp(s, id).size > 1;
 
 const glLine = (c) => txt(c).split("\n").map((x) => x.trim()).find((x) => /^(?:左|右|中央|トライ・)?G・リンク/.test(x)) || "";

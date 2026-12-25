@@ -301,7 +301,7 @@ export function fxaRun(x, api) {
     case "memoCnt": {
       // 461：数えた枚数を覚える（perCount の memoCnt で使う）：myGrave＝自分の墓地、oppGrave＝相手の墓地
       const o = api.oppSnap;
-      const n = x.of === "myGrave" ? s0.z.grave.length : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
+      const n = x.of === "myGrave" ? s0.z.grave.length : x.of === "oppHand" ? (o ? (Array.isArray(o.hand) ? o.hand.length : +o.hand || 0) : 0) /* Q&A 40653：セブ・シュテロン */ : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
       if (api.setMemo) api.setMemo("cnt", n);
       api.change(`効果：${x.text}（${n}枚）`, () => {});
       return [];
