@@ -37,8 +37,10 @@ for (const n of q.hn || []) { rows.push({ n, q: 1, c: card(n) }); mk("hand", row
 for (let i = 0; i < (q.hand ?? 5); i++) mk("hand", i + (q.hs ?? 3));
 for (let i = 0; i < 5; i++) { const s = mk("shield", i); cards[s].sh0 = true; if (i >= 5 - (q.shup || 0)) cards[s].up = true; }
 if (q.field) { const c = list.find((x) => /フィールド/.test(x.t || "")); const id = mk("battle", 0, { bt: 1 }); cards[id].n = c.n; cards[id].c = c; z.battle.unshift(z.battle.pop()); rows.push({ n: c.n, q: 1, c }); }
+for (const n of q.dn || []) { rows.push({ n, q: 1, c: card(n) }); mk("deck", rows.length - 1); } // q.dn：山札の上から並べるカードの名前
 for (let i = 0; i < 20; i++) mk("deck", i);
 mk("grave", 2);
+for (const n of q.gvn || []) { rows.push({ n, q: 1, c: card(n) }); mk("grave", rows.length - 1); } // q.gvn：墓地に足すカードの名前
 for (let i = 0; i < (q.look || 0); i++) mk("look", i);
 for (const n of q.hyn || []) { rows.push({ n, q: 1, c: card(n) }); mk("hyper", rows.length - 1); }
 for (let i = 0; i < (q.hyper || 0); i++) { mk("hyper", i); mk("gr", i); }

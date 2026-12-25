@@ -43,7 +43,7 @@ const drag = async (p, i, z) => {
   await p.g.mouse.move(a.x + 12, a.y + 26); await p.g.mouse.down(); await p.g.mouse.move(a.x + 12, a.y + 4, { steps: 2 }); await p.g.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 }); await p.g.mouse.up(); await p.g.waitForTimeout(150);
 };
 // 自動の打ち手：マナを置く → 1枚使ってみる → 攻撃できるものは攻撃 → 番を終える。選ぶ画面は、選べる物があれば先に進む答え、なければ使わない
-const ANS = [/^対戦開始$/, /^確認した/, /^決定(?!（0)/, /^使う（[1-9]/, /^この効果を処理する/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^おまかせで通す/, /^捨てる$/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/, /^次へ$/];
+const ANS = [/^対戦開始$/, /^選ぶ画面へ/, /^確認した/, /^決定(?!（0)/, /^(使う|宣言する)（[1-9]/, /^この効果を処理する/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^おまかせで通す/, /^捨てる$/, /^(残り)?\d+枚まとめて引く/, /^1枚引く/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/, /^次へ$/];
 const bot = async (p) => {
   const L = await btns(p), has = (re) => L.find((x) => re.test(x[1]));
   const seen = L.map((x) => x[1]).join("|"); p.same = seen === p.key ? p.same + 1 : 0; p.key = seen;
@@ -59,7 +59,7 @@ const bot = async (p) => {
     const c = await p.g.evaluate((k) => {
       const glow = (e) => [e, ...e.querySelectorAll("*")].some((y) => /255, 211, 77/.test(getComputedStyle(y).boxShadow)), mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
       const dim = [...document.querySelectorAll("button")].some((b) => b.offsetWidth && b.innerText.trim() === "盤面を見る");
-      const l = [...(dim ? [...document.querySelectorAll('[data-zone="shield"] [data-cid], [data-zone="battle"] [data-cid], [data-zone="opp"] [data-oppc], [data-zone="hand"] [data-cid]')].filter(glow) : []), ...[...document.querySelectorAll('[data-tcard="1"], [data-pcand], [data-opick], [data-shpick]')].filter((e) => getComputedStyle(e).cursor === "pointer")].filter((e) => e.offsetWidth && e.getAttribute("aria-pressed") !== "true").map(mid);
+      const l = [...(dim ? [...document.querySelectorAll('[data-zone="shield"] [data-cid], [data-zone="battle"] [data-cid], [data-zone="opp"] [data-oppc], [data-zone="hand"] [data-cid]')].filter(glow) : []), ...[...document.querySelectorAll('[data-tcard="1"], [data-pcand], [data-opick], [data-shpick]')].filter((e) => getComputedStyle(e).cursor === "pointer" && getComputedStyle(e).visibility !== "hidden" /* 隠れている処理パネルの一覧は押さない */)].filter((e) => e.offsetWidth && e.getAttribute("aria-pressed") !== "true").filter((e) => { const h = document.elementFromPoint(...mid(e)); return h && (e.contains(h) || h.contains(e)); } /* 上に別の物が重なっているカードは押さない（奥の手札を押して「盤面を見る」に当たっていた） */).map(mid);
       return l.length ? l[(k >> 1) % l.length] : null;
     }, p.same);
     if (c) { await p.g.mouse.click(...c); p.last = "選べるカードを選ぶ"; return; }
@@ -104,7 +104,7 @@ ok([...doing].every((d) => ["shield", "brk", "atk", "def", "fx"].includes(d)) &&
 if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await A.g.screenshot({ path: path.join(SHOT, "a.png") }); await B.g.screenshot({ path: path.join(SHOT, "b.png") }); }
 // 終わった対戦のリプレイ：対戦ルームから開き、最後の手まで進む
 const replay = async (p) => {
-  const x = (await btns(p)).find((b) => /^リプレイを見る/.test(b[1])); if (!x) return "ボタンがない";
+  let x; for (let i = 0; i < 13 && !(x = (await btns(p)).find((b) => /^リプレイを見る/.test(b[1]))); i++) await p.g.waitForTimeout(500); /* 書き終わりを待って出る（1.5秒・5秒後に読み直す） */ if (!x) return "ボタンがない";
   await press(p, x[0]); await p.g.waitForTimeout(1200);
   if (SHOT) await p.g.screenshot({ path: path.join(SHOT, p.name + "-replay-list.png") });
   const row = p.g.locator('[data-replay="row"]').first(); if (!(await row.count())) return "一覧が空";

@@ -53,7 +53,8 @@ export function turnGate({ phase, local, opp, cpu, waited, live }) {
 // 相手の画面で、送った効果そのもの（相手が選ぶ：oppfx）と、置換の効果（捨てられる時・離れる時のかわり）が終わったら返事（sqack）を返す。
 // 「出た時」などのふつうの誘発は待たない（公式Q&A 49661：アナザー・ワールドの「出た時」より、呪文の「このカードを出す」が先）
 export const SQ_KINDS = new Set(["oppfx", "selfdisc", "selfdisco", "s4repl"]);
-const sqHit = (e) => !!e && SQ_KINDS.has(e.kind);
+// 12-25：送った効果で割れたシールドのS・トリガーなど（decl）と、それで唱えた呪文（stg）も、終わるまで待つ（公式Q&A 40961・49147：S・トリガーはほかの効果より先に、割り込んで解決する）
+const sqHit = (e) => !!e && (SQ_KINDS.has(e.kind) || !!e.decl || !!e.stg);
 // 相手の画面：送られた効果と置換の効果がまだ残っているか（cur：処理中の効果、pend：待機に入れたばかりの効果）
 export function sqBusy(cur, pend) {
   // 担当 turnwait：自分の効果も相手の返事を待っている（oppwait）ときは、お互いに待ち合って止まらないように返事をする

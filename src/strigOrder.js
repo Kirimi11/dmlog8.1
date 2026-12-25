@@ -5,7 +5,22 @@
 // 担当 drache2：「〜から実行してもよい。そうしたら、〜」の続き（kind "manabonus"。創世竜 Drache der'Zen のブーストなど）は、使った能力の一部なのですぐ解決する。
 // 出したタマシードの「出た時」・ほかのカードの誘発より先（唱えている呪文の効果と同じ扱い）
 // 12-25：相手のカードの効果を自分の画面で処理するもの（相手の《百発人形マグナム》）は ap：相手のターンなら 1（ターン・プレイヤーの相手が先）、自分のターンなら -1（自分の効果をすべて処理してから）。101.4・603.3・Q&A 40280
-export const waitPri = (e) => (e.sba ? 5 : (e.kind === "spell" && !e.decl) || e.kind === "manabonus" ? 4 : e.decl ? 3 : e.ap || 0);
+// 12-25（ユーザー「公式通りの正しい処理にして」）：S・トリガーなどを使っている途中・効果の途中で新しくシールドが割れたら、新しい分が必ず先（101.4g・Q&A 49146・49147・40961）。
+//   dg：宣言した組の番号（新しいほど大きい）。cont：割り込まれて止めている効果の続き（新しい分のあと、前の宣言の残り・「出た時」より先）。どちらも 3 以上 4 未満の中で、新しい物が先
+const grpPri = (e) => 3 + (e.dg || 0) / ((e.dg || 0) + 1);
+export const waitPri = (e) => (e.sba ? 5 : e.cont ? grpPri(e) : (e.kind === "spell" && !e.decl) || e.kind === "manabonus" || e.use ? 4 : e.decl ? grpPri(e) : e.ap || 0);
+// 新しい宣言の番号。間を1つあけて、止める効果の続き（番号 −1）を入れられるようにする
+export const nextDg = (list) => Math.max(0, ...(list || []).filter(Boolean).map((e) => e.dg || 0)) + 2;
+// 効果の続きを止めずに、先に済ませてよい手順（唱え終わった呪文を置く・注意書きなど）
+const TAIL = new Set(["finish", "castend", "castput", "note", "oppwait"]);
+// 効果の途中（次の手順 x の前）で、割り込む宣言（cut）が待機にあるか
+export const cutNow = (x, wait) => !!x && !x.skipped && !TAIL.has(x.k) && (wait || []).some((w) => w.decl && w.cut);
+// 割り込む：f＝止める効果（いまの手順 i から続ける）。戻り値：待機の一覧
+export const cutIn = (f, skipIf, wait) => {
+  const { wait: _w, hold: _h, only: _o, settle: _s, cut: _c, ...b } = f;
+  return [...wait.map(unCut), { ...b, sel: [], all: false, cont: true, contSkip: !!skipIf, dg: Math.min(...wait.filter((w) => w.decl && w.cut).map((w) => w.dg || 0)) - 1 }];
+};
+export const unCut = (w) => { if (!w.cut) return w; const { cut, ...b } = w; return b; };
 
 // CPU の使う順（小さいほうが先）：
 // 0 自分のクリーチャーもまきこむ「すべて」の除去呪文（あとで出す自分のクリーチャーをまきこまないように先に唱える）
@@ -37,3 +52,23 @@ export const atkWaitRepool = (cur, atk, key) => {
   const { i: _i, wait: _w, sel: _s, all: _a, hold: _h, ...base } = cur;
   return [{ ...base, key, steps: rest }, ...wait];
 };
+
+// 12-25：S・トリガーなどを、まとめて1回で宣言する（総合ルール 509.5a・509.5b）。記録の字はここで作り、相手の画面はこの字から宣言したカードを読む
+// d：{ st, gs, sb }（S・トリガー・G・ストライク・S・バックで使うカードの名前）。1枚を S・トリガーと G・ストライクの両方で使う時は、両方に入る
+const DECL = [["st", "S・トリガー"], ["gs", "G・ストライク"], ["sb", "S・バック"]];
+export const declText = (d) => { const p = DECL.filter(([k]) => (d[k] || []).length).map(([k, l]) => l + d[k].map((n) => `《${n}》`).join("")); return p.length ? `宣言：${p.join("・")}` : "S・トリガーなどを使わない"; };
+// 記録の字 → 宣言したものの一覧 [{ n, l }]。宣言の字でなければ null
+export const declOf = (label) => {
+  const m = String(label || "").match(/^宣言：((?:(?:^|・)?(?:S・トリガー|G・ストライク|S・バック)(?:《[^》]+》)+)+)$/);
+  if (!m) return null;
+  return [...m[1].matchAll(/(S・トリガー|G・ストライク|S・バック)((?:《[^》]+》)+)/g)].flatMap((x) => [...x[2].matchAll(/《([^》]+)》/g)].map((y) => ({ n: y[1], l: x[1] })));
+};
+// 2つ以上を一度に宣言した時の画面：{ title, sub, list }。1つだけなら null（使った時の「発動！」だけでよい）
+export const declCut = (label, opp) => {
+  const l = declOf(label);
+  if (!l || l.length < 2) return null;
+  const ks = [...new Set(l.map((x) => x.l))];
+  return { title: ks.length === 1 ? ks[0] : "シールドから", list: l, sub: `${opp ? "相手が" : ""}${l.length}つをまとめて宣言。このあと1つずつ使います` };
+};
+// まとめて宣言した画面で見せたカードか（見せた物は、使う時に画面いっぱいの「発動！」をくり返さない）。left：まだ使っていない分。見つけたら left から1つ減らす
+export const declTake = (left, n, l) => { const i = (left || []).findIndex((x) => x.n === n && x.l === l); if (i < 0) return false; left.splice(i, 1); return true; };

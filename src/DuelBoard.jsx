@@ -112,7 +112,21 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
   const el = useRef(null), [sz, setSz] = useState([600, 220]);
   useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
   const A = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
-  const w = fitW((A.length || 1) + Math.ceil(A.filter((x) => x.tap).length * 0.45), W, sz[1] - (B.length ? 74 : 10)), wb = A.length ? 52 : fitW(B.length || 1, W, sz[1] - 40);
+  // 12-25：x.sec（置き場所の名前）が2つ以上ある時は、置き場所ごとに見出しをつけて分けて並べる（S-NEO進化：墓地／バトルゾーン）
+  const secs = [...new Set(A.map((x) => x.sec).filter(Boolean))], G = secs.length > 1 ? secs.map((t) => [t, A.filter((x) => x.sec === t)]) : A.length ? [[null, A]] : [];
+  const nW = (l) => (l.length || 1) + Math.ceil(l.filter((x) => x.tap).length * 0.45), H = sz[1] - (B.length ? 74 : 10);
+  const rowsN = (w) => G.reduce((a, [t, l]) => a + (t ? 26 : 0) + Math.ceil(nW(l) / Math.max(1, Math.floor((W + 10) / (w + 10)))) * (Math.round(w * 1.4) + 14), 0);
+  const side2 = G.length > 1 && W > H * 1.5; // 横長の画面：見出しごとのかたまりを左右に並べる
+  const [w, rs] = G.length < 2 ? [fitW(nW(A), W, H), 0] : (() => {
+    for (let v = 132; v > 64; v -= 4) {
+      if (!side2) { if (rowsN(v) <= H) return [v, 0]; continue; }
+      const n = Math.max(1, Math.floor((H - 26) / (Math.round(v * 1.4) + 14)));
+      if (G.reduce((a, [, l]) => a + Math.ceil(nW(l) / n), 0) * (v + 10) + (G.length - 1) * 18 <= W && 26 + n * (Math.round(v * 1.4) + 14) <= H + 14) return [v, n];
+    }
+    let n = 1; // 入りきらない時は、いちばん少ない段にして下へ送る
+    if (side2) while (n < 9 && G.reduce((a, [, l]) => a + Math.ceil(nW(l) / n), 0) * 74 + (G.length - 1) * 18 > W) n++;
+    return [64, side2 ? n : 0];
+  })(), wb = A.length ? 52 : fitW(B.length || 1, W, sz[1] - 40);
   const one = (x, w) => (
     <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-x pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
       <div data-tapped={x.tap ? 1 : undefined} style={x.tap ? { position: "absolute", left: Math.round(w * 0.2), top: 0, width: w, height: Math.round(w * 1.4), transform: "rotate(90deg)" } : undefined}>
@@ -133,7 +147,12 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
       {side && <div data-trayside="1" style={{ ...(tall ? { maxHeight: "36%" } : { width: "min(38%, 320px)" }), flexShrink: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "4px 10px", boxSizing: "border-box" }}>{side}</div>}
       <div ref={el} data-trayscroll="1" style={{ flex: 1, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "6px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
         <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", gap: 8 }}>
-          {A.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>{A.map((x) => one(x, w))}</div>}
+          <div style={side2 ? { display: "flex", justifyContent: "center", alignItems: "flex-start", gap: 18 } : { display: "flex", flexDirection: "column", gap: 8 }}>
+          {G.map(([t, l]) => <div key={t || "a"} data-traysec={t || undefined} style={side2 ? { width: Math.max(96, Math.ceil(nW(l) / rs) * (w + 10)), flexShrink: 1 } : undefined}>
+            {t && <div style={{ textAlign: "center", color: "#ffd34d", fontSize: 12.5, fontWeight: 700, lineHeight: "18px", marginBottom: 4 }}>{t}（{l.length}枚）</div>}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>{l.map((x) => one(x, w))}</div>
+          </div>)}
+          </div>
           {B.length > 0 && <div style={{ textAlign: "center", color: "#b9c6ea", fontSize: 11 }}>{A.length ? "選べないカード" : none}</div>}
           {!items.length && <div style={{ textAlign: "center", color: "#b9c6ea", fontSize: 13 }}>{none}</div>}
           {B.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>{B.map((x) => one(x, wb))}</div>}

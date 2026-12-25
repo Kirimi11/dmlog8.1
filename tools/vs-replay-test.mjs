@@ -50,7 +50,7 @@ for (const k of ["a", "b"]) { await run(20, () => btn(k, /^対戦開始/)); clic
 const started = await run(60, () => /ターン終了/.test(txt("a") + txt("b")));
 // 1枚マナに置いて（出せれば）番を渡すだけの人
 let cut = 0;
-const act = async (k) => { click(k, /^攻撃を受ける/) || click(k, /^(使わない|選ばない|しない|この効果を使わない)/) || click(k, /^(確認|OK|閉じる|決定|この効果を処理する)$/) || click(k, /^ターン終了/); await run(1.3); };
+const act = async (k) => { click(k, /^攻撃を受ける/) || click(k, /^(使わない|選ばない|しない|この効果を使わない)/) || click(k, /^(確認|OK|閉じる|決定|この効果を処理する|次へ)$/) || click(k, /^ターン終了/); await run(1.3); };
 const over = () => ["a", "b"].every((k) => /対戦ルーム/.test(txt(k)) && !/ターン終了/.test(txt(k)));
 const idx = (k) => store[k].get("index") || [];
 const T0 = Date.now();
