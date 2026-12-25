@@ -101,7 +101,7 @@ export function stockDiff(a, b) {
 // 担当 marshal：S・トリガーなどの宣言・使用が残っている（区切りの途中）。ここは1周の始め・終わりにしない
 // （マーシャル・クロウラーで4枚ブレイクして3枚のS・トリガーを順に使っている途中を始めにすると、待機していた《マーシャル》の「出た時」が「増えた」ように見えた）
 export function busyList(list) {
-  return (list || []).some((e) => e && (TRANSIENT.has(e.kind) || e.decl));
+  return (list || []).some((e) => e && (TRANSIENT.has(e.kind) || e.decl || e.cont));
 }
 // 相手の操作・相手の効果を受けたログ（対戦。あいだに入っていたら自分のループではない）
 export const OPP_LABEL = /^相手の(?:処理|《|効果|カード)|^相手が/;

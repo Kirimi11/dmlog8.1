@@ -30,6 +30,7 @@ ok(!sqWaitNeed([{ k: "oact" }, { k: "finish" }, { k: "x", skipped: true }], 0), 
 ok(sqBusy({ kind: "oppfx", steps: [{}], i: 0, wait: [] }, []), "相手が選んでいる間（送られた効果）は返事をしない");
 ok(sqBusy({ kind: "creature", steps: [{}], i: 0, wait: [{ kind: "selfdisc" }] }, []), "捨てられる時の置換（バイケン）が待機中なら返事をしない");
 ok(sqBusy(null, [{ kind: "selfdisco" }]), "待機に入れたばかりの置換も待つ");
+ok(sqBusy({ kind: null, steps: [], i: 0, wait: [{ kind: "strig", decl: true }] }, []) && sqBusy({ kind: "spell", stg: true, steps: [{ k: "draw" }], i: 0, wait: [] }, []), "送った効果で割れたシールドのS・トリガーと、それで唱えた呪文も待つ（Q&A 40961）");
 ok(!sqBusy({ kind: "creature", steps: [{}], i: 0, wait: [{ kind: "creature" }] }, []), "「出た時」は待たない（アナザー・ワールドの出た時より呪文の続きが先：Q&A 49661）");
 ok(!sqBusy(null, []), "何もなければ返事をする");
 

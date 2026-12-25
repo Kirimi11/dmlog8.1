@@ -1,5 +1,5 @@
 // 担当 strig：宣言したS・トリガーは、呪文もクリーチャーなども同じ組で使う順を選ぶ（src/strigOrder.js）のテスト（node tools/strig-test.mjs）
-import { waitPri, cpuDeclRank } from "../src/strigOrder.js";
+import { waitPri, cpuDeclRank, nextDg, cutNow, cutIn } from "../src/strigOrder.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
 // SoloPlay.jsx の nextWait と同じ選び方：いちばん優先度の高い組（その中で順を選ぶ）
@@ -14,6 +14,14 @@ eq("出た時・すでにあったストックは、宣言したものを使い�
 eq("宣言したものを使い終えたら、出た時とストックの順を選ぶ", group([CIP, STOCK]), ["アクア・サーファーの出た時", "バウMの踏み倒し"]);
 eq("唱えている呪文の効果は宣言したものより先（唱えた呪文は最後まで処理する）", group([AQUA, { name: "スパイラル・ゲートの効果", kind: "spell" }]), ["スパイラル・ゲートの効果"]);
 eq("封印を外す（状況起因処理）がいちばん先", group([AQUA, { name: "封印", kind: "unseal", sba: true }]), ["封印"]);
+
+// 12-25：途中で新しく宣言した分が先（Q&A 49146）・効果の続きはそのあと、前の宣言の残りより先（Q&A 49147）・「出た時」はいちばん後（Q&A 40962）
+const old1 = { ...decl("前の残り", true), dg: 2 }, old2 = { ...decl("前の残り2", false), dg: 2 };
+eq("新しい宣言の番号", nextDg([old1, CIP]), 4);
+const neu = { ...decl("新しい分", false), dg: 4, cut: true }, cur = { name: "止めた効果", kind: "spell", steps: [{ k: "all" }, { k: "draw", n: 1 }], i: 1, wait: [], sel: [1] };
+eq("続きがあれば割り込む", [cutNow(cur.steps[1], [old1, neu]), cutNow(cur.steps[1], [old1]), cutNow({ k: "castend" }, [neu]), cutNow({ k: "draw", skipped: true }, [neu])], [true, false, false, false]);
+{ let w = cutIn(cur, false, [old1, old2, CIP, neu]); const o = []; while (w.length) { const g = group(w); o.push(g.join("・")); w = w.filter((x) => !g.includes(x.name)); } eq("新しい分 → 止めた効果の続き → 前の残り → 出た時", o, ["新しい分", "止めた効果", "前の残り・前の残り2", "アクア・サーファーの出た時"]); }
+eq("続きは、止めた所から", (({ i, cont, sel }) => [i, cont, sel])(cutIn(cur, true, [neu]).pop()), [1, true, []]);
 
 // CPU の使う順
 const R = (e, t) => cpuDeclRank(e, t);
