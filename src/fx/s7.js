@@ -1,3 +1,4 @@
+import { costNum } from "../numSet.js";
 // 担当 s7：制限と置換（W4）の読み取り。s2（攻撃・ブロック・選ぶ制限）と s4（置換）の続き。盤面の処理は SoloPlay.jsx の小さなフック（// 担当 s7）
 //   s7Rules(card)          … カードの文から読んだ決まりの一覧（下の k の種類）。読めない文は s7Notes で「手で処理」に出す
 //     sel    … 相手が選ぶ時、選べない（このクリーチャー・自分の X）
@@ -284,7 +285,7 @@ export function s7Rules(card) {
   if (ruleCache.has(key)) return ruleCache.get(key);
   const out = rulesRaw(card).map((r) => { // 全カード点検 fb：「このクリーチャー以下のコストのカードによって」「これよりコストが小さいカードの効果によって」選ばれない（前はコストにかかわらず選ばれなかった）
     const kc = r && r.k === "sel" && r.by ? (/この(?:クリーチャー|カード|エレメント)以下のコストのカード/.test(r.text || "") ? 0 : /これよりコストが小さいカード/.test(r.text || "") ? 1 : null) : null;
-    return kc == null ? r : { ...r, by: { ...r.by, spell: true, cr: true, kmax: (parseInt(card.k, 10) || 0) - kc } };
+    return kc == null ? r : { ...r, by: { ...r.by, spell: true, cr: true, kmax: costNum(card.k) - kc } };
   });
   ruleCache.set(key, out);
   return out;

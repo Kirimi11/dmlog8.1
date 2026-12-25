@@ -53,11 +53,12 @@ export async function scene(o, V = 0) {
     for (const e of D.querySelectorAll("[data-pcand]")) add({ e, n: nm(e.dataset.pcand), id: e.dataset.pcand });
     for (const e of D.querySelectorAll("[data-shpick]")) add({ e, n: "シールド" + e.dataset.shpick });
     // そのほかの押せる箱（カードの絵・選択肢）。場・手札などの、いつも出ているカードは除く
-    for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
+    for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !/行動の制限/.test(t) && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
     return l;
   };
   const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && !DEAD.test(b.textContent.trim()));
-  const press = (P, re) => { const b = btns(P).find((x) => re.test(x.textContent.trim())); if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
+  const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())); // 決定は後ろ（重なった画面）から
+    if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
   const DEC = /^(決定(?!（0)|進化して出す|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|出す$)/;
   const act = async (P) => {
     const cs = cands(P), bs = btns(P), q = Q[P.k], st = P.step(), f = P.fx();
@@ -78,6 +79,7 @@ export async function scene(o, V = 0) {
         const s1 = P.step(); if (!st && f && f.wait && f.wait.length) return press(P, /^この効果を処理する/), true; if ((s1 && s1 === st) || !s1) { if (!press(P, DEC) && s1) say(P, "　決めるボタンが見つからない {" + btns(P).map((b) => b.textContent.trim().slice(0, 30)).join("|") + "}"); }
         return true;
       }
+      if (want.length === 1 && st && st.k === "modes") { const pl = bs.filter((b) => b.textContent.trim() === "＋"), oi = (st.options || []).findIndex((y) => norm(y.text).includes(norm(a))); if (pl.length && pl[oi]) { say(P, `［＋ ${a}］`); pl[oi].click(); q.splice(i, 1); await T.run(0.3); return true; } }
       if (want.length === 1) { const b = bs.find((x) => norm(x.textContent).includes(norm(a))); if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); q.splice(i, 1); await T.run(0.3); if (P.step() === st) press(P, DEC); return true; } }
     }
     if (++idle[P.k] < (o.patience || 6)) return true; // 画面が落ち着くのを少し待つ（相手の答えを待つ時も）
@@ -87,10 +89,10 @@ export async function scene(o, V = 0) {
     if (press(P, DEC)) return true;
     if (press(P, /^使う$/)) return true;
     if (cs.length && !(cs[0].n.startsWith("シールド") && (!st || st.k !== "pick"))) { say(P, `先頭 ${cs[0].n}`); cs[0].e.click(); await T.run(0.3); press(P, DEC); return true; }
-    if (press(P, /^(する|はい|このまま|払う|支払|マナを|召喚|唱える|使う)/)) return true;
+    if (!(st && st.k === "modes") && press(P, /^(する|はい|このまま|払う|支払|マナを|召喚|唱える|使う)/)) return true;
     return false;
   };
-  const x = { A, B, T, log, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z]) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
+  const x = { A, B, T, log, card: (n) => { const e = T.P.S[A.k].e; return e.findCard(e.cardsNow(), n); }, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z]) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
   const settle = async (sec = o.sec || 40) => {
     let still = 0;
     for (let i = 0; i < sec * 5 && still < 14; i++) {
@@ -113,7 +115,7 @@ export async function scene(o, V = 0) {
         else if (op === "spell") S.useCard(x.find(P, n), "grave", "spell");
         else if (op === "use") S.useAny(x.find(P, n));
         else if (op === "put") { const id = x.find(P, n, ["hand", "grave", "mana", "deck"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)); x.fx(P, [{ k: "pick", from: z, n: 1, may: false, to: "battle", f: {}, only: [id], cond: "クリーチャー" }]); }
-        else if (op === "atk") { const [me, tg] = n.split(" > "); const id = x.find(P, me, ["battle"]); if (tg) S.attack(id, "creature", (S.oppSnap.battle || []).findIndex((y) => y && norm(y.n).includes(norm(tg)))); else S.attack(id, "player"); }
+        else if (op === "atk") { const [me, tg] = n.split(" > "); const id = x.find(P, me, ["battle"]); if (S.canAttack && !S.canAttack(id)) { say(P, "　攻撃できない"); continue; } if (tg) S.attack(id, "creature", (S.oppSnap.battle || []).findIndex((y) => y && norm(y.n).includes(norm(tg)))); else S.attack(id, "player"); }
         else if (op === "end") S.endTurn();
         else if (KILL[op]) { const cn = KILL[op], id = "t" + ++uid; if (n !== "*") Q[P.k].unshift(n); S.change("点検：呪文を手札に", (s) => { const e = T.P.S[P.k].e, c = e.findCard(e.cardsNow(), cn); s.cards[id] = { id, n: c.n, c, up: true, tap: false, under: [] }; s.z.hand.push(id); }); await T.run(0.4); P.S().useCard(id, "grave", "spell"); }
         else if (op === "wait") await T.run(+n || 1);

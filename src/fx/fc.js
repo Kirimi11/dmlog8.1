@@ -1,3 +1,4 @@
+import { costNum } from "../numSet.js";
 import { otherFaceFC, faceCardFC } from "./face.js";
 import { cameIn } from "../upCards.js"; // 12-25：再構築で残ったカードは「出た」ではない
 import { marsStepsHQ } from "./hq.js"; // 全カード点検（質問5）
@@ -663,9 +664,9 @@ export const topFaceFC = (c) => (otherFaceFC(c) ? { ...c, n: c.n.split("／")[0]
 export function faceUseFC(c) {
   const f = otherFaceFC(c);
   if (!f) return null;
-  if (/WDフィールド/.test(c.t || "")) return { n: f.n, k: parseInt(f.k, 10) || 0, not: "" }; // 欲望の邪道／支配の邪道・自由の王道／心の王道
+  if (/WDフィールド/.test(c.t || "")) return { n: f.n, k: costNum(f.k), not: "" }; // 欲望の邪道／支配の邪道・自由の王道／心の王道
   const m = String(c.e || "").normalize("NFKC").match(/\((?:自分の([^()。、]+?)がなければ、)?このカード(?:は|を)、?《[^》]+》として(?:召喚|展開)してもよい\)/);
-  return m ? { n: f.n, k: parseInt(f.k, 10) || 0, not: m[1] || "" } : null;
+  return m ? { n: f.n, k: costNum(f.k), not: m[1] || "" } : null;
 }
 // 名前 nm の面にしたカード（このカードの2つの面のどちらか。ちがう名前なら null）
 const nkFC = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "");
@@ -864,7 +865,7 @@ export function manaCivAddFC(s0, civs, sIg) {
 // 「コストN以下のクリーチャーを攻撃中、このクリーチャーに「スレイヤー」を与える」（Disカルセ・ドニー）：攻撃しているカード atk・攻撃されているカード tgt
 export function atkSlayFC(atk, tgt) {
   const m = String((atk && atk.e) || "").normalize("NFKC").match(/(?:^|\n)コスト(\d+)以下のクリーチャーを攻撃中、このクリーチャーに「スレイヤー」を与える/);
-  return !!m && !!tgt && (parseInt(tgt.k, 10) || 0) <= +m[1];
+  return !!m && !!tgt && costNum(tgt.k) <= +m[1];
 }
 const upFC = (s, w) => { const x = s.cards[w]; return !!x && x.up !== false && !!x.c && !(x.seal || []).length; };
 const teFC = (s, w) => String(s.cards[w].c.e || "").normalize("NFKC");

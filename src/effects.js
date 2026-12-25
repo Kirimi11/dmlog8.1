@@ -1384,6 +1384,9 @@ export function faceHits(f, c) {
   // 担当 twin：下の面に種族（r）が書かれていなければ、その面は種族を持たない（上の面の種族を引き継がない。種族のない呪文の面がメクレイドに合ってしまうのを防ぐ）
   return [top, ...b.map((x) => nn({ ...top, a: undefined, p: undefined, r: undefined, ...x }))].map((x, i) => (matchFilter(g, x) ? i : -1)).filter((i) => i >= 0);
 }
+// コスト∞・パワー∞（ゲンムエンペラー・モモムゲンなど）は∞として比べる（前は読めずに、「コスト6以上のクリーチャー」などのどれにも合わなかった。総合ルール108.1c）
+const costK = (k) => (String(k == null ? "" : k).includes("∞") ? Infinity : parseInt(k, 10));
+const powK = (p) => (String(p || "").includes("∞") ? Infinity : parseInt(String(p || "").replace(/[^\d]/g, ""), 10));
 // zone：カードのあるゾーン（分かるとき。"battle" ならツインパクトはクリーチャーの面だけで見る。ほかのゾーンなら両方の面）担当 twin
 export function matchFilter(f, c, zone) {
   if (!f || !c) return true;
@@ -1397,7 +1400,7 @@ export function matchFilter(f, c, zone) {
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
   { const an = zone === "battle" && String(c.e || "").includes("を追加する") && String(c.e || "").normalize("NFKC").match(/バトルゾーンにある間、このクリーチャーは名前に《([^》]+)》を追加する/); if (an) faces.push({ ...c, n: an[1], b: [] }); } // 続き5：ボルメテウス・剣誠・ドラゴン（バトルゾーンでは名前を2つ持つ）
-  const k = parseInt(c.k, 10);
+  const k = costK(c.k);
   const twK = !!zone && (c.b || []).length > 0; // 担当 twin：バトルゾーン以外のツインパクトは両方の面のコスト
   const kIn = (g, lo, hi) => (twK ? faceCosts(c, g.type, g.word) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi));
   if ((f.max != null || f.min != null) && !kIn(f, f.min, f.max)) return false;
@@ -1436,7 +1439,7 @@ export function matchFilter(f, c, zone) {
   if (f.notVanilla && /クリーチャー/.test(c.t || "") && !String(c.e || "").replace(/\s/g, "")) return false; // 続き7：能力が書かれていないクリーチャー（神聖祈 パーロック）
   if (f.p3 != null) { const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10); if (isNaN(pw) || pw % 1000 !== f.p3) return false; } // 続き6：パワーの最後の三桁（幸運の精霊ファイブスター）
   if (f.pmin != null || f.pmax != null) {
-    const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
+    const pw = powK(c.p);
     if (isNaN(pw) || (f.pmin != null && pw < f.pmin) || (f.pmax != null && pw > f.pmax)) return false;
   }
   if (f.type === "クリーチャー" && !faces.some((x) => /クリーチャー/.test(x.t || ""))) return false;
@@ -4778,8 +4781,8 @@ export function matchCond(f, c, zone) {
   if (!f || !c) return true;
   if (zone === "battle") c = battleFace(c); // 担当 twin
   const faces = [c, ...(c.b || [])];
-  const k = parseInt(c.k, 10);
-  const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
+  const k = costK(c.k);
+  const pw = powK(c.p);
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   const cv = civsForFilter(f, c, zone); // 担当 twin：ツインパクトは両方の面の文明
   if (f.civ && !cv.some((v) => f.civ.includes(v))) return false;
@@ -6241,7 +6244,7 @@ export function entryMetas(card) {
 // 出るクリーチャー c に、メタ能力 m が当てはまるか（manaN：出る側のマナの枚数、hasCip：「出た時」の能力を持つか）
 export function entryMetaHit(m, c, manaN, hasCip) {
   if (!c) return false;
-  if (m.costGtMana && !((parseInt(c.k, 10) || 0) > manaN)) return false;
+  if (m.costGtMana && !((costK(c.k) || 0) > manaN)) return false;
   if (m.hasCip && !hasCip) return false;
   if (m.f) {
     const hit = matchCond(m.f, c, "battle"); // 担当 twin：出るクリーチャーはクリーチャーの面

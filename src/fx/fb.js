@@ -1,3 +1,4 @@
+import { costNum } from "../numSet.js";
 // 全カード点検（担当 fb・2026-12-24）：条件の読み（parseIf／condEval の前に見る）と、使うコストの軽減で読めていなかったもの
 // ・condPreFB(t)      … parseIf の前に見る。前は語がまるごと1つの「条件の言葉」になって、いつも満たす（または、いつも満たさない）扱いだったもの
 // ・condOkFB(fb, v)   … { fb: {...} } の条件を盤面で確かめる（true／false／わからなければ null）
@@ -419,7 +420,7 @@ function tgtOkFB(w, t, linked) {
 export function crossCostFB(g, t, team, linked, noRed) {
   const gl = linesOf(g.c), tl = linesOf(t.c);
   const up = (team || []).filter((x) => x.c);
-  const r = { cost: parseInt(g.c.k, 10) || 0, civs: [...(g.c.c || [])], free: false };
+  const r = { cost: costNum(g.c.k), civs: [...(g.c.c || [])], free: false };
   for (const l of gl) {
     let m;
     if ((m = l.match(/^(?:このクロスギアを|このカードは)、?コストを支払わずに、?(.+?)にクロスしてもよい/) || l.match(/^このカードをコストを支払わずに、?(.+?)にクロスしてもよい/) || l.match(/^(.+?)に、このカードをコストを支払わずにクロスしてもよい/)) && tgtOkFB(m[1], t, linked)) return { ...r, cost: 0, free: true };

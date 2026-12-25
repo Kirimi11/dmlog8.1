@@ -1,3 +1,4 @@
+import { costNum } from "../numSet.js";
 // 担当 s6：常在のコスト・パワー・能力・種族の読み取りと、代わりの支払い（src/fx/s3.js の続き）
 // - s6Buffs：staticBuffs が読めない常在のパワー（「〜1体につき+N」「パワーは、〜につき+Nされる」）・パワーがN以上の時のブレイカー・
 //   条件つきの能力（「〜あれば、「スピードアタッカー」を得る」「自分の他の〜に「〜」を与える」）・種族の追加（表示だけ）
@@ -553,7 +554,7 @@ export function s6AltOptions(ctx) {
     (ctx.battle || []).forEach((b) => {
       const g = s6AltGrant(b.c);
       if (!g || b.id === ctx.id) return;
-      if (g.max != null && !((parseInt(c.k, 10) || 0) <= g.max && /クリーチャー/.test(c.t || ""))) return; // 中途半端の点検 28：コストN以下だけ
+      if (g.max != null && !(costNum(c.k) <= g.max && /クリーチャー/.test(c.t || ""))) return; // 中途半端の点検 28：コストN以下だけ
       out.push({ key: "s6grant" + b.id, zone: false, spell: false, cost: g.n, title: `《${b.c.n || ""}》の能力：[${g.civs.join("/")}(${g.n})]を支払って召喚`, note: g.then ? `そうしたら：${g.then}` : "代わりの支払い", free: false, alt: { label: `《${b.c.n || ""}》で[${g.n}]支払い`, cost: g.n, civs: g.civs, s6then: g.then ? [{ k: "manual", text: g.then.replace(/^このターンの終わりに、そのクリーチャー/, "このターンの終わりに、このクリーチャー") }] : [] } });
     });
   return out;

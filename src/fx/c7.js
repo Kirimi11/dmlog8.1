@@ -1,3 +1,4 @@
+import { costNum } from "../numSet.js";
 // 追加の文の読み取り（担当 c・6回目）
 // normC7：cleanText の中（normC6 のはじめ）で、読める書き方に言いかえる（まとめて印にする）
 // extra_c7：本体で「手で処理」になった文を手順にする（extra_c6 から呼ぶ）
@@ -570,7 +571,7 @@ export function fxc7Run(x, api) {
     }
     case "omanacast": { // 全カード点検 fa：ミノガミ＆オウ禍武斗：相手のマナゾーンのツインパクト呪文（相手のマナゾーンの枚数以下のコスト）を1枚まで唱え、その後そのエレメント側を相手のバトルゾーンに出す
       const mn = ((api.oppSnap && api.oppSnap.mana) || []).map((o) => (o && typeof o === "object" ? (o.dn ? null : o.n) : o)).filter(Boolean);
-      const ns = [...new Set(mn)].filter((n) => { const c = api.oppCard && api.oppCard(n); const sf = c && (c.b || []).find((b) => /呪文/.test(String((b && b.t) || ""))); return !!sf && !/呪文/.test(String(c.t || "")) && (parseInt(sf.k, 10) || 0) <= mn.length; });
+      const ns = [...new Set(mn)].filter((n) => { const c = api.oppCard && api.oppCard(n); const sf = c && (c.b || []).find((b) => /呪文/.test(String((b && b.t) || ""))); return !!sf && !/呪文/.test(String(c.t || "")) && costNum(sf.k) <= mn.length; });
       if (!api.vs) return api.flash("一人回しでは、相手のマナゾーンがわからないので省略します", 3000), [];
       if (!ns.length) return api.flash("相手のマナゾーンに、選べるツインパクトの呪文がありません", 3000), [];
       return api.insert([{ k: "ocast", names: ns, may: true, by: x.srcName || "", text: "相手のマナゾーンのツインパクト呪文を1枚まで、コストを支払わずに唱える（任意）" }, { k: "fxc7", op: "omanaput", text: "唱えた相手のカードのエレメント側を、相手のバトルゾーンに出す" }]);
