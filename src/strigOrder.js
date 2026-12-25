@@ -37,3 +37,23 @@ export const atkWaitRepool = (cur, atk, key) => {
   const { i: _i, wait: _w, sel: _s, all: _a, hold: _h, ...base } = cur;
   return [{ ...base, key, steps: rest }, ...wait];
 };
+
+// 12-25：S・トリガーなどを、まとめて1回で宣言する（総合ルール 509.5a・509.5b）。記録の字はここで作り、相手の画面はこの字から宣言したカードを読む
+// d：{ st, gs, sb }（S・トリガー・G・ストライク・S・バックで使うカードの名前）。1枚を S・トリガーと G・ストライクの両方で使う時は、両方に入る
+const DECL = [["st", "S・トリガー"], ["gs", "G・ストライク"], ["sb", "S・バック"]];
+export const declText = (d) => { const p = DECL.filter(([k]) => (d[k] || []).length).map(([k, l]) => l + d[k].map((n) => `《${n}》`).join("")); return p.length ? `宣言：${p.join("・")}` : "S・トリガーなどを使わない"; };
+// 記録の字 → 宣言したものの一覧 [{ n, l }]。宣言の字でなければ null
+export const declOf = (label) => {
+  const m = String(label || "").match(/^宣言：((?:(?:^|・)?(?:S・トリガー|G・ストライク|S・バック)(?:《[^》]+》)+)+)$/);
+  if (!m) return null;
+  return [...m[1].matchAll(/(S・トリガー|G・ストライク|S・バック)((?:《[^》]+》)+)/g)].flatMap((x) => [...x[2].matchAll(/《([^》]+)》/g)].map((y) => ({ n: y[1], l: x[1] })));
+};
+// 2つ以上を一度に宣言した時の画面：{ title, sub, list }。1つだけなら null（使った時の「発動！」だけでよい）
+export const declCut = (label, opp) => {
+  const l = declOf(label);
+  if (!l || l.length < 2) return null;
+  const ks = [...new Set(l.map((x) => x.l))];
+  return { title: ks.length === 1 ? ks[0] : "シールドから", list: l, sub: `${opp ? "相手が" : ""}${l.length}つをまとめて宣言。このあと1つずつ使います` };
+};
+// まとめて宣言した画面で見せたカードか（見せた物は、使う時に画面いっぱいの「発動！」をくり返さない）。left：まだ使っていない分。見つけたら left から1つ減らす
+export const declTake = (left, n, l) => { const i = (left || []).findIndex((x) => x.n === n && x.l === l); if (i < 0) return false; left.splice(i, 1); return true; };

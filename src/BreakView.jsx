@@ -15,7 +15,7 @@ export function BreakTray({ cards, left, tall, vp, info, onToggle, onNone, onUse
   const w = cw(cards.length, tall ? vp.w : vp.w * 0.56, tall ? vp.h * 0.28 : vp.h - 210, tall);
   return (
     <div data-breaktray={cards.length} style={{ position: "fixed", inset: 0, zIndex: 56, display: "flex", flexDirection: "column", gap: 8, boxSizing: "border-box", background: "rgba(6,9,20,.97)", color: "#fff", ...style }}>
-      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "0 8px" }}>{head(left)}<b style={{ flex: 1, minWidth: 180, color: "#ffd34d", fontSize: 15.5, textAlign: tall ? "left" : "center" }}>{tall ? "ブレイク：使うカードを選ぶ" : "ブレイクされたシールド：使うカードを選ぶ"}</b></div>
+      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "0 8px" }}>{head(left)}<b style={{ flex: 1, minWidth: 180, color: "#ffd34d", fontSize: 15.5, textAlign: tall ? "left" : "center" }}>{tall ? "使うカードをまとめて宣言" : "ブレイクされたシールド：使うカードをまとめて宣言"}{on > 1 && <span data-decln={on} style={{ display: "block", fontSize: 11.5, fontWeight: 600, color: "#cfd8f5" }}>宣言したあと、好きな順で1つずつ使います</span>}</b></div>
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: tall ? "column" : "row", gap: 10, padding: "0 8px" }}>
         <div style={{ flex: tall ? "0 1 auto" : 1, minWidth: 0, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", display: "flex", ...(tall ? { maxHeight: "60%" } : {}) }}>
           <div style={{ margin: "auto", padding: 6, display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", alignItems: "flex-start" }}>
@@ -39,7 +39,7 @@ export function BreakTray({ cards, left, tall, vp, info, onToggle, onNone, onUse
           </div>
         )}
       </div>
-      <ChooseBar btns={[{ l: "使わない", go: onNone }, { l: `使う（${on}枚）`, main: true, off: !on, go: onUse }, { l: "盤面を見る", go: onPeek }, { l: "墓地・マナ", go: onZones }]} style={{ position: "relative", flexShrink: 0 }} />
+      <ChooseBar btns={[{ l: "使わない", go: onNone }, { l: `宣言する（${on}枚）`, main: true, off: !on, go: onUse }, { l: "盤面を見る", go: onPeek }, { l: "墓地・マナ", go: onZones }]} style={{ position: "relative", flexShrink: 0 }} />
     </div>
   );
 }
@@ -55,7 +55,21 @@ export const BreakShow = ({ cards, left, vp }) => {
 };
 
 // S・トリガー・G・ストライクを使った時：画面いっぱいの字と大きいカード（約1秒。押す操作のじゃまはしない）
-export const TrigCut = ({ title, sub, card, opp, ms, vp }) => {
+// list（12-25）：2つ以上をまとめて宣言した時は、全部のカードを並べて「同時に宣言！」を1回だけ
+export const TrigCut = ({ title, sub, card, list, opp, ms, vp }) => {
+  if (list) {
+    const tall = vp.h > vp.w, n = list.length, row = Math.min(n, tall ? (n > 4 ? 3 : 2) : 6), rows = Math.ceil(n / row), lw = Math.round(Math.max(54, Math.min(170, (vp.w * 0.9) / row - 14, ((vp.h * (tall ? 0.62 : 0.56)) / rows - 26) / 1.4))), c1 = opp ? "#ff9d6e" : "#ffd34d", fs = Math.round(Math.min(vp.w * 0.085, vp.h * 0.12, 48));
+    return (
+      <div data-declcut={n} style={{ position: "fixed", inset: 0, zIndex: 58, overflow: "hidden", pointerEvents: "none", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: tall ? 16 : 8, background: "radial-gradient(circle, rgba(20,16,44,.78), rgba(4,6,14,.95))", animation: `dmDeclBg ${ms}ms ease forwards` }}>
+        <style>{"@keyframes dmDeclBg{0%{opacity:0}8%{opacity:1}86%{opacity:1}100%{opacity:0}}@keyframes dmDeclC{0%{transform:scale(.5);opacity:0}12%{transform:scale(1.06);opacity:1}20%,100%{transform:scale(1);opacity:1}}"}</style>
+        <span style={{ fontSize: fs, fontWeight: 900, fontStyle: "italic", lineHeight: 1.1, textAlign: "center", color: c1, WebkitTextStroke: "2px #2a1405", paintOrder: "stroke fill", textShadow: "0 4px 10px rgba(0,0,0,.7)" }}>{title}{tall ? <br /> : " "}{n}つ同時に宣言！</span>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 14, maxWidth: row * (lw + 14) + 4, animation: `dmDeclC ${ms}ms ease forwards` }}>
+          {list.map((x, i) => <div key={i} style={{ width: lw, textAlign: "center" }}><span style={{ display: "block", borderRadius: 7, boxShadow: `0 0 0 3px ${c1}, 0 0 26px ${c1}` }}><CardImage card={x.c} name={x.n} img={x.img} width={lw} /></span><b style={{ display: "block", marginTop: 6, fontSize: 11.5, color: "#fff", whiteSpace: "nowrap" }}>{x.l}</b></div>)}
+        </div>
+        <b style={{ color: "#fff", fontSize: 13, padding: "0 12px", textAlign: "center", textShadow: "0 1px 4px #000" }}>{sub}</b>
+      </div>
+    );
+  }
   const w = Math.round(Math.min(230, vp.h * 0.5, vp.w * 0.46)), g = Math.round(w * 0.7);
   const s = Math.round(Math.min(vp.w * 0.105, vp.h * 0.15, 66, vp.w > vp.h ? (vp.w / 2 - g - 34) / (title.length * 0.98) : 99)), col = opp ? "#ff9d6e" : "#ffd34d", big = { position: "absolute", fontSize: s, fontWeight: 900, fontStyle: "italic", lineHeight: 1.05, letterSpacing: ".04em", color: col, WebkitTextStroke: "2px #2a1405", paintOrder: "stroke fill", textShadow: `0 0 22px ${opp ? "rgba(255,110,60,.8)" : "rgba(255,190,40,.8)"}, 0 4px 10px rgba(0,0,0,.7)`, whiteSpace: "nowrap" };
   return (

@@ -175,7 +175,7 @@ import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRu
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
-import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
+import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool, declText, declOf, declCut, declTake } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { MenuSec, MenuGrid, MenuTile, MenuList, SetRow } from "./SoloMenu.jsx";
 import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shieldView.js";
 import { boardSigLoose, loopResOk, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
@@ -1737,6 +1737,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       window.removeEventListener("orientationchange", f);
     };
   }, []);
+  // 12-25：S・トリガーなどを2つ以上まとめて宣言した時は、全部のカードを1つの画面で1回だけ見せる（自分・相手とも）。left：見せたカードのうち、まだ使っていない分。end：その画面が消える時刻
+  const DECL_MS = 1700;
+  const declSeen = useRef({ me: [], opp: [], end: 0 }, NK);
+  const [oppDecl, setOppDecl] = useState(null, NK); // 相手の宣言 { l: 記録の字, key }
+  const showDecl = (who, label) => {
+    const cut = declCut(label, who === "opp"); // 1つだけの宣言なら null（使った時の「発動！」だけ）
+    declSeen.current[who] = cut ? cut.list.slice() : [];
+    if (!cut || cpuMode) return;
+    declSeen.current.end = Date.now() + DECL_MS;
+    const mine = Object.values(live.current.cards);
+    setCutin({ ...cut, tone: "trig", opp: who === "opp", ms: DECL_MS, list: cut.list.map((x) => { const m = who === "me" && mine.find((y) => y && y.n === x.n && y.c); return { ...x, c: m ? m.c : oppCard(x.n), img: m ? m.art : undefined }; }), key: Date.now() });
+  };
   // カットイン（S・トリガーなどの大きな出来事）：{ title, sub, card: { c, n }, tone, key }
   const [cutin, setCutin] = useState(null);
   useEffect(() => {
@@ -1757,7 +1769,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const vsSendNRef = useRef(0); // 12-24：相手へ送った数（一手戻す時、その操作のあと相手に何も送っていなければ、対戦でも処理の途中まで戻せる）
   useEffect(() => {
     if (!cutin) return;
-    const t = setTimeout(() => setCutin(null), duel && !cutin.ask ? 1200 : cutin.ms || 1800);
+    const t = setTimeout(() => setCutin(null), cutin.list ? DECL_MS : duel && !cutin.ask ? 1200 : cutin.ms || 1800);
     return () => clearTimeout(t);
   }, [cutin]);
   // S・トリガー・G・ストライクを使うか選ぶところに来たら、カットインで大きく知らせる（処理の中身は変えない）
@@ -1766,7 +1778,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   useEffect(() => {
     if (!strigKey) return;
     const c = live.current.cards[strigStep.src];
-    if (!c) return;
+    if (!c || (strigStep.k === "gstrike" && declTake(declSeen.current.me, c.n, "G・ストライク"))) return; // まとめて宣言した時に、もう見せた
     setCutin({ title: strigStep.k === "gstrike" ? "G・ストライク" : "S・トリガー", sub: `《${c.n}》`, card: { c: c.c, n: c.n, img: c.art }, tone: "trig", ask: strigStep.k === "strig", key: Date.now() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [strigKey]);
@@ -2053,6 +2065,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const fresh = lg.filter((x) => !known.has(x.i + "\u0001" + x.l) && x.i > (prev.length ? prev[prev.length - 1].i - 1 : -1));
                 const play = [...fresh].reverse().map((x) => x.l.match(/^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|S・バック：|サバキZ：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚|出す)/) /* 12-24：S・バック・サバキZ・S・トリガーで出したタマシードなども、相手の画面で大きく出す */).find(Boolean);
                 if (prev.length && !cpuMode) { const rp = fresh.map((x) => replOf(x.l, true)).filter(Boolean).pop(); if (rp) setReplN(rp); }
+                const dl = prev.length && !cpuMode && fresh.filter((x) => declOf(x.l)).pop();
+                if (dl) setOppDecl({ l: dl.l, key: Date.now() });
                 if (play && prev.length) setOppPlay({ n: play[2], how: (play[1] || "").replace(/：$/, ""), key: Date.now() });
                 return [...prev.filter((x) => x.i < lo), ...lg].filter((x) => x.i <= hi);
               });
@@ -5785,7 +5799,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const summoned = !!o.summon;
       // 12-25：「このクリーチャーが出た時」で始まる能力を持つか（文で決める。S・トリガー・プラス・スーパー・S・トリガー・O・ドライブの能力は、条件を満たした時だけ。src/fx/cipstart.js）
       const viaSt = o.strig != null ? !!o.strig : viaRef.current[id] === "S・トリガー";
-      const cip = cipStart(faceOf(s.cards[id].c, "creature").e, { p: viaSt && (vs ? vsTurn === "opp" : true) && (s.brokenMe || 0) >= 2, s: (viaSt && s.z.shield.filter((y) => y !== id).length === 0) || sstAsRef.current[id] === s.turn, od: odPaidRef.current[id] || [] });
+      const cip = cipStart(faceOf(s.cards[id].c, "creature").e, { p: viaSt && (vs ? vsTurn === "opp" : true) && (s.brokenMe || 0) >= 2, s: (viaSt && (sstDeclRef.current[id] ?? s.z.shield.filter((y) => y !== id).length === 0)) || sstAsRef.current[id] === s.turn, od: odPaidRef.current[id] || [] });
       const mayN = {}; // 12-25：「各ターンに一度、〜かわりに〜させてもよい」（《ア：ニーオ：マクア》）：同じ名前のN体目（1体につき1回）
       for (const w of casters) {
         const mayK = `${w.n}#${(mayN[w.n] = (mayN[w.n] || 0) + 1)}`;
@@ -13041,6 +13055,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
   const viaRef = useRef({});
+  const sstDeclRef = useRef({}); // 12-25：スーパー・S・トリガーは、宣言した時にシールドが1つもなければよい（公式Q&A 42645・31630）。id → 宣言した時に0だったか（使う時に sstOkRef へ）
   const sstOkRef = useRef({}); // 12-25：スーパー・S・トリガーで使った時に自分のシールドが1つもなかったか（id → true/false）。効果を解決する時ではなく、使った時に決まる
   const sstStamp = (id, l) => (sstOkRef.current[id] === undefined ? l : l.map((y) => (y && y.k === "if" && y.c && y.c.sst ? { ...y, c: { ...y.c, sstOk: sstOkRef.current[id] } } : y)));
   const sstAsRef = useRef({}); // 続き10：「自分のシールドがないものとしてそのS能力を使ってもよい」（魔王ザダン）：id → ターン
@@ -14654,6 +14669,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         {
           const c = live.current.cards[x.src];
           const sp = strigSpell(x.src);
+          if (x.sst0 != null) sstDeclRef.current[x.src] = x.sst0; // 宣言した時のシールド
           const st = useTrigger(x.src);
           return strigEffsOf(x.src, st, sp ? "spell" : "creature", c.n); // 担当 tsweep
         }
@@ -15424,7 +15440,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // S・トリガー・プラス：相手のターンに、このターン自分のシールドが2つ以上ブレイクされていて、S・トリガーで使った
     if (c.stp) return neg(viaRef.current[src] === "S・トリガー" && (vs ? vsTurn === "opp" : true) && (s0.brokenMe || 0) >= 2);
     // スーパー・S・トリガー：S・トリガーで使った時、自分のシールドが1つもない
-    if (c.sst) return neg((c.sstOk != null ? c.sstOk : viaRef.current[src] === "S・トリガー" && sstOkRef.current[src] === undefined && s0.z.shield.length === 0) /* 12-25：使った時に決まる。後で効果で出し直した時は、S能力はつかない */ || (src != null && sstAsRef.current[src] === s0.turn)); // 続き10：sstAsRef（魔王ザダン）
+    if (c.sst) return neg((c.sstOk != null ? c.sstOk : viaRef.current[src] === "S・トリガー" && sstOkRef.current[src] === undefined && (sstDeclRef.current[src] ?? s0.z.shield.length === 0)) /* 12-25：使った時に決まる。後で効果で出し直した時は、S能力はつかない */ || (src != null && sstAsRef.current[src] === s0.turn)); // 続き10：sstAsRef（魔王ザダン）
     if (c.manaInT) { const k = `${s0.turn}:${vs ? vsTurnRef.current || "" : ""}`; return neg(((s0.mInT && s0.mInT.k === k ? s0.mInT.n : 0) >= c.manaInT)); } // 並列 F：このターン自分のマナゾーンに置かれた枚数（時空の護りフィオナ）
     if (c.linked) return neg(!!src && s0.cards[src] && isLinked(s0, src) && (!c.linkMin || linkGrp(s0, src).size >= c.linkMin) /* 並列 D */ && (!c.underMin || (s0.cards[src].under || []).length >= c.underMin) /* 並列 E：ADAM */ && (!c.linkNames || c.linkNames.every((nm) => [...linkGrp(s0, src)].some((g) => g !== src && s0.cards[g] && s0.cards[g].n === nm))));
     if (c.crossed) return neg(!!src && s0.z.battle.some((g) => s0.cards[g].cross === src));
@@ -17120,7 +17136,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // CPU：S・トリガー・G・ストライクはすべて使う。S・バックは使える時だけ（使うカードは効果の画面で選ぶ）
     if (cpuMode) {
       if (st1.length && czRef.current) { const l = czDeclare(czRef.current, s0, st1, oppSnapRef.current); st1.splice(0, st1.length, ...l); } // 担当 cpureal：シーザーは使うものを選ぶ
-      if (st1.length) change(`S・トリガーを宣言：${st1.map((id) => `《${s0.cards[id].n}》`).join("")}`, () => {});
+      const nm = (l) => l.map((id) => s0.cards[id].n), dt = declText({ st: nm(st1), gs: nm(gs1) });
+      if (st1.length || gs1.length) change(dt, () => {}); // S・バックは、捨てるカードを効果の画面で決めてから
+      if (declCut(dt) && cpuRef.current) cpuRef.current.declW = Date.now() + (cpuFast ? 150 : 2400); // 相手（人）が、まとめて宣言したカードを見る間
       return trigQueue([...declEffs(st1), ...gs1.map((id) => ({ ...gsEff(id), decl: true })), ...sb1.map((id) => ({ ...sbEff(id), decl: true }))]);
     }
     const cur = trigAskRef.current || { st: [], gs: [], sb: [], off: [] };
@@ -17145,9 +17163,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const st1 = a.st.filter((id) => on("st", id));
     const gs1 = a.gs.filter((id) => on("gs", id));
     const sb1 = a.sb.filter((id) => on("sb", id));
-    const nm = (l) => l.map((id) => `《${s0.cards[id].n}》`).join("");
-    const parts = [st1.length && `S・トリガー${nm(st1)}`, gs1.length && `G・ストライク${nm(gs1)}`, sb1.length && `S・バック${nm(sb1)}`].filter(Boolean);
-    change(parts.length ? `宣言：${parts.join("・")}` : "S・トリガーなどを使わない", () => {});
+    const nm = (l) => l.map((id) => s0.cards[id].n);
+    change(declText({ st: nm(st1), gs: nm(gs1), sb: nm(sb1) }), () => {});
     trigQueue([...declEffs(st1), ...gs1.map((id) => ({ ...gsEff(id), decl: true })), ...sb1.map((id) => ({ ...sbEff(id), decl: true }))]);
     // 担当 loop2：宣言を待って止めていた効果の続き（宣言したものは、ふつうどおり待機に入っている）
     const h = fxRef.current;
@@ -17170,7 +17187,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return isSpell(c) || [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
   };
   // 宣言したS・トリガーを、待機中の効果にする（担当 strig：呪文もクリーチャーなども、宣言したものの中で使う順を選ぶ。declSpell は表示と CPU の順番用）
-  const declEffs = (ids) => ids.map((id) => ({ ...mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n, decl: true }], "strig"), decl: true, declSpell: strigSpell(id) }));
+  const declEffs = (ids) => ids.map((id) => ({ ...mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n, decl: true, sst0: live.current.z.shield.length === 0 }], "strig"), decl: true, declSpell: strigSpell(id) }));
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const isSpellIds = (ids) => ids.length > 0 && ids.every((id) => isSpell(live.current.cards[id].c));
   const strigSplitRef = useRef(null); // 担当 tsweep
@@ -17272,7 +17289,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     // S・トリガー・プラス／スーパー・S・トリガーの条件で使う（効果で唱えたときは S・トリガーではない）
     if (byFx) delete viaRef.current[id];
-    else (viaRef.current[id] = "S・トリガー"), (sstOkRef.current[id] = live.current.z.shield.length === 0);
+    else (viaRef.current[id] = "S・トリガー"), (sstOkRef.current[id] = sstDeclRef.current[id] ?? live.current.z.shield.length === 0);
+    delete sstDeclRef.current[id];
     if (!byFx) strigUsed(id);
     const stamp = byFx ? (l) => l : (l) => sstStamp(id, l);
     if (mode === "spell") { const g0 = [...live.current.z.grave]; late(() => castWatch(id, g0)); }
@@ -17583,7 +17601,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 12-25：ループの最中は、間を40ミリ秒にして続けて押す（前は、ふだんの700ミリ秒の区切りに当たるたびに1回ずつ待ち直していて、決める番が2分をこえていた）
     const pause = (ms) => (r.wait = now + (kitFast ? Math.min(ms, cpuFast ? 60 : 30) : cpuFast ? Math.min(ms, 150) : ms));
     if (kitFast && !cpuFast && !(r.kitT > now - 1000 && r.kitT <= now)) r.kitT = now /* 時刻で持つ：続きから開いた時に止まらない */, setTimeout(() => { r.kitT = 0; try { if (cpuTickRef.current) cpuTickRef.current(); } catch { /* ignore */ } }, 40, ["-"]);
-    if (now < r.wait) return;
+    if (now < r.wait || (r.declW > now && r.declW < now + 5000)) return; // declW：S・トリガーなどをまとめて宣言した後の間（使う順を決める前に、相手に見せる）
     // 担当 お手本：人が操作しているあいだ（CPUの番・ブロックの判断・理由の質問）は何もしない。止まりの見張り（同じ画面が続く・90秒）も数えない
     // （数えると、人が支払い・効果の選択で考えているうちに「キャンセル」「破棄」を押したり、効果を中止したりしてしまう）
     if (demoOn && vs && vsPhase === "game" && (vsTurn === "me" || s0.oppAtk || demoQ || demoSum)) {
@@ -19700,6 +19718,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setTimeout(() => setEffBox((l) => l.filter((y) => y.k !== x.k)), 3200, ["-"]);
   };
   const [bigPlay, setBigPlay] = useState(null, NK);
+  const bigLater = (v) => { const w = declSeen.current.end - Date.now(); if (w > 0 && w <= DECL_MS) setTimeout(() => setBigPlay(v), w, ["-"]); else setBigPlay(v); }; // まとめて宣言した画面が出ている間は、消えてから見せる
   // 12-24：盤面で選べる時は処理パネルをたたみ、まわりを暗くして、その場のカードを押して選ぶ。
   // たためるのは、選べるカードが全部盤面に見えていて、処理パネルにほかの選択（行き先・別の使い方など）がない時だけ（下の useLayoutEffect が確かめる）
   const [cmp, setCmp] = useState(null, NK); // { key, ok: 決定を押せる, skip: 選ばないの字 }
@@ -19771,17 +19790,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   useEffect(() => {
     const e = hist.entries[hist.idx], k = `${hist.idx}:${e && e.at}`, was = effSeen.current.my;
     effSeen.current.my = k;
+    if (e && was != null && was !== k && hist.idx === hist.entries.length - 1) { const dl = hist.entries.slice(Math.max(1, Math.min(parseInt(was, 10) + 1, hist.idx)), hist.idx + 1).filter((x) => declOf(x.label)).pop(); if (dl) showDecl("me", dl.label); }
     if (duel && e && was != null && was !== k && hist.idx === hist.entries.length - 1) {
       // 12-25：S・トリガーを使ったら、画面いっぱいに（一度にいくつか記録が足されても見つける）
       const t = hist.entries.slice(Math.max(1, Math.min(parseInt(was, 10) + 1, hist.idx)), hist.idx + 1).map((x) => String(x.label).match(/^S・トリガー：《([^》]+)》を/)).filter(Boolean).pop(), tc = t && Object.values(st.cards).find((x) => x && x.n === t[1] && x.c);
+      if (tc && declTake(declSeen.current.me, tc.n, "S・トリガー")) return bigLater({ k, c: tc.c, n: tc.n, img: tc.art, how: "S・トリガー" });
       if (tc) return setCutin({ title: "S・トリガー", sub: `《${tc.n}》`, card: { c: tc.c, n: tc.n, img: tc.art }, key: Date.now() });
     }
     if (!duel || !vs || !e || was == null || was === k || hist.idx !== hist.entries.length - 1) return;
     const m = String(e.label).match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|S・バック：|サバキZ：)?《([^》]+)》を(?:[^《]*?で)?(?:召喚|使う|唱える|コストを支払わずに召喚)/), c = m && Object.values(st.cards).find((x) => x && x.n === m[1] && x.c);
     if (c && !/^S・トリガー：/.test(e.label)) setBigPlay({ k, c: c.c, n: c.n, img: c.art }); // 12-25：S・トリガーは画面いっぱいの方（cutin）で出ている
   }, [duel, hist]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (oppDecl) showDecl("opp", oppDecl.l); }, [oppDecl && oppDecl.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (duel && oppPlay && oppPlay.how === "S・トリガー" && oppCard(oppPlay.n)) setCutin({ title: "S・トリガー", sub: `相手の《${oppPlay.n}》`, card: { c: oppCard(oppPlay.n), n: oppPlay.n }, opp: true, key: Date.now() }); // 12-25
+    if (duel && oppPlay && oppPlay.how === "S・トリガー" && oppCard(oppPlay.n) && declTake(declSeen.current.opp, oppPlay.n, "S・トリガー")) bigLater({ k: `p${oppPlay.key}`, c: oppCard(oppPlay.n), n: oppPlay.n, how: "相手のS・トリガー", opp: true });
+    else if (duel && oppPlay && oppPlay.how === "S・トリガー" && oppCard(oppPlay.n)) setCutin({ title: "S・トリガー", sub: `相手の《${oppPlay.n}》`, card: { c: oppCard(oppPlay.n), n: oppPlay.n }, opp: true, key: Date.now() }); // 12-25
     else if (duel && oppPlay && oppCard(oppPlay.n)) setBigPlay({ k: `p${oppPlay.key}`, c: oppCard(oppPlay.n), n: oppPlay.n, how: oppPlay.how ? `相手の${oppPlay.how}` : "", opp: true });
   }, [duel, oppPlay && oppPlay.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -25534,7 +25557,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       })()}
 
       {/* カットイン：S・トリガー・G・ストライク（使うかどうかは下の欄で選ぶ。帯は触っても邪魔にならない） */}
-      {cutin && duel && !cutin.ask && <TrigCut key={cutin.key} vp={vp} ms={1200} title={cutin.title} sub={cutin.sub} card={cutin.card} opp={cutin.opp} />}
+      {cutin && duel && !cutin.ask && <TrigCut key={cutin.key} vp={vp} ms={cutin.list ? DECL_MS : 1200} title={cutin.title} sub={cutin.sub} card={cutin.card} list={cutin.list} opp={cutin.opp} />}
       {cutin && (!duel || cutin.ask) && (
         <div key={cutin.key} style={{ position: "fixed", left: 0, right: 0, top: "24%", zIndex: 56, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
           <style>{boardCss}</style>
@@ -25551,7 +25574,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               )}
               <div style={{ minWidth: 0, animation: `dmSlideK ${cutin.ms || 1800}ms ease forwards` }}>
                 <div style={{ fontSize: 30, fontWeight: 900, fontStyle: "italic", letterSpacing: ".08em", color: "#ffd34d", textShadow: "0 0 12px rgba(255,190,40,.7), 0 2px 4px rgba(0,0,0,.6)", whiteSpace: "nowrap" }}>{cutin.title}</div>
-                {cutin.sub && <div style={{ fontSize: 13, fontWeight: 700, color: "#fff", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "calc(var(--vw, 1vw) * 62)" }}>{cutin.sub}</div>}
+                {cutin.sub && <div style={{ fontSize: 13, fontWeight: 700, color: "#fff", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: cutin.list ? "normal" : "nowrap", maxWidth: "calc(var(--vw, 1vw) * 62)" }}>{cutin.list ? `${cutin.opp ? "相手が" : ""}まとめて宣言：${cutin.list.map((x) => `《${x.n}》`).join("")}` : cutin.sub}</div>}
               </div>
             </div>
           </div>
