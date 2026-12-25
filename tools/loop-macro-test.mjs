@@ -172,5 +172,34 @@ if (!only || only === "10") {
   hum: { const u = q('button[aria-label="戻す"]')[0] || q('button[title="戻す"]')[0]; ok(!!u, "回している間も「戻す」がある", q("button").map((b) => b.getAttribute("aria-label")).filter(Boolean).slice(-12)); if (!u) break hum; u.click(); await T.run(2); }
   const s1 = JSON.stringify(A.st().z); await T.run(4); ok(!bar() && JSON.stringify(A.st().z) === s1 && (s1 !== a || K.log().length !== i0), "戻すと一手戻り、自動で進むのは止まる", [bar(), a === s1]); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
+// ── 11. 攻撃から始まるループで、《奇天烈 シャッフ》《シュトラ》の効果をためる（どれも本物のカード。《ゴリナボルト》で手札から出し、《黄昏ミミ》を重ねて戻す） ──
+for (const X of ["奇天烈 シャッフ", "シュトラ"]) if (only === (X === "シュトラ" ? "11s" : "11")) {
+  const K = await kit("mc11" + X.length), { T, A, B, S, q, id, nm, hum, press, pick, put, evo, board, begin, isT, enter, mek } = K, G = "爆龍羅王 ゴリナボルト", own = X === "シュトラ"; console.log("──", X);
+  B.set({ battle: [DD], hand: 1, mana: own ? 2 : 5, deck: 15, shield: 5 }); await board([F, F, F], [MI, MI, X], 20, { battle: [M, F, F, F, G] });
+  const st = () => (A.fx() ? [...A.fx().wait, ...(A.step() && A.fx().name === X ? [{ name: X, cnt: 1 }] : [])] : []).filter((e) => e.name === X).reduce((t, e) => t + (e.cnt || 1), 0);
+  const isX = (e) => e.name === X, lap = async (use) => {
+    hum(() => S().attack(id("battle", M), "player")); await T.run(2);
+    await pick((e) => e.name === G); for (let i = 0; i < 3 && A.step() && A.step().from !== "hand"; i++) { (q('[data-pk="skip"]')[0] || A.btn(/^引かない$|^使わない$|^しない$|^選ばない$/)).click(); await T.run(0.6); } await put(X); if (use) { await pick(isX); await use(); }
+    await pick(isT); await put(MI); await evo([id("battle", M)]); await pick(isT); await put(MI); await evo([id("battle", X)]);
+    await pick(enter); hum(() => S().fxDo([A.z().battle.find((i) => nm(i) === MI && (A.st().cards[i].under || []).length > 1)])); await T.run(1.5);
+    await pick(isT); await put(M); await evo(A.z().hand.filter((i) => nm(i) === F)); await pick(enter); hum(() => S().fxDo([id("battle", MI)])); await T.run(1.5);
+    await pick((e) => e.steps.length === 3 && e.name === M, true); for (let k = 0; k < 3; k++) { if (!A.step()) { if (!(A.fx() ? A.fx().wait : []).some((e) => e.name === MI && e.kind === "creature")) break; await pick((e) => e.name === MI && e.kind === "creature"); } await mek(null); } await T.run(1); };
+  await begin(); const z0 = K.bz(); await lap(); const h = A.names("hand").sort().join(); ok(K.bz() === z0 && h === [MI, MI, X].sort().join(), "1周で攻撃前の盤面に戻り、効果だけが残る", [K.bz(), h, A.fx() && A.fx().wait.map((e) => e.name)]);
+  A.click(/^1周終わり$/); await T.run(1); ok(!/少し違います/.test(A.txt()) && !!A.btn(/^ループとして10回/) && !q("[data-macgo]").length && q("[data-loopgain]").some((x) => x.textContent.includes(X)), "攻撃から始まるループでも、効果をためる形が出る", [A.txt().match(/ループとして宣言.{0,250}/), A.bs().slice(-200)]);
+  A.click(/^ループとして10回/); await T.run(1.5); ok(st() === 10, "10回分たまる", [st(), A.fx() && A.fx().wait.map((e) => [e.name, e.cnt])]);
+  if (!own) {
+    if (!A.step()) await pick(isX); ok(q("[data-numall]").length === 1 || q("[data-numask]").length >= 1, "ためた分で、数字をまとめて宣言できる", A.bs().slice(0, 300)); S().setF(null); S().clearUI(); S().change("点検：攻撃を消す", (s) => void (s.atk = null)); await T.run(1);
+    // 1周の中で使った時：0〜999と∞を一度に
+    await begin(); await lap(async () => { S().setF({ ...A.fx(), num: 3 }); await T.run(0.3); if (A.step() && A.step().k === "declare") { const b = A.btn(/^決定|^この数字|宣言/); if (b) b.click(); await T.run(1); } console.log("  宣言の後", A.step(), A.bs().slice(0, 200)); }); A.click(/^1周終わり$/); await T.run(1); ok(q("[data-numall]").length === 1, "1周の中で数字を選んだ時は「0〜999と∞を全部」が出る", [K.bz(), A.txt().match(/ループとして宣言.{0,250}/), A.bs().slice(-200)]); press("[data-numall]"); await T.run(1.5); ok(K.logB().some((l) => /0〜999・∞/.test(l)), "相手のログにもまとめて出る", K.logB().slice(-3));
+  } else {
+    const m0 = A.z().mana.length, o0 = B.z().mana.length; if (!A.step()) await pick(isX); hum(() => S().fxDo([A.z().mana[0]])); await T.run(3); ok(B.fx() && B.step() && B.step().from === "mana", "相手も自分のマナを選ぶ画面になる", B.step());
+    await T.run(3); const s1 = st(); ok(A.z().mana.length === m0 - 1 && s1 === 9 && !(A.fx() && A.step()), "相手が選び終わるまで、次へ進まない", [A.z().mana.length, m0, s1, A.step()]); const oppDo = async () => { for (let i = 0; i < 6 && B.fx(); i++) { if (B.step()) { if (B.z().mana.length) B.S().fxDo([B.z().mana[0]]); else { const b = B.btn(/^選ばない$|次へ|とばす|^決定/); if (b) b.click(); } } else B.click(/^この効果を処理する|^OK$/); await T.run(1); } }; await oppDo(); await T.run(2); ok(B.z().mana.length === o0 - 1, "相手のマナも1枚戻る", B.z().mana.length);
+    if (A.step()) S().setF({ ...A.fx(), steps: [], i: 0, wait: [A.fx().o0.e, ...A.fx().wait] }); await T.run(0.5); ok(press("[data-bulkask]"), "まとめて使うもできる", A.bs().slice(0, 200)); await T.run(0.4); press('[data-bulkn="1"]') || press("[data-bulkall]"); let most = 0, prev = B.z().mana.length, stay = false;
+    for (let k = 0; k < 60 && B.z().mana.length; k++) { await T.run(0.5); if (A.step() && A.z().mana.length) hum(() => S().fxDo([A.z().mana[0]])); if (B.fx()) { const m = A.z().mana.length; await T.run(2); stay = stay || A.z().mana.length !== m; B.step() ? B.S().fxDo([B.z().mana[0]]) : B.click(/^この効果を処理する|^OK$/); await T.run(1); } most = Math.max(most, prev - B.z().mana.length); prev = B.z().mana.length; }
+    ok(!B.z().mana.length && most === 1 && !stay, "まとめて使う時も、相手が選び終わるのを待って1枚ずつ", [B.z().mana.length, most, stay, st()]); if (q("[data-bulkstop]")[0]) press("[data-bulkstop]"); await T.run(1);
+    for (let k = 0; k < 2 && A.z().mana.length; k++) { if (!A.step()) await pick(isX); if (A.z().mana.length) hum(() => S().fxDo([A.z().mana[0]])); await T.run(3); await oppDo(); await T.run(2); } ok(A.z().mana.length === 0 && B.z().mana.length === 0 && st() > 0, "相手のマナが0枚になっても、自分の分は続けて使える", [A.z().mana.length, B.z().mana.length, st(), A.step(), A.bs().slice(0, 200)]); ok(q("[data-lpdrop]").length === 1, "残りは破棄できる", A.bs().slice(0, 200));
+  }
+  ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+}
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);
