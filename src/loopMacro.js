@@ -130,6 +130,8 @@ export const onlyDiscard = (steps) => { const l = (steps || []).filter((y) => y 
 export const hasDiscard = (acts) => (acts || []).some((m) => actKind(m) === "hand");
 // 相手のカードを指して選ぶ1周か（tgt）・相手のシールドを選んでブレイクする1周か（brk）：結果だけを足せないので、1周ずつ本物で回す
 export const tgtOf = (ops) => { const l = (ops || []).filter((o) => o.k === "do" && /^oact\|/.test(o.sl || "") && (o.oi || []).length); return { tgt: !!l.length, brk: l.some((o) => /\|shield$/.test(o.sl)) }; };
+// 相手の手札を捨てさせる・相手のシールドをブレイクする手順がある効果か（1周ごとに済ませる。後にためない）
+export const oneStep = (steps) => (steps || []).some((x) => /^o/.test(x.k || "") && ((x.zone === "hand" && x.to !== "hand") || x.zone === "shield" || x.brk));
 // 攻撃を使う1周か
 export const isAtkLap = (ops) => (ops || []).some((o) => o.k === "atk");
 
