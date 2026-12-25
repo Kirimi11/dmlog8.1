@@ -1,0 +1,159 @@
+// 12-25：プレイマットの範囲と、人どうしの対戦で相手のマットを出す所
+// 自分のマットは真ん中の線から自分側だけ、相手のマットは向こう側だけ（180度回して、相手から見て正しい向き）。
+// 画像は、範囲の大きさに合わせて描いた1枚（まわりは同じ絵をぼかした物）を背景に置く。
+// 相手に送るのは番号だけ（用意された柄の名前か、公式のマットの番号）。自分で読み込んだ画像は自分の画面だけで、相手には何も送らない
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { rectIn } from "./rotate.js";
+import { offMat, offCrop } from "./officialMats.js";
+
+// ---- 選べる柄と、自分の画像のしまい場所 ----
+// 自分の画像は端末の中（IndexedDB）にだけ保存する
+export const MATS = [
+  { id: "none", label: "なし" },
+  { id: "felt", label: "緑のフェルト", bg: "radial-gradient(ellipse at 50% 40%, #2f6b4a 0%, #1d4532 70%, #14301f 100%)" },
+  { id: "navy", label: "紺", bg: "radial-gradient(ellipse at 50% 30%, #2b3f6b 0%, #18233f 75%, #0f1629 100%)" },
+  { id: "wine", label: "ワイン", bg: "radial-gradient(ellipse at 50% 35%, #6b2b36 0%, #431820 75%, #2a0f14 100%)" },
+  { id: "grid", label: "方眼", bg: "repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 1px, transparent 1px 28px), linear-gradient(160deg, #3a3f47, #1f2328)" },
+  { id: "sand", label: "砂色", bg: "radial-gradient(ellipse at 50% 30%, #e9dcc0 0%, #cdb990 80%, #b9a477 100%)" },
+  { id: "img", label: "自分の画像" },
+];
+const matDb = () =>
+  new Promise((ok, ng) => {
+    const r = indexedDB.open("dmlog_playmat", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("img");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => ng(r.error);
+  });
+export async function matLoad() {
+  const db = await matDb();
+  return new Promise((ok) => {
+    const q = db.transaction("img").objectStore("img").get("mat");
+    q.onsuccess = () => ok(q.result || null);
+    q.onerror = () => ok(null);
+  });
+}
+export async function matSave(data) {
+  const db = await matDb();
+  return new Promise((ok, ng) => {
+    const t = db.transaction("img", "readwrite");
+    if (data) t.objectStore("img").put(data, "mat");
+    else t.objectStore("img").delete("mat");
+    t.oncomplete = () => ok();
+    t.onerror = () => ng(t.error);
+  });
+}
+// 選んだ画像を長い辺 1600px までに縮めて JPEG にする
+export function matShrink(file) {
+  return new Promise((ok, ng) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.width, im.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(im.width * k);
+      cv.height = Math.round(im.height * k);
+      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      ok(cv.toDataURL("image/jpeg", 0.85));
+    };
+    im.onerror = () => {
+      URL.revokeObjectURL(url);
+      ng(new Error("画像を読めませんでした"));
+    };
+    im.src = url;
+  });
+}
+
+// 四隅が白い画像（角の丸いマットの写真・まわりが白い写真）の、絵の所 [左, 上, 幅, 高さ]。白くなければ null。px：RGBA の並び
+// 内側へ少し寄せれば四隅が白くなくなる時だけ切る。絵そのものが白い時（寄せても白いまま）は切らない
+export function cutWhite(px, w, h) {
+  const W = (x, y) => { const i = (y * w + x) * 4; return Math.min(px[i], px[i + 1], px[i + 2]) >= 236; };
+  if (![[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].every(([x, y]) => W(x, y))) return null;
+  let x0 = 0, y0 = 0, x1 = w - 1, y1 = h - 1;
+  const col = (x) => { let n = 0; for (let y = y0; y <= y1; y++) n += W(x, y); return n >= (y1 - y0 + 1) * 0.985; }, row = (y) => { let n = 0; for (let x = x0; x <= x1; x++) n += W(x, y); return n >= (x1 - x0 + 1) * 0.985; };
+  const mx = Math.floor(w * 0.2), my = Math.floor(h * 0.2);
+  while (x0 < mx && col(x0)) x0++; while (w - 1 - x1 < mx && col(x1)) x1--; // まわりの余白
+  while (y0 < my && row(y0)) y0++; while (h - 1 - y1 < my && row(y1)) y1--;
+  if (x0 >= mx || w - 1 - x1 >= mx || y0 >= my || h - 1 - y1 >= my) return null;
+  const lim = Math.ceil(Math.min(w, h) * 0.07); let k = 0; // 角の丸み
+  while (k <= lim && [[x0 + k, y0 + k], [x1 - k, y0 + k], [x0 + k, y1 - k], [x1 - k, y1 - k]].some(([x, y]) => W(x, y))) k++;
+  if (k > lim) return null;
+  k += 2; // にじみの分
+  return [(x0 + k) / w, (y0 + k) / h, (x1 - x0 + 1 - 2 * k) / w, (y1 - y0 + 1 - 2 * k) / h];
+}
+// 範囲 W×H の中の絵の大きさ。全体が見える大きさの1.2倍まで（はみ出す分は端から約8%ずつ）。ゆがめない
+export const matFit = (iw, ih, W, H) => {
+  const all = Math.min(W / iw, H / ih), k = Math.min(Math.max(W / iw, H / ih), all * 1.2);
+  return { w: iw * k, h: ih * k, x: (W - iw * k) / 2, y: (H - ih * k) / 2 };
+};
+const loadImg = (src) => new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ng(new Error("img")); im.src = src; });
+const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return [c, c.getContext("2d")]; };
+const cover = (g, im, W, H) => { const k = Math.max(W / im.width, H / im.height), w = im.width * k, h = im.height * k; g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); };
+// 範囲ぴったりの絵を1枚描いて、blob の住所を返す
+async function paint(src, W, H, flip, crop) {
+  let im = await loadImg(src);
+  if (crop === "auto") { const k = Math.min(1, 480 / Math.max(im.width, im.height)), [c0, g0] = canvas(im.width * k, im.height * k); g0.drawImage(im, 0, 0, c0.width, c0.height); crop = cutWhite(g0.getImageData(0, 0, c0.width, c0.height).data, c0.width, c0.height); }
+  if (crop) { const [c0, g0] = canvas(im.width * crop[2], im.height * crop[3]); g0.drawImage(im, -im.width * crop[0], -im.height * crop[1]); im = c0; } // 公式の写真は、マットの絵の所だけ
+  const q = Math.min(2, window.devicePixelRatio || 1, 1800 / Math.max(W, H)), w = W * q, h = H * q;
+  const [c, g] = canvas(w, h);
+  if (flip) { g.translate(w, h); g.rotate(Math.PI); }
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  const [s, sg] = canvas(20, Math.max(6, (20 * h) / w)); cover(sg, im, s.width, s.height); // 小さく描いて引きのばす＝ぼかし
+  g.drawImage(s, 0, 0, w, h);
+  g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, 0, w, h);
+  const f = matFit(im.width, im.height, w, h), [m, mg] = canvas(w, h);
+  mg.imageSmoothingQuality = "high"; mg.drawImage(im, f.x, f.y, f.w, f.h);
+  mg.globalCompositeOperation = "destination-in";
+  const fade = (x0, y0, x1, y1, a) => { if (a <= 0.002) return; const l = mg.createLinearGradient(x0, y0, x1, y1), b = a + 0.06; [[a, 0], [Math.min(0.5, b), 1], [Math.max(0.5, 1 - b), 1], [1 - a, 0]].forEach(([p, o]) => l.addColorStop(p, `rgba(0,0,0,${o})`)); mg.fillStyle = l; mg.fillRect(0, 0, w, h); };
+  fade(0, 0, w, 0, f.x / w); fade(0, 0, 0, h, f.y / h);
+  g.drawImage(m, 0, 0);
+  const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
+  return b ? URL.createObjectURL(b) : null;
+}
+// 柄（グラデーションの重ね）を1枚ずつに分けて、範囲の場所と大きさを付ける
+const boxed = (bg, y, h) => bg.split(/,\s*(?=(?:repeating-)?(?:linear|radial)-gradient\()/).map((l) => `${l} 0 ${y}px / 100% ${h}px no-repeat`);
+
+// 範囲に合わせて描いた絵（src・大きさが変わったら描き直す。描けなければ null＝普段の背景）
+function usePainted(src, W, H, flip, crop) {
+  const [u, setU] = useState(null), now = useRef(null);
+  useEffect(() => {
+    let on = true;
+    if (!src) return void setU(null);
+    if (W < 20 || H < 20) return;
+    const t = setTimeout(() => paint(src, W, H, flip, crop).then((x) => {
+      if (!on) return x && URL.revokeObjectURL(x);
+      const old = now.current; now.current = x; setU(x);
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 1500);
+    }, () => on && setU(null)), now.current ? 160 : 0); // 開け閉めの途中では描き直さない
+    return () => { on = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, W, H, flip]);
+  useEffect(() => () => { if (now.current) URL.revokeObjectURL(now.current); }, []);
+  return src ? u : null;
+}
+
+// root：盤面の箱、list：柄の一覧、id：選んだマット、img：自分で読み込んだ画像、oppMt：相手の盤面に付いてくるマットの番号、foot：下の操作ボタンの高さ
+// 返す物：bg（背景。なければ null）と mt（相手に送る番号。自分の画像の時は空）
+export function usePlaymats({ root, list, id, img, vs, off, showOpp, oppMt, foot = 0, veil }) {
+  const [z, setZ] = useState({ y: 0, w: 0, h: 0 });
+  const real = !!vs && !off && !/^cpu-/.test(String(vs.room)); // 人どうしの対戦だけ
+  const look = (k) => { const d = list.find((m) => m.id === k && m.bg), o = d ? null : offMat(k); return { def: d, src: o ? o.src : null, crop: o ? offCrop(o) : null }; }; // 知っている番号だけ
+  const M = id === "img" ? { src: img, crop: "auto" } : look(id), O = real && showOpp && typeof oppMt === "string" ? look(oppMt) : {};
+  const mt = real && id !== "img" && (M.def || M.src) ? id : "";
+  // ---- 範囲 ----
+  const any = !!(M.def || M.src || O.def || O.src);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!any || !el || !el.getBoundingClientRect || !el.querySelector) return;
+    const r = rectIn(el.getBoundingClientRect()), m = el.querySelector("[data-midline]"), b = m || el.querySelector('[data-zone="battle"]');
+    if (!r.width || !b) return;
+    const q = rectIn(b.getBoundingClientRect()), n = { y: Math.max(0, Math.round((m ? q.top + q.height / 2 : q.top - 4) - r.top)), w: Math.round(r.width), h: Math.round(r.height) };
+    if (Object.keys(n).some((k) => Math.abs(n[k] - z[k]) > 1)) setZ(n);
+  });
+  const H = Math.max(0, z.h - z.y - foot);
+  const a = usePainted(M.src, z.w, H, false, M.crop), b = usePainted(O.src, z.w, z.y, true, O.crop);
+  if (!any || !z.w) return { bg: null, mt };
+  const L = (def, u, y, h) => (def && def.bg ? [...boxed(veil, y, h), ...boxed(def.bg, y, h)] : u ? [...boxed(veil, y, h), `url("${u}") 0 ${y}px / 100% ${h}px no-repeat`] : []);
+  const l = [...L(M.def, a, z.y, H), ...L(O.def, b, 0, z.y)];
+  return { bg: l.length ? l.join(", ") : null, mt };
+}
