@@ -1412,7 +1412,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nioDecRef = useRef({}); // 答え：カードの id → 使う（true）・使わない（false）
   const nioProbeRef = useRef(null); // 当てはまるかを調べている間だけ []
   const nioLaterRef = useRef([]); // 待っている間に続けて出そうとしたもの [fn, args]
-  const nioFnsRef = useRef({}); // 答えのあとに続きを進める関数（最新）
+  const nioFnsRef = useRef({}, NK); // 答えのあとに続きを進める関数（最新）
   const nioDrawRef = useRef(false); // 答えが来てから、まだ画面を描き直していない
   nioDrawRef.current = false;
   const nioAnsRef = useRef({}); // 自分が最後に答えたもの（同じ問い合わせがもう一度来たら、同じ答えを返す）
@@ -15226,7 +15226,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const nextWait = (wait0) => {
     if (typeof window !== "undefined" && window.__dmlogSweepSeen) try { const S0 = window.__dmlogSweepSeen; (wait0 || []).forEach((e) => { if (e && e.key != null && e.src != null && !S0.has(deckName + ":" + e.key)) { S0.add(deckName + ":" + e.key); window.__dmlogSweepLog.push({ src: e.src, kind: e.kind, name: e.name, key: e.key, dbl: !!e.dbl, via: "W" }); } }); } catch { /* 確かめる用 */ } // 担当 tsweep
-    if (!trigAskRef.current) loopSnap(wait0); // 担当 loop：効果と効果のあいだの盤面とストックを覚える（長いループを見つける。S・トリガーの宣言待ちは区切りにしない）
+    const settling = lateRef.current > 0 && wait0.length > 0 && !trigAskRef.current; // 同時に誘発した効果がそろうのを待つ時は、そろった後にもう1度ここへ来るので、盤面の記録はその時に1回だけ取る
+    if (!trigAskRef.current && !settling) loopSnap(wait0); // 担当 loop：効果と効果のあいだの盤面とストックを覚える（長いループを見つける。S・トリガーの宣言待ちは区切りにしない）
     const wait = pruneMd(wait0);
     // 担当 loop：S・トリガーなどの宣言を待っている間は、待機中の効果（ストック）を勝手に始めない。宣言した S・トリガーを先に使う（宣言のあと trigQueue がまとめて並べ直す）
     if (wait.length && trigAskRef.current) return setF(waitOnly(wait));
@@ -20457,7 +20458,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               const yesNo = (yes, no = "しない") => (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                   {yes}
-                  {no && x.must !== true && <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                  {no && !(x.k === "modes" && x.must === true) && <button onClick={() => fxNext([], true)} style={sbtn(false)}>
                     {no}
                   </button>}
                 </div>
