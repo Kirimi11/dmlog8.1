@@ -669,6 +669,7 @@ export function s5Hits(prev, n, ctx) {
             const c = n.cards[x];
             if (!isEvo(c.c) || !(c.under || []).length) return;
             if (d.selfOnly && x !== w) return;
+            if (n.cards[c.under[0]] && n.cards[c.under[0]].c && !isCr(n.cards[c.under[0]].c)) return; // Q&A 45789：タマシードの上に進化した時は「クリーチャーの上に重ねた」ではない
             if (d.nonEvo && (c.under || []).some((u) => n.cards[u] && isEvo(n.cards[u].c) && (c.under || []).length === 1)) return;
             push(w, d, i, x);
           });

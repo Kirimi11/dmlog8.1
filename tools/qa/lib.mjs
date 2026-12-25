@@ -36,6 +36,7 @@ export function setBoard(T, P, o) {
 }
 const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|ドロー|\?|×|閉じる|自動|手札|墓地|マナ|山札|記録|投了|ループ|チャット)/;
 export async function scene(o, V = 0) {
+  const dk = {};
   if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear();
   const T = await two("q" + ++uid, o.cpu ? { cpu: true } : {});
   if (!(await T.start())) return { ng: "始まらない" };
@@ -75,6 +76,7 @@ export async function scene(o, V = 0) {
       let a = q[i];
       if (a[0] === "=") { if (i) break; a = a.slice(1); } // "=答え"：前の答えを全部使ってからでないと使わない
       if (/^~\d/.test(a)) { const n = +a.slice(1); if (i) break; if (n < 1) { q.splice(i, 1); return true; } q[i] = "~" + (n - 1); return true; } // "~5"：相手の画面が届くまで少し待つ（1で約0.2秒）
+      if (a.startsWith("数:")) { const st = P.step(); if (!st || st.k !== "declare") { if (i) break; continue; } const el = doc(P).querySelectorAll("input").find((e) => e.props.inputMode === "numeric"); if (!el) return false; el.props.onChange({ target: { value: a.slice(2) } }); await T.run(0.2); q.splice(i, 1); say(P, `数字 ${a.slice(2)}`); press(P, /^(決定|OK|この数字|次へ|選ぶ|宣言)/); return true; } // 数字を選ぶ
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { if (press(P, new RegExp(a.slice(1, -1)))) { q.splice(i, 1); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
@@ -96,11 +98,12 @@ export async function scene(o, V = 0) {
     if (press(P, /^(攻撃を受ける|この順で|今の並びで|攻撃を通す|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|ブロックしない|宣言しない|出さない|唱えない)/)) return true;
     if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
     if (!st && P.st().atk && press(P, /^攻撃を終える$/)) return true;
+    if (st && st.k === "tuck" && !cs.length && press(P, /^置かない$/)) return true;
     if (st && st.k === "gstrike" && press(P, /^対象がいない$/)) return true;
     if (press(P, DEC)) return true;
     if (st && st.k === "draw" && st.n > 1 && !st.may && press(P, /まとめて引く/)) return true;
     if (press(P, /^使う$/)) return true;
-    if (cs.length && !(cs[0].n.startsWith("シールド") && (!st || st.k !== "pick"))) { say(P, `先頭 ${cs[0].n}`); cs[0].e.click(); await T.run(0.3); press(P, DEC); return true; }
+    if (cs.length && !(cs[0].n.startsWith("シールド") && (!st || st.k !== "pick"))) { dk[P.k] = dk[P.k] && dk[P.k].st === st && st ? { st, i: dk[P.k].i + 1 } : { st, i: 0 }; const k = cs[dk[P.k].i % cs.length] /* 2枚以上選ぶ時は次の物へ */; say(P, `先頭 ${k.n}`); k.e.click(); await T.run(0.3); press(P, DEC); return true; }
     if (!(st && st.k === "modes") && press(P, /^(する|はい|このまま|払う|支払|マナを|召喚|唱える|使う)/)) return true;
     return false;
   };

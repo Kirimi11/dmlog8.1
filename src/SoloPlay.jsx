@@ -4948,7 +4948,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const effs = [];
     came.forEach((id) => {
       const from = zoneOf(prev, id) || "under";
-      const kinds = ["tograve", ...(from === "battle" ? ["tograveb"] : []), ...(from === "deck" || from === "look" ? ["tograved"] : [])];
+      const kinds = ["tograve", ...(from === "battle" || (from === "under" && /このカードが(?:バトルゾーンから(?:自分の)?墓地に置かれた時|墓地に置かれた時、その直前にバトルゾーンにあれば)/.test(String(n.cards[id].c.e || "").normalize("NFKC")) && prev.z.battle.some((b) => prev.cards[b] && (prev.cards[b].under || []).includes(id))) /* Q&A 46839：進化元として墓地に置かれた時も */ ? ["tograveb"] : []), ...(from === "deck" || from === "look" ? ["tograved"] : [])];
       kinds.push(...graveKindsA4(prev, id, from)); // 担当 a（3回目）：進化クリーチャーの下にあった・進化クリーチャーだった（src/fx/a4.js）
       kinds.forEach((k) => {
         const e = effectsOf(n.cards[id].c, k);
@@ -5020,9 +5020,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const isGzE = (d) => d.steps[0] && d.steps[0].k === "if" && d.steps[0].c && d.steps[0].c.selfZone === "grave"; // 常在2：墓地で誘発（従獄の死神シンベロス）
     const gwE = n.z.grave.filter((g) => n.cards[g] && n.cards[g].c && enterWatchers(n.cards[g].c).some(isGzE));
     const ozE = outWsGC(prev, n, enterWatchers, (c, z) => z === "hyper" && /自分のエイリアンが出た時/.test(String(c.e || "")) /* hyperEnterFC で */).filter((g) => !gwE.includes(g)); // 全カード点検 gc：手札・墓地・超次元ゾーンで働くもの（グルル、コオニ鬼麗、バロXGXディアス、ロイヤル・エイリアン）
-    [...n.z.battle, ...castleUps(n) /* 12-25：表向きのG城の「自分のクリーチャーが出た時」（ブラック・エクスプロード）も働く（公式Q&A 48499）。前はバトルゾーンだけ見ていた */, ...gwE, ...ozE].forEach((w) => {
+    // Q&A 47894：「クリーチャーを召喚した時」は出る前に誘発するので、そのクリーチャーの進化元になったカードの能力もトリガーする（追憶人形ラビリピト）
+    const uwE = entered.filter((x) => sumRef.current === x || n.cards[x].sumd).flatMap((x) => (n.cards[x].under || []).filter((u) => prev.z.battle.includes(u) && n.cards[u] && n.cards[u].c && prev.cards[u].up !== false && !sIg(prev.cards[u])));
+    [...n.z.battle, ...castleUps(n) /* 12-25：表向きのG城の「自分のクリーチャーが出た時」（ブラック・エクスプロード）も働く（公式Q&A 48499）。前はバトルゾーンだけ見ていた */, ...gwE, ...ozE, ...uwE].forEach((w) => {
       const wc = n.cards[w];
       enterWatchers(wc.c).forEach((d) => {
+        if (uwE.includes(w) && !(d.sum && /を召喚した時/.test(String(wc.c.e || "")))) return;
         if (gwE.includes(w) && !isGzE(d)) return;
         if (outNgGC(d, prev, n, w)) return; // 全カード点検 gc
         entered.forEach((x) => {
@@ -6305,6 +6308,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (!s.z[to]) s.z[to] = []; // 深淵ゾーンなど、前の盤面にないゾーン
     if (from) b7Track(s, b7Key(s), id, from, to, o, !!(s.cards[id].c && isCreature(s.cards[id].c))); // 担当b（6回目）：このターンの出来事の記録
+    // Q&A 45124：再構築が起きるのは、一番上のカードが進化クリーチャー（下にカードがあるNEO・進化クロスギアなど）だった時だけ。ほかのカードの下に置かれていたカードは、上が離れたら墓地へ
+    if (o.top1 && from === "battle" && to !== "battle" && (s.cards[id].under || []).length && s.cards[id].c && !evoNow(s.cards[id]) && !/進化/.test(String(s.cards[id].c.t || ""))) {
+      const un = s.cards[id].under;
+      s.cards[id] = { ...s.cards[id], under: [] };
+      place(s, id, to, { ...o, top1: false });
+      if (s.z.battle.includes(id)) s.cards[id] = { ...s.cards[id], under: [...(s.cards[id].under || []), ...un] };
+      else { un.forEach((u) => place(s, u, "grave", { noExl: true })); s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は進化クリーチャーではないので、下にあったカード${un.length}枚は墓地へ`]; }
+      return;
+    }
     if (o.top1 && from === "battle" && to !== "battle" && (s.cards[id].under || []).length) { const nx = topOff(s, id); s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》だけが離れ、下にあった《${s.cards[nx].n}》が残る`]; } // 12-25：カードを選ぶ効果で一番上を選んだ（upCards.js）
     const par = from ? null : parentOf(s, id);
     if (from) s.z[from] = s.z[from].filter((x) => x !== id);
@@ -6779,10 +6791,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[x] = { ...xc, n: fcard.n, c: fcard, flipFrom: { n: xc.n, c: xc.c }, cross: id, tap: false, bt: s.turn };
       if (!s.z.battle.includes(x)) s.z.battle.push(x);
     }
-    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c), ...(cx0 != null && !isCreature(s.cards[id].c) ? { cross: cx0 } : {}) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
+    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) || (!all && !!s.cards[id].tap && !!s.z.battle.includes(id)) /* Q&A 46505：「タップして出る」（相手のシャルロットなど）は、進化して出ても効く */, ...(cx0 != null && !isCreature(s.cards[id].c) ? { cross: cx0 } : {}) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
     if (cx0 != null && !isCreature(s.cards[id].c)) ev.forEach((x) => { if (s.cards[x] && s.cards[x].cross === cx0) s.cards[x] = { ...s.cards[x], cross: null }; }); // 合わせ：下のクロスギアのクロスは外す（並列 H と同じ）
     // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
+    s.z.battle.forEach((g) => g !== id && ev.includes(s.cards[g].cross) && isCreature(s.cards[id].c) && (s.cards[g] = { ...s.cards[g], cross: id })); // Q&A 43464・44096：進化しても、クロスギア・装備したウエポンは外れない
     s.z.battle.forEach((g) => ev.includes(s.cards[g].aura) && (s.cards[g] = { ...s.cards[g], aura: id })); // オーラが付いているGRクリーチャーが進化しても、オーラは付いたまま（310.7）
     if (vsWaitRef.current && ev.includes(vsWaitRef.current.id)) vsWaitRef.current = { ...vsWaitRef.current, id };
     // 手が空いた時の点検 A：相手の攻撃中に、ブロックしたクリーチャー・攻撃されているクリーチャーが進化したら、進化したクリーチャーがブロック・バトルする（聖霊龍王 プロテジェレ）
@@ -16763,7 +16776,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (x.atkNow && !o.atkg) return false;
           if (x.foe && !foeHit(o, oi, oppSnapRef.current.battle)) return false; // 担当 常在2：バトルした相手
           if (x.tapf && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
-          const oc0 = o.n && cardDb ? findCard(cardDb, o.n) : null, oc = oc0 && o.bk ? { ...oc0, _kwG: ["ブロッカー"] } : oc0; // Q&A 49542
+          const oc0 = o.n && cardDb ? findCard(cardDb, o.n) : null, oc = oc0 && o.bk && x.f && x.f.kw === "ブロッカー" ? { ...oc0, _kwG: ["ブロッカー"] } : oc0; // Q&A 49542
           if (!oc || !x.f || x.f.loose) return true;
           if (!linkFitHD(x.f, oc, !!o.gl, matchFilter)) return false; // 全カード点検 hd
           const { pmax, pmin, ...rest } = x.f;
@@ -23393,7 +23406,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 );
               } else if (x.k === "oact" && oppSnap) {
                 const list = x.look ? vsPeek || [] : oppSnap[x.zone] || [];
-                const ocard = (o) => (o && typeof o === "object" ? (o.n ? (o.bk && x.zone === "battle" && oppCard(o.n) ? { ...oppCard(o.n), _kwG: ["ブロッカー"] } : oppCard(o.n)) : null) : o ? oppCard(o) : null);
+                const ocard = (o) => (o && typeof o === "object" ? (o.n ? (o.bk && x.f && x.f.kw === "ブロッカー" && x.zone === "battle" && oppCard(o.n) ? { ...oppCard(o.n), _kwG: ["ブロッカー"] } : oppCard(o.n)) : null) : o ? oppCard(o) : null);
                 const clO = cardLv(x) && x.zone === "battle"; // 12-25：クリーチャーではなくカードを選ぶ（upCards.js）
                 const fits = (o) => {
                   const c = ocard(o);
