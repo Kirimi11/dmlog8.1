@@ -9113,7 +9113,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ---------- 12-25：バトルの共通の部品 ----------
   // バトルした自分のクリーチャーに印（q）を付けて、盤面と一緒に相手へ送る（bf）。相手の「バトルした相手のクリーチャー」は、この印で見分ける
-  const batLRef = useRef(null), batFoeRef = useRef(null), batNRef = useRef(0);
+  const batLRef = useRef(null);
+  const batFoeRef = useRef(null);
+  const batNRef = useRef(0);
   const fightMark = (id, q) => { q = q || `${(vs && vs.seat) || ""}b${live.current.turn}_${++batNRef.current}`; batLRef.current = id == null ? null : { id, q }; return q; };
   // 相手のバトルゾーンの oi 番目は、いまバトルした相手のクリーチャーか
   const foeHit = (o, oi, list) => {

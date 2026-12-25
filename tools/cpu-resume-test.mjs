@@ -93,7 +93,7 @@ ok("勝ち負けが決まったら、続きは消える", !saved());
 { const l = K.unpack(A.w.__dmlogKeep.pack().j).vals.filter((x) => Array.isArray(x[1]) && x[1][0] && x[1][0].reason); ok("部屋の戦績は1つだけ", l.length === 1 && l[0][1].length === 1, JSON.stringify(l).slice(0, 300)); }
 // ---- リプレイ（src/cpuReplay.js・CpuReplay.jsx） ----
 {
-  const X = await mod("ha", "cpuReplay.js"), I = store.get("index"), h = (() => { const v = K.unpack(A.w.__dmlogKeep.pack().j).vals; const x = v.find((y) => y[1] && y[1].entries)[1]; return x.idx + (x.off || 0) + 1; })();
+  const X = await mod("ha", "cpuReplay.js"), I = store.get("index"), h = (() => { const v = K.unpack(A.w.__dmlogKeep.pack().j).vals; const x = v.find((y) => y[1] && y[1].entries)[1]; const e = x.entries.findIndex((y) => /（負け）$|とどめの攻撃が通った$/.test(y.label)); return (e < 0 ? x.idx : e) + (x.off || 0) + 1; })(); // 決着のあとに相手が続けて出した攻撃は、リプレイに入らない
   ok("リプレイ：続きからの前と後が1つにつながる", I.length === 1 && I[0].end && I[0].turn > b2.s.turn && I[0].cpu && I[0].me === DECKS[1].name, JSON.stringify(I));
   const R = X.openReplay(store.get("d:" + I[0].id)), raw = JSON.parse(store.get("d:" + I[0].id));
   ok("リプレイ：自分の操作が抜けない", raw.a.length >= h - 1 /* 決着のあとの「ターンの終わり」は入らないことがある */ && new Set(raw.a.map((x) => x.a)).size > 20 && raw.b.length > 20 && R.steps.some((x) => x.t === 1) && R.steps.at(-1).t >= b2.s.turn, `${raw.a.length}/${h}`);
