@@ -57,7 +57,7 @@ import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存�
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
-import CpuChat, { CpuChatButton, AskModeSwitch } from "./CpuChat.jsx";
+import CpuChat, { CpuChatDot, AskModeSwitch } from "./CpuChat.jsx";
 import CpuAiPanel from "./CpuAi.jsx"; // 担当 cpurl
 import { AutoMarks, UseTag } from "./PlayMarks.jsx";
 import { MarkChips, MarkList, oppMarks } from "./BattleMarks.jsx";
@@ -162,6 +162,7 @@ import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastStep
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
+import { MenuSec, MenuGrid, MenuTile, MenuList, SetRow } from "./SoloMenu.jsx";
 import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shieldView.js";
 import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
@@ -1208,6 +1209,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
   const [shView, setShView] = useState(null, NK); // 12-25：シールドの状態を見る画面 [側, 番号]
+  const [setHelp, setSetHelp] = useState("", NK); // 12-25：メニューで開いている説明
   const [cntOpen, setCntOpen] = useState(false, NK); // 12-25：このターンの回数の一覧
   const [guide, setGuide] = useState(false, NK); // 12-24：マーク解説（重ねて出すだけ。ほかの状態には触らない）
   useEffect(() => {
@@ -1633,7 +1635,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [vp, setVp] = useState(() => ({ w: typeof window !== "undefined" ? window.innerWidth : 390, h: typeof window !== "undefined" ? window.innerHeight : 844, x: safeX() }), NK);
   const yoko = vp.w > vp.h && vp.w >= 560 && opt.simple; // 12-24：横画面はデュエプレ風の並び（シンプル表示の時）
   const tate = !!opt.simple && !yoko && !cpuMode; // 12-25：縦画面の並び（場のカードを大きく、相手の数字を押しやすく）。見せ方は横画面と同じ
-  const tShort = tate && vp.h < 760, tPad = tShort ? 26 : 34; // 低い縦画面は、場の上下の余白とシールドを詰める
+  const tShort = tate && vp.h < 760, tPad = tShort ? 22 : 26; // 低い縦画面は、場の上下の余白とシールドを詰める
   const duel = (yoko && !cpuMode) || tate; // 12-24：デュエプレ風の見せ方（矢印・箱・暗い画面で選ぶ）。12-25：縦画面でも使う。CPUが裏で動かす画面では使わない
   const [landSz, setLandSz] = useState({ h: 120, oh: 90, w: 420, all: 340, cw: 420, tw: 200, top: 0, right: 0, bottom: 0 }, NK);
   const footH = yoko ? 0 : footH0;
@@ -19041,8 +19043,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const seen = new Set(), cards = st.z.hand.filter((id) => { const c = st.cards[id]; if (!c || !c.c || seen.has(c.n) || !turnNeeds(c.c).some((n) => /^(?:gz|red|in|sum)$/.test(n.why) && !n.nth)) return false; seen.add(c.n); return true; }).map((id) => ({ id, n: st.cards[id].n, needs: turnNeeds(st.cards[id].c).filter((n) => /^(?:gz|red|in|sum)$/.test(n.why)), T: tallyNow(id) }));
     return <TurnPanel T={T} uses={uses} cards={cards} okOf={needOk} P={P} head={vs ? (vsTurn === "opp" ? "相手のターン" : "あなたのターン") : `${st.turn}ターン目`} />;
   };
+  const cntHand = !cpuMode && st.turn > 0 && st.z.hand.some((h) => st.cards[h].c && turnNeeds(st.cards[h].c).length > 0); // 12-25：手札に「このターンに〜した数」を見るカードがある時だけ、回数のボタンを手札の横に出す（ほかの時はメニューから）
   const cntBtn = (extra) => (cpuMode || !st.turn ? null : <button data-cntbtn="1" className="dmHit" onClick={() => setCntOpen(true)} style={{ ...mini, fontSize: 10, padding: "0 7px", lineHeight: "15px", whiteSpace: "nowrap", ...extra }}>ターンの回数</button>);
-  const guideBtn = (extra) => <button data-markbtn="1" className="dmHit" onClick={() => setGuide(true)} style={{ ...mini, fontSize: 10, padding: "0 7px", lineHeight: "15px", whiteSpace: "nowrap", ...extra }}>マーク解説</button>;
   const oppRow = useRef(null); // 12-25：縦画面の、相手のカードの列
   const tOppH = useRef(0, NK); // その高さ
   const handH = useRef(0, NK); // 小さい手札の高さ
@@ -19135,7 +19137,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const shRoom = landSz.cw - landSz.tw - 12, shN = Math.max(1, o.shield.length);
     if (tate && oFit) tOppH.current = oN ? bzH(oFit.w, oFit.rows, 10) : 26;
     const tShR = fieldW - 62 - (thinking ? 116 : 0) - (vsWait ? 130 : 0); // 縦画面で、相手のシールドを並べられる幅
-    const osw = tate ? Math.max(12, Math.min(tShort ? 17 : 26, Math.floor((tShR - (tShR >= shN * 17 + 78 ? 78 : 24)) / shN) - 3)) : yoko ? Math.max(7, Math.min(22, Math.floor((shRoom - 22) / shN) - 3)) : 20, shLab = tate ? tShR >= shN * (osw + 3) + 76 : !yoko || shRoom >= shN * (osw + 3) + 74;
+    const osw = tate ? Math.max(12, Math.min(tShort ? 17 : 26, Math.floor((tShR - (tShR >= shN * 17 + 78 ? 78 : 24)) / shN) - 3)) : yoko ? Math.max(7, Math.min(landTop >= 44 ? 26 : 22, Math.floor((shRoom - 22) / shN) - 3)) : 20, shLab = tate ? tShR >= shN * (osw + 3) + 76 : !yoko || shRoom >= shN * (osw + 3) + 74;
     const shields = (
       <div data-oppshview="1" onClick={(e) => { if (cpuMode || drag) return; const b = e.target.closest("[data-shi]"); setShView(["opp", b ? +b.dataset.shi : 0]); }} style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 3, justifyContent: "center" }}>
         {o.shield.map((n, i) => {
@@ -19327,16 +19329,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const bw = fit.w, tight = fit.rows > 1 || bw < 50;
     const ritW = Math.round(bw * 0.45);
     return (
-      <div ref={bzEl} data-zone="battle" data-rows={fit.rows} style={{ position: "relative", flex: yoko ? `${ids.length > 8 ? 1.5 : 1.2} 1 0` : 1, minHeight: yoko ? 0 : tate ? bzH(bw, fit.rows, tPad) : Math.round(bw * 1.4) + 26, borderRadius: 8, padding: yoko ? "3px 6px" : tate ? (tShort ? "18px 6px 6px" : "24px 6px 8px") : "17px 6px 7px", background: GM ? `radial-gradient(circle at 50% 55%, transparent 0 46px, rgba(${ME_TINT},.16) 47px 49px, transparent 50px), rgba(${ME_TINT},.05)` : `rgba(${ME_TINT},.04)`, border: ids.length ? `1px solid rgba(${ME_TINT},.18)` : `1.5px dashed rgba(${ME_TINT},.22)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
+      <div ref={bzEl} data-zone="battle" data-rows={fit.rows} style={{ position: "relative", flex: yoko ? `${ids.length > 8 ? 1.5 : 1.2} 1 0` : 1, minHeight: yoko ? 0 : tate ? bzH(bw, fit.rows, tPad) : Math.round(bw * 1.4) + 26, borderRadius: 8, padding: yoko ? "3px 6px" : tate ? (tShort ? "14px 6px 6px" : "16px 6px 8px") : "17px 6px 7px", background: GM ? `radial-gradient(circle at 50% 55%, transparent 0 46px, rgba(${ME_TINT},.16) 47px 49px, transparent 50px), rgba(${ME_TINT},.05)` : `rgba(${ME_TINT},.04)`, border: ids.length ? `1px solid rgba(${ME_TINT},.18)` : `1.5px dashed rgba(${ME_TINT},.22)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
         {duel && <SideRing k={puls.all} />}
         {!yoko && <span style={{ position: "absolute", left: 10, top: 2, fontSize: 10, color: P.sub, pointerEvents: "none" }}>バトルゾーン {ids.length}</span>}
-        {guideBtn({ position: "absolute", ...(yoko ? { left: 2, top: -20, zIndex: 3, lineHeight: "17px" } : { right: ids.length ? 50 : 6, top: 2 }) })}
-        {cntBtn({ position: "absolute", ...(yoko ? { left: 76, top: -20, zIndex: 3, lineHeight: "17px" } : { right: ids.length ? 122 : 78, top: 2 }) })}
-        {ids.length > 0 && (
-          <button className="dmHit" onClick={() => openList("battle")} style={{ ...mini, position: "absolute", right: yoko ? 2 : 6, top: yoko ? -20 : 2, fontSize: 10, padding: "0 7px", lineHeight: yoko ? "17px" : "15px", ...(yoko ? { zIndex: 3 } : {}) }}>
-            {yoko ? `${ids.length}体・一覧` : "一覧"}
-          </button>
-        )}
         <div style={{ display: "flex", gap: BZ_GAP, flexWrap: "wrap", justifyContent: "center", alignItems: "center", rowGap: BZ_ROW, ...(fit.rows > 1 ? { width: fit.max + 1, maxWidth: "100%", margin: "0 auto" } : {}) }}>
           {ids.map((id) => [
             <div key={id} style={{ position: "relative" }}>
@@ -19447,11 +19442,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           手札 {yoko ? <b style={{ fontSize: 14, color: P.text, lineHeight: 1 }}>{n}</b> : n}
           {scroll && !yoko && <span style={{ marginLeft: 6, fontSize: 9.5, opacity: 0.85 }}>← 横にスクロール →</span>}
           {!yoko && <span style={{ flex: 1 }} />}
-          {n > 0 && (
-            <button className="dmHit" onClick={() => openList("hand")} style={{ ...mini, fontSize: yoko ? 9.5 : 10, padding: yoko ? "2px 5px" : "0 7px", lineHeight: "15px" }}>
-              一覧
-            </button>
-          )}
+          {cntHand && cntBtn({ fontSize: yoko ? 9.5 : 10, padding: yoko ? "2px 5px" : "0 7px", ...(yoko ? { whiteSpace: "normal", lineHeight: "12px" } : {}) })}
         </div>
         <div className="dmHand" style={{ display: "flex", justifyContent: scroll ? "flex-start" : "center", alignItems: "flex-end", ...(yoko ? { flex: 1, minWidth: 0 } : {}), minHeight: h + (yoko ? 4 : 8), padding: yoko ? "2px 0" : tate ? "4px 0 4px" : "10px 0 4px" /* 担当 ui6：padding（まとめ書き）にそろえる。横スクロールから戻った時に上の余白が消えていた */, isolation: "isolate", ...(scroll ? { overflowX: "auto", overflowY: "hidden", overscrollBehaviorX: "contain", scrollbarWidth: yoko ? "none" : "thin", padding: yoko ? "2px 4px" : tate ? "4px 6px 4px" : "14px 6px 4px" } : fan ? { flexWrap: "wrap", gap: 5, maxHeight: Math.round(vp.h * 0.62), overflowY: "auto", padding: "6px 2px" } : { overflow: "hidden" }) }}>
           {ids.map((id, i) => {
@@ -19477,6 +19468,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 12-25：縦の画面のCPU対戦は、ボタンが8つあって設定だけ2行目に落ちていたので、「対戦」の字を省いて1行に収める
   const tbCpu = !tbSide && opt.simple && cpuRoom();
   const tbPad = tbSide ? { padding: "6px 5px" } : tbCpu ? { padding: "6px 7px" } : opt.simple ? { padding: "6px 9px" } : tbTight ? { padding: "7px 7px" } : {};
+  const demoFlip = () => { if (!demoOn) flash("お手本モード：CPUの番になると、CPUのかわりに操作します（もう一度押すとやめる）", 4500); setDemoFlag(!demoOn); };
   const topBar = () => (
     <>
       {/* ターンの表示は「1…」と切らない。ボタンが1行に入らないとき（CPU対戦の幅320pxなど）は、ボタンを右寄せで2行にする */}
@@ -19490,28 +19482,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {tbSide || tbCpu ? null : "対戦"}
           {vs && <span style={{ width: 7, height: 7, borderRadius: 4, background: oppSnap && !vsErr ? "#3a9a4a" : "#d9a400" }} />}
         </button>
-        <button onClick={() => setMulti(multi ? null : [])} style={sbtn(!!multi, { whiteSpace: "nowrap", ...tbPad })} aria-label="複数選択">
-          <CheckSquare size={14} />
-          {vs || tbTight ? null : "選択"}
-        </button>
-        {cpuRoom() && <CpuChatButton compact onOpen={() => setChatOpen(true)} style={{ ...sbtn(false, { whiteSpace: "nowrap", ...tbPad }), position: "relative" }} />}
-        {cpuRoom() && vsPhase === "game" && (
-          <button onClick={() => { if (!demoOn) flash("お手本モード：CPUの番になると、CPUのかわりに操作します（もう一度押すとやめる）", 4500); setDemoFlag(!demoOn); }} aria-label={demoOn ? "お手本をやめる" : "お手本を見せる"} style={sbtn(demoOn, { whiteSpace: "nowrap", ...tbPad, ...(demoOn ? { background: "#c25b00", borderColor: "#c25b00", color: "#fff" } : {}) })}>
-            {demoOn ? "お手本中" : "お手本"}
-          </button>
-        )}
-        {/* 対戦中はボタンが多く、ターンの表示が「5ター…」と切れていたので、ターンの（終了）を省き（下のボタンと中央の帯でわかる）、チャットも出るCPU対戦ではログを数字だけにする */}
-        <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })} aria-label={`ログ ${hist.idx + (hist.off || 0) + (vs ? oppLog.length : 0)}`}>
-          <History size={14} />
-          {cpuRoom() || tbTight ? "" : "ログ "}{hist.idx + (hist.off || 0) + (vs ? oppLog.length : 0)}
-        </button>
-        {canReport && !tbTight && !tbSide && (
-          <button onClick={() => openReport()} style={sbtn(false, tbPad)} aria-label="不具合を報告" title="不具合を報告">
-            <Bug size={14} />
-          </button>
-        )}
-        <button onClick={() => setShowSet(true)} style={sbtn(false, tbPad)} aria-label="設定">
+        {/* 12-25：対戦中にあまり使わないボタン（選択・チャット・お手本・ログ・不具合を報告など）はメニューへ。使っている間だけ、やめるボタンをここに出す */}
+        {multi && <button onClick={() => setMulti(null)} style={sbtn(true, { whiteSpace: "nowrap", ...tbPad })}>選択をやめる</button>}
+        {demoOn && cpuRoom() && <button onClick={demoFlip} style={sbtn(true, { whiteSpace: "nowrap", ...tbPad, background: "#c25b00", borderColor: "#c25b00", color: "#fff" })} aria-label="お手本をやめる">お手本中</button>}
+        <button onClick={() => setShowSet(true)} style={sbtn(false, { position: "relative", whiteSpace: "nowrap", ...tbPad })} aria-label="メニュー">
           <Settings2 size={14} />
+          メニュー
+          {cpuRoom() && <CpuChatDot />}
         </button>
         </div>
       </div>
@@ -19542,9 +19519,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </button>
                 );
               })()}
-              <button onClick={untapAll} style={sbtn(false, { padding: ftTight ? "7px 8px" : "7px 12px", minHeight: 42 })}>
-                全アンタップ
-              </button>
             </>
           )}
           {st.z.gr.length > 0 && (
@@ -25497,150 +25471,175 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 設定 */}
       {showSet && (
-        <Sheet P={P} onClose={() => setShowSet(false)} z={40}>
-          <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
-            <b style={{ flex: 1 }}>一人回しの設定</b>
-            <button onClick={() => (setShowSet(false), setGuide(true))} style={sbtn(false, { marginRight: 6 })}>
-              マーク解説
-            </button>
-            {canReport && (
-              <button onClick={() => (setShowSet(false), openReport())} style={sbtn(false, { marginRight: 6 })}>
-                不具合を報告
-              </button>
-            )}
-            <button onClick={() => setShowSet(false)} style={sbtn(false)}>
-              閉じる
-            </button>
-          </div>
-          <div style={{ padding: "4px 0 10px", borderBottom: `1px solid ${P.line}`, marginBottom: 4 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>プレイマット（一人回し・対戦の画面だけ）</div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {MATS.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => saveOpt({ ...opt, mat: m.id })}
-                  aria-label={`プレイマット：${m.label}`}
-                  style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: 3, width: 64, border: `2px solid ${opt.mat === m.id ? P.accent : "transparent"}`, borderRadius: 10, background: "none", color: P.text, fontSize: 10.5, fontFamily: "inherit", cursor: "pointer" }}
-                >
-                  <span style={{ width: 54, height: 36, borderRadius: 6, border: `1px solid ${P.line}`, background: m.id === "img" ? (matImg ? `url("${matImg}") center / cover` : P.card) : m.bg || P.card, display: "flex", alignItems: "center", justifyContent: "center", color: P.sub, fontSize: 16 }}>{m.id === "none" ? "－" : m.id === "img" && !matImg ? "＋" : ""}</span>
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            {opt.mat === "img" && (
-              <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
-                <label style={sbtn(true, { cursor: "pointer" })}>
-                  {matImg ? "画像を変える" : "画像を選ぶ"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: "none" }}
-                    onChange={async (e) => {
-                      const f = e.target.files && e.target.files[0];
-                      e.target.value = "";
-                      if (!f) return;
-                      setMatErr("");
-                      try {
-                        const d = await matShrink(f);
-                        await matSave(d);
-                        setMatImg(d);
-                      } catch (err) {
-                        setMatErr(err.message || "保存できませんでした");
-                      }
-                    }}
-                  />
-                </label>
-                {matImg && (
+        <Sheet P={P} onClose={() => setShowSet(false)} z={40} max="86vh">
+          {(() => {
+            const go = (f) => () => (setShowSet(false), f());
+            const row = (id, label, help, first) => ({ P, id, label, help, first, open: setHelp === id, onHelp: () => setSetHelp(setHelp === id ? "" : id) });
+            const sw = (k) => ({ on: !!opt[k], onToggle: () => saveOpt({ ...opt, [k]: !opt[k] }) });
+            const matNow = MATS.find((m) => m.id === opt.mat) || MATS[0], my = !(vs && vsTurn !== "me");
+            const matSw = (m, w, h) => <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: w, height: h, borderRadius: 6, border: `1px solid ${P.line}`, boxSizing: "border-box", background: m.id === "img" ? (matImg ? `url("${matImg}") center / cover` : P.card) : m.bg || P.card, color: P.sub, fontSize: 14 }}>{m.id === "none" ? "－" : m.id === "img" && !matImg ? "＋" : ""}</span>;
+            const tools = (
+              <MenuSec P={P} title="道具">
+                <MenuGrid>
+                  <MenuTile P={P} id="log" icon={<History size={15} />} label="ログ" sub={hist.idx + (hist.off || 0) + (vs ? oppLog.length : 0)} onClick={go(() => setShowHist(true))} />
+                  <MenuTile P={P} id="multi" icon={<CheckSquare size={15} />} label={multi ? "選択をやめる" : "まとめて選ぶ"} on={!!multi} onClick={go(() => setMulti(multi ? null : []))} />
+                  {my && <MenuTile P={P} id="untap" label="全アンタップ" onClick={go(untapAll)} />}
+                  {st.z.battle.length > 0 && <MenuTile P={P} id="lbattle" label="場の一覧" sub={st.z.battle.length} onClick={go(() => openList("battle"))} />}
+                  {st.z.hand.length > 0 && <MenuTile P={P} id="lhand" label="手札の一覧" sub={st.z.hand.length} onClick={go(() => openList("hand"))} />}
+                  {st.turn > 0 && <MenuTile P={P} id="cnt" label="ターンの回数" onClick={go(() => setCntOpen(true))} />}
+                  <MenuTile P={P} id="guide" label="マーク解説" onClick={go(() => setGuide(true))} />
+                  {savedLoops.length > 0 && <MenuTile P={P} id="loops" label="保存したループ" sub={savedLoops.length} onClick={go(() => setLoopList(true))} />}
+                  {cpuRoom() && <MenuTile P={P} id="chat" icon={<span style={{ position: "relative", width: 0 }}><CpuChatDot /></span>} label="CPUとチャット" onClick={go(() => setChatOpen(true))} />}
+                  {cpuRoom() && vsPhase === "game" && <MenuTile P={P} id="demo" label={demoOn ? "お手本をやめる" : "お手本を見せる"} on={demoOn} onClick={go(demoFlip)} />}
+                  {canReport && <MenuTile P={P} id="report" icon={<Bug size={15} />} label="不具合を報告" onClick={go(() => openReport())} />}
+                </MenuGrid>
+              </MenuSec>
+            );
+            const sets = (
+              <>
+                <MenuSec P={P} title="処理">
+                  <MenuList P={P}>
+                    <SetRow {...row("auto", "効果を自動で処理（試験中）", "出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理します（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）。", true)} {...sw("auto")} />
+                    <SetRow {...row("pay", "タップするマナを選ぶ", "手札のカードを使う時に、タップするマナを自分で選びます。足りないマナや文明も知らせます。")} {...sw("payMana")} />
+                  </MenuList>
+                </MenuSec>
+                <MenuSec P={P} title="表示">
+                  <MenuList P={P}>
+                    <SetRow {...row("simple", "シンプル表示", "バトルゾーンと手札を大きくし、マナ・墓地・山札は数だけにします（タップで中身を見られます）。", true)} {...sw("simple")} />
+                    <SetRow {...row("lap", "手札を重ねて1列にする", "")} {...sw("overlap")} />
+                    <SetRow {...row("fxd", "待機中の効果をくわしく", "オフにすると、待機中の効果をカード名だけの1行で並べます。")} {...sw("fxDetail")} />
+                  </MenuList>
+                </MenuSec>
+                <MenuSec P={P} title="見た目">
+                  <MenuList P={P}>
+                    <SetRow {...row("mat", "プレイマット", "", true)} onToggle={undefined} right={
+                      <button data-matopen="1" aria-expanded={setHelp === "mat"} onClick={() => setSetHelp(setHelp === "mat" ? "" : "mat")} style={{ display: "flex", alignItems: "center", gap: 7, minHeight: 44, padding: 0, border: "none", background: "none", color: P.text, fontSize: 12.5, fontFamily: "inherit", cursor: "pointer" }}>
+                        {matSw(matNow, 34, 24)}{matNow.label}<span style={{ color: P.sub }}>{setHelp === "mat" ? "▲" : "▼"}</span>
+                      </button>
+                    } open={false} />
+                    {setHelp === "mat" && (
+                      <div style={{ padding: "2px 12px 12px" }}>
+                        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4 }}>
+                          {MATS.map((m) => (
+                            <button key={m.id} onClick={() => saveOpt({ ...opt, mat: m.id })} aria-label={`プレイマット：${m.label}`} style={{ flexShrink: 0, padding: 3, border: `2px solid ${opt.mat === m.id ? P.accent : "transparent"}`, borderRadius: 9, background: "none", cursor: "pointer" }}>{matSw(m, 42, 30)}</button>
+                          ))}
+                        </div>
+                        {opt.mat === "img" && (
+                          <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
+                            <label style={sbtn(true, { cursor: "pointer" })}>
+                              {matImg ? "画像を変える" : "画像を選ぶ"}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: "none" }}
+                                onChange={async (e) => {
+                                  const f = e.target.files && e.target.files[0];
+                                  e.target.value = "";
+                                  if (!f) return;
+                                  setMatErr("");
+                                  try {
+                                    const d = await matShrink(f);
+                                    await matSave(d);
+                                    setMatImg(d);
+                                  } catch (err) {
+                                    setMatErr(err.message || "保存できませんでした");
+                                  }
+                                }}
+                              />
+                            </label>
+                            {matImg && (
+                              <button
+                                onClick={() => {
+                                  matSave(null).catch(() => {});
+                                  setMatImg(null);
+                                }}
+                                style={sbtn(false)}
+                              >
+                                画像を消す
+                              </button>
+                            )}
+                            <span style={{ fontSize: 11, color: P.sub, flexBasis: "100%" }}>画像はこの端末の中にだけ保存します（相手には送りません）。</span>
+                            {matErr && <span style={{ fontSize: 11.5, color: P.accent }}>{matErr}</span>}
+                          </div>
+                        )}
+                        {opt.mat !== "none" && (
+                          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, marginTop: 8 }}>
+                            <span style={{ whiteSpace: "nowrap" }}>マットを薄く</span>
+                            <input type="range" min={0} max={90} step={5} value={opt.matVeil ?? 45} onChange={(e) => saveOpt({ ...opt, matVeil: +e.target.value })} style={{ flex: 1 }} />
+                            <span style={{ width: 34, textAlign: "right", color: P.sub }}>{opt.matVeil ?? 45}%</span>
+                          </label>
+                        )}
+                      </div>
+                    )}
+                  </MenuList>
+                </MenuSec>
+                <MenuSec P={P} title="使い方">
+                  <MenuList P={P}>
+                    <SetRow {...row("how", "カードの動かし方", "カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札はタップで1枚引き、長押しで中身の一覧と山札の操作が出ます。墓地の束はタップで中身の一覧が出ます。効果の処理や攻撃・ブロックの操作は画面の下に出ます（「たたむ」で隠せます）。", true)} />
+                  </MenuList>
+                </MenuSec>
+              </>
+            );
+            const redo = (
+              <MenuSec P={P} title={vs && !cpuRoom() ? "対戦をやめる" : "やり直し"} gap>
+                {/* 担当 cpureset：CPU対戦では、始め直すとCPUの盤面もデッキから作り直す。2人対戦では自分の盤面だけ戻ってずれるので出さない（投了して次の対戦へ） */}
+                {vs && !cpuRoom() ? (
+                  <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6 }}>2人対戦では始め直せません（相手の盤面とずれるため）。やめるときは「投了する」、少し前に戻すときはメニューの「ログ」にある「ここまで戻す」を使ってください。</div>
+                ) : (
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                   <button
                     onClick={() => {
-                      matSave(null).catch(() => {});
-                      setMatImg(null);
+                      if (!window.confirm(`最初からやり直して、${st.first ? "後攻" : "先攻"}で始めますか？`)) return; // 12-25：押し間違いで盤面が消えないように
+                      if (vs) cpuRedo(!st.first); // 担当 cpureset
+                      else reset(!st.first);
+                      setShowSet(false);
                     }}
-                    style={sbtn(false)}
+                    style={sbtn(false, { minHeight: 44 })}
                   >
-                    画像を消す
+                    {st.first ? "後攻で始め直す" : "先攻で始め直す"}
                   </button>
+                  <button
+                    onClick={() => {
+                      if (window.confirm(vs ? "最初からやり直しますか？（CPUの盤面も最初から作り直します）" : "最初からやり直しますか？")) {
+                        if (vs) cpuRedo(st.first); // 担当 cpureset
+                        else reset();
+                        setShowSet(false);
+                      }
+                    }}
+                    style={sbtn(false, { minHeight: 44 })}
+                  >
+                    <RotateCcw size={14} />
+                    最初から
+                  </button>
+                </div>
                 )}
-                <span style={{ fontSize: 11, color: P.sub, flexBasis: "100%" }}>画像はこの端末の中にだけ保存します（相手には送りません）。</span>
-                {matErr && <span style={{ fontSize: 11.5, color: P.accent }}>{matErr}</span>}
+                {/* 担当 cpureset：対戦中の投了は設定からもできる（CPU対戦でも「対戦」の画面と同じ確認・記録） */}
+                {vs && vsPhase === "game" && !vsResult && (
+                  <div style={{ marginTop: 10 }}>
+                    <button
+                      onClick={() => {
+                        setShowSet(false);
+                        vsResign();
+                      }}
+                      style={sbtn(false, { color: "#c0392b", borderColor: "#c0392b" })}
+                    >
+                      <Flag size={14} />
+                      投了する
+                    </button>
+                  </div>
+                )}
+              </MenuSec>
+            );
+            return (
+              <div data-solomenu="1">
+                <div style={{ display: "flex", alignItems: "center", position: "sticky", top: -12, zIndex: 2, margin: "-12px 0 -8px", padding: "10px 0 6px", background: P.bg }}>
+                  <b style={{ flex: 1, fontSize: 15 }}>メニュー</b>
+                  <button onClick={() => setShowSet(false)} style={sbtn(false)}>閉じる</button>
+                </div>
+                {wide ? <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 18, alignItems: "start" }}><div>{tools}{redo}</div><div>{sets}</div></div> : <>{tools}{sets}{redo}</>}
               </div>
-            )}
-            {opt.mat !== "none" && (
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, marginTop: 8 }}>
-                <span style={{ whiteSpace: "nowrap" }}>マットを薄く</span>
-                <input type="range" min={0} max={90} step={5} value={opt.matVeil ?? 45} onChange={(e) => saveOpt({ ...opt, matVeil: +e.target.value })} style={{ flex: 1 }} />
-                <span style={{ width: 34, textAlign: "right", color: P.sub }}>{opt.matVeil ?? 45}%</span>
-              </label>
-            )}
-          </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
-            <input type="checkbox" checked={opt.auto} onChange={(e) => saveOpt({ ...opt, auto: e.target.checked })} />
-            効果自動処理（試験中）：出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理する（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）
-          </label>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
-            <input type="checkbox" checked={opt.payMana} onChange={(e) => saveOpt({ ...opt, payMana: e.target.checked })} />
-            手札のカードを使うときに、タップするマナを選ぶ（足りないマナ・文明を知らせる）
-          </label>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
-            <input type="checkbox" checked={opt.simple} onChange={(e) => saveOpt({ ...opt, simple: e.target.checked })} />
-            シンプル表示：バトルゾーンと手札を大きく、マナ・墓地・山札は数だけにする（タップで中身を見る）
-          </label>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
-            <input type="checkbox" checked={opt.overlap} onChange={(e) => saveOpt({ ...opt, overlap: e.target.checked })} />
-            手札を重ねて1列で表示する
-          </label>
-          <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6, padding: "6px 0", borderTop: `1px solid ${P.line}` }}>
-            使い方：カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札はタップで1枚引き、長押しで中身の一覧と山札の操作が出ます。墓地の束はタップで中身の一覧が出ます。効果の処理や攻撃・ブロックの操作は画面の下に出ます（「たたむ」で隠せます）。
-          </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
-            <input type="checkbox" checked={opt.fxDetail} onChange={(e) => saveOpt({ ...opt, fxDetail: e.target.checked })} />
-            誘発している能力の詳細を表示する（オフにすると、待機中の効果をカード名だけの1行で並べる）
-          </label>
-          {/* 担当 cpureset：CPU対戦では、始め直すとCPUの盤面もデッキから作り直す。2人対戦では自分の盤面だけ戻ってずれるので出さない（投了して次の対戦へ） */}
-          {vs && !cpuRoom() ? (
-            <div style={{ fontSize: 11.5, color: P.sub, marginTop: 8, lineHeight: 1.6 }}>2人対戦では始め直せません（相手の盤面とずれるため）。やめるときは「投了する」、少し前に戻すときはログの「ここまで戻す」を使ってください。</div>
-          ) : (
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-            <button
-              onClick={() => {
-                if (vs) cpuRedo(!st.first); // 担当 cpureset
-                else reset(!st.first);
-                setShowSet(false);
-              }}
-              style={sbtn(false)}
-            >
-              {st.first ? "後攻で始め直す" : "先攻で始め直す"}
-            </button>
-            <button
-              onClick={() => {
-                if (window.confirm(vs ? "最初からやり直しますか？（CPUの盤面も最初から作り直します）" : "最初からやり直しますか？")) {
-                  if (vs) cpuRedo(st.first); // 担当 cpureset
-                  else reset();
-                  setShowSet(false);
-                }
-              }}
-              style={sbtn(false)}
-            >
-              <RotateCcw size={14} />
-              最初から
-            </button>
-          </div>
-          )}
-          {/* 担当 cpureset：対戦中の投了は設定からもできる（CPU対戦でも「対戦」の画面と同じ確認・記録） */}
-          {vs && vsPhase === "game" && !vsResult && (
-            <div style={{ marginTop: 8 }}>
-              <button
-                onClick={() => {
-                  setShowSet(false);
-                  vsResign();
-                }}
-                style={sbtn(false, { color: "#c0392b", borderColor: "#c0392b" })}
-              >
-                <Flag size={14} />
-                投了する
-              </button>
-            </div>
-          )}
+            );
+          })()}
         </Sheet>
       )}
     </div>
