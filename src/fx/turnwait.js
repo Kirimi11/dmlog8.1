@@ -56,15 +56,18 @@ export const SQ_KINDS = new Set(["oppfx", "selfdisc", "selfdisco", "s4repl"]);
 // 12-25：送った効果で割れたシールドのS・トリガーなど（decl）と、それで唱えた呪文（stg）も、終わるまで待つ（公式Q&A 40961・49147：S・トリガーはほかの効果より先に、割り込んで解決する）
 const sqHit = (e) => !!e && (SQ_KINDS.has(e.kind) || !!e.decl || !!e.stg);
 // 相手の画面：送られた効果と置換の効果がまだ残っているか（cur：処理中の効果、pend：待機に入れたばかりの効果）
-export function sqBusy(cur, pend) {
+// base（12-25）：この依頼を受けた時にあった効果の番号。その後に宣言したS・トリガーなど（自分の効果が相手を待っている間に割り込む：strigOrder.js の cutHold）は、
+// 自分の側がまた相手を待っていても、終わるまで返事をしない（いちばん新しい分が先：101.4g・Q&A 49146・49147）。新しい分だけを待つので、お互いに待ち合って止まることはない
+export function sqBusy(cur, pend, base) {
   // 担当 turnwait：自分の効果も相手の返事を待っている（oppwait）ときは、お互いに待ち合って止まらないように返事をする
   // （例：相手の効果で動いた自分の効果が相手へ効果を送って待っている間に、相手がまた効果を送ってきた）
   const y = cur && cur.steps && cur.steps[cur.i];
-  if (y && y.k === "oppwait") return false;
+  if (y && y.k === "oppwait") return !!base && [cur, ...(cur.wait || []), ...(pend || [])].some((e) => e && (e.decl || e.stg) && !base.has(e.key));
   if (cur && (sqHit(cur) && cur.steps && cur.i < cur.steps.length)) return true;
   if (cur && (cur.wait || []).some(sqHit)) return true;
   return (pend || []).some(sqHit);
 }
+export const sqKeys = (cur, pend) => new Set([...(cur ? [cur, ...(cur.wait || [])] : []), ...(pend || [])].map((e) => e && e.key));
 // 送った効果のあとに、まだこの効果の続き（「このカードを出す」など）があるか
 const SQ_TAIL_SKIP = new Set(["finish", "castend", "oppwait", "note"]);
 export function sqWaitNeed(steps, i) {

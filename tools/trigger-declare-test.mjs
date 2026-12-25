@@ -103,6 +103,20 @@ for (const cpu of [false, true]) await scene(`${cpu ? "CPU対戦" : "人どう�
   go: ({ A }) => { T.t0 = A.S().hist.entries.length; eff(A, [{ ...ownBrk(), k: "all" }]); },
   step: async ({ st, P, f }) => { if (P === A && st.k === "modes" && !st.face) { P.S().setF({ ...f, sel: [2, 2] }); await T.run(0.2); return P.click(/^決定|^この効果を処理する|^使う|^OK/); } if (P === A && st.k === "oact" && st.zone === "shield") { if (!(f.sel || []).length) { P.S().setF({ ...f, sel: [0] }); await T.run(0.1); } return P.click(/^決定|^ブレイク/); } return false; },
   end: ({ A, B, L }) => { const ta = A.S().hist.entries.slice(T.t0), la = ta.map((e) => e.label), by = B.S().hist.entries.filter((e) => /^S・トリガー：/.test(e.label))[0], tune = ta.find((e) => e.label.startsWith(`S・トリガー：《${TUNE}`)), brks = B.S().hist.entries.filter((e) => e.at >= ta[0].at && e.label.startsWith(`相手の《${KEN}》の効果：シールド`)).slice(0, 2); if (V > 1) console.log(cpu, "時刻", ta.map((e) => [e.at % 1e6, e.label.slice(0, 22)]).join(" "), "｜", B.S().hist.entries.slice(-9).map((e) => [e.at % 1e6, e.label.slice(0, 22)]).join(" ")); ok(by && tune && by.at < tune.at && brks.length === 2 && brks[0].at <= by.at && by.at < brks[1].at && brks[1].at < tune.at, "1回目のブレイク → 相手のブレイン → 2回目のブレイク → チューン", [la, L]); } });
+// 3段・4段：相手の返事を待っている効果にも、新しく割れたS・トリガーが割り込む（101.4g・49146・49147）
+// 人どうし：A の効果が B のシールドをブレイク → B の決断が A のシールドを1つブレイク → A の決断が B のシールドを1つブレイク → B のブレイン
+const deep = async ({ st, P, f }) => {
+  if (st.k === "modes" && !st.face) { P.S().setF({ ...f, sel: [2, 2] }); await T.run(0.2); return P.click(/^決定|^この効果を処理する|^使う|^OK/); }
+  if (st.k === "oact" && st.zone === "shield" && st.who === "me") { if (!(f.sel || []).length) { P.S().setF({ ...f, sel: [0] }); await T.run(0.1); } return P.click(/^決定|^ブレイク/); }
+  return false; };
+const BRK1 = { k: "oact", who: "me", zone: "shield", n: 1, may: false, to: "hand", brk: true, f: {}, tapf: null, cond: "", text: "相手のシールドを1つブレイクする。" }, BOL = "ボルシャック・ドラゴン";
+const evs = ({ A, B }) => [["A", A], ["B", B]].flatMap(([k, P], i) => P.S().hist.entries.slice(T.t0[i]).map((e) => [k, e.at, e.label])).filter((e) => /^S・トリガー：|シールド.*(ブレイク|手札)|マナ|引/.test(e[2])).sort((a, b) => a[1] - b[1]);
+const tm = (ev, k, re, n = 0) => (ev.filter((e) => e[0] === k && re.test(e[2]))[n] || [])[1];
+const start = ({ A, B }) => { T.t0 = [A.S().hist.entries.length, B.S().hist.entries.length]; };
+await scene("人どうし：おたがいのS・トリガーが4段重なる", { A: { battle: [BOL], shield: [KEN, F, F] }, B: { battle: [BOL], shield: [KEN, BR, F] }, sec: 60, step: deep, go: (x) => { start(x); eff(x.A, [BRK1, DRAW]); },
+  end: (x) => { const ev = evs(x), l = [tm(ev, "B", /^S・トリガー：《宝/), tm(ev, "A", /^S・トリガー：《宝/), tm(ev, "B", /^S・トリガー：《サイバー・ブレイン/), tm(ev, "B", /^相手の《宝.*シールド/, 1), tm(ev, "A", /^相手の《宝.*シールド/, 1), tm(ev, "A", /マナ/)]; if (V) console.log(ev.map((e) => `${e[1] % 1e6} ${e[0]} ${e[2].slice(0, 50)}`).join("\n")); ok(seq(null, ...l), "B決断 → A決断 → Bブレイン → A決断の2回目 → B決断の2回目 → Aの続き", [l, ev]); } });
+for (const cpu of [false, true]) await scene(`${cpu ? "CPU対戦" : "人どうし"}：待っている側のシールドが割れた時の3段`, { cpu, A: { battle: [BOL], shield: [KEN] }, B: { battle: [BOL], shield: [BR, F, F] }, sec: 60, step: deep, go: (x) => { start(x); eff(x.B, [{ ...BRK1, who: "all", n: 9 }, DRAW]); },
+  end: (x) => { const ev = evs(x), l = [tm(ev, "A", /^S・トリガー：《宝/), tm(ev, "B", /^S・トリガー：《サイバー・ブレイン/), tm(ev, "B", /^相手の《宝.*シールド/, 1), tm(ev, "B", /マナ/)]; if (V) console.log(ev.map((e) => `${e[1] % 1e6} ${e[0]} ${e[2].slice(0, 50)}`).join("\n")); ok(seq(null, ...l), "A決断 → Bブレイン → A決断の2回目 → Bの続き", [l, ev]); } });
 // ── 進化との組み合わせ（12-25 夜の公開）：宣言したS・トリガーが進化クリーチャーの時も、進化元を選んでから、残りの宣言した物を使う
 const NEO = "リッチーモア＝アンゴルモア", STAR = "ジョパンダ大佐 ＜ケンジ.Star＞", FAIRY = "ハラグロX☆行っくよー！", BASE = "邪魂のジャシン帝";
 const evoStep = async ({ P, n = 1, host = BASE }) => { const e = P.S().evoNow; if (!e) return false; P.evoN = (P.evoN || 0) + 1; P.evoBs = P.bs(); const g = n && [...P.z().battle, ...P.z().grave].find((i) => P.st().cards[i].n === host); P.S().evoPick(g ? [g] : []); await T.run(1); return true; };

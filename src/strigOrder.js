@@ -21,6 +21,12 @@ export const cutIn = (f, skipIf, wait) => {
   const dl = wait.filter((w) => w.decl && w.cut);
   return [...wait.map(unCut), { ...b, sel: [], all: false, cont: true, contSkip: !!skipIf, dg: dl.length ? Math.min(...dl.map((w) => w.dg || 0)) - 1 : nextDg(wait) }];
 };
+// 12-25：効果が相手の返事を待っている（oppwait）間に、相手の効果で自分のシールドが割れて宣言した分は、返事を待たずに割り込む（101.4g・Q&A 49146・49147。
+// おたがいのS・トリガーが3段以上重なる時）。相手は、こちらの宣言した分が終わるまで待っている（turnwait.js の sqBusy）。割り込むなら待機の一覧、割り込まないなら null
+export const cutHold = (f) => {
+  const x = f && f.steps && f.steps[f.i];
+  return x && x.k === "oppwait" && !x.skipped && !/^rv/.test(String(x.sq || "")) && (f.wait || []).some((w) => w.decl && w.cut) ? cutIn(f, false, f.wait) : null;
+};
 export const unCut = (w) => { if (!w.cut) return w; const { cut, ...b } = w; return b; };
 
 // CPU の使う順（小さいほうが先）：

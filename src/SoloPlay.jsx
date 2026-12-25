@@ -88,7 +88,7 @@ import { oppAckBusy, atkGate, ATK_ACK_MAX, forceMs } from "./fx/atkorder.js";
 import { brkRemain, brkSolo } from "./fx/breakcast.js"; // 担当 breakcast
 import { castDests, castDestLabel } from "./fx/castdest.js"; // 12-25：唱え終わった呪文の行き先
 import { cipStart, nioCpuPick } from "./fx/cipstart.js"; // 12-25：「このクリーチャーが出た時」で始まる能力を持つか
-import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, ACK_T, sqBusy, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
+import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, ACK_T, sqBusy, sqKeys, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
 import { deckOn } from "./cpuLock.js";
 import { setSource, openReport } from "./report/source.js"; // 不具合の報告（docs/features/reports.md）
@@ -178,7 +178,7 @@ import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRu
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
-import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool, declText, declOf, declCut, declTake, nextDg, cutNow, cutIn, unCut } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
+import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool, declText, declOf, declCut, declTake, nextDg, cutNow, cutIn, cutHold, unCut } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { MenuSec, MenuGrid, MenuTile, MenuList, SetRow } from "./SoloMenu.jsx";
 import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shieldView.js";
 import { boardSigLoose, loopResOk, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
@@ -10124,12 +10124,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const sqWaiting = (sq) => (isRvKey(sq) && rvHoldKey() !== sq ? false : !!sqPendRef.current[sq] && waitNow() - sqPendRef.current[sq] < TURN_ACK_MAX); // 担当 rvwait：見せたカードの確認は、確認が届いたら待ち終わり
   // 受けた側：送られた効果と置換の効果（捨てられる時・離れる時のかわり）が終わったら sqack を返す（「出た時」などの誘発は待たない）
-  const sqAckWhenCalm = (sq) => {
+  const sqAckWhenCalm = (sq, base) => {
     let calm = 0;
     let n = 0;
     const t = setInterval(() => {
       n++;
-      calm = trigAskRef.current || sqBusy(fxRef.current, pendRef.current) || busyRef.current ? 0 : calm + 1; // trigAsk：S・トリガーなどを宣言するか選んでいる
+      calm = trigAskRef.current || sqBusy(fxRef.current, pendRef.current, base) || busyRef.current ? 0 : calm + 1; // trigAsk：S・トリガーなどを宣言するか選んでいる
       if (calm >= 3 || n > (cpuRoomAny() ? 1e9 : 7200) || vsResultRef.current) {
         clearInterval(t);
         if (!vsResultRef.current && calm >= 3) vsSend({ t: "sqack", sq });
@@ -10857,6 +10857,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       setVsReqs((r) => [...r, { key: m.i, by: m.by, text: m.text, aq: m.aq && !cpuMode ? m.aq : null }]);
     } else if (m.t === "act") {
       // 相手の呪文・クリーチャーの能力で動いている間（ケンゲキオージャの特殊勝利用）
+      const sqBase = m.sq ? sqKeys(fxRef.current, pendRef.current) : null; // 12-25：この効果のあとで宣言したS・トリガーなどを見分ける
       oppFxRef.current = true;
       oppAnRef.current = m.an || null; // 12-25：鬼エンド（42933）
       h3WhoRef.current = m.who || null; // 担当 hunt3
@@ -10868,7 +10869,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         h3WhoRef.current = null; // 担当 hunt3
       }
       if (m.aq) ackWhenCalm(m.aq); // 担当 atkorder：相手の「攻撃する時」の効果を処理し終えたら知らせる（相手はそれまでブレイク・バトルに進まない）
-      if (m.sq) sqAckWhenCalm(m.sq);
+      if (m.sq) sqAckWhenCalm(m.sq, sqBase);
       // 担当 turnwait：相手の呪文の続きは、この効果（と置換の効果）が終わってから
     } else if (m.t === "sqack") {
       // 担当 turnwait：相手が送った効果を処理し終えた：呪文・能力の続きへ
@@ -13395,7 +13396,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!cur.steps.length) return nextWait(wait);
       return setF({ ...cur, wait });
     }
-    if (cur) return setF({ ...cur, wait: [...cur.wait, ...effs] });
+    if (cur) { const n = { ...cur, wait: [...cur.wait, ...effs] }, h = trigAskRef.current ? null : cutHold(n); return h ? nextWait(h) : setF(n); }
     const first = !pendRef.current.length;
     pendRef.current.push(...effs);
     if (first) setTimeout(flushQueue, 0);
@@ -13405,7 +13406,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     pendRef.current = [];
     if (!q.length) return;
     const cur = fxRef.current;
-    if (cur) setF({ ...cur, wait: [...cur.wait, ...q] });
+    if (cur) { const n = { ...cur, wait: [...cur.wait, ...q] }, h = trigAskRef.current ? null : cutHold(n); if (h) nextWait(h); else setF(n); }
     // 担当 marshal：S・トリガーなどの宣言を待っている間は、1つだけでも勝手に始めない（ペテンズ・ゲートで「EXライフ」シールドをブレイクした時のバウMの能力が、
     // 宣言したS・トリガーより先に始まっていた。総合ルール 101.4：S・トリガーを先に処理する）。nextWait が待機の一覧にして、宣言のあとで並べ直す
     else if (q.length === 1 && !trigAskRef.current && !lateRef.current && stockN(q[0]) === 1) advance({ ...q[0], i: 0, wait: [] }); // 担当 loop2：まとめた効果（×n）は nextWait で1つずつ
