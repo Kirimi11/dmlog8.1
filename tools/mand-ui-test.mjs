@@ -81,7 +81,20 @@ async function all(s, tag) {
   await start(s, "カンゴク入道", "end", { grave: [D, B] }, [P({ from: "grave", to: "hand", f: { type: "クリーチャー" }, cond: "クリーチャー" })]);
   ok(!skipOf(s).length, `${tag} 墓地から条件つき：断れない`);
   await start(s, "カンゴク入道", "end", {}, [{ k: "self", to: "hand", may: false }]);
-  ok(!skipOf(s).length && !!find(s, /^する$/), `${tag} このクリーチャーを手札に戻す：「しない」がない`);
+  ok(!skipOf(s).length && !find(s, /^する$/) && !s.api().live.current.z.battle.length, `${tag} このクリーチャーを手札に戻す：「する」だけの確認を挟まず戻る${dbg(s)}`);
+  // 12-25：メクレイドで選んだカードは、「バトルゾーンへ：する」の確認を挟まずに出る
+  {
+    const A = s.api(), M = "愛銀河マーキュリー・スターフォージ";
+    const id = await start(s, "マクスハト", "creature", {}, [{ k: "note", text: "" }]);
+    if (A.fxRef.current) { A.fxStop(); await run(300); }
+    let top;
+    A.change("確かめる盤面", (g) => { top = g.z.deck[0]; const k = card(M); g.cards[top] = { ...g.cards[top], c: k, n: M }; const e = g.z.deck.pop(), d = card(D); g.cards[e] = { ...g.cards[e], c: d, n: D, up: true }; g.z.battle.push(e); for (let i = 0; i < 3; i++) { const h = g.z.deck.pop(); g.cards[h] = { ...g.cards[h], c: d, n: D, up: true }; g.z.hand.push(h); } });
+    await run(200);
+    A.queue([A.mkEff(id, "マクスハト", effectsOf(card("マクスハト"), "creature").steps.map((y) => ({ ...y, src: id })), "creature")]); await run(900);
+    for (let i = 0; i < 6 && !A.live.current.z.battle.includes(top); i++) { const f = A.fxRef.current; if (s.api().evoNow) { s.api().evoPick(A.live.current.z.hand.slice(0, 3)); await run(900); continue; } if (!f || find(s, /^する$/)) break; await pickN(s, 1); const b = find(s, /^決定/) || find(s, /^確認した/); if (b) b.b.click(); await run(900); }
+    ok(!find(s, /^する$/) && A.live.current.z.battle.includes(top), `${tag} メクレイドで選んだ後に「する」を聞かない${dbg(s)}`);
+    if (A.fxRef.current) { A.fxStop(); await run(300); } A.clearUI();
+  }
   { const g = find(s, /^する$/); if (g) { g.b.click(); await run(600); } ok(!s.api().fxRef.current, `${tag} このクリーチャーを手札に戻す：終わる`); }
   await start(s, "カンゴク入道", "end", {}, [{ k: "self", to: "hand", may: true }]);
   ok(skipOf(s).length > 0, `${tag} 手札に戻してもよい：断れる`);

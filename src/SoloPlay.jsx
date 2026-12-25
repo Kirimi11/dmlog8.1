@@ -16341,11 +16341,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 mand：「〜してもよい。そうしたら、このクリーチャーを出す」（Dr.富士山ッピングなど）：前の部分を決めたら、「する」を押さなくても続ける。
   // 手で押した時と同じ fxDo を通すので、進化元を選ぶ画面・「出た時」・唱えた時の処理は同じ。1つの手順で1回だけ（進化元の画面を閉じた時は「する」が残る）
   const followRef = useRef("", NK);
+  const onlyDoRef = useRef("", NK); // 12-25：「する」しか押せない確認が出ている手順（下の処理パネルが書く）
+  const onlyLogRef = useRef([], NK);
   useLayoutEffect(() => {
     const x = fx && fx.steps[fx.i];
-    if (!isFollow(x) || fx.hold || evo || altUse || trigAskRef.current || revealGate(x)) return;
+    // 12-25（ユーザーの依頼）：メクレイドなどで選んだカードを出す時の「する」だけの確認も、押さずに続ける。CPU は前のまま自分で押す
+    const only = !!x && !cpuMode && onlyDoRef.current === `${fx.key || fx.name}:${fx.i}`;
+    if ((!isFollow(x) && !only) || fx.hold || evo || altUse || trigAskRef.current || revealGate(x)) return;
     const k = `${fx.key || fx.name}:${fx.i}`;
     if (followRef.current === k || fxRef.current !== fx) return;
+    if (only) { const t = Date.now(), L = onlyLogRef.current.filter((y) => t - y < 8000); onlyLogRef.current = [...L, t]; if (L.length > 30) return; } // 終わらない強制の繰り返しで止まらなくならないように、続きすぎたら「する」で止める
     followRef.current = k;
     fxDo();
   });
@@ -20983,7 +20988,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     "@keyframes dmCardInK{0%{opacity:0;transform:translateX(-50px) rotate(-8deg) scale(.8)}14%{opacity:1;transform:translateX(0) rotate(-4deg) scale(1)}100%{opacity:1;transform:rotate(-4deg)}}" +
     "@keyframes dmShineK{0%{transform:translateX(-120%)}40%,100%{transform:translateX(320%)}}" +
     "@keyframes dmBigK{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.04)}20%{transform:scale(1)}78%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}@keyframes dmZpK{0%{opacity:0}15%{opacity:1}55%{opacity:.85}100%{opacity:0}}.dmZp{opacity:0;animation:dmZpK .95s ease-out 1 both}@keyframes dmRunK{from{stroke-dashoffset:0}to{stroke-dashoffset:-150}}@keyframes dmFlowK{to{stroke-dashoffset:-32}}.dmFlow{animation:dmFlowK .7s linear infinite}" +
-    "@keyframes dmFadeK{from{opacity:0}to{opacity:1}}[data-dockbig]>div>:not([data-fxbox]):not([data-zone=\"look\"]){display:none!important}[data-dockbig]>div:not([data-fxmore]) .dmFxStd{display:none!important}[data-dockbig] [data-fxbody] [data-pk=\"list\"]{zoom:var(--fz,1);justify-content:center}[data-dockbig] [data-fxbody]>div{justify-content:center}[data-dockbig] [data-fxbody] div:has(>[data-pk=\"ok\"]){position:sticky;bottom:-12px;padding-bottom:4px;background:#17213f;z-index:2}[data-dockbig] [data-fxbody]>div:first-child{font-size:15.5px!important;font-weight:700;line-height:1.5;text-align:center}[data-dockbig] [data-fxbody] button:not([data-pk=\"list\"] *):not(.dmFxStd *){min-height:46px!important;min-width:96px;padding:7px 16px!important;font-size:14.5px!important;justify-content:center}" + // 12-25：中央に大きく出した処理パネル
+    "@keyframes dmFadeK{from{opacity:0}to{opacity:1}}[data-dockbig]>div>:not([data-fxbox]):not([data-zone=\"look\"]){display:none!important}[data-dockbig=\"only\"]>div>[data-zone=\"look\"],[data-dockbig]>div:not([data-fxmore]) .dmFxStd{display:none!important}[data-dockbig] [data-fxbody] [data-pk=\"list\"]{zoom:var(--fz,1);justify-content:center}[data-dockbig] [data-fxbody]>div{justify-content:center}[data-dockbig] [data-fxbody] div:has(>[data-pk=\"ok\"]){position:sticky;bottom:-12px;padding-bottom:4px;background:#17213f;z-index:2}[data-dockbig] [data-fxbody]>div:first-child{font-size:15.5px!important;font-weight:700;line-height:1.5;text-align:center}[data-dockbig] [data-fxbody] button:not([data-pk=\"list\"] *):not(.dmFxStd *){min-height:46px!important;min-width:96px;padding:7px 16px!important;font-size:14.5px!important;justify-content:center}" + // 12-25：中央に大きく出した処理パネル
     "@keyframes dmBumpK{0%{transform:none}35%{transform:scale(1.75);color:#ffd34d;text-shadow:0 0 10px #ff9a3d}100%{transform:none}}.dmBump{animation:dmBumpK .45s ease-out}" + // 12-25：使えるマナの数が変わった時
     "@keyframes dmRevealK{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}";
   // カードの移動の演出：前の位置から新しい位置へ弧を描いて飛び、行き先の色で光り、着いたところに波紋が広がる。
@@ -21276,7 +21281,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 処理中の効果・見ているカード・攻撃やブロックなど：盤面が動かないように、下の操作ボタンの上に固定して出す */}
       <div
-        data-dockbig={fxBig ? "1" : undefined}
+        data-dockbig={fxBig ? (fxStepN.k === "self" && !fxStepN.may && !fxStepN.upTo && !fxStepN.free ? "only" : "1") : undefined}
         style={fxBig ? { position: "fixed", inset: 0, zIndex: 40, boxSizing: "border-box", padding: safePad(8, 10), display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(4,6,14,.78)", animation: "dmFadeK .16s .08s ease-out both" } : { ...(trigAsk && !cpuMode ? { visibility: "hidden", pointerEvents: "none" } : {}), position: "fixed", ...(yoko ? landPanel(dockMin) : { left: 0, right: 0, bottom: footH, maxHeight: dockMin ? "none" : "calc(var(--vh, 1vh) * 45)" }), zIndex: yoko ? 7 : 4, ...(yoko && !(dockH > 0 || (dockMin && dockAny)) ? { visibility: "hidden", pointerEvents: "none" } : {}), ...(cmpOn || optOn ? { visibility: "hidden", pointerEvents: "none" } : {}), overflowY: "auto", padding: "0 10px", background: P.bg, boxShadow: dockH > 0 || (dockMin && dockAny) ? "0 -6px 14px rgba(0,0,0,.18)" : "none", borderTop: dockH > 0 || (dockMin && dockAny) ? `2px solid ${P.accent}` : "none" }}
       >
         {(dockH > 0 || (dockMin && dockAny)) && !cmpOn && !fxBig && (
@@ -21649,6 +21654,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </div>
               );
               let body = null;
+              onlyDoRef.current = "";
               if (x.k === "h2wait") {
                 body = <div style={{ fontSize: 13 }}>{x.text}<div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>相手の画面で、捨てたカードの「捨てる時、かわりに」の能力を処理しています…（終わったら、実際に墓地に置かれたカードで続けます）</div></div>; // 担当 handes2
               } else if (x.k === "oppwait") {
@@ -23383,7 +23389,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   </>
                 );
-              } else
+              } else {
+                if (!x.may && !x.upTo && !x.free) onlyDoRef.current = `${fx.key || fx.name}:${fx.i}`;
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>{x.k === "self" ? stepLabel(x).replace("このクリーチャー", `《${(x.src && st.cards[x.src] && st.cards[x.src].n) || srcName}》`) : stepLabel(x)}</div>
@@ -23403,6 +23410,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     )}
                   </>
                 );
+              }
               // 手順の進み具合（S・トリガーを使うかの確認・終わりの印は数えない）
               const shown = fx.steps.filter((y) => y.k !== "strig" && y.k !== "finish" && !WAIT_STEP_K.has(y.k)); // 担当 turnwait：相手を待つだけの手順（oppwait・atkwait）は数えない（h2wait は待っている元の手順なので、元の手順として数える）
               const curN = shown.filter((y) => fx.steps.indexOf(y) <= fx.i).length;
@@ -23500,12 +23508,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 return (
                   <div data-fxbox="1" style={{ flex: "0 1 auto", minHeight: 0, boxSizing: "border-box", padding: "11px 13px 10px", display: "flex", flexDirection: yoko ? "row" : "column", gap: yoko ? 14 : 8, alignItems: "stretch" }}>
                     <div style={yoko ? { width: "36%", flexShrink: 0, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 8 } : { flexShrink: 0 }}>
-                      <div>{headEl}{stepsEl}</div>
+                      <div>{headEl}{opt.fxSteps ? null : stepsEl /* 長い手順の一覧は「ほか」の中に出す */}</div>
                       {yoko && foot}
                     </div>
                     <div data-fxbody="1" style={{ flex: "1 1 auto", minWidth: 0, minHeight: 0, overflowY: "auto", boxSizing: "border-box", padding: "10px 10px 12px", borderRadius: 11, background: "#17213f", border: "1px solid #33416e", ...(yoko ? { display: "flex", flexDirection: "column", justifyContent: "safe center" } : {}) }}>
                       {body}
-                      {more && <div>{stdEl}{waitList(false)}</div>}
+                      {more && <div>{opt.fxSteps && <div style={{ marginTop: 10, textAlign: "left" }}>{stepsEl}</div>}{stdEl}{waitList(false)}</div>}
                     </div>
                     {!yoko && foot}
                   </div>
