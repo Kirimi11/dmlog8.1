@@ -5,6 +5,7 @@
 //   操作："sum 名"（マナなしで召喚）・"put 名"（効果で手札から出す）・"spell 名"（唱える）・"use 名"（人が使う時と同じ入口）・"atk 名"（プレイヤーへ）・"atk 名 > 相手の名"・"end"・"b:…"（Bがする）・関数
 //     "kill 名"（《デーモン・ハンド》を唱える）・"bounce 名"（《スパイラル・ゲート》）・"tomana 名"（《ナチュラル・トラップ》）。関数の中では x.fx(P, 手順)
 //   答え：順に使う。カード名（の一部）＝そのカードを選ぶ、"+"でつなぐと同時に選ぶ、"/文/"＝そのボタンを押す、"no"＝次の「してもよい」を断る。
+//     "=…"＝それより前の答えを使い終えてから使う
 //     "相:名"＝「相手のクリーチャーから選ぶ」に切りかえてから選ぶ。待機の一覧では、名前を書くとその効果を先に処理する
 //     答えが書いてない所は、選ばなければならない物は先頭、「してもよい」は断る
 import { two } from "../pvp/two.mjs";
@@ -71,7 +72,8 @@ export async function scene(o, V = 0) {
     if (!cs.length && !bs.length) return false;
     // 答えの列から、いま使える最初の物
     for (let i = 0; i < Math.min(q.length, 4); i++) {
-      const a = q[i];
+      let a = q[i];
+      if (a[0] === "=") { if (i) break; a = a.slice(1); } // "=答え"：前の答えを全部使ってからでないと使わない
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { if (press(P, new RegExp(a.slice(1, -1)))) { q.splice(i, 1); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
