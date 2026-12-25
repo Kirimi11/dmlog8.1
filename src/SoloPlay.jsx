@@ -10545,7 +10545,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ow = w ? ow + 1 : 0;
       const stop = ow > 6;
       const got = n > 10 || !!(oppSnapRef.current && oppSnapRef.current.tq === sq);
-      calm = !got || (f && !stop) || pendRef.current.length || trigAskRef.current ? 0 : calm + 1;
+      const stock = !!f && !(f.steps || []).length && !!bulkRef.current; // 効果をためるループの途中（待機に残しているのはわざと）：相手の誘発を先に通す
+      calm = !got || (f && !stop && !stock) || pendRef.current.length || trigAskRef.current ? 0 : calm + 1;
       if (calm >= 2 || n > (cpuRoomAny() ? 1e9 : 7200) || vsResultRef.current) {
         clearInterval(t);
         if (!vsResultRef.current && calm >= 2) vsSend({ t: "sqack", sq });
@@ -17382,7 +17383,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { vsResultRef, rinneCast, zoneOpts, zoneNg, sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, onceRef, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, altOptions, frRef, useTrigger, jSwap, ninja, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard };
+    const o = { vsResultRef, rinneCast, zoneOpts, zoneNg, sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, altOptions, frRef, useTrigger, jSwap, ninja, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
   const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => fxDo_(ids, cnt, f0)); // 12-25：1周の手順として覚える（loopMacro.js）

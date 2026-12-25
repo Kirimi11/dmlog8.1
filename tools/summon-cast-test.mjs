@@ -8,7 +8,7 @@ const E = await import(new URL("../src/effects.js", import.meta.url).href);
 const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
 let fail = 0;
 const ok = (c, m) => { console.log((c ? "OK  " : "NG  ") + m); if (!c) fail++; };
-const body = (name) => { const i = src.indexOf(`const ${name} = `); return i < 0 ? "" : src.slice(i, i + 9000); };
+const body = (name) => { const i = src.indexOf(`const ${name} = `); return i < 0 ? "" : src.slice(i, i + 20000); };
 
 const ut = body("useTrigger");
 ok(/sumRef\.current = id/.test(ut) && /finally \{\s*sumRef\.current = sum0/.test(ut), "S・トリガー・効果で召喚したクリーチャー：sumRef を立てて、終わったら元に戻す");

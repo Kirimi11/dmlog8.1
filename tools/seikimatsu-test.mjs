@@ -36,6 +36,6 @@ eq("唱える手順は任意", pick(s0, ["k", "names", "may", "by"]), { k: "ocas
 eq("手順の見出し", /ゴースト・タッチ/.test(stepLabel(s0)), true);
 eq("唱えると呪文の効果を自分が使う", ocastSteps(card("ゴースト・タッチ"), "ゴースト・タッチ", effectsOf, stepLabel).map((y) => `${y.k}:${y.who}`), ["oact:rand"]);
 const bm = ocastSteps(card("南雀の炎 ボルメテウス・レッド／ボルメテウス・スクラッパー"), "南雀の炎 ボルメテウス・レッド／ボルメテウス・スクラッパー", effectsOf, stepLabel);
-eq("ボルメテウス・スクラッパー：破壊は自分、クリーチャー側は相手のクリーチャーとして（相手に知らせる。公式Q&A）", [bm[0].k, bm[1].k, /相手のクリーチャーとして/.test(bm[1].text)], ["oact", "opp", true]);
+eq("ボルメテウス・スクラッパー：破壊は自分、クリーチャー側は相手のクリーチャーとして（相手に知らせる。公式Q&A）", [bm[0].k, bm[1].k, bm[1].who === "opp" && bm[1].steps[0].to === "battle"], ["oact", "oact", true]);
 console.log(ng ? `NG ${ng}` : "ALL OK");
 if (ng) process.exit(1);
