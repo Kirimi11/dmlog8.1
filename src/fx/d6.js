@@ -85,7 +85,7 @@ function extraD6(s) {
   // 「自分のクリーチャーを2体まで選ぶ」（ソーラー・チャージャー）
   if ((m = s.match(/^自分のクリーチャーを(\d+)体まで選ぶ$/))) return [{ k: "pick", from: "battle", n: +m[1], upTo: true, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }];
   // 「自分のカードを1枚、マナゾーンまたはバトルゾーンから墓地に置いてもよい」（深淵の怖豪 キャッシュ＝キャラッシュ）
-  if (/^自分のカードを1枚、マナゾーンまたはバトルゾーンから墓地に置いてもよい$/.test(s)) return [{ k: "pick", from: "mana", from2: "battle", n: 1, upTo: false, may: true, to: "grave", f: {}, cond: "" }];
+  if (/^自分のカードを1枚、マナゾーンまたはバトルゾーンから墓地に置いてもよい$/.test(s)) return [{ k: "pick", from: "mana", from2: "battle", n: 1, upTo: false, may: true, to: "grave", f: {}, cond: "自分のカード" }];
   // 「自分の他のクリーチャーまたは自分のシールド1つを墓地に置いてもよい」（夢幻大帝ネロ・ソムニス）
   if (/^自分の他のクリーチャーまたは自分のシールド1つを墓地に置いてもよい$/.test(s)) return [{ k: "pick", from: "battle", from2: "shield", n: 1, upTo: false, may: true, to: "grave", other: true, f: {}, cond: "自分の他のクリーチャーまたはシールド" }];
   // 「自分のマナゾーンからコスト6以下の、ミステリー・トーテムまたは自然の侵略者1枚をバトルゾーンに出してもよい」（幻影 シベワラ）

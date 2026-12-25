@@ -1,14 +1,10 @@
 // 12-25：①鬼エンドは宣言＝攻撃した時・条件＝処理する時（公式Q&A 41650・39070・40396・44121）。その攻撃のブレイクのあとには出ない
 // ②「自分の表向きのカードを3枚破壊」（鬼S-MAX進化）は下のカードも1枚ずつ（41461・44315・41459・41575・49439・49229）③S-MAX進化が2体以上なら、ほかの効果より先に1体にする（604.4・47923・42142）
 // 使い方：node tools/oniend-test.mjs（ONLY=ことば・V=1）。画面なしの2画面・一人回し（tools/pvp/two.mjs）
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { two } from "./pvp/two.mjs";
+import { scene, split, finish, ok, F } from "./pvp/scene.mjs";
 import { oniOk, oniSplit } from "../src/oniEnd.js";
 import { upPool, killUp, smaxOn, upCpuVal } from "../src/upCards.js";
 import { cutNow, cutIn, waitPri } from "../src/strigOrder.js";
-let ng = 0, uid = 0; const V = process.env.V, ONLY = process.env.ONLY, F = "予言者クルト";
-const ok = (c, m, x = "") => { if (!c) ng++; if (!c || V) console.log(`${c ? "OK" : "NG"} ${m}${c ? "" : "　" + (typeof x === "string" ? x : JSON.stringify(x)).slice(0, 900)}`); };
 {
   const S = (sh) => ({ z: { shield: Array(sh).fill("x") } }), have = new Set(["闇", "火"]);
   ok(oniOk(S(0), ["闇", "火"], { oppNone: false, have }) && oniOk(S(2), ["闇"], { oppNone: true, have }) && !oniOk(S(1), ["闇"], { oppNone: false, have }) && !oniOk(S(0), ["自然"], { oppNone: true, have }), "条件：どちらかのシールドが0・マナの文明");
@@ -34,51 +30,7 @@ const ok = (c, m, x = "") => { if (!c) ng++; if (!c || V) console.log(`${c ? "OK
   ok(cutNow({ k: "draw" }, [e]) && !cutNow({ k: "finish" }, [e]) && waitPri(l[0]) > waitPri(l[2]) && waitPri(l[2]) > waitPri(l[1]), "割り込み → 止めた効果の続き → 出た時 の順");
 }
 const FU = "一王二命三眼槍の封", CRY = "CRY-S-MAX ジャオウガ", MAXO = "CRYMAX ジャオウガ", WB = "ボルメテウス・ホワイト・ドラゴン", MX = "禁断英雄 モモキングダムX", MANA = [CRY, CRY];
-const put = (T, P, o) => P.S().change("点検：盤面を決める", (s) => {
-  s.cards = {}; for (const z of Object.keys(s.z)) s.z[z] = []; if (o.opp != null) s.opp = o.opp;
-  const mk = (n, z, x = {}) => { const id = "t" + ++uid, e = T.P.S[P.k].e, c = e.findCard(e.cardsNow(), n); if (!c) throw new Error("カードがない：" + n); s.cards[id] = { id, n, c, up: !["deck", "shield"].includes(z), tap: false, under: [], ...(z === "battle" ? { bt: 0 } : {}), ...x }; return id; };
-  for (const [z, v] of Object.entries({ deck: 20, hand: 0, shield: 5, mana: 0, ...o })) if (s.z[z]) for (const n of Array.isArray(v) ? v : Array.from({ length: v }, () => F))
-    s.z[z].push(typeof n === "string" ? mk(n, z) : mk(n.n, z, { under: (n.under || []).map((u) => mk(u, "battle")), tap: !!n.tap }));
-});
-const labs = (P, h) => P.S().hist.entries.slice(h).map((e) => e.label);
-// go のあと、画面の選びを step（扱ったら true）か、決まった答えで進める。tl：起きたことの並び
-const SH = process.env.SHARD, NSH = 4; let sn = 0; // 場面は4つに分けて同時に走らせる
-const scene = async (name, o) => {
-  if (ONLY ? !name.includes(ONLY) : sn++ % NSH !== +SH) return;
-  if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear();
-  const T = await two("on" + ++uid, o.cpu ? { cpu: true } : {});
-  if (o.solo) await T.solo1(); else if (!(await T.start())) return ok(false, name, "始まらない");
-  const { A, B } = T; if (o.solo) { A.click(/^(対戦開始|開始|このまま始める)/); await T.run(2); }
-  put(T, A, o.A || {}); if (B) put(T, B, o.B || {}); await T.run(3);
-  for (const P of [A, B]) for (let i = 0; P && P.fx() && i < 9; i++) { P.S().fxStop(); await T.run(0.5); }
-  if (o.cpu) { for (let q = 0; q < 6; ) { await T.run(0.5); A.click(/^確認した/); q = A.fx() || B.fx() ? 0 : q + 1; } }
-  const h = A.S().hist.entries.length, hb = B ? B.S().hist.entries.length : 0, tl = [];
-  await o.go({ A, B, T });
-  let still = 0;
-  for (let i = 0; i < (o.sec || 25) * 5 && still < 12; i++) {
-    await T.run(0.2);
-    for (const P of o.cpu ? [A] : [A, B]) {
-      if (!P) continue;
-      const f = P.fx(), st = P.step(), tag = `${P.k}:${f && f.steps.length ? `${f.kind}:${f.name}:${st && st.k}` : f ? "wait" : ""}`;
-      if (f && (tl[tl.length - 1] || {}).tag !== tag) tl.push({ tag, opp: B ? B.z().shield.length : A.st().opp, atk: !!A.st().atk, wait: f.wait.map((w) => w.kind) });
-      if (f && o.step && st && (await o.step({ P, st, f, T, A, B }))) continue;
-      if (f && !f.steps.length && f.wait.length) { const b = P.w.document.querySelectorAll("button").find((x) => /^この効果を処理する|^OK$/.test(x.textContent.trim())); if (b) { b.click(); continue; } }
-      if (st && st.k === "pick" && !st.may && !st.upTo && st.only) { P.S().fxDo(st.only.slice(0, st.n)); continue; }
-      if (st && st.k === "pick" && st.from === "shield" && !st.may) { P.S().fxDo(P.z().shield.slice(0, st.n)); continue; }
-      const b = P.btn(/^(攻撃を受ける|攻撃を通す|おまかせで通す|確認した|わかった|決定(?!（0))/) || P.btn(/^(使わない|選ばない|しない|ブロックしない)/); if (b) b.click();
-    }
-    const idle = !A.fx() && !A.st().atk && (!B || (!B.fx() && !B.st().oppAtk)); still = idle ? still + 1 : 0;
-  }
-  if (V > 1) console.log(name, tl, labs(A, h), B && labs(B, hb));
-  ok(still >= 12, `${name}：止まらずに終わる`, [A.step(), B && B.step(), A.bs().slice(0, 300)]);
-  await o.end({ A, B, tl, L: labs(A, h), LB: B ? labs(B, hb) : [], T });
-  ok(!T.P.errs.length, `${name}：エラーなし`, T.P.errs.slice(0, 1));
-};
-if (!ONLY && SH == null) {
-  const rs = await Promise.all(Array.from({ length: NSH }, (_, i) => new Promise((done) => { const p = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, SHARD: i }, stdio: ["ignore", "inherit", "inherit"] }); p.on("exit", done); })));
-  console.log(ng || rs.some(Boolean) ? "NG" : "OK 鬼エンド・表向きのカードの破壊・S-MAX進化が2体以上");
-  process.exit(ng || rs.some(Boolean) ? 1 : 0);
-}
+await split(import.meta.url, "鬼エンド・表向きのカードの破壊・S-MAX進化が2体以上");
 const hit = ({ A }) => A.S().attack(A.z().battle[0], "player"), oni = (tl) => tl.filter((x) => /:onien:/.test(x.tag));
 for (const [m, o] of [["一人回し", { solo: true }], ["対戦", {}], ["CPU対戦", { cpu: true }]]) {
   await scene(`${m}：相手の最後のシールドをブレイク`, { ...o, A: { mana: MANA, hand: [FU], battle: [WB], opp: 2 }, B: { shield: 2 }, go: hit, end: ({ A, B, tl }) => { ok(!oni(tl).length && A.names("hand").includes(FU), `${m}：ブレイクのあとに鬼エンドが出ない`, tl); ok((B ? B.z().shield.length : A.st().opp) === 0, `${m}：ブレイクはする`); } });
@@ -110,5 +62,4 @@ await scene("置き換えで残った向き", { solo: true, A: { hand: [CRY], ba
 const under = (P) => { const m = P.z().battle.find((b) => P.st().cards[b].n === MX); return m ? P.st().cards[m].under.length : 0; };
 await scene("CPUが負ける時に下のカードを選ぶ", { cpu: true, A: { battle: [WB] }, B: { shield: 0, battle: [CRY, { n: MX, under: [F, F, F, F, F, F, F, F] }, F] }, go: (x) => { x.B.n0 = under(x.B); return hit(x); }, end: ({ B, LB }) => { ok(!B.st().lose && B.n0 >= 8 && under(B) === B.n0 - 3 && B.z().battle.length === 3, "CPU：余っている下のカード3枚を選ぶ", [LB, B.names("battle")]); } });
 await scene("CPUのS-MAX進化が2体", { cpu: true, A: { battle: [] }, B: { hand: [MAXO], battle: [CRY], shield: 5 }, go: ({ B }) => enter(MAXO)({ A: B }), end: ({ B, LB }) => ok(smaxOn(B.st()).length === 1 && !B.fx(), "CPUも1体にする", [LB, B.names("battle")]) });
-if (V || ng) console.log(`組${SH ?? ""}：${ng ? `NG ${ng}件` : "OK"}`);
-process.exit(ng ? 1 : 0);
+finish();

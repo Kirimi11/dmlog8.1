@@ -10,6 +10,7 @@ const linesOf = (c) => (c ? [c, ...(c.b || [])].flatMap((f) => String((f && f.e)
 // ---------- バトルする時、相手クリーチャーのパワーを-N ----------
 // 「…バトルする時、」の後ろの文（s1.js の body）がこの形なら true（バトルの計算に入れるので、あとで手で処理と出さない）
 const FOE_BODY = /^(?:そのバトルの終わりまで|このターン)、バトルしている相手(?:の)?クリーチャーのパワーを[-−‐－](\d+)する。?(?:\(パワー0以下のクリーチャーは破壊される\))?$/;
+import { upsOf } from "../upCards.js"; // 12-25：下のカード（封印・裏向き・零龍を除く）
 export function qa5FoeMinusBody(body) {
   return FOE_BODY.test(String(body || "").normalize("NFKC").trim());
 }
@@ -76,7 +77,7 @@ export function qa5UnderOk(x) {
 }
 export function qa5UnderIds(x, st) {
   if (!qa5UnderOk(x) || !st || !st.z || !st.z.battle) return [];
-  return st.z.battle.flatMap((id) => ((st.cards[id] && st.cards[id].under) || []).filter((u) => st.cards[u] && st.cards[u].c && !(st.cards[id].seal || []).includes(u)));
+  return st.z.battle.flatMap((id) => upsOf(st, id));
 }
 
 // ---------- 希望のジョー星 ----------

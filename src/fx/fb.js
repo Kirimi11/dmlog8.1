@@ -3,6 +3,7 @@
 // ・condOkFB(fb, v)   … { fb: {...} } の条件を盤面で確かめる（true／false／わからなければ null）
 // ・condEvalFB(t, v)  … condEval だけで使う条件（使う前に確かめるもの）。読まない文は undefined
 // ・costRowsFB(ctx)   … 支払いの画面の軽減の行（カード自身・バトルゾーンのカード）
+import { cameIn } from "../upCards.js"; // 12-25：再構築で残ったカードは「出た」ではない
 import { castNow, usedOf } from "../turnCount.js"; // 12-25：このターンの回数
 import { parseFilter, matchFilter, parseIf, parseBody } from "../effects.js";
 import { fxgbCan, fxgbRun } from "./gb.js"; // 全カード点検 gb
@@ -645,7 +646,7 @@ export const brkLessFB = (team) => (team || []).reduce((a, c) => { const m = N(c
 export function entGrantFB(prev, n, key, isCr) {
   const gs = (Array.isArray(n.entG) ? n.entG : []).filter((g) => g.k === key);
   if (!gs.length) return;
-  const ids = n.z.battle.filter((b) => !prev.z.battle.includes(b) && n.cards[b] && n.cards[b].up !== false && n.cards[b].c && isCr(n.cards[b].c));
+  const ids = n.z.battle.filter((b) => cameIn(prev, n, b) && n.cards[b] && n.cards[b].up !== false && n.cards[b].c && isCr(n.cards[b].c));
   if (ids.length) n.tmp = [...(n.tmp || []), ...ids.flatMap((id) => gs.map((g) => ({ id, text: `このターン、${g.kws.map((k) => `「${k}」`).join("と")}を与える`, until: "turn", power: 0, kws: g.kws, bplus: 0, ref: g.ref, srcName: g.srcName, n: 1 })))];
 }
 // ブレイクするシールドの中の呪文を、攻撃した側が唱える：ブルー・メルキス・光器マリアンナ（S・トリガーを持つ呪文："strig"）・ハカイ・デストロイヤー（すべての呪文："all"）

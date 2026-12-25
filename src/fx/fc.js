@@ -1,4 +1,5 @@
 import { otherFaceFC, faceCardFC } from "./face.js";
+import { cameIn } from "../upCards.js"; // 12-25：再構築で残ったカードは「出た」ではない
 import { marsStepsHQ } from "./hq.js"; // 全カード点検（質問5）
 // 全カード点検（12-24・担当 fc）：書き方が少し違うだけで読めていなかったカードの言いかえと、その条件の判定（純粋な関数だけ）
 // fcText(t)：効果の文を、いまある読み取りに合う書き方へそろえる（expandKw と cleanText0 の先頭で呼ぶ。何度かけても同じ結果）
@@ -606,7 +607,7 @@ export function hyperPutFC(prev, n) {
 }
 // 《魅惑のロイヤル・エイリアン》「自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい」：いま出たエイリアンがいて、超次元ゾーンにある（同じ名前は1枚だけ）
 export function hyperEnterFC(prev, n) {
-  const ent = ((n.z && n.z.battle) || []).filter((id) => !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].up !== false && n.cards[id].c && [n.cards[id].c, ...(n.cards[id].c.b || [])].some((f) => (f.r || []).some((r) => r.includes("エイリアン"))));
+  const ent = ((n.z && n.z.battle) || []).filter((id) => cameIn(prev, n, id) && n.cards[id] && n.cards[id].up !== false && n.cards[id].c && [n.cards[id].c, ...(n.cards[id].c.b || [])].some((f) => (f.r || []).some((r) => r.includes("エイリアン"))));
   if (!ent.length) return [];
   const seen = new Set();
   return ((n.z && n.z.hyper) || []).filter((id) => { const c = n.cards[id]; if (!c || !c.c || seen.has(c.n) || !/(?:^|\n)自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい/.test(String(c.c.e || "").normalize("NFKC"))) return false; seen.add(c.n); return true; });

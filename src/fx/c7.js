@@ -10,6 +10,7 @@ import { ordRecvHD } from "./hd.js"; // 全カード点検 hd
 import { faRun, faAnsRecv, deckAtRecv, faShowRecv, faDiscRecv } from "./fa.js"; // 全カード点検 fa
 import { parseFace } from "../effects.js";
 import { normC8, extra_c8 } from "./c8.js";
+import { qa6UndIds } from "./qa6.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
 const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
@@ -903,7 +904,7 @@ export function fxc7Recv(m, api) {
   const s0 = api.s0;
   const by = m.by ? `相手の《${m.by}》` : "相手の効果";
   const zone = s0.z[m.zone] || [];
-  const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]);
+  const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]).concat(m.zone === "battle" && m.und ? qa6UndIds(s0, m.und) : []); // 12-25：下のカード
   const fl = (t) => api.flash(`${by}の効果：${t}`, 4000);
   switch (m.rop) {
     case "fadeckat": deckAtRecv(m, api, ids[0], by); return []; // 全カード点検 fa：終葬 5.S.D.
@@ -1043,11 +1044,11 @@ export function fxc7Recv(m, api) {
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: "選ばれた2体のうち、どちらを破壊するか選ぶ（もう1体は手札へ）", options: [opt(two[0], two[1]), opt(two[1], two[0])] }], "oppfx")]);
     } // 277
     case "choose2": {
-      const id = ids.find((i) => s0.z.battle.includes(i));
+      const id = ids[0]; // 12-25：クリーチャーの下のカードも（ウェイブの伝説）
       if (id == null) return fl("対象がありませんでした");
       const ZJ = { mana: "マナゾーンに置く", hand: "手札に戻す", grave: "墓地に置く", deck: "山札の上に置く" };
       const tos = m.tos || ["mana", "hand"];
-      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}をどうするか選ぶ`, options: tos.map((t) => ({ text: ZJ[t] || t, steps: [{ k: "all", from: "battle", to: t, bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) }] })) }], "oppfx")]);
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}をどうするか選ぶ`, options: tos.map((t) => ({ text: ZJ[t] || t, steps: [{ k: "all", cl: 1, from: "battle", to: t, bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) }] })) }], "oppfx")]);
     } // 283
     case "destTop": {
       const id = ids.find((i) => s0.z.battle.includes(i));

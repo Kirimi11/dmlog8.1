@@ -2,6 +2,7 @@
 // - 相手の場の「自分のクリーチャーがバトルする時、バトルしている相手クリーチャーのパワーを-N」（相手のバトルゾーン・表向きのG城 我竜塔最高層 ローズ・キャッスル）を、効果によるバトルでも見る
 // - 「このターン、バトルしている相手クリーチャーのパワーを-N」（ジャリ ＜デスマ.Star＞）：バトルのあとも、そのターンの間は残す
 import { qa5FoeMinus } from "./qa5.js";
+import { cardLv } from "../upCards.js";
 
 // 相手の見えている盤面（snap）から、相手のクリーチャーがバトルする時に、こちらのクリーチャーのパワーから引く数のうち、
 // そのクリーチャー自身ではないもの（相手のほかのクリーチャー・表向きのG城が与える「自分のクリーチャーがバトルする時」）。
@@ -36,10 +37,10 @@ export function qa6TurnMinusTmp(id, n, by, until) {
 // 「バトルゾーンにある（コストN以下の）カードを1枚選び」を相手のカードから選ぶとき（step の und）：相手の盤面の un（下のカードの名前）から候補を作る。
 // 候補のキーは "u:クリーチャーの位置:下の何枚目"（data-ocand は付けない：CPUは選ばない（仮））
 export function qa6UndCands(x, list, oppCard, fit) {
-  if (!x || !x.und || x.zone !== "battle" || !Array.isArray(list)) return [];
+  if (!x || !(x.und || cardLv(x)) || x.zone !== "battle" || !Array.isArray(list)) return []; // 12-25：「カード」を選ぶ効果すべて
   const out = [];
   list.forEach((o, i) => {
-    if (!o || typeof o !== "object" || !Array.isArray(o.un)) return;
+    if (!o || typeof o !== "object" || !Array.isArray(o.un) || o.sl || o.n === "零龍") return; // 封印・《零龍》の下は選べない（41575・41459）
     o.un.forEach((n, j) => {
       const c = n ? oppCard(n) : null;
       if (c && (!fit || fit(c))) out.push({ key: `u:${i}:${j}`, i, j, n, c });

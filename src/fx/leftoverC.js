@@ -1,4 +1,6 @@
 import { linkFitHD } from "./hd.js"; // 全カード点検 hd
+import { qa6UndCands } from "./qa6.js";
+import { cardLv } from "../upCards.js";
 // 担当 leftover-c：CPUが「どちらのクリーチャーでもよい」効果（either）で、誰のカードを選ぶか決める
 // 例：《アクア・サーファー》「クリーチャーを1体選び、持ち主の手札に戻してもよい」で、自分のクリーチャーを意味なく戻していた。
 // to：効果の行き先（hand・mana・grave・deck・shield・hyper・tap・untap）
@@ -45,18 +47,20 @@ export function ownInfoC(c) {
 export function ncOkC(x) {
   const f = x && x.f;
   if (!f) return false;
+  if (/クリーチャー/.test(f.notType || "")) return true; // 12-25：「クリーチャーではないカード」（前は1枚も選べなかった）
   if (Array.isArray(f.any)) return f.any.some((a) => a && !/クリーチャー/.test(a.type || "") && /タマシード|クロスギア|フィールド|城|オーラ/.test(a.word || a.type || ""));
   return !/クリーチャー/.test(f.type || "") && /タマシード|クロスギア|フィールド|城|オーラ/.test(f.word || f.type || "");
 }
 export function oppLegalC(x, snap, oppCard, isCreature, matchFilter, list = false) {
   if (x && x.oppNone) return list ? [] : 0; // 12-24 夜：相手の画面で選べるものがなかった（相手の「選ばれない」など）
-  const ol = ((snap && snap.battle) || []).filter((o) => o && typeof o === "object" && (!o.nc || ncOkC(x)) && !o.ns && !o.nx);
+  const ol = ((snap && snap.battle) || []).filter((o) => o && typeof o === "object" && (!o.nc || ncOkC(x) || cardLv(x)) && ((!o.ns && !o.nx) || (cardLv(x) && (o.un || []).length > 0)));
   const r = ol.map((o) => {
     const c = o.n ? oppCard(o.n) : null;
     const tf = x && x.tapf ? (x.tapf === "untapped" ? !o.tap : !!o.tap) : true;
     const ok = tf && (!c || ((!/クリーチャー/.test((x && x.f && x.f.type) || "") || isCreature(c)) && (!x || !x.f || x.f.loose || (matchFilter(x.f, c) && linkFitHD(x.f, c, !!o.gl, matchFilter)))));
     return { tap: !!o.tap, ok };
   });
+  qa6UndCands(x, (snap && snap.battle) || [], oppCard, (c) => !x.f || x.f.loose || matchFilter(x.f, c, "battle")).forEach(() => r.push({ tap: false, ok: true })); // 12-25：下のカード
   return list ? r : r.filter((o) => o.ok).length;
 }
 
