@@ -7,6 +7,7 @@ const ok = (c, m, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m
 const only = process.argv[2];
 const M = "愛銀河マーキュリー・スターフォージ", F = "昇カオスマントラ", MI = "黄昏ミミ＆トワイライトMk.3 -挑戦のヒロイン-", CY = "A・ザラシー", NO = "予言者クルト", BK = "斬隠蒼頭龍バイケン", DD = "天災 デドダム";
 const kit = async (tag, saved, o) => {
+  if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear(); // 前の場面の部屋を残さない
   const T = await two(tag, o); if (saved) T.P.S.a.w.localStorage.setItem("dmlog_loops", saved);
   if (o && o.solo) { await T.solo1(); T.B = { S: () => T.A.S(), z: T.A.z, st: T.A.st, fx: () => null, set() {} }; T.A.S().change("点検", (s) => void (s.turn = 5)); } else if (!(await T.start())) return ok(false, "対戦が始まる"), null;
   const { A, B } = T, S = () => A.S(), q = (s) => A.w.document.querySelectorAll(s), nm = (i) => A.st().cards[i].n, id = (z, n) => A.z()[z].find((i) => nm(i) === n);

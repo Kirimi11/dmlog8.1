@@ -50,6 +50,16 @@ const bot = async (p) => {
   for (const r of ANS) { const x = has(r); if (x) { await press(p, x[0]); p.last = x[1]; return; } }
   if (p.same > 1 && (await p.g.evaluate(() => { const e = document.querySelector("[data-opttray] [data-opt]"); if (e) e.click(); return !!e; }))) { p.last = "効果を選ぶ"; return; } // 12-25：効果を選ぶ画面
   // 必ず選ぶ効果：処理の箱に並んだカードを左から1枚押す（決定は次の回）
+  if (await p.g.evaluate(() => { const e = document.querySelector("[data-shview]"), b = e && [...e.querySelectorAll("button")].find((y) => y.innerText.trim() === "閉じる"); if (b) b.click(); return !!b; })) { p.last = "シールドの窓を閉じる"; return; }
+  if (p.same > 1) { // 光っている自分のシールド・選べるカードを、本物の押し方で1枚押す（強制の効果には「選ばない」がない）
+    const c = await p.g.evaluate((k) => {
+      const glow = (e) => [e, ...e.querySelectorAll("*")].some((y) => /255, 211, 77/.test(getComputedStyle(y).boxShadow)), mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      const dim = [...document.querySelectorAll("button")].some((b) => b.offsetWidth && b.innerText.trim() === "盤面を見る");
+      const l = [...(dim ? [...document.querySelectorAll('[data-zone="shield"] [data-cid], [data-zone="battle"] [data-cid], [data-zone="opp"] [data-oppc], [data-zone="hand"] [data-cid]')].filter(glow) : []), ...[...document.querySelectorAll('[data-tcard="1"], [data-pcand], [data-opick], [data-shpick]')].filter((e) => getComputedStyle(e).cursor === "pointer")].filter((e) => e.offsetWidth && e.getAttribute("aria-pressed") !== "true").map(mid);
+      return l.length ? l[(k >> 1) % l.length] : null;
+    }, p.same);
+    if (c) { await p.g.mouse.click(...c); p.last = "選べるカードを選ぶ"; return; }
+  }
   if (p.same > 2 && (await p.g.evaluate((k) => { const V = [...document.querySelectorAll(".dmCard")].filter((e) => e.offsetWidth), on = [...document.querySelectorAll("button")].some((b) => b.offsetWidth && b.innerText.trim() === "盤面を見る"), o = V.filter((e) => !e.closest("[data-zone]")), l = o.length || !on ? o : V.filter((e) => e.closest('[data-zone="battle"],[data-zone="opp"]')) /* 12-25：縦も暗い画面になり、盤面のカードを押して選ぶ */; const e = l[k % Math.max(1, l.length)]; if (e) e.click(); return !!e; }, p.same))) { p.last = "カードを選ぶ"; return; }
   if (!has(/^ターン終了$/)) return;
   const v = await see(p);
