@@ -7,6 +7,7 @@ import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, flipDir, canRot } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import { useKeep, NK, startSaver, dropKeep, cpuClock } from "./cpuKeep.js"; // CPU対戦の「続きから」
 import { startReplay, endReplay } from "./cpuReplay.js"; // CPU対戦のリプレイ
 import ReplayBtn from "./CpuReplayBtn.jsx";
@@ -773,13 +774,13 @@ function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, styl
 }
 
 // 12-24：横画面のカメラ・角の丸みをよける左右の幅（縦の画面では 0 なので、今までどおり）
-const SAFE_L = "max(8px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))", SAFE_R = "max(8px, env(safe-area-inset-right, 0px), var(--dmSR, 0px))";
+const SAFE_L = "max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", SAFE_R = "max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px))";
 // 盤面の左右の余白（12px）より広く空ける分の合計。カードの大きさの計算に使う
 const safeX = () => {
   try {
     const d = document.createElement("div");
-    d.style.cssText = "position:fixed;visibility:hidden;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)";
-    document.body.appendChild(d);
+    d.style.cssText = "position:fixed;visibility:hidden;padding-left:var(--sa-left, env(safe-area-inset-left,0px));padding-right:var(--sa-right, env(safe-area-inset-right,0px))";
+    measureIn().appendChild(d);
     const c = getComputedStyle(d), n = Math.max(0, (parseFloat(c.paddingLeft) || 0) - 12) + Math.max(0, (parseFloat(c.paddingRight) || 0) - 12);
     d.remove();
     return n;
@@ -788,13 +789,13 @@ const safeX = () => {
   }
 };
 
-function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek = false, foot = null /* 12-25：いつも下に見えているボタン（peek の時） */, peekMax = null }) {
+function Sheet({ onClose, children, P, z = 30, max = "calc(var(--vh, 1vh) * 80)", full = false, peek = false, foot = null /* 12-25：いつも下に見えているボタン（peek の時） */, peekMax = null }) {
   // peek：効果・使い方を選ぶ画面。低め（画面の半分ほど）に出し、「盤面を見る」でたたんで盤面を見られるようにする
   const [mini, setMini] = useState(false);
   // full：全画面（CPUと対戦の準備画面）
   if (full)
     return (
-      <div style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 12px) max(14px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(14px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))", boxSizing: "border-box" }}>
+      <div style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, overflowY: "auto", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 12px) max(14px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 16px) max(14px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", boxSizing: "border-box" }}>
         <div style={{ maxWidth: 560, margin: "0 auto" }}>{children}</div>
       </div>
     );
@@ -803,8 +804,8 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek 
       // たたんでいる間は背景を暗くせず、盤面の上をタップするとひらき直す（盤面のカードを動かしてしまわないように、タップは受け止める）
       // 盤面の上のバー（チャット・履歴など）と、たたんだ時は下の操作ボタン（ドローなど）にはかぶせない（--dmTopB・--dmFootH は盤面が測って入れる）
       <div onClick={mini ? () => setMini(false) : onClose} style={{ position: "fixed", left: 0, right: 0, top: "var(--dmTopB, 0px)", bottom: mini ? "var(--dmFootH, 0px)" : 0, zIndex: z, background: mini ? "transparent" : "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", transition: "background .2s" }}>
-        <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: mini ? "none" : peekMax || "max(min(48vh, 480px), min(100%, 340px))" /* 12-25：横画面では画面の高さが低いので、48vh だとボタンが下に隠れる */, overflowY: mini ? "hidden" : "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: `0 max(12px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) ${mini ? "calc(var(--dmSafeB, env(safe-area-inset-bottom, 0px)) + 4px)" : "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 12px)"} max(12px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))`, boxSizing: "border-box", boxShadow: "0 -6px 16px rgba(0,0,0,.22)", borderTop: `2px solid ${P.accent}` }}>
-          {!mini && <button data-markbtn="sheet" onClick={() => openMarkGuide()} style={{ position: "absolute", right: "max(10px, env(safe-area-inset-right, 0px), var(--dmSR, 0px))", zIndex: 3, marginTop: 2, padding: "6px 10px", borderRadius: 6, border: `1px solid ${P.line}`, background: P.card, color: P.sub, fontSize: 10.5, fontFamily: "inherit", cursor: "pointer" }}>マーク解説</button>}
+        <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: mini ? "none" : peekMax || "max(min(calc(var(--vh, 1vh) * 48), 480px), min(100%, 340px))" /* 12-25：横画面では画面の高さが低いので、calc(var(--vh, 1vh) * 48) だとボタンが下に隠れる */, overflowY: mini ? "hidden" : "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: `0 max(12px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) ${mini ? "calc(var(--dmSafeB, var(--sa-bottom, env(safe-area-inset-bottom, 0px))) + 4px)" : "calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 12px)"} max(12px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))`, boxSizing: "border-box", boxShadow: "0 -6px 16px rgba(0,0,0,.22)", borderTop: `2px solid ${P.accent}` }}>
+          {!mini && <button data-markbtn="sheet" onClick={() => openMarkGuide()} style={{ position: "absolute", right: "max(10px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px))", zIndex: 3, marginTop: 2, padding: "6px 10px", borderRadius: 6, border: `1px solid ${P.line}`, background: P.card, color: P.sub, fontSize: 10.5, fontFamily: "inherit", cursor: "pointer" }}>マーク解説</button>}
           <button
             onClick={() => setMini(!mini)}
             style={{ position: "sticky", top: 0, zIndex: 2, display: "block", width: "100%", margin: "0 0 4px", padding: "7px 0 5px", border: "none", background: P.bg, color: P.accent, fontWeight: 700, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}
@@ -812,13 +813,13 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek 
             {mini ? "▲ ひらく（選ぶ画面にもどる）" : "▼ たたんで盤面を見る"}
           </button>
           <div style={{ display: mini ? "none" : "block" }}>{children}</div>
-          {foot && !mini && <div data-sheetfoot="1" style={{ position: "sticky", bottom: "calc((max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 12px) * -1)", zIndex: 2, margin: "10px 0 calc((max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 12px) * -1)", padding: "8px 0 calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 10px)", background: P.bg, borderTop: `1px solid ${P.line}`, display: "flex", gap: 6, flexWrap: "wrap" }}>{foot}</div>}
+          {foot && !mini && <div data-sheetfoot="1" style={{ position: "sticky", bottom: "calc((max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 12px) * -1)", zIndex: 2, margin: "10px 0 calc((max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 12px) * -1)", padding: "8px 0 calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 10px)", background: P.bg, borderTop: `1px solid ${P.line}`, display: "flex", gap: 6, flexWrap: "wrap" }}>{foot}</div>}
         </div>
       </div>
     );
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: z, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: max, overflowY: "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: "12px max(12px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 12px) max(12px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))", boxSizing: "border-box" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: max, overflowY: "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: "12px max(12px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 12px) max(12px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", boxSizing: "border-box" }}>
         {children}
       </div>
     </div>
@@ -1134,7 +1135,7 @@ const noAtkOnEnter = (c) => {
   // 担当 tsweep（12-24）：「次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない」（銀河竜 ゴルファンタジスタ）も出る側で決める
   return y ? (y.k === "restrict" ? "all" : /^次の自分のターンのはじめまで/.test(y.text || "") ? (/ブロック/.test(y.text) ? "nextblk" : "next") : "one") : "";
 };
-export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, onLeave = null /* 12-24：横画面で上の帯を隠している時の「閉じる」 */, cpu = null, cpuStart = false, deckStyles = null, boot = null, keepBoot = null }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, onLeave = null /* 12-24：横画面で上の帯を隠している時の「閉じる」 */, cpu = null, cpuStart = false, shown = true /* 一人回しのタブが見えている */, deckStyles = null, boot = null, keepBoot = null }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   // 担当 CPUと構築する：強さを測る対戦（src/build/buildReal.js）では、CPUの間（ま）を短くして速く回す（?cpufast=1。人が見る対戦では使わない）
@@ -1309,7 +1310,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   useEffect(() => {
     const el = topEl.current;
     if (!el) return;
-    const upd = () => setTopB(Math.max(0, Math.round(el.getBoundingClientRect().bottom)));
+    const upd = () => setTopB(Math.max(0, Math.round(rectIn(el.getBoundingClientRect()).bottom)));
     upd();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(upd) : null;
     if (ro) ro.observe(el);
@@ -1642,15 +1643,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return () => clearTimeout(t);
   }, [turnBanner]);
   // 画面の大きさ（縦長・横長で盤面の並べ方を変える）
-  const [vp, setVp] = useState(() => ({ w: typeof window !== "undefined" ? window.innerWidth : 390, h: typeof window !== "undefined" ? window.innerHeight : 844, x: safeX() }), NK);
+  const [vp, setVp] = useState(() => ({ w: rvw(), h: rvh(), x: safeX() }), NK);
   const yoko = vp.w > vp.h && vp.w >= 560 && opt.simple; // 12-24：横画面はデュエプレ風の並び（シンプル表示の時）
   const tate = !!opt.simple && !yoko && !cpuMode; // 12-25：縦画面の並び（場のカードを大きく、相手の数字を押しやすく）。見せ方は横画面と同じ
+  // 12-25：画面の向きのボタンが効くのは対戦中だけ。勝ち負けが決まったら（投了・切断も）端末の向きに戻す
+  const inGame = !cpuMode && shown && (vs ? vsPhase === "game" && !vsResult : !cpuStart && st.turn > 0 && !st.win);
+  useLayoutEffect(() => { setRotOn(inGame); }, [inGame]);
+  useLayoutEffect(() => () => setRotOn(false), []);
   const tShort = tate && vp.h < 760, tPad = tShort ? 22 : 26; // 低い縦画面は、場の上下の余白とシールドを詰める
   const duel = (yoko && !cpuMode) || tate; // 12-24：デュエプレ風の見せ方（矢印・箱・暗い画面で選ぶ）。12-25：縦画面でも使う。CPUが裏で動かす画面では使わない
   const [landSz, setLandSz] = useState({ h: 120, oh: 90, w: 420, all: 340, cw: 420, tw: 200, top: 0, right: 0, bottom: 0 }, NK);
   const footH = yoko ? 0 : footH0;
   useEffect(() => {
-    const f = () => setVp({ w: window.innerWidth, h: window.innerHeight, x: safeX() });
+    const f = () => setVp({ w: rvw(), h: rvh(), x: safeX() });
+    if (rvw() !== vp.w || rvh() !== vp.h) f(); // 始まる前に向きを変えていた時
     window.addEventListener("resize", f);
     window.addEventListener("orientationchange", f);
     return () => {
@@ -18374,13 +18380,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 指で動かす ----------
   const c0 = (id) => st.cards[id].c;
   const zoneAt = (x, y) => {
-    const el = document.elementFromPoint(x, y);
+    const el = elAt(x, y);
     const zz = el && el.closest("[data-zone]");
     return zz ? zz.getAttribute("data-zone") : null;
   };
   // 対戦：ドラッグしているカードの下にある相手のクリーチャー（番号）
   const oppCreatureAt = (x, y) => {
-    const el = document.elementFromPoint(x, y);
+    const el = elAt(x, y);
     const c = el && el.closest("[data-oppc]");
     return c ? +c.getAttribute("data-oppc") : null;
   };
@@ -18436,8 +18442,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [handBig, duel]);
   const startDrag = (id) => (e) => {
     const shrink = shrinkAt.current != null && shrinkAt.current === (e.nativeEvent || e).timeStamp;
-    const sx = e.clientX;
-    const sy = e.clientY;
+    const { x: sx, y: sy } = ptAt(e);
     let moved = false;
     let from0 = null;
     let atk0 = false, tg0 = null;
@@ -18446,7 +18451,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const hold = (yoko || tate) && st.cards[id].up !== false && st.cards[id].c ? setTimeout(() => { if (!moved) { held = true; onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art }); } }, 420, ["-"]) : null;
     const onMove = (ev) => {
       if (held) return;
-      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+      const { x: ex, y: ey } = ptAt(ev);
+      if (!moved && Math.hypot(ex - sx, ey - sy) < 8) return;
       if (!moved) {
         setFpop(null);
         // 動かしはじめに、どこから動かしているか・攻撃できるクリーチャーかを決めておく（落とせる場所を光らせる用）
@@ -18455,7 +18461,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (atk0 && duel && vs && oppSnap) tg0 = atkTgts(id);
       }
       moved = true;
-      setDrag({ id, x: ev.clientX, y: ev.clientY, over: zoneAt(ev.clientX, ev.clientY), oppc: oppCreatureAt(ev.clientX, ev.clientY), from: from0, atk: atk0, tg: tg0 });
+      setDrag({ id, x: ex, y: ey, over: zoneAt(ex, ey), oppc: oppCreatureAt(ex, ey), from: from0, atk: atk0, tg: tg0 });
     };
     const onUp = (ev) => {
       window.removeEventListener("pointermove", onMove);
@@ -18463,6 +18469,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       window.removeEventListener("pointercancel", onUp);
       clearTimeout(hold);
       setDrag(null);
+      const { x: ex, y: ey } = ptAt(ev);
       if (ev.type === "pointercancel") return;
       if (!moved && ev.pointerType && ev.pointerType !== "mouse") {
         // 指でタップしたとき、あとから来る click が、いま開くメニューのボタン（使う・墓地など）を押してしまわないように、すぐ後の click を1回だけ捨てる
@@ -18474,7 +18481,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         setTimeout(() => window.removeEventListener("click", eat, true), 400);
       }
       if (held || (!moved && shrink)) return;
-      if (moved && from0 === "hand" && zoneAt(ev.clientX, ev.clientY) !== "hand") setHandBig(false);
+      if (moved && from0 === "hand" && zoneAt(ex, ey) !== "hand") setHandBig(false);
       if (!moved) {
         if (multi) return setMulti((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
         if (zoneOf(st, id) === "look") return setLookOrd((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
@@ -18485,10 +18492,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (duel && !fx && zoneOf(st, id) === "battle" && st.cards[id].up !== false && st.cards[id].c) return setFpop(fpop === id ? null : id); // 12-25：場のカードは、横の小さい窓から能力を使う
         return setSel(id);
       }
-      const to = zoneAt(ev.clientX, ev.clientY);
+      const to = zoneAt(ex, ey);
       const from = zoneOf(st, id);
       // 相手のクリーチャーの上で離したら、そのクリーチャーを直接攻撃する
-      const oc = vs && oppSnap ? oppCreatureAt(ev.clientX, ev.clientY) : null;
+      const oc = vs && oppSnap ? oppCreatureAt(ex, ey) : null;
       if (oc != null) {
         if ((yoko || tate) && from === "hand") return useAny(id); // 12-24：横画面では、手札を上へ動かせばどこで離しても使う
         if (from !== "battle" || !isCreature(st.cards[id].c)) return flash("相手のクリーチャーを攻撃できるのは、バトルゾーンのクリーチャーです");
@@ -18850,7 +18857,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     useCard(h, "grave", "spell", { label: "超次元ゾーンから", fromZone: true, zp: true });
   };
   const cardInfo = (c) => ({ sub: [c.t, (c.c || []).join("/"), c.k != null ? `コスト${c.k}` : "", c.p ? `パワー${c.p}` : ""].filter(Boolean).join("　"), text: [c, ...(c.b || [])].map((f) => cleanText(f.e || "").trim()).filter(Boolean).join("\n") });
-  const safePad = (a, b) => ["top", "right", "bottom", "left"].map((k) => `max(${k === "bottom" ? b : a}px, env(safe-area-inset-${k}, 0px), var(--dmS${k[0].toUpperCase()}, 0px))`).join(" ");
+  const safePad = (a, b) => ["top", "right", "bottom", "left"].map((k) => `max(${k === "bottom" ? b : a}px, var(--sa-${k}, env(safe-area-inset-${k}, 0px)), var(--dmS${k[0].toUpperCase()}, 0px))`).join(" ");
   const zoneBtn = { l: "墓地・マナ", go: () => setZv({ s: "me", z: "grave", v: 1 }) }; // 選んでいる途中に、ゾーンを見に行くボタン（見るだけ）
   // 押した時の窓に並べる能力。{ k, cost, l 名前, d 何をするか, ng いま使えない理由（使える時は無し）, go }。条件は、くわしい操作の画面のボタンと同じ
   const fieldActs = (id) => {
@@ -19429,7 +19436,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const el = bzEl.current, root = rootEl.current;
     if (!el || !root || !root.offsetHeight) return;
     if (yoko) {
-      const r = landEl.current && landEl.current.getBoundingClientRect(), md = midEl.current;
+      const r = landEl.current && rectIn(landEl.current.getBoundingClientRect()), md = midEl.current;
       if (!r || !md) return;
       const z = { h: el.offsetHeight, oh: oppEl.current ? oppEl.current.offsetHeight : 0, w: el.offsetWidth, all: Math.round(r.height), cw: md.offsetWidth, tw: topEl.current ? topEl.current.offsetWidth : 0, top: Math.round(r.top), right: Math.round(vp.w - r.right), bottom: Math.round(vp.h - r.bottom) };
       if (Object.keys(z).some((k) => Math.abs(z[k] - landSz[k]) > 1)) setLandSz(z);
@@ -19618,6 +19625,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           メニュー
           {cpuRoom() && <CpuChatDot />}
         </button>
+        {/* 12-25：画面の向きを変える（対戦中だけ。覚えた向きは次の対戦でも使う） */}
+        {inGame && canRot() && (
+          <button data-flipdir="1" onClick={flipDir} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })} aria-label={vp.w > vp.h ? "縦画面にする" : "横画面にする"}>
+            <svg width="17" height="15" viewBox="0 0 17 15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{vp.w > vp.h ? <><rect x="9" y="3" width="6.5" height="11" rx="1.4" /><path d="M5.5 12.5C2.4 11.6 1.2 8.4 2 5M.8 6.6 2 4.8l1.8 1.1" /></> : <><rect x="1.5" y="7.5" width="12" height="6.5" rx="1.4" /><path d="M5 4.2C7 1.2 11.6 1 14 3.8M14.6 1.4 14.2 4l-2.6-.3" /></>}</svg>
+          </button>
+        )}
         </div>
       </div>
       {msg && !yoko && <div style={{ fontSize: 12, color: P.accent, marginTop: 4, ...(opt.simple && wide ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : {}) }}>{msg}</div>}
@@ -19694,7 +19707,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const dimS = czDark ? { opacity: 0.28 } : {};
   const chooseUi = () => {
           if (!cmpOn || !(tray || oppHi || pickHi)) return null;
-          const fixT = "calc(max(env(safe-area-inset-top, 0px), var(--dmST, 0px)) + 6px)", fixB = "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 8px)"; // 縦画面は、画面の上と下に固定
+          const fixT = "calc(max(var(--sa-top, env(safe-area-inset-top, 0px)), var(--dmST, 0px)) + 6px)", fixB = "calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 8px)"; // 縦画面は、画面の上と下に固定
           const hi = tray || oppHi || pickHi, low = !tray && !oppHi && !hi.blk && ["hand", "shield"].some((z) => hi.from.has(z)), wn = fx && fx.wait ? fx.wait.length : 0;
           const top = <>{hi.title}{(hi.why || (tray && fx && fx.name) || wn > 0) && <span style={{ display: "block", fontSize: 11, fontWeight: 400, color: "#b9c6ea" }}>{[tray && fx && fx.name ? `《${fx.name}》の効果` : "", hi.why, wn > 0 ? `このあと待機中の効果${wn}件` : ""].filter(Boolean).join("　")}</span>}</>;
           const bar = { count: hi.blk ? null : tray ? tray.count : `${hi.sel.size}/${hi.lim}`, btns: [...((tray && tray.opts) || []), ...(hi.blk ? [] : [{ l: (tray && tray.okl) || "決定", main: true, off: !cmp.ok, go: () => dockPress("ok") }]), ...(cmp.skip ? [{ l: cmp.skip, main: !!hi.blk, go: () => dockPress(hi.blk ? "take" : "skip") }] : []), ...(cmp.alt ? [{ l: cmp.alt.replace("のクリーチャーから選ぶ", "から選ぶ"), go: () => dockPress("alt") }] : []), { l: czDark ? "盤面を見る" : "選ぶ画面へ", go: () => setCmpPeek(czDark ? czKey : null) }, { l: "くわしく", go: () => setCmpOff(czKey) }, ...(czDark ? [zoneBtn] : [])] };
@@ -19772,7 +19785,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     "@keyframes dmGlow{0%,100%{opacity:1}50%{opacity:.5}}" +
     ".dmHand>.dmCard:hover{translate:0 -12px}[data-big] .dmHand>.dmCard:hover{translate:none}" +
     // 12-24：横画面の小さいボタンは、見た目はそのままで押せる範囲だけ広げる（カードの上には重ねない）
-    "[data-landtop] button{min-height:36px;justify-content:center}@media (min-width:640px){[data-landtop] button{min-width:36px}}@media (min-width:900px) and (min-height:400px){[data-landtop] button{min-width:44px;min-height:44px!important}}.dmHit{position:relative}[data-land] .dmHit::after{content:'';position:absolute;inset:-12px -6px}[data-land] .dmHitS::after{content:'';position:absolute;inset:-9px}" +
+    "[data-landtop] button{min-height:36px;justify-content:center}" + (vp.w >= 640 ? "[data-landtop] button{min-width:36px}" : "") + (vp.w >= 900 && vp.h >= 400 ? "[data-landtop] button{min-width:44px;min-height:44px!important}" : "") + ".dmHit{position:relative}[data-land] .dmHit::after{content:'';position:absolute;inset:-12px -6px}[data-land] .dmHitS::after{content:'';position:absolute;inset:-9px}" +
     // 横画面の右の列：ターン終了は大きく、小さい操作は2つずつ
     ".dmTurn>button{width:100%;min-height:52px!important;justify-content:center;flex-wrap:wrap;padding:6px 4px!important;font-size:13px!important;white-space:normal!important;line-height:1.25}.dmOps{display:grid;grid-template-columns:1fr 1fr;gap:4px;flex:0 1 auto;min-height:0;grid-auto-rows:minmax(32px,44px)}.dmOps>button{min-height:32px!important;padding:3px 2px!important;font-size:10.5px!important;justify-content:center;line-height:1.15}" +
     "@keyframes dmDot{0%,20%{content:'・'}40%{content:'・・'}60%,100%{content:'・・・'}}.dmDots::after{content:'・';display:inline-block;width:2.6em;text-align:left;animation:dmDot 1.2s steps(1) infinite}" +
@@ -19791,7 +19804,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 傾いたカード（手札の扇）は、外枠ではなく本当の大きさと傾きを使う（外枠の中心＝カードの中心）
     const rectOfEl = (el) => {
       if (!el) return null;
-      const r = el.getBoundingClientRect();
+      const r = rectIn(el.getBoundingClientRect());
       if (!(r.width > 0)) return null;
       const w = el.offsetWidth || r.width;
       const h = el.offsetHeight || r.height;
@@ -19874,7 +19887,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     </div>
   ) : null;
   return (
-    <div ref={rootEl} style={{ ...(yoko ? { height: "100%", overflow: "hidden" } : { minHeight: "100%" }), boxSizing: "border-box", color: P.text, ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), "--dmTopB": `${topB}px`, "--dmFootH": `${footH}px`, "--dmSafeB": "0px", padding: yoko ? `calc(var(--dmDemoH, 0px) + max(4px, env(safe-area-inset-top, 0px), var(--dmST, 0px))) max(8px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) max(4px, env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) max(8px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))` : `calc(var(--dmDemoH, 0px) + 6px) max(12px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + (opt.simple ? 8 : 16)}px max(12px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))`, ...(opt.simple ? { display: "flex", flexDirection: "column" } : {}) }}>
+    <div ref={rootEl} style={{ ...(yoko ? { height: "100%", overflow: "hidden" } : { minHeight: "100%" }), boxSizing: "border-box", color: P.text, ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), "--dmTopB": `${topB}px`, "--dmFootH": `${footH}px`, "--dmSafeB": "0px", padding: yoko ? `calc(var(--dmDemoH, 0px) + max(4px, var(--sa-top, env(safe-area-inset-top, 0px)), var(--dmST, 0px))) max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) max(4px, var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))` : `calc(var(--dmDemoH, 0px) + 6px) max(12px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + (opt.simple ? 8 : 16)}px max(12px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))`, ...(opt.simple ? { display: "flex", flexDirection: "column" } : {}) }}>
       <style>{boardCss}</style>
       {flyLayer}
       {/* 上：ターンと履歴・設定 */}
@@ -20055,7 +20068,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 処理中の効果・見ているカード・攻撃やブロックなど：盤面が動かないように、下の操作ボタンの上に固定して出す */}
       <div
-        style={{ ...(trigAsk && !cpuMode ? { visibility: "hidden", pointerEvents: "none" } : {}), position: "fixed", ...(yoko ? landPanel(dockMin) : { left: 0, right: 0, bottom: footH, maxHeight: dockMin ? "none" : "45vh" }), zIndex: yoko ? 7 : 4, ...(yoko && !(dockH > 0 || (dockMin && dockAny)) ? { visibility: "hidden", pointerEvents: "none" } : {}), ...(cmpOn || optOn ? { visibility: "hidden", pointerEvents: "none" } : {}), overflowY: "auto", padding: "0 10px", background: P.bg, boxShadow: dockH > 0 || (dockMin && dockAny) ? "0 -6px 14px rgba(0,0,0,.18)" : "none", borderTop: dockH > 0 || (dockMin && dockAny) ? `2px solid ${P.accent}` : "none" }}
+        style={{ ...(trigAsk && !cpuMode ? { visibility: "hidden", pointerEvents: "none" } : {}), position: "fixed", ...(yoko ? landPanel(dockMin) : { left: 0, right: 0, bottom: footH, maxHeight: dockMin ? "none" : "calc(var(--vh, 1vh) * 45)" }), zIndex: yoko ? 7 : 4, ...(yoko && !(dockH > 0 || (dockMin && dockAny)) ? { visibility: "hidden", pointerEvents: "none" } : {}), ...(cmpOn || optOn ? { visibility: "hidden", pointerEvents: "none" } : {}), overflowY: "auto", padding: "0 10px", background: P.bg, boxShadow: dockH > 0 || (dockMin && dockAny) ? "0 -6px 14px rgba(0,0,0,.18)" : "none", borderTop: dockH > 0 || (dockMin && dockAny) ? `2px solid ${P.accent}` : "none" }}
       >
         {(dockH > 0 || (dockMin && dockAny)) && !cmpOn && (
           <div style={{ position: "sticky", top: 0, zIndex: 1, display: "flex", alignItems: "center", gap: 6, background: P.bg }}>
@@ -20170,11 +20183,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               // 12-25：効果を選ぶ画面（画面いっぱい）。処理は前の処理パネルと同じ。o：OptTray に渡すもの
               const optView = (o) => {
                 const sb = (l, go) => <button key={l} onClick={go} style={{ minHeight: 40, padding: "4px 10px", borderRadius: 9, border: "1px solid #6d7ba6", background: "rgba(18,24,44,.96)", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap", cursor: "pointer" }}>{l}</button>;
-                const sf = (a, b) => `max(${a}px, env(safe-area-inset-${b}, 0px), var(--dmS${b[0].toUpperCase()}, 0px))`;
+                const sf = (a, b) => `max(${a}px, var(--sa-${b}, env(safe-area-inset-${b}, 0px)), var(--dmS${b[0].toUpperCase()}, 0px))`;
                 const sc = fx.src != null ? st.cards[fx.src] : null;
                 return createPortal(
                   optPeek ? (
-                    <ChooseBar count={o.count} btns={[{ l: "選ぶ画面へ", main: true, go: () => setCmpPeek(null) }]} style={{ position: "fixed", zIndex: 30, bottom: tate ? footH + 10 : "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 8px)" }} />
+                    <ChooseBar count={o.count} btns={[{ l: "選ぶ画面へ", main: true, go: () => setCmpPeek(null) }]} style={{ position: "fixed", zIndex: 30, bottom: tate ? footH + 10 : "calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 8px)" }} />
                   ) : (
                     <OptTray
                       tall={tate}
@@ -20367,7 +20380,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             </div>
                           )}
                           {loopDoRow()}
-                          <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: "28vh", overflowY: "auto", padding: 2 }}>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: "calc(var(--vh, 1vh) * 28)", overflowY: "auto", padding: 2 }}>
                             {fx.wait.map((e, wi) => {
                               if (!canPick(e)) return null; // 呪文（宣言したS・トリガーなど）を先に処理するので、ほかの効果はまだ選べない
                               const sk = stockKey(e);
@@ -22815,7 +22828,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <div style={opt.overlap ? { ...row, flexWrap: "nowrap", overflow: "hidden" } : row}>
           {st.z.hand.map((id, i) => {
             // 重ねて表示：画面の幅に収まるように左のカードの上に重ねる
-            const avail = (typeof window !== "undefined" ? Math.min(window.innerWidth, 560) : 360) - 40;
+            const avail = Math.min(rvw(), 560) - 40;
             const n = st.z.hand.length;
             const ov = opt.overlap && i > 0 && n * 65 > avail ? -Math.min(44, 65 - (avail - 60) / Math.max(1, n - 1)) : 0;
             return <PlayCard key={id} card={st.cards[id]} w={60} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} style={ov ? { marginLeft: ov } : undefined} />;
@@ -22918,7 +22931,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 複数選択の操作 */}
       {multi && (
-        <div style={{ position: "fixed", ...(yoko ? { ...landPanel(false), overflowY: "auto" } : { left: 0, right: 0, bottom: 0 }), zIndex: yoko ? 8 : 6, padding: "8px 8px calc(env(safe-area-inset-bottom, 0px) + 8px)", background: P.card, borderTop: `2px solid ${P.accent}` }}>
+        <div style={{ position: "fixed", ...(yoko ? { ...landPanel(false), overflowY: "auto" } : { left: 0, right: 0, bottom: 0 }), zIndex: yoko ? 8 : 6, padding: "8px 8px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 8px)", background: P.card, borderTop: `2px solid ${P.accent}` }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6, fontSize: 12.5 }}>
             <b style={{ flex: 1 }}>{multi.length ? `${multi.length}枚を選択中（選んだ順）` : "動かすカードをタップして選んでください"}</b>
             {multi.length > 0 && (
@@ -22970,7 +22983,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* 下の操作ボタン */}
-      {!yoko && <div ref={watchH(setFootH)} style={{ ...(tate && cmpOn ? { visibility: "hidden" } : {}), position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 5, display: "flex", gap: 5, alignItems: "center", justifyContent: "center", flexWrap: "wrap", padding: "7px 8px calc(env(safe-area-inset-bottom, 0px) + 7px)", background: P.card, borderTop: `1px solid ${P.line}` }}>
+      {!yoko && <div ref={watchH(setFootH)} style={{ ...(tate && cmpOn ? { visibility: "hidden" } : {}), position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 5, display: "flex", gap: 5, alignItems: "center", justifyContent: "center", flexWrap: "wrap", padding: "7px 8px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 7px)", background: P.card, borderTop: `1px solid ${P.line}` }}>
         {/* 左：小さな操作（戻す・進む・ドロー・全アンタップ・GR召喚）、右：ターンの区切り（大きく） */}
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", flex: "1 1 auto", maxWidth: 560 }}>
           {opBtns()}
@@ -23360,7 +23373,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (trigPeek)
           return (
             <div onClick={() => setTrigPeek(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }}>
-              <ChooseBar btns={[{ l: "使うカードを選ぶ画面へ", main: true, go: () => setTrigPeek(false) }]} style={{ bottom: tate ? footH + 10 : "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 8px)" }} />
+              <ChooseBar btns={[{ l: "使うカードを選ぶ画面へ", main: true, go: () => setTrigPeek(false) }]} style={{ bottom: tate ? footH + 10 : "calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 8px)" }} />
             </div>
           );
         return (
@@ -23408,7 +23421,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           { k: "me", l: "自分のシールド", list: ownShields(st, exo.own), rules: [...tmpLines(st), ...shieldRules(mine, "me", cleanText), ...shieldRules(his, "opp", cleanText)] },
           ...(o ? [{ k: "opp", l: "相手のシールド", list: oppShields(o, oppCard), rules: [...(o.sw || []), ...shieldRules(his, "me", cleanText), ...shieldRules(mine, "opp", cleanText)] }] : []),
         ];
-        const sf = (a, b) => `max(${a}px, env(safe-area-inset-${b}, 0px), var(--dmS${b[0].toUpperCase()}, 0px))`;
+        const sf = (a, b) => `max(${a}px, var(--sa-${b}, env(safe-area-inset-${b}, 0px)), var(--dmS${b[0].toUpperCase()}, 0px))`;
         return (
           <ShieldView
             sides={sides} at={shView} setAt={setShView} tall={vp.h > vp.w}
@@ -24155,7 +24168,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             duel && !pay.noMana ? (
               payPeek === pay.id ? (
                 <div onClick={() => setPayPeek(null)} style={{ position: "fixed", inset: 0, zIndex: 40 }}>
-                  <ChooseBar count={`${paid}/${cost}`} btns={[{ l: "選ぶ画面へ", main: true, go: () => setPayPeek(null) }]} style={{ bottom: tate ? footH + 10 : "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 8px)" }} />
+                  <ChooseBar count={`${paid}/${cost}`} btns={[{ l: "選ぶ画面へ", main: true, go: () => setPayPeek(null) }]} style={{ bottom: tate ? footH + 10 : "calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 8px)" }} />
                 </div>
               ) : (
                 <ChooseTray
@@ -24168,11 +24181,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   bar={{ count: `${paid}/${cost}`, btns: [{ l: "実行", main: true, go: () => payExec(true) }, { l: "マナを使わずに出す", go: () => payExec(false) }, { l: "盤面を見る", go: () => setPayPeek(pay.id) }, zoneBtn, { l: "キャンセル", go: () => setPay(null) }] }}
                   glow={GLOW} back={(w) => <CardBack w={w} />}
                   bind={(x) => tapHold(() => payTap(x.k), x.c ? () => onZoom({ c: x.c, n: x.n, img: x.img }) : null)}
-                  style={{ position: "fixed", left: 0, right: 0, zIndex: 40, color: "#fff", padding: "0 max(6px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) max(6px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))", paddingTop: "max(6px, env(safe-area-inset-top, 0px), var(--dmST, 0px))", boxSizing: "border-box" }}
+                  style={{ position: "fixed", left: 0, right: 0, zIndex: 40, color: "#fff", padding: "0 max(6px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) max(6px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", paddingTop: "max(6px, var(--sa-top, env(safe-area-inset-top, 0px)), var(--dmST, 0px))", boxSizing: "border-box" }}
                 />
               )
             ) : (
-            <Sheet peek P={P} onClose={() => setPay(null)} z={40} peekMax="max(min(66vh, 640px), min(100%, 340px))" foot={
+            <Sheet peek P={P} onClose={() => setPay(null)} z={40} peekMax="max(min(calc(var(--vh, 1vh) * 66), 640px), min(100%, 340px))" foot={
               <>
                 <button onClick={() => payExec(!pay.noMana)} style={sbtn(true, { minHeight: 46, flex: "1 1 120px", justifyContent: "center", fontSize: 15 })}>
                   {pay.noMana ? "使う" : "実行"}
@@ -24278,7 +24291,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               )}
               <div style={{ minWidth: 0, animation: `dmSlideK ${cutin.ms || 1800}ms ease forwards` }}>
                 <div style={{ fontSize: 30, fontWeight: 900, fontStyle: "italic", letterSpacing: ".08em", color: "#ffd34d", textShadow: "0 0 12px rgba(255,190,40,.7), 0 2px 4px rgba(0,0,0,.6)", whiteSpace: "nowrap" }}>{cutin.title}</div>
-                {cutin.sub && <div style={{ fontSize: 13, fontWeight: 700, color: "#fff", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "62vw" }}>{cutin.sub}</div>}
+                {cutin.sub && <div style={{ fontSize: 13, fontWeight: 700, color: "#fff", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "calc(var(--vw, 1vw) * 62)" }}>{cutin.sub}</div>}
               </div>
             </div>
           </div>
@@ -24348,7 +24361,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const badge = (on, t) => <span style={{ padding: "2px 10px", borderRadius: 10, fontSize: 11.5, fontWeight: 700, background: on ? "#3f8f55" : P.line, color: on ? "#fff" : P.sub }}>{t}</span>;
         const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果で勝利", oppeffect: "相手のカードの効果", efflose: "カードの効果で敗北", oppefflose: "相手のカードの効果で敗北" };
         return (
-          <div style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, overflowY: "auto", overscrollBehavior: "contain", padding: "calc(env(safe-area-inset-top, 0px) + 12px) max(14px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(14px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))" }}>
+          <div style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, overflowY: "auto", overscrollBehavior: "contain", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 12px) max(14px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 16px) max(14px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <button
                 onClick={() => {
@@ -24692,11 +24705,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {cpuMode && !demoQ && demoSum && <DemoSummary ids={demoSum} opts={demoOpts()} onClose={() => setDemoSum(null)} onStop={() => { setDemoSum(null); demoStop(); }} />}
       {/* CPU対戦（実験）：CPUの画面を見えないところで開く */}
       {cpuJob && vs && String(vs.room).startsWith("cpu-") && (
-        <iframe title="CPU" aria-hidden={!(demoOn && demoShowP)} tabIndex={-1} src={`/?cpu=1&cpupid=cpu${cpuJob}`} style={demoOn && demoShowP ? { position: "fixed", left: 0, top: 0, width: "100vw", height: "100dvh", border: 0, opacity: 1, zIndex: 5000, background: "#fff" } : { position: "fixed", left: -5000, top: 0, width: 390, height: 844, border: 0, opacity: 0, pointerEvents: "none" }} />
+        <iframe title="CPU" aria-hidden={!(demoOn && demoShowP)} tabIndex={-1} src={`/?cpu=1&cpupid=cpu${cpuJob}`} style={demoOn && demoShowP ? { position: "fixed", left: 0, top: 0, width: "calc(var(--vw, 1vw) * 100)", height: "calc(var(--vh, 1dvh) * 100)", border: 0, opacity: 1, zIndex: 5000, background: "#fff" } : { position: "fixed", left: -5000, top: 0, width: 390, height: 844, border: 0, opacity: 0, pointerEvents: "none" }} />
       )}
       {/* CPUと対戦（はじめる前）：うしろに一人回しの盤面を見せず、無地の背景にする（閉じても盤面は出さない） */}
       {cpuStart && !vs && !cpuMode && labOn() && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 39, background: `radial-gradient(ellipse at 50% 18%, ${P.card} 0%, ${P.bg} 70%)`, color: P.text, display: "flex", flexDirection: "column", alignItems: "center", padding: "calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))", boxSizing: "border-box" }}>
+        <div style={{ position: "fixed", inset: 0, zIndex: 39, background: `radial-gradient(ellipse at 50% 18%, ${P.card} 0%, ${P.bg} 70%)`, color: P.text, display: "flex", flexDirection: "column", alignItems: "center", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 12px) max(16px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 16px) max(16px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", boxSizing: "border-box" }}>
           <div style={{ width: "100%", maxWidth: 520, display: "flex", alignItems: "center", gap: 8 }}>
             {onExit ? (
               <button onClick={onExit} style={sbtn(false)}>
@@ -24722,7 +24735,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
       {/* 対戦：合言葉を入れて部屋に入る */}
       {vsOpen && (
-        <Sheet P={P} onClose={() => setVsOpen(false)} z={40} max="80vh" full={!!(cpuStart && !vs)}>
+        <Sheet P={P} onClose={() => setVsOpen(false)} z={40} max="calc(var(--vh, 1vh) * 80)" full={!!(cpuStart && !vs)}>
           <div style={{ display: "flex", alignItems: "center", marginBottom: 6, gap: 8 }}>
             {cpuStart && !vs && (
               <button onClick={onExit || (() => setVsOpen(false))} style={sbtn(false)}>
@@ -25267,7 +25280,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (duel && !info.hidden) {
             if (payPeek === `evo${id}`) return (
               <div onClick={() => setPayPeek(null)} style={{ position: "fixed", inset: 0, zIndex: 40 }}>
-                <ChooseBar btns={[{ l: "選ぶ画面へ", main: true, go: () => setPayPeek(null) }]} style={{ bottom: tate ? footH + 10 : "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 8px)" }} />
+                <ChooseBar btns={[{ l: "選ぶ画面へ", main: true, go: () => setPayPeek(null) }]} style={{ bottom: tate ? footH + 10 : "calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 8px)" }} />
               </div>
             );
             const need = info.many ? `${info.n || 1}体以上` : info.upTo ? `${info.n}体まで` : `${info.n || 1}体`;
@@ -25280,7 +25293,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 bar={{ count: `${chosen.length}/${info.many ? "" : info.n || 1}`.replace(/\/$/, "体"), btns: [{ l: "進化して出す", main: true, off: !enough, go: () => go(chosen) }, ...(info.opt || !list.length || evo.kind !== "use" ? [{ l: info.opt ? "重ねずに出す" : "進化元なしで出す", go: () => go([]) }] : []), { l: "盤面を見る", go: () => setPayPeek(`evo${id}`) }, zoneBtn, { l: "キャンセル", go: () => setEvo(null) }] }}
                 glow={GLOW} back={(w) => <CardBack w={w} />}
                 bind={(x) => tapHold(() => { if (!x.can && !x.on) return; const one = !info.many && !info.upTo && (info.n || 1) === 1; if (x.on) setEvo({ ...evo, chosen: chosen.filter((y) => y !== x.k) }); else if (one || evoCanAdd(info, picks, pk(x.k))) setEvo({ ...evo, chosen: one ? [x.k] : [...chosen, x.k] }); }, x.c ? () => onZoom({ c: x.c, n: x.n, img: x.img }) : null)}
-                style={{ position: "fixed", left: 0, right: 0, zIndex: 40, color: "#fff", padding: "0 max(6px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) max(6px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))", paddingTop: "max(6px, env(safe-area-inset-top, 0px), var(--dmST, 0px))", boxSizing: "border-box" }}
+                style={{ position: "fixed", left: 0, right: 0, zIndex: 40, color: "#fff", padding: "0 max(6px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) max(6px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", paddingTop: "max(6px, var(--sa-top, env(safe-area-inset-top, 0px)), var(--dmST, 0px))", boxSizing: "border-box" }}
               />
             );
           }
@@ -25600,7 +25613,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 設定 */}
       {showSet && (
-        <Sheet P={P} onClose={() => setShowSet(false)} z={40} max="86vh">
+        <Sheet P={P} onClose={() => setShowSet(false)} z={40} max="calc(var(--vh, 1vh) * 86)">
           {(() => {
             const go = (f) => () => (setShowSet(false), f());
             const row = (id, label, help, first) => ({ P, id, label, help, first, open: setHelp === id, onHelp: () => setSetHelp(setHelp === id ? "" : id) });

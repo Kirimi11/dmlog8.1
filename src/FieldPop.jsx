@@ -3,12 +3,13 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { markBg } from "./markDefs.js";
 import { popPlace } from "./popPlace.js";
+import { vw, vh, rectIn, measureIn } from "./rotate.js";
 
 // 画面の端の、カメラ・角の丸みをよける幅
 const safeNow = () => {
-  const d = document.createElement("div"), v = (k, c) => `max(8px, env(safe-area-inset-${k}, 0px), var(--dmS${c}, 0px))`;
+  const d = document.createElement("div"), v = (k, c) => `max(8px, var(--sa-${k}, env(safe-area-inset-${k}, 0px)), var(--dmS${c}, 0px))`;
   d.style.cssText = `position:fixed;visibility:hidden;padding:${v("top", "T")} ${v("right", "R")} ${v("bottom", "B")} ${v("left", "L")}`;
-  document.body.appendChild(d);
+  measureIn().appendChild(d);
   const c = getComputedStyle(d), n = (x) => Math.max(8, parseFloat(x) || 0), r = { t: n(c.paddingTop), r: n(c.paddingRight), b: n(c.paddingBottom), l: n(c.paddingLeft) };
   d.remove();
   return r;
@@ -19,8 +20,8 @@ const small = { flex: 1, minWidth: 0, minHeight: 42, padding: "4px 6px", borderR
 export default function FieldPop({ id, name, sub, cost, text, acts, plain, tall, onClose }) {
   const el = useRef(null), at = useRef(0), [pos, setPos] = useState(null);
   const place = () => {
-    const c = document.querySelector(`[data-zone="battle"] .dmCard[data-cid="${id}"]`), r = c && c.getBoundingClientRect();
-    setPos(popPlace(r, window.innerWidth, window.innerHeight, tall, safeNow()));
+    const c = document.querySelector(`[data-zone="battle"] .dmCard[data-cid="${id}"]`), r = c && rectIn(c.getBoundingClientRect());
+    setPos(popPlace(r, vw(), vh(), tall, safeNow()));
   };
   useLayoutEffect(() => { at.current = Date.now(); place(); }, [id, tall]);
   useEffect(() => {

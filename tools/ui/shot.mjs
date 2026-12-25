@@ -32,7 +32,7 @@ const exe = await spart.executablePath();
 const Q = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const one = async (x) => { // 3つずつ並べて写す
   const b = await pw.launch({ executablePath: exe, args: spart.args, headless: true });
-  const g = await (await b.newContext({ viewport: { width: x.w || 390, height: x.h || 664 }, deviceScaleFactor: 2, hasTouch: true })).newPage(); const errs = []; g.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
+  const g = await (await b.newContext({ viewport: { width: x.w || 390, height: x.h || 664 }, deviceScaleFactor: 2, hasTouch: true })).newPage(); const errs = []; g.on("dialog", (d) => d.accept().catch(() => {})); g.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   await g.goto(`http://127.0.0.1:${srv.address().port}/?q=${encodeURIComponent(JSON.stringify(x.q))}`); await g.waitForSelector('[data-zone="battle"]', { timeout: 15000 }).catch(() => {}); if (!(await g.$('[data-zone="battle"]'))) { console.log(x.name, "NG 画面が出ない", errs[0]); return b.close(); } await g.waitForTimeout(x.wait || 500);
   if (x.tapOn != null) { await g.locator('[data-zone="battle"] [data-cid]').nth(x.tapOn).click(); await g.waitForTimeout(300); }
   if (x.oppOn != null) { await g.locator(`[data-zone="opp"] [data-oppc="${x.oppOn}"]`).click(); await g.waitForTimeout(300); }
@@ -47,6 +47,7 @@ const one = async (x) => { // 3つずつ並べて写す
     else { await g.mouse.move(...await p(sel, dx, dy)); await g.mouse.down(); await g.mouse.move(...await p(sel, (dx ?? 20) + 4, (dy ?? 20) - 20), { steps: 3 }); await g.mouse.move(...await p(to, tx, ty), { steps: 10 }); if (k !== "hold") await g.mouse.up(); }
     await g.waitForTimeout(500);
   }
+  if (x.run) console.log(x.name, "run", JSON.stringify(await new (Object.getPrototypeOf(async () => {}).constructor)("g", x.run)(g).catch((e) => "NG " + e.message.slice(0, 300)))); // 場面ごとの確かめ（g＝画面）
   if (x.turn) { await g.setViewportSize({ width: x.turn[0], height: x.turn[1] }); await g.waitForTimeout(500); }
   await g.screenshot({ path: path.join(O, x.name + ".png") });
   if (x.eval) console.log(x.name, "eval", JSON.stringify(await g.evaluate(x.eval)));

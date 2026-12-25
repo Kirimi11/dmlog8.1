@@ -45,7 +45,7 @@ export default function ReportSheet({ preset = {}, onClose }) {
   const seen = look ? preview(make()) : [];
   return (
     <div onClick={busy ? undefined : onClose} style={{ position: "fixed", inset: 0, zIndex: 100000, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div role="dialog" aria-label="不具合を報告する" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, maxHeight: "88dvh", overflowY: "auto", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", padding: "14px 16px calc(env(safe-area-inset-bottom, 0px) + 16px)", boxSizing: "border-box" }}>
+      <div role="dialog" aria-label="不具合を報告する" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, maxHeight: "calc(var(--vh, 1dvh) * 88)", overflowY: "auto", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", padding: "14px 16px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 16px)", boxSizing: "border-box" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
           <b style={{ flex: 1, fontSize: 17 }}>不具合を報告する</b>
           <button onClick={onClose} disabled={busy} style={plain}>閉じる</button>

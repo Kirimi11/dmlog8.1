@@ -33,8 +33,9 @@ export async function browser() {
   return chromium.launch({ headless: true, ...(exe ? { executablePath: exe } : {}), args });
 }
 // 1人分の画面（保存データは人ごとに別）。乱数は種で決める
-export async function person(b, url, { name, deck, w, h, seed }) {
+export async function person(b, url, { name, deck, w, h, seed, dir }) {
   const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, serviceWorkers: "block" }), errs = [];
+  if (dir) await c.addInitScript((d) => localStorage.setItem("dmlog_duel_dir", d), dir); // 画面の向きの選び（src/rotate.js）
   await c.route((u) => !String(u).startsWith(url), (r) => r.abort());
   await c.addInitScript((s) => { let x = s >>> 0; Math.random = () => { x = (x + 0x6d2b79f5) >>> 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }, seed);
   const g = await c.newPage();

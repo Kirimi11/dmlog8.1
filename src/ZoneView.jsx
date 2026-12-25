@@ -1,5 +1,6 @@
 // 12-25：墓地・マナなどを見る窓（画面いっぱい）。左（縦は上）の札でゾーンを、上のボタンで自分・相手を切り替える。
 // カードを押すと、まず大きく見えて文が読める。動かす時は「まとめて動かす」から（前からある一覧が開く）。中身は zoneView.js が決める
+import { vw } from "./rotate.js";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { CardImage } from "./cards.jsx";
 
@@ -11,7 +12,7 @@ export default function ZoneView({ side, zone, tabs, items, hasOpp, tall, back, 
   useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
   const T = tabs.find((t) => t.k === zone) || tabs[0], x = items.find((y) => y.k === sel);
   const w = fit(items.length + Math.ceil(items.filter((y) => y.tap).length * 0.45), sz[0] - 24, sz[1] - 20, tall ? 104 : 112), h = Math.round(w * 1.4);
-  const inf = x && x.c ? info(x.c) : null, W = window.innerWidth, pw = tall ? Math.min(128, Math.round(W * 0.3)) : W > 800 ? 132 : 86;
+  const inf = x && x.c ? info(x.c) : null, W = vw(), pw = tall ? Math.min(128, Math.round(W * 0.3)) : W > 800 ? 132 : 86;
   return (
     <div data-zoneview={`${side}:${zone}`} role="dialog" aria-label={`${side === "me" ? "自分" : "相手"}の${T.l}`} style={{ position: "fixed", inset: 0, zIndex: 57, display: "flex", flexDirection: "column", gap: 7, boxSizing: "border-box", background: "rgba(6,9,20,.98)", color: "#fff", ...style }}>
       <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 6, padding: "0 6px" }}>

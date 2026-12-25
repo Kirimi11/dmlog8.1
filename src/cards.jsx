@@ -2,6 +2,7 @@
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import { otherFaceFC, faceCardFC } from "./fx/face.js";
+import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
@@ -977,7 +978,7 @@ export function CardZoom({ card, name, onClose, footer, img }) {
   if (!card && !name) return null;
   const faces = card ? [card, ...(card.b || [])] : [];
   const hasText = faces.some((f) => f.e);
-  const vw = typeof window !== "undefined" ? window.innerWidth : 360;
+  const vw = rvw();
   return (
     <div
       onClick={onClose}
@@ -1048,7 +1049,7 @@ function DeckArtSheet({ card, entry, start, onSet, onClose }) {
   const same = Array.from({ length: entry.q }, (_, k) => copyArt(card, entry, k)).every((a) => a === cur);
   const pill = { padding: "8px 14px", borderRadius: 18, border: "none", fontSize: 13, fontFamily: "inherit", cursor: "pointer" };
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 310, background: "rgba(0,0,0,.88)", overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 16px) 14px 24px", boxSizing: "border-box" }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 310, background: "rgba(0,0,0,.88)", overflowY: "auto", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 16px) 14px 24px", boxSizing: "border-box" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, margin: "0 auto", color: "#fff", textAlign: "center" }}>
         <div style={{ fontSize: 14, fontWeight: 700 }}>《{card.n}》の絵柄</div>
         <div style={{ fontSize: 11.5, opacity: 0.8, margin: "4px 0 10px" }}>変える1枚を選んでから、下の絵柄をタップ</div>
@@ -1898,7 +1899,7 @@ function DeckCompareSheet({ base, lists, db, onClose }) {
   };
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="デッキを比べる" style={{ width: "100%", maxWidth: 560, maxHeight: "86vh", display: "flex", flexDirection: "column", background: P.bg, color: P.text, borderRadius: "14px 14px 0 0", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="デッキを比べる" style={{ width: "100%", maxWidth: 560, maxHeight: "calc(var(--vh, 1vh) * 86)", display: "flex", flexDirection: "column", background: P.bg, color: P.text, borderRadius: "14px 14px 0 0", paddingBottom: "var(--sa-bottom, env(safe-area-inset-bottom, 0px))" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 12px 8px", borderBottom: `1px solid ${P.line}` }}>
           <GitCompareArrows size={18} color={P.accent} />
           <b style={{ flex: 1, fontSize: 14.5 }}>デッキを比べる</b>
@@ -2777,7 +2778,7 @@ function TagPicker({ f, onClose, onEdit }) {
   const seg = (on) => ({ flex: 1, padding: "6px 0", border: "none", borderRadius: 16, background: on ? P.card : "transparent", color: on ? P.text : P.sub, fontSize: 14, fontFamily: "inherit", cursor: "pointer", boxShadow: on ? "0 1px 3px rgba(0,0,0,.15)" : "none" });
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, maxHeight: "86vh", display: "flex", flexDirection: "column", background: P.card, borderRadius: 10, boxShadow: "0 10px 40px rgba(0,0,0,.3)", overflow: "hidden" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, maxHeight: "calc(var(--vh, 1vh) * 86)", display: "flex", flexDirection: "column", background: P.card, borderRadius: 10, boxShadow: "0 10px 40px rgba(0,0,0,.3)", overflow: "hidden" }}>
         <div style={{ padding: "16px 16px 10px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ fontSize: 16, fontWeight: 700, color: P.text }}>タグ</span>
@@ -2990,9 +2991,9 @@ function FilterPanel({ f, styles, onClose }) {
       // 狭い画面（iPhone SE など）では上が画面の外に切れないよう、置き場所の上までの高さに収める
       ref={(el) => {
         const a = el && el.offsetParent;
-        if (a) el.style.maxHeight = `${Math.round(Math.max(160, Math.min(window.innerHeight * 0.62, a.getBoundingClientRect().top - 12)))}px`;
+        if (a) el.style.maxHeight = `${Math.round(Math.max(160, Math.min(rvh() * 0.62, rectIn(a.getBoundingClientRect()).top - 12)))}px`;
       }}
-      style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
+      style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "calc(var(--vh, 1vh) * 62)", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
       <div style={{ position: "sticky", top: 0, zIndex: 1, background: P.card, display: "flex", borderBottom: `1px solid ${P.line}`, margin: "0 -14px 12px" }}>
         {[["cond", "条件"], ["kw", "タグ編集"]].map(([v, l]) => (
           <button key={v} onClick={() => setTab(v)} style={{ flex: 1, padding: "10px 0 8px", border: "none", borderBottom: `2px solid ${tab === v ? P.accent : "transparent"}`, background: "none", color: tab === v ? P.accent : P.sub, fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
@@ -3208,7 +3209,7 @@ function SearchBar({ f, styles, panel, setPanel, closeLabel, closeIcon, onCloseB
   });
   const sortLabel = (SORTS.find((s) => s[0] === f.sort) || SORTS[0])[1];
   return (
-    <div style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 8px calc(env(safe-area-inset-bottom, 0px) + 8px)" }}>
+    <div style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 8px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 8px)" }}>
       <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
         <Search size={16} color={P.sub} style={{ position: "absolute", left: 10, top: 15 }} />
         <input value={f.q} onChange={(e) => f.setQ(e.target.value)} placeholder="カード名" style={{ ...styles.input, paddingLeft: 32, height: 46 }} />
@@ -3428,7 +3429,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
       <style>{"@keyframes dmlogFlash{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-18px}}"}</style>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
             if (snap({ name, cards, fmtMode, starters, partner, memo, order }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
@@ -3544,7 +3545,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                     swipe.current = null;
                     return;
                   }
-                  swipe.current = { x: e.clientX, y: e.clientY, t: Date.now(), used: false };
+                  swipe.current = { ...ptAt(e), t: Date.now(), used: false };
                   try {
                     e.currentTarget.setPointerCapture(e.pointerId);
                   } catch {
@@ -3554,8 +3555,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 onPointerUp={(e) => {
                   const st = swipe.current;
                   if (!st) return;
-                  const dx = e.clientX - st.x;
-                  const dy = e.clientY - st.y;
+                  const dx = ptAt(e).x - st.x;
+                  const dy = ptAt(e).y - st.y;
                   // 上・右にフリックで1枚追加、下・左にフリックで1枚減らす
                   // 横は、はっきり横に（縦の1.5倍より大きく）速く（0.6秒以内に40px以上）動かしたときだけ
                   const vert = Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx);
@@ -3712,14 +3713,14 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                   onDragStart={(e) => e.preventDefault()}
                   onPointerDown={(e) => {
                     // 指を離した場所がカードの外でも分かるように、画面全体で離したことを受け取る
-                    const st = { x: e.clientX, y: e.clientY, used: false };
+                    const st = { ...ptAt(e), used: false };
                     traySwipe.current = st;
                     const up = (ev) => {
                       window.removeEventListener("pointerup", up);
                       window.removeEventListener("pointercancel", up);
                       if (ev.type !== "pointerup") return;
-                      const dx = ev.clientX - st.x;
-                      const dy = ev.clientY - st.y;
+                      const dx = ptAt(ev).x - st.x;
+                      const dy = ptAt(ev).y - st.y;
                       // 上にフリックで1枚追加、下にフリックで1枚減らす（タップでも1枚追加）
                       if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
                         st.used = true;
@@ -3856,7 +3857,7 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
 
   return (
     <div style={{ position: "fixed", left: 0, right: 0, top: 0, bottom: embedded ? navH : 0, zIndex: embedded ? 30 : 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 10px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         {embedded ? (
           <div style={{ flex: 1, minWidth: 0 }}>{headerSlot}</div>
         ) : (
@@ -3922,7 +3923,7 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
       {detail && (
         <div onClick={() => setDetail(null)} style={{ position: "fixed", left: 0, right: 0, top: 0, bottom: embedded ? navH : 0, zIndex: 260, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end" }}>
           {/* 下のタブの上で止める（タブの裏に「＋1枚」「Wikiで詳しく見る」が隠れていた） */}
-          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "85%", overflowY: "auto", background: P.card, borderRadius: "14px 14px 0 0", padding: "14px 14px calc(env(safe-area-inset-bottom, 0px) + 14px)", boxSizing: "border-box" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "85%", overflowY: "auto", background: P.card, borderRadius: "14px 14px 0 0", padding: "14px 14px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 14px)", boxSizing: "border-box" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <CivDots civs={cardFaces(detail).flatMap((x) => x.c || []).filter((v, i, a) => a.indexOf(v) === i)} />
               <b style={{ flex: 1, fontSize: 15 }}>{detail.n}</b>

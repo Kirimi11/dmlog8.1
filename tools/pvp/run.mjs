@@ -1,5 +1,5 @@
 // 人どうしの対戦を、画面2つ（縦と横）で始めから決着まで通す（12-25・公開の前に毎回）
-//   npx vite build のあと：node tools/pvp/run.mjs [--a レッドゾーン] [--b ジョーカーズ] [--seed 1] [--sec 240] [--shot フォルダ]
+//   npx vite build のあと：node tools/pvp/run.mjs [--a レッドゾーン] [--b ジョーカーズ] [--seed 1] [--sec 240] [--shot フォルダ] [--dir 1：2人とも、端末の向きと違う配置に回して遊ぶ]
 //   ブラウザ：playwright と @sparticuz/chromium（入れた場所を PW=/tmp/pw のように渡す。リポジトリには入れない）
 // 見る所：①合言葉で2人がつながる ②番が片方だけに回る ③お互いの盤面の枚数が、本人の画面・送った内容・相手の画面で同じ ④電波が3秒切れても続く ⑤勝ちと負けが1人ずつ ⑥エラー・止まりなし
 // 部屋はこの機械のメモリの中だけ（lib.mjs）。本番の部屋・サーバーには触らない
@@ -11,7 +11,7 @@ const decks = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/headless/bench-d
 if (!fs.existsSync(path.join(ROOT, "dist/index.html"))) { console.log("先に npx vite build"); process.exit(2); }
 let ng = 0; const ok = (c, m) => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}`); };
 const S = await serve(), br = await browser(), t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0);
-const [A, B] = await Promise.all([person(br, S.url, { name: "A", deck: deck(arg("a", "レッドゾーン")), w: 440, h: 956, seed }), person(br, S.url, { name: "B", deck: deck(arg("b", "ジョーカーズ")), w: 956, h: 440, seed: seed + 1000 })]);
+const [A, B] = await Promise.all([person(br, S.url, { name: "A", deck: deck(arg("a", "レッドゾーン")), w: 440, h: 956, seed, dir: arg("dir", "") && "yoko" }), person(br, S.url, { name: "B", deck: deck(arg("b", "ジョーカーズ")), w: 956, h: 440, seed: seed + 1000, dir: arg("dir", "") && "tate" })]);
 // 押せるボタンの一覧（番号と名前）
 const btns = (p) => p.g.evaluate(() => [...document.querySelectorAll("button")].map((b, i) => [i, (b.getAttribute("aria-label") || b.innerText).replace(/\s+/g, " ").trim().slice(0, 60), b]).filter(([, , b]) => b.offsetWidth && !b.disabled).map(([i, n]) => [i, n]));
 const press = (p, i) => p.g.evaluate((i) => { const b = document.querySelectorAll("button")[i]; if (b) b.click(); }, i);
@@ -27,7 +27,7 @@ await enter(A); await enter(B);
 const see = (p) => p.g.evaluate(() => {
   const q = (s) => document.querySelector(s), n = (z) => document.querySelectorAll(`[data-zone="${z}"] [data-cid]`).length, num = (e, re) => { const m = e && e.innerText.replace(/\s+/g, " ").match(re); return m ? +m[1] : null; };
   const me = { hand: n("hand"), battle: n("battle"), deck: num(q('[data-zone="deck"]'), /山札 ?(\d+)/), grave: num(q('[data-zone="grave"]'), /墓地 ?(\d+)/), mana: num(q('[data-zone="mana"]'), /\d+ ?\/ ?(\d+)/), shield: num(q('[data-zone="shield"]'), /シールド ?(\d+)|(\d+)/) };
-  const all = [...document.querySelectorAll("div,button,span")].filter((e) => e.offsetWidth && !e.closest('[data-zone]:not([data-zone="opp"])')).map((e) => ({ y: e.getBoundingClientRect().top, t: e.innerText ? e.innerText.replace(/\s+/g, " ").trim() : "" })).filter((x) => x.t.length < 40).sort((a, b) => a.y - b.y);
+  const all = [...document.querySelectorAll("div,button,span")].filter((e) => e.offsetWidth && !e.closest('[data-zone]:not([data-zone="opp"])')).map((e) => ({ y: ((r, k) => (k === "1" ? -r.right : k === "-1" ? r.left : r.top))(e.getBoundingClientRect(), document.getElementById("root").dataset.rot), t: e.innerText ? e.innerText.replace(/\s+/g, " ").trim() : "" })).filter((x) => x.t.length < 40).sort((a, b) => a.y - b.y);
   const top = (re) => { for (const x of all) { const m = x.t.match(re); if (m) return +m[1]; } return null; };
   const opp = { hand: top(/^手札 ?(\d+)$/), battle: document.querySelectorAll('[data-zone="opp"] .dmCard[data-oppc], [data-zone="opp"] [data-oppc]').length, deck: top(/^山札 ?(\d+)$/), grave: top(/^墓地 ?(\d+)$/), mana: top(/^マナ ?\d+ ?\/ ?(\d+)/), shield: top(/^シールド ?(\d+)( \d+)?$/) };
   const T = document.body.innerText;

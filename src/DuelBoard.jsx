@@ -3,6 +3,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { CardImage, CIV_COLOR, useLandscape } from "./cards.jsx";
 import { markBg } from "./markDefs.js";
+import { rectIn } from "./rotate.js";
 import { fitOpt, textLen, OPT_GAP } from "./optFit.js";
 
 // カードの絵の所だけを、決めた大きさで見せる（表向きのシールド）
@@ -39,7 +40,7 @@ export function wholeHit(a, b) {
 // 攻撃の矢印：from・to は盤面の部品を探す字（または { x, y }）。動く盤面に合わせて測り直す。押す操作のじゃまはしない
 export function DuelArrow({ root, from, to, color = "#ff4d3d", z = 29 }) {
   const [p, setP] = useState(null), last = useRef("");
-  const at = (t) => { if (t && typeof t === "object") return t; const e = t && root.current && root.current.querySelector(t); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
+  const at = (t) => { if (t && typeof t === "object") return t; const e = t && root.current && root.current.querySelector(t); if (!e) return null; const r = rectIn(e.getBoundingClientRect()); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
   useLayoutEffect(() => {
     const f = () => { const a = at(from), b = at(to), k = a && b ? [a.x, a.y, b.x, b.y].map(Math.round).join() : ""; if (k !== last.current) { last.current = k; setP(k ? [a, b] : null); } };
     f();
@@ -52,7 +53,7 @@ export function DuelArrow({ root, from, to, color = "#ff4d3d", z = 29 }) {
   if (len < 24) return null;
   const mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.12, my = (a.y + b.y) / 2 - (b.x - a.x) * 0.12, deg = (Math.atan2(b.y - my, b.x - mx) * 180) / Math.PI;
   return (
-    <svg data-atkarrow="1" aria-hidden="true" style={{ position: "fixed", left: 0, top: 0, width: "100vw", height: "100vh", zIndex: z, pointerEvents: "none", overflow: "visible" }}>
+    <svg data-atkarrow="1" aria-hidden="true" style={{ position: "fixed", left: 0, top: 0, width: "calc(var(--vw, 1vw) * 100)", height: "calc(var(--vh, 1vh) * 100)", zIndex: z, pointerEvents: "none", overflow: "visible" }}>
       <path d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke="rgba(0,0,0,.55)" strokeWidth="11" strokeLinecap="round" />
       <path d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />
       <path className="dmFlow" d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke="#fff" strokeOpacity=".85" strokeWidth="2.5" strokeDasharray="3 13" strokeLinecap="round" />
@@ -112,7 +113,7 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
   const A = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
   const w = fitW((A.length || 1) + Math.ceil(A.filter((x) => x.tap).length * 0.45), W, sz[1] - (B.length ? 74 : 10)), wb = A.length ? 52 : fitW(B.length || 1, W, sz[1] - 40);
   const one = (x, w) => (
-    <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
+    <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-x pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
       <div data-tapped={x.tap ? 1 : undefined} style={x.tap ? { position: "absolute", left: Math.round(w * 0.2), top: 0, width: w, height: Math.round(w * 1.4), transform: "rotate(90deg)" } : undefined}>
       {x.face !== false && x.c ? <CardImage card={x.c} name={x.n} img={x.img} width={w} /> : back(w)}
       {(x.can || x.on) && <span style={{ position: "absolute", inset: 0, borderRadius: 5, pointerEvents: "none", ...glow[x.on ? "on" : "cand"] }} />}
@@ -186,7 +187,7 @@ export function OptTray({ items, src, title, note, count, left, right, extra, fo
       <div ref={el} data-optscroll="1" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "4px 10px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
         <div data-optcols={F.cols} style={{ margin: "auto 0", display: "grid", gridTemplateColumns: `repeat(${F.cols}, minmax(0, 1fr))`, gap: OPT_GAP }}>
           {items.map((x) => (
-            <div key={x.k} role="button" tabIndex={0} data-opt={x.k} aria-pressed={!!x.on} onClick={x.go} style={{ position: "relative", minWidth: 0, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: "7px 11px 8px", borderRadius: 10, border: `2px solid ${x.on ? "#ffd34d" : "#3f4f86"}`, background: x.on ? "linear-gradient(180deg,#2c3c74,#1c2850)" : "linear-gradient(180deg,#18223f,#10182f)", boxShadow: x.on ? "0 0 12px rgba(255,211,77,.35)" : "none", cursor: "pointer", touchAction: "pan-y" }}>
+            <div key={x.k} role="button" tabIndex={0} data-opt={x.k} aria-pressed={!!x.on} onClick={x.go} style={{ position: "relative", minWidth: 0, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: "7px 11px 8px", borderRadius: 10, border: `2px solid ${x.on ? "#ffd34d" : "#3f4f86"}`, background: x.on ? "linear-gradient(180deg,#2c3c74,#1c2850)" : "linear-gradient(180deg,#18223f,#10182f)", boxShadow: x.on ? "0 0 12px rgba(255,211,77,.35)" : "none", cursor: "pointer", touchAction: "pan-x pan-y" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 24, marginBottom: 3, fontSize: 13, fontWeight: 800, color: x.on ? "#ffd34d" : "#9fb0dc" }}>
                 <span style={{ flex: 1, minWidth: 0, ...(x.card ? { color: "#fff" } : {}) }}>{x.title}</span>
                 {x.mark}

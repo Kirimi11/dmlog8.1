@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, copyArt, CivDots, CIV_COLOR, kwMatches, palette, importRetry } from "./cards.jsx";
 import { deckHints } from "./deckTools.js";
+import { vw, vh } from "./rotate.js";
 import { cardZone, civsOf, firstMoveOdds, shuffle, turnOdds } from "./deckrules.js";
 import { keepFlush, keepSaved } from "./cpuKeep.js"; // CPU対戦の途中は端末に覚えてあるので、閉じる時に確かめない
 // 対戦の画面は大きいので、一人回し・対戦を開いた時だけ読む（初手ドロー・初動チェック・デッキ分析だけなら読まない）
@@ -346,9 +347,9 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   const main = rows.filter((x) => cardZone(x.c) === "main");
   const gr = rows.filter((x) => cardZone(x.c) === "gr");
   // 横向きのスマホなど高さが低い画面では、題名とタブを1行にまとめて盤面を広くする
-  const [short, setShort] = useState(() => typeof window !== "undefined" && window.innerHeight < 500 && window.innerWidth > window.innerHeight);
+  const [short, setShort] = useState(() => typeof window !== "undefined" && vh() < 500 && vw() > vh());
   useEffect(() => {
-    const f = () => setShort(window.innerHeight < 500 && window.innerWidth > window.innerHeight);
+    const f = () => setShort(vh() < 500 && vw() > vh());
     window.addEventListener("resize", f);
     return () => window.removeEventListener("resize", f);
   }, []);
@@ -371,7 +372,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column" }}>
       {/* 12-24：横向きのスマホで対戦している間は、この帯を隠して盤面を広くする（閉じるボタンは盤面の左上に出る） */}
-      <div style={{ display: short && vsOn && tab === "solo" ? "none" : "flex", alignItems: "center", gap: 8, padding: short ? "calc(env(safe-area-inset-top, 0px) + 2px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px))" : "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
+      <div style={{ display: short && vsOn && tab === "solo" ? "none" : "flex", alignItems: "center", gap: 8, padding: short ? "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 2px) max(12px, var(--sa-right, env(safe-area-inset-right, 0px))) 0 max(12px, var(--sa-left, env(safe-area-inset-left, 0px)))" : "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
         <b style={{ flex: short ? "0 1 auto" : 1, maxWidth: short ? "32%" : "none", fontSize: short ? 13.5 : 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${title}` : title}</b>
         {short && <div style={{ display: vsOn ? "none" : "flex", flex: 1, minWidth: 0 }}>{tabs}</div>}
         {short && vsOn && <span style={{ flex: 1 }} />}
@@ -384,7 +385,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
         {soloSeen && (
           <div style={{ display: tab === "solo" ? "contents" : "none" }}>
             <React.Suspense fallback={<div style={{ padding: "40px 16px", textAlign: "center", fontSize: 13, color: P.sub }}>対戦の画面を開いています…</div>}>
-              <Solo rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} onLeave={leaveAll} cpuStart={cpuStart} deckStyles={styles} />
+              <Solo shown={tab === "solo"} rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} onLeave={leaveAll} cpuStart={cpuStart} deckStyles={styles} />
             </React.Suspense>
           </div>
         )}
