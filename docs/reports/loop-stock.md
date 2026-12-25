@@ -1,4 +1,4 @@
-# 効果をためるループ（2026-12-25・枝 claude/loop-stock・未公開）
+# 効果をためるループ（2026-12-25・枝 claude/loop-stock・release-1225c で本番）
 
 枝は claude/choose-effect（62477ac）を取りこんだ上にある。公開の時は choose-effect といっしょに入れる。
 
