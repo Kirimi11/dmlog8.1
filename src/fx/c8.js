@@ -99,7 +99,7 @@ function extraC8(s, ctx) {
   // 「自分の墓地にあるコスト8以下の進化ではないクリーチャー1体とこのクリーチャーを入れ替えてもよい」（「忍」の鬼 ジライヤ齋）
   if ((m = s.match(/^自分の墓地にあるコスト(\d+)以下の進化ではないクリーチャー1体とこのクリーチャーを入れ替えてもよい$/)))
     return [
-      { k: "pick", from: "grave", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", max: +m[1], noEvo: true }, cond: `入れ替える墓地のコスト${m[1]}以下の進化ではないクリーチャー` },
+      { k: "pick", swapSrc: "grave", from: "grave", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", max: +m[1], noEvo: true }, cond: `入れ替える墓地のコスト${m[1]}以下の進化ではないクリーチャー` },
       { k: "fxc8", op: "swapatk", ifPrev: true, text: "このクリーチャーを墓地に置く（入れ替わったクリーチャーが攻撃を続ける）" },
     ];
   // 「他のコスト5以下のクリーチャーを1体選ぶ」（ゼーロJr.＆ゲンムエンペラー）：続く「そのクリーチャーの〜」の対象
@@ -283,6 +283,7 @@ export function fxc8Run(x, api) {
       if (id == null || !s0.z.battle.includes(x.src)) return [];
       api.change(`入れ替え：${nm(s0, x.src)}を墓地へ置き、${nm(s0, id)}と入れ替える`, (s) => {
         const tp = !!s.cards[x.src].tap, at = s.atk && s.atk.id === x.src;
+        s.swOut = x.src;
         api.place(s, x.src, "grave");
         s.cards[id] = { ...s.cards[id], tap: tp };
         if (at) s.atk = atkAfterSwap(s.atk, id, { jsw: 1 });

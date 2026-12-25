@@ -832,7 +832,7 @@ export function zoneUseS1(card) {
       f,
       spell: verb === "唱え",
       any: verb === "実行",
-      once: !when ? null : /各ターン/.test(when) ? "each" : /度/.test(when) ? "mine" : null,
+      once: when && /各ターン/.test(when) ? "each" : (when && /度/.test(when)) || /[1一](?:体|枚|つ)、?自分の(?:マナゾーン|墓地)(?:または(?:マナゾーン|墓地))?から/.test(l) ? "mine" : null, // 「1体、〜から召喚してもよい」は1ターンに1体だけ（Q&A 43467・ユーザーの決まり 12-24）
       myTurn: !!when && /自分のターン/.test(when),
       entryTurn: !!when && /出たターンの間/.test(when),
       cond: c1 || c2 || "",
