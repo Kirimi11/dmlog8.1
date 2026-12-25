@@ -2,6 +2,7 @@
 // カードを押すと、まず大きく見えて文が読める。動かす時は「まとめて動かす」から（前からある一覧が開く）。中身は zoneView.js が決める
 import { vw } from "./rotate.js";
 import React, { useLayoutEffect, useRef, useState } from "react";
+import KwText from "./KwText.jsx";
 import { CardImage } from "./cards.jsx";
 
 const fit = (n, W, H, max) => { for (let w = max; w > 62; w -= 4) if (Math.ceil(n / Math.max(1, Math.floor((W + 10) / (w + 10)))) * (Math.round(w * 1.4) + 12) <= H) return w; return 62; };
@@ -47,7 +48,7 @@ export default function ZoneView({ side, zone, tabs, items, hasOpp, tall, back, 
               <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", fontSize: 13, lineHeight: 1.5 }}>
                 <button aria-label="カードを閉じる" data-zvback="1" onClick={() => onSel(null)} style={{ ...btn, float: "right", width: 42, padding: 0, margin: "0 0 4px 6px" }}>×</button>
                 <b style={{ display: "block", fontSize: 15, lineHeight: 1.3 }}>{x.n || "裏向きのカード"}</b>
-                {inf ? <><div style={{ fontSize: 11.5, color: "#b9c6ea", margin: "2px 0 4px" }}>{inf.sub}</div><div style={{ whiteSpace: "pre-wrap" }}>{inf.text}</div></> : <div style={{ color: "#b9c6ea" }}>中身は見られません</div>}
+                {inf ? <><div style={{ fontSize: 11.5, color: "#b9c6ea", margin: "2px 0 4px" }}>{inf.sub}</div><KwText text={inf.text} /></> : <div style={{ color: "#b9c6ea" }}>中身は見られません</div>}
               </div>
             </div>
             {extra && <div style={{ flexShrink: 0, maxHeight: "50%", overflowY: "auto" }}>{extra(x)}</div>}

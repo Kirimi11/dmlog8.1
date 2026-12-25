@@ -2,6 +2,7 @@
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import { otherFaceFC, faceCardFC } from "./fx/face.js";
+import KwText from "./KwText.jsx";
 import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
@@ -967,7 +968,7 @@ export function CardImage({ card, name, width = 60, onClick, style, img, wide, b
 
 // 画像を大きく表示
 // 効果文のうち日本語の部分だけ（Wiki の文には英語版の文が後ろに付いていることがある）
-function jaText(e) {
+export function jaText(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(l));
   return (i < 0 ? ls : ls.slice(0, i)).join("\n").trim();
@@ -1001,7 +1002,7 @@ export function CardZoom({ card, name, onClose, footer, img }) {
               f.e ? (
                 <div key={i} style={{ background: "rgba(255,255,255,.1)", borderRadius: 6, padding: "6px 10px", marginTop: i ? 6 : 0, whiteSpace: "pre-wrap" }}>
                   {faces.length > 1 && <div style={{ fontWeight: 700, marginBottom: 2 }}>{f.n}</div>}
-                  {jaText(f.e)}
+                  <KwText text={jaText(f.e)} />
                 </div>
               ) : null
             )}
