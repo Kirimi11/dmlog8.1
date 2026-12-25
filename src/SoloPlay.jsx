@@ -8205,8 +8205,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 同時にシールドから手札に加わったカード（S・バックを持つカードが一緒に加わったときは、そのS・バックは使えない。サバキZは使える：112.3b・112.3d）
   const sbGrpRef = useRef(new Map());
   const sbackCards = (s0, broken) => {
+    if (!s0.z.hand.includes(broken)) return []; // Q&A 37420：同じカードをS・トリガーで使った（もう手札にない）なら、S・バックのために捨てられない
     const grp = sbGrpRef.current.get(broken) || [];
-    return s0.z.hand.filter((h) => h !== broken && altAbilities(s0.cards[h].c).some((a) => a.k === "sback" && (a.sabaki || !grp.includes(h)) && (!a.oppCr || ((vs && oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && o.n && !o.nc).length >= a.oppCr) /* 538 */ && (!a.superMana || (s0.z.mana.length >= a.superMana && ((cv) => ["光", "水", "闇", "火", "自然"].every((x) => cv.includes(x)))(s0.z.mana.flatMap((x) => (s0.cards[x] && s0.cards[x].c ? civsOf(s0.cards[x].c) : []))))) /* 続き20：スーパー・S・バック（多色マナ武装5） */ && (a.f.loose || matchCond(a.f, s0.cards[broken].c, "shield"))));
+    // Q&A 37230：場のカードが手札に与えるS・バック（龍素記号 Sb リュウイーソウ「手札の呪文すべてにS・バック−同文明」。ツインパクトは handGrantRulesP1）
+    const giv = (re) => s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && re.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
+    const gSame = giv(/自分の手札にある呪文はすべて「S・バック.同文明」を得る/), bc = s0.cards[broken].c, bCiv = gSame ? civsOf(bc).filter((v) => v !== "無色") : [];
+    const given = (h) => { const c = s0.cards[h].c, sp = spellFaceOf(c) || (isSpell(c) ? c : null); return !grp.includes(h) && gSame && sp && ((sp.c && sp.c.length ? sp.c : c.c) || []).some((v) => bCiv.includes(v)); };
+    return s0.z.hand.filter((h) => h !== broken && (given(h) || altAbilities(s0.cards[h].c).some((a) => a.k === "sback" && (a.sabaki || !grp.includes(h)) && (!a.oppCr || ((vs && oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && o.n && !o.nc).length >= a.oppCr) /* 538 */ && (!a.superMana || (s0.z.mana.length >= a.superMana && ((cv) => ["光", "水", "闇", "火", "自然"].every((x) => cv.includes(x)))(s0.z.mana.flatMap((x) => (s0.cards[x] && s0.cards[x].c ? civsOf(s0.cards[x].c) : []))))) /* 続き20：スーパー・S・バック（多色マナ武装5） */ && (a.f.loose || matchCond(a.f, s0.cards[broken].c, "shield")))));
   };
 
   // ---------- 攻撃・ブロック ----------
