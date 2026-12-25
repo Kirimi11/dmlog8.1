@@ -6,6 +6,81 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { rectIn } from "./rotate.js";
 import { offMat, offCrop } from "./officialMats.js";
 
+// ---- 選べる柄と、自分の画像のしまい場所 ----
+// 自分の画像は端末の中（IndexedDB）にだけ保存する
+export const MATS = [
+  { id: "none", label: "なし" },
+  { id: "felt", label: "緑のフェルト", bg: "radial-gradient(ellipse at 50% 40%, #2f6b4a 0%, #1d4532 70%, #14301f 100%)" },
+  { id: "navy", label: "紺", bg: "radial-gradient(ellipse at 50% 30%, #2b3f6b 0%, #18233f 75%, #0f1629 100%)" },
+  { id: "wine", label: "ワイン", bg: "radial-gradient(ellipse at 50% 35%, #6b2b36 0%, #431820 75%, #2a0f14 100%)" },
+  { id: "grid", label: "方眼", bg: "repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 1px, transparent 1px 28px), linear-gradient(160deg, #3a3f47, #1f2328)" },
+  { id: "sand", label: "砂色", bg: "radial-gradient(ellipse at 50% 30%, #e9dcc0 0%, #cdb990 80%, #b9a477 100%)" },
+  { id: "img", label: "自分の画像" },
+];
+const matDb = () =>
+  new Promise((ok, ng) => {
+    const r = indexedDB.open("dmlog_playmat", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("img");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => ng(r.error);
+  });
+export async function matLoad() {
+  const db = await matDb();
+  return new Promise((ok) => {
+    const q = db.transaction("img").objectStore("img").get("mat");
+    q.onsuccess = () => ok(q.result || null);
+    q.onerror = () => ok(null);
+  });
+}
+export async function matSave(data) {
+  const db = await matDb();
+  return new Promise((ok, ng) => {
+    const t = db.transaction("img", "readwrite");
+    if (data) t.objectStore("img").put(data, "mat");
+    else t.objectStore("img").delete("mat");
+    t.oncomplete = () => ok();
+    t.onerror = () => ng(t.error);
+  });
+}
+// 選んだ画像を長い辺 1600px までに縮めて JPEG にする
+export function matShrink(file) {
+  return new Promise((ok, ng) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.width, im.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(im.width * k);
+      cv.height = Math.round(im.height * k);
+      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      ok(cv.toDataURL("image/jpeg", 0.85));
+    };
+    im.onerror = () => {
+      URL.revokeObjectURL(url);
+      ng(new Error("画像を読めませんでした"));
+    };
+    im.src = url;
+  });
+}
+
+// 四隅が白い画像（角の丸いマットの写真・まわりが白い写真）の、絵の所 [左, 上, 幅, 高さ]。白くなければ null。px：RGBA の並び
+// 内側へ少し寄せれば四隅が白くなくなる時だけ切る。絵そのものが白い時（寄せても白いまま）は切らない
+export function cutWhite(px, w, h) {
+  const W = (x, y) => { const i = (y * w + x) * 4; return Math.min(px[i], px[i + 1], px[i + 2]) >= 236; };
+  if (![[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].every(([x, y]) => W(x, y))) return null;
+  let x0 = 0, y0 = 0, x1 = w - 1, y1 = h - 1;
+  const col = (x) => { let n = 0; for (let y = y0; y <= y1; y++) n += W(x, y); return n >= (y1 - y0 + 1) * 0.985; }, row = (y) => { let n = 0; for (let x = x0; x <= x1; x++) n += W(x, y); return n >= (x1 - x0 + 1) * 0.985; };
+  const mx = Math.floor(w * 0.2), my = Math.floor(h * 0.2);
+  while (x0 < mx && col(x0)) x0++; while (w - 1 - x1 < mx && col(x1)) x1--; // まわりの余白
+  while (y0 < my && row(y0)) y0++; while (h - 1 - y1 < my && row(y1)) y1--;
+  if (x0 >= mx || w - 1 - x1 >= mx || y0 >= my || h - 1 - y1 >= my) return null;
+  const lim = Math.ceil(Math.min(w, h) * 0.07); let k = 0; // 角の丸み
+  while (k <= lim && [[x0 + k, y0 + k], [x1 - k, y0 + k], [x0 + k, y1 - k], [x1 - k, y1 - k]].some(([x, y]) => W(x, y))) k++;
+  if (k > lim) return null;
+  k += 2; // にじみの分
+  return [(x0 + k) / w, (y0 + k) / h, (x1 - x0 + 1 - 2 * k) / w, (y1 - y0 + 1 - 2 * k) / h];
+}
 // 範囲 W×H の中の絵の大きさ。全体が見える大きさの1.2倍まで（はみ出す分は端から約8%ずつ）。ゆがめない
 export const matFit = (iw, ih, W, H) => {
   const all = Math.min(W / iw, H / ih), k = Math.min(Math.max(W / iw, H / ih), all * 1.2);
@@ -17,6 +92,7 @@ const cover = (g, im, W, H) => { const k = Math.max(W / im.width, H / im.height)
 // 範囲ぴったりの絵を1枚描いて、blob の住所を返す
 async function paint(src, W, H, flip, crop) {
   let im = await loadImg(src);
+  if (crop === "auto") { const k = Math.min(1, 480 / Math.max(im.width, im.height)), [c0, g0] = canvas(im.width * k, im.height * k); g0.drawImage(im, 0, 0, c0.width, c0.height); crop = cutWhite(g0.getImageData(0, 0, c0.width, c0.height).data, c0.width, c0.height); }
   if (crop) { const [c0, g0] = canvas(im.width * crop[2], im.height * crop[3]); g0.drawImage(im, -im.width * crop[0], -im.height * crop[1]); im = c0; } // 公式の写真は、マットの絵の所だけ
   const q = Math.min(2, window.devicePixelRatio || 1, 1800 / Math.max(W, H)), w = W * q, h = H * q;
   const [c, g] = canvas(w, h);
@@ -62,7 +138,7 @@ export function usePlaymats({ root, list, id, img, vs, off, showOpp, oppMt, foot
   const [z, setZ] = useState({ y: 0, w: 0, h: 0 });
   const real = !!vs && !off && !/^cpu-/.test(String(vs.room)); // 人どうしの対戦だけ
   const look = (k) => { const d = list.find((m) => m.id === k && m.bg), o = d ? null : offMat(k); return { def: d, src: o ? o.src : null, crop: o ? offCrop(o) : null }; }; // 知っている番号だけ
-  const M = id === "img" ? { src: img } : look(id), O = real && showOpp && typeof oppMt === "string" ? look(oppMt) : {};
+  const M = id === "img" ? { src: img, crop: "auto" } : look(id), O = real && showOpp && typeof oppMt === "string" ? look(oppMt) : {};
   const mt = real && id !== "img" && (M.def || M.src) ? id : "";
   // ---- 範囲 ----
   const any = !!(M.def || M.src || O.def || O.src);

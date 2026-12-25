@@ -77,8 +77,7 @@ import { mark, markBg, KW_ABBR } from "./markDefs.js"; // 12-24：印の色・�
 import { TurnLines, TurnPanel } from "./TurnCount.jsx";
 import { turnNeeds, tallyOf, castAdd, useAdd, castNow, usedOf } from "./turnCount.js"; // 12-25：このターンの回数
 import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク解説 // 12-24：混み合ったカードの印
-import { usePlaymats } from "./playmat.js";
-import { offMat, offMatList } from "./officialMats.js";
+import { usePlaymats, MATS, matLoad } from "./playmat.js"; // 選ぶ所は「デッキ」のタブ（src/MatSettings.jsx）
 import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldView, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
 import { fitRows, rowWidth, zoneH as bzH, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
 import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
@@ -866,63 +865,6 @@ function Sheet({ onClose, children, P, z = 30, max = "calc(var(--vh, 1vh) * 80)"
   );
 }
 
-// プレイマット：一人回し・対戦の画面だけの背景。自分の画像は端末の中（IndexedDB）にだけ保存する
-const MATS = [
-  { id: "none", label: "なし" },
-  { id: "felt", label: "緑のフェルト", bg: "radial-gradient(ellipse at 50% 40%, #2f6b4a 0%, #1d4532 70%, #14301f 100%)" },
-  { id: "navy", label: "紺", bg: "radial-gradient(ellipse at 50% 30%, #2b3f6b 0%, #18233f 75%, #0f1629 100%)" },
-  { id: "wine", label: "ワイン", bg: "radial-gradient(ellipse at 50% 35%, #6b2b36 0%, #431820 75%, #2a0f14 100%)" },
-  { id: "grid", label: "方眼", bg: "repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 1px, transparent 1px 28px), linear-gradient(160deg, #3a3f47, #1f2328)" },
-  { id: "sand", label: "砂色", bg: "radial-gradient(ellipse at 50% 30%, #e9dcc0 0%, #cdb990 80%, #b9a477 100%)" },
-  { id: "img", label: "自分の画像" },
-];
-const matDb = () =>
-  new Promise((ok, ng) => {
-    const r = indexedDB.open("dmlog_playmat", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("img");
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => ng(r.error);
-  });
-async function matLoad() {
-  const db = await matDb();
-  return new Promise((ok) => {
-    const q = db.transaction("img").objectStore("img").get("mat");
-    q.onsuccess = () => ok(q.result || null);
-    q.onerror = () => ok(null);
-  });
-}
-async function matSave(data) {
-  const db = await matDb();
-  return new Promise((ok, ng) => {
-    const t = db.transaction("img", "readwrite");
-    if (data) t.objectStore("img").put(data, "mat");
-    else t.objectStore("img").delete("mat");
-    t.oncomplete = () => ok();
-    t.onerror = () => ng(t.error);
-  });
-}
-// 選んだ画像を長い辺 1600px までに縮めて JPEG にする
-function matShrink(file) {
-  return new Promise((ok, ng) => {
-    const url = URL.createObjectURL(file);
-    const im = new Image();
-    im.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(im.width, im.height));
-      const cv = document.createElement("canvas");
-      cv.width = Math.round(im.width * k);
-      cv.height = Math.round(im.height * k);
-      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(url);
-      ok(cv.toDataURL("image/jpeg", 0.85));
-    };
-    im.onerror = () => {
-      URL.revokeObjectURL(url);
-      ng(new Error("画像を読めませんでした"));
-    };
-    im.src = url;
-  });
-}
-
 // 対戦：相手に送る「見えている盤面」。手札・山札の中身は送らない（枚数だけ）
 // 履歴の説明は、山札・シールドなど見えないところから手札に入れたカードの名前を伏せる
 // エスケープ・シールド・セイバーを持つか（効果文の行頭にあるキーワード）
@@ -1563,7 +1505,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [deckPick, setDeckPick] = useState(false, NK); // 待合画面でデッキを選び直している
   const [copied, setCopied] = useState(false, NK);
   const [matImg, setMatImg] = useState(null, NK); // 自分のプレイマット画像（data URL）
-  const [matErr, setMatErr] = useState("", NK);
   const [matMt, setMatMt] = useState("", NK); // 相手に見せるマットの番号（柄の名前か、公式のマットの番号。自分の画像の時は空）
   useEffect(() => {
     let alive = true;
@@ -27243,8 +27184,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const go = (f) => () => (setShowSet(false), f());
             const row = (id, label, help, first) => ({ P, id, label, help, first, open: setHelp === id, onHelp: () => setSetHelp(setHelp === id ? "" : id) });
             const sw = (k) => ({ on: !!opt[k], onToggle: () => saveOpt({ ...opt, [k]: !opt[k] }) });
-            const matNow = MATS.find((m) => m.id === opt.mat) || offMat(opt.mat) || MATS[0], my = !(vs && vsTurn !== "me");
-            const matSw = (m, w, h) => <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: w, height: h, borderRadius: 6, border: `1px solid ${P.line}`, boxSizing: "border-box", background: m.id === "img" ? (matImg ? `url("${matImg}") center / cover` : P.card) : m.thumb ? `url("${m.thumb}") center / cover` : m.bg || P.card, color: P.sub, fontSize: 14 }}>{m.id === "none" ? "－" : m.id === "img" && !matImg ? "＋" : ""}</span>;
+            const my = !(vs && vsTurn !== "me");
             const tools = (
               <MenuSec P={P} title="道具">
                 <MenuGrid>
@@ -27277,83 +27217,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <SetRow {...row("simple", "シンプル表示", "バトルゾーンと手札を大きくし、マナ・墓地・山札は数だけにします（タップで中身を見られます）。", true)} {...sw("simple")} />
                     <SetRow {...row("lap", "手札を重ねて1列にする", "")} {...sw("overlap")} />
                     <SetRow {...row("fxd", "待機中の効果をくわしく", "オフにすると、待機中の効果をカード名だけの1行で並べます。")} {...sw("fxDetail")} />
-                  </MenuList>
-                </MenuSec>
-                <MenuSec P={P} title="見た目">
-                  <MenuList P={P}>
-                    <SetRow {...row("mat", "プレイマット", "", true)} onToggle={undefined} right={
-                      <button data-matopen="1" aria-expanded={/^mat/.test(setHelp)} onClick={() => setSetHelp(/^mat/.test(setHelp) ? "" : "mat")} style={{ display: "flex", alignItems: "center", gap: 7, minHeight: 44, padding: 0, border: "none", background: "none", color: P.text, fontSize: 12.5, fontFamily: "inherit", cursor: "pointer" }}>
-                        {matSw(matNow, 34, 24)}{matNow.label}<span style={{ color: P.sub }}>{/^mat/.test(setHelp) ? "▲" : "▼"}</span>
-                      </button>
-                    } open={false} />
-                    {/^mat/.test(setHelp) && (
-                      <div style={{ padding: "2px 12px 12px" }}>
-                        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4 }}>
-                          {MATS.map((m) => (
-                            <button key={m.id} onClick={() => saveOpt({ ...opt, mat: m.id })} aria-label={`プレイマット：${m.label}`} style={{ flexShrink: 0, padding: 3, border: `2px solid ${opt.mat === m.id ? P.accent : "transparent"}`, borderRadius: 9, background: "none", cursor: "pointer" }}>{matSw(m, 42, 30)}</button>
-                          ))}
-                        </div>
-                        {offMatList.length > 0 && <>
-                          <div style={{ fontSize: 11, color: P.sub, margin: "8px 0 5px" }}>公式のラバーマット（対戦の相手にも見えます）</div>
-                          <div data-offmats={offMatList.length} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(92px, 1fr))", gap: 6 }}>
-                            {offMatList.map((m) => (
-                              <button key={m.id} data-offmat={m.id} aria-pressed={opt.mat === m.id} onClick={() => saveOpt({ ...opt, mat: m.id })} aria-label={`プレイマット：${m.label}`} style={{ padding: 3, border: `2px solid ${opt.mat === m.id ? P.accent : "transparent"}`, borderRadius: 9, background: "none", color: P.text, fontFamily: "inherit", cursor: "pointer" }}>
-                                {matSw(m, "100%", 52)}
-                                <span style={{ display: "block", marginTop: 2, fontSize: 9.5, lineHeight: 1.3, height: 25, overflow: "hidden" }}>{m.label}</span>
-                              </button>
-                            ))}
-                          </div>
-                        </>}
-                        {opt.mat === "img" && (
-                          <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
-                            <label style={sbtn(true, { cursor: "pointer" })}>
-                              {matImg ? "画像を変える" : "画像を選ぶ"}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                style={{ display: "none" }}
-                                onChange={async (e) => {
-                                  const f = e.target.files && e.target.files[0];
-                                  e.target.value = "";
-                                  if (!f) return;
-                                  setMatErr("");
-                                  try {
-                                    const d = await matShrink(f);
-                                    await matSave(d);
-                                    setMatImg(d);
-                                  } catch (err) {
-                                    setMatErr(err.message || "保存できませんでした");
-                                  }
-                                }}
-                              />
-                            </label>
-                            {matImg && (
-                              <button
-                                onClick={() => {
-                                  matSave(null).catch(() => {});
-                                  setMatImg(null);
-                                }}
-                                style={sbtn(false)}
-                              >
-                                画像を消す
-                              </button>
-                            )}
-                            <span style={{ fontSize: 11, color: P.sub, flexBasis: "100%" }}>自分の画面にだけ出ます（相手には見えません）。</span>
-                            {matErr && <span style={{ fontSize: 11.5, color: P.accent }}>{matErr}</span>}
-                          </div>
-                        )}
-                        <div style={{ marginTop: 8 }}>
-                          <SetRow {...row("matOpp", "相手のマットを表示", "人どうしの対戦で、相手が選んだプレイマットを相手の側に出します。", true)} {...sw("matOpp")} />
-                        </div>
-                        {opt.mat !== "none" && (
-                          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, marginTop: 8 }}>
-                            <span style={{ whiteSpace: "nowrap" }}>マットを薄く</span>
-                            <input type="range" min={0} max={90} step={5} value={opt.matVeil ?? 45} onChange={(e) => saveOpt({ ...opt, matVeil: +e.target.value })} style={{ flex: 1 }} />
-                            <span style={{ width: 34, textAlign: "right", color: P.sub }}>{opt.matVeil ?? 45}%</span>
-                          </label>
-                        )}
-                      </div>
-                    )}
                   </MenuList>
                 </MenuSec>
                 <MenuSec P={P} title="使い方">

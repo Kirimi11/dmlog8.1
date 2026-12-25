@@ -1,7 +1,7 @@
 # 公式サイトの「カード周辺商品」から、ラバーマット・プレイマットの番号と名前を拾い、src/officialMats.js に貼る形で出す
 # 使い方: python3 tools/carddata/mats.py            （公式サイトを1ページずつ、1秒あけて読む）
 #         python3 tools/carddata/mats.py 保存した1.html 2.html …  （保存したページから）
-# 新しい物は、公式の大きい絵（…/img/product/protect/番号_o.jpg）を開き、余白・宣伝の文字・影がないかを見てから足す（あれば officialMats.js の CROP_BY に絵の所を書く）
+# 新しい物は、公式の大きい絵（…/img/product/protect/番号_o.jpg）を開き、余白・宣伝の文字・影と、四隅の白い角を見てから足す。最後の2つの数は端から切る割合 [左右, 上下]（角が白くなければ 0）
 import html, re, sys, time, urllib.error, urllib.request
 
 UA = "Mozilla/5.0 (compatible; personal-card-list/1.0)"
@@ -38,5 +38,5 @@ if __name__ == "__main__":
                 break
             time.sleep(1)
     for n in sorted(got, reverse=True):
-        print(f'  [{n}, "{got[n]}"],')
+        print(f'  [{n}, "{got[n]}", [0.012, 0.016]],')
     print(f"{len(got)}枚", file=sys.stderr)
