@@ -734,3 +734,11 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     </div>
   );
 }
+
+// メニューのボタンに付ける点（12-25）：CPUからの質問で、まだ答えていないものがある時だけ
+export function CpuChatDot() {
+  const items = useCpuChat();
+  const P = palette();
+  const n = items.filter((x) => !x.a && !x.skip).length;
+  return n > 0 ? <span data-chatdot={n} title={`CPUの質問${n}件`} style={{ position: "absolute", right: -5, top: -5, minWidth: 16, height: 16, borderRadius: 8, background: P.accent, color: "#fff", fontSize: 10.5, lineHeight: "16px", textAlign: "center", padding: "0 3px", boxSizing: "border-box" }}>{n}</span> : null;
+}

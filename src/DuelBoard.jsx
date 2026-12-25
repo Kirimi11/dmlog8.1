@@ -209,3 +209,72 @@ export function OptTray({ items, src, title, note, count, left, right, extra, fo
     </div>
   );
 }
+
+// シールドの状態を見る画面（12-25）：見るだけ。上に選んだ側のシールドを大きく並べ、押した1つの中身（重なりを上から順・城・印）を出す
+// sides：[{ k, l（見出し）, list（shieldView.js の形）, rules: [{ n, t }] }]、at：いま見ている [側, 番号]、info(カード) → { sub, text }、act：{ l, go }（自分のシールドだけ）
+export function ShieldView({ sides, at, setAt, tall, back, exCol, info, onZoom, onClose, act, style }) {
+  const S = sides.find((x) => x.k === at[0]) || sides[0], i = Math.min(at[1], S.list.length - 1), x = S.list[i], row = useRef(null), [W, setW] = useState(400);
+  useLayoutEffect(() => { const e = row.current; if (e && Math.abs(e.clientWidth - W) > 1) setW(e.clientWidth); });
+  const n = S.list.length, w = Math.max(38, Math.min(tall ? 66 : 74, Math.floor((W - 20) / Math.max(1, n)) - 12)), h = Math.round(w * 1.4);
+  const tags = (x) => [x.stack[0].n ? ["表向き", "#b8860b"] : ["裏向き", "#46558a"], ...(x.stack.length > 1 ? [[`${x.stack.length}枚重なり`, markBg("shpile")]] : []), ...(x.castles.length ? [["城", markBg("shcas")]] : []), ...(x.ex != null ? [["EXライフ", exCol(x.exk)]] : []), ...(x.added ? [["追加", markBg("shadd")]] : []), ...(x.seen ? [["見た", markBg("shsaw")]] : [])];
+  const chip = ([t, bg]) => <span key={t} style={{ padding: "0 6px", borderRadius: 7, background: bg, color: "#fff", fontSize: 10.5, fontWeight: 800, lineHeight: "17px", whiteSpace: "nowrap" }}>{t}</span>;
+  const line = (k, c, head, d) => (
+    <div key={k} data-shline={k} style={{ display: "flex", gap: 10, padding: "7px 0", borderTop: "1px solid #26335f" }}>
+      <span style={{ flexShrink: 0, cursor: c.n ? "pointer" : "default" }} onClick={c.n ? () => onZoom({ c: c.c, n: c.n, img: c.art }) : undefined}>{c.n ? <CardImage card={c.c} name={c.n} img={c.art} width={52} /> : back(52)}</span>
+      <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.45 }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, color: "#9fb0dc" }}>{head}</div>
+        <b style={{ fontSize: 14 }}>{c.n || "裏向きのカード"}</b>
+        {c.n ? <><div style={{ fontSize: 11.5, color: "#b9c6ea" }}>{info(c.c).sub}</div><div style={{ whiteSpace: "pre-wrap" }}>{info(c.c).text}</div></> : <div style={{ color: "#b9c6ea" }}>{d || "中身は見られません"}</div>}
+      </div>
+    </div>
+  );
+  return (
+    <div data-shview={S.k} style={{ position: "fixed", inset: 0, zIndex: 40, display: "flex", flexDirection: "column", gap: 6, boxSizing: "border-box", background: "rgba(6,9,20,.97)", color: "#fff", ...style }}>
+      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8, padding: "0 6px" }}>
+        {sides.map((s) => <button key={s.k} data-shside={s.k} onClick={() => setAt([s.k, 0])} style={{ minHeight: 40, padding: "4px 12px", borderRadius: 9, border: `1.5px solid ${s === S ? "#ffd34d" : "#46558a"}`, background: s === S ? "#26345f" : "transparent", color: s === S ? "#ffd34d" : "#cfd8f5", fontSize: 13, fontWeight: 800, fontFamily: "inherit", whiteSpace: "nowrap", cursor: "pointer" }}>{s.l} {s.list.length}</button>)}
+        <span style={{ flex: 1 }} />
+        <button data-shclose="1" onClick={onClose} style={{ minHeight: 40, padding: "4px 16px", borderRadius: 9, border: "1px solid #6d7ba6", background: "rgba(18,24,44,.96)", color: "#fff", fontSize: 13, fontWeight: 800, fontFamily: "inherit", cursor: "pointer" }}>閉じる</button>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: tall ? "column" : "row", gap: 8 }}>
+        <div ref={row} style={{ ...(tall ? { flexShrink: 0, maxHeight: "44%" } : { width: "46%" }), overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", padding: "6px 10px" }}>
+          {!n && <div style={{ textAlign: "center", color: "#b9c6ea", fontSize: 13, padding: 20 }}>シールドはありません</div>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 12px", justifyContent: "center", alignItems: "flex-start" }}>
+            {S.list.map((y, j) => {
+              const d = Math.min(3, y.stack.length - 1);
+              return (
+                <button key={j} data-shone={j} aria-pressed={j === i} aria-label={`左から${j + 1}つ目のシールド`} onClick={() => setAt([S.k, j])} style={{ width: w, padding: 0, border: "none", background: "transparent", color: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
+                  <span style={{ position: "relative", display: "block", width: w, height: h + d * 5, borderRadius: 5, outline: j === i ? "3px solid #ffd34d" : y.ex != null ? `2px solid ${exCol(y.exk)}` : "none", outlineOffset: 2 }}>
+                    {y.stack.slice(0, d + 1).map((c, z) => ({ c, z })).reverse().map(({ c, z }) => <span key={z} style={{ position: "absolute", left: 0, top: z * 5, display: "block", borderRadius: 5, boxShadow: z ? "none" : "0 1px 5px rgba(0,0,0,.6)", filter: z ? "brightness(.7)" : "none" }}>{c.n ? <CardImage card={c.c} name={c.n} img={c.art} width={w} /> : back(w)}</span>)}
+                  </span>
+                  <b style={{ display: "block", marginTop: 5, fontSize: 13, color: j === i ? "#ffd34d" : "#cfd8f5" }}>{j + 1}</b>
+                  <span style={{ display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", marginTop: 1 }}>{tags(y).slice(1).map(chip)}</span>
+                </button>
+              );
+            })}
+          </div>
+          {S.rules.length > 0 && (
+            <div data-shrules="1" style={{ marginTop: 12, padding: "7px 10px", borderRadius: 9, border: "1px solid #3f4f86", background: "#121b35", fontSize: 12.5, lineHeight: 1.45 }}>
+              <b style={{ color: "#ffd34d" }}>このシールドゾーンにかかっている効果</b>
+              {S.rules.map((r, j) => <div key={j} style={{ marginTop: 3 }}>{r.n ? <b>《{r.n}》</b> : null}{r.t}</div>)}
+            </div>
+          )}
+        </div>
+        <div data-shdetail="1" style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", margin: "0 6px", padding: "8px 12px", borderRadius: 10, background: "#0f1730", border: "1px solid #33416e" }}>
+          {x && <>
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 5, paddingBottom: 7 }}>
+              <b style={{ fontSize: 15, color: "#ffd34d", marginRight: 4 }}>左から{i + 1}つ目</b>
+              {tags(x).map(chip)}
+              <span style={{ flex: 1 }} />
+              {S.k === "me" && act && <button data-shact="1" onClick={() => act.go(x.id)} style={{ minHeight: 34, padding: "2px 10px", borderRadius: 8, border: "1px solid #46558a", background: "transparent", color: "#cfd8f5", fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>{act.l}</button>}
+            </div>
+            {x.ex != null && <div style={{ fontSize: 13, paddingBottom: 6 }}>{x.ex ? `《${x.ex}》` : "クリーチャー"}のEXライフのシールドです。</div>}
+            {x.seen && <div style={{ fontSize: 13, paddingBottom: 6 }}>効果で一度中身を見たシールドです。</div>}
+            {x.added && <div style={{ fontSize: 13, paddingBottom: 6 }}>ゲームの途中で増えたシールドです。</div>}
+            {x.castles.map((c, j) => line(`c${j}`, c, "このシールドに付いている城"))}
+            {x.stack.map((c, j) => line(`s${j}`, c, x.stack.length < 2 ? "シールドのカード" : j === 0 ? "一番上" : j === x.stack.length - 1 ? `${j + 1}枚目（一番下）` : `${j + 1}枚目`))}
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}

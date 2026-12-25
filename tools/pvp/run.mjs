@@ -34,13 +34,16 @@ const see = (p) => p.g.evaluate(() => {
   return { me, opp, turn: (T.match(/(\d+)ターン目/) || [])[1] || "", mine: [...document.querySelectorAll("button")].some((b) => b.innerText.trim() === "ターン終了" && !b.disabled), end: ((r) => (!r ? "" : +r[1] ? "勝ち" : +r[2] ? "負け" : ""))(T.match(/この部屋の戦績\s*(\d+)勝(\d+)敗/)) };
 });
 const snapOf = (seat) => { for (const [k, v] of globalThis.__dmlogRooms) if (k.endsWith(":snap:" + seat)) { const s = JSON.parse(v), L = (x) => (Array.isArray(x) ? x.length : x); return { hand: L(s.hand), battle: L(s.battle), deck: L(s.deck), grave: L(s.grave), mana: L(s.mana), shield: L(s.shield) }; } return null; };
+// 12-25：相手に知らせる「今していること」の印（zoneView.js の DOING の物だけか）と、相手の画面に出た字
+const doing = new Set(), doSaid = new Set();
+const seeDoing = async (ps) => { for (const [k, v] of globalThis.__dmlogRooms) if (k.includes(":snap:")) { const d = JSON.parse(v).ds; if (d) doing.add(d); } for (const p of ps) (await p.g.evaluate(() => (document.body.innerText.match(/考え中|シールドを選んでいます|ブレイクされたシールドを見ています|攻撃のしかたを選んでいます|攻撃を受けるか選んでいます|効果を処理しています/g) || []))).forEach((t) => doSaid.add(t)); };
 const drag = async (p, i, z) => {
   const e = p.g.locator('[data-zone="hand"] [data-cid]'), n = await e.count(); if (!n) return;
   const a = await e.nth(i % n).boundingBox(), b = await p.g.locator(`[data-zone="${z}"]`).last().boundingBox(); if (!a || !b) return;
   await p.g.mouse.move(a.x + 12, a.y + 26); await p.g.mouse.down(); await p.g.mouse.move(a.x + 12, a.y + 4, { steps: 2 }); await p.g.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 }); await p.g.mouse.up(); await p.g.waitForTimeout(150);
 };
 // 自動の打ち手：マナを置く → 1枚使ってみる → 攻撃できるものは攻撃 → 番を終える。選ぶ画面は、選べる物があれば先に進む答え、なければ使わない
-const ANS = [/^対戦開始$/, /^確認した/, /^決定(?!（0)/, /^この効果を処理する/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/, /^次へ$/];
+const ANS = [/^対戦開始$/, /^確認した/, /^決定(?!（0)/, /^使う（[1-9]/, /^この効果を処理する/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/, /^次へ$/];
 const bot = async (p) => {
   const L = await btns(p), has = (re) => L.find((x) => re.test(x[1]));
   const seen = L.map((x) => x[1]).join("|"); p.same = seen === p.key ? p.same + 1 : 0; p.key = seen;
@@ -80,8 +83,10 @@ while (Date.now() - t0 < LIM) {
   if (!cut && Math.max(+va.turn, +vb.turn) >= 2) { cut = 1; S.net.down = Date.now() + 3000; }
   const tk = `${va.turn}/${vb.turn}/${va.mine}/${vb.mine}`; // 番が替わったら、打つ前に1回、枚数を照らし合わせる
   if (tk !== A.tk) { if (sig === A.chk || Date.now() - moved > 6000) A.tk = tk; } else await Promise.all([bot(A), bot(B)]);
+  await seeDoing([A, B]);
   await A.g.waitForTimeout(300);
 }
+ok([...doing].every((d) => ["shield", "brk", "atk", "def", "fx"].includes(d)) && doSaid.has("考え中"), `相手がしていることの字が出る（送った印：${[...doing].join("・") || "なし"}／出た字：${[...doSaid].join("・")}）`);
 if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await A.g.screenshot({ path: path.join(SHOT, "a.png") }); await B.g.screenshot({ path: path.join(SHOT, "b.png") }); }
 // 終わった対戦のリプレイ：対戦ルームから開き、最後の手まで進む
 const replay = async (p) => {
