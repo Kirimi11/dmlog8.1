@@ -6,7 +6,8 @@ import { newPair } from "../headless/match.mjs";
 import { ROOT } from "../headless/hooks.mjs";
 import { rng } from "../../src/headless/sim.js";
 for (const k of ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "VERCEL"]) delete process.env[k];
-export async function two(tag = "two") {
+// o.cpu：B の画面をCPUが動かす（CPU対戦）
+export async function two(tag = "two", o = {}) {
   const { default: room } = await import(`file://${path.join(ROOT, "api/room.js")}`);
   const P = await newPair(tag, { look: false }), C = P.C, sent = [], cut = { a: false, b: false };
   const seatOf = {};
@@ -64,7 +65,7 @@ export async function two(tag = "two") {
     const { default: Solo } = await import(`file://${ROOT}/src/SoloPlay.jsx?s=${tag}${k}`);
     s.w.document.body.kids = [];
     s.root = s.e.createRoot(s.w.document.body);
-    s.root.render(s.e.createElement(Solo, { rows: FILL.map((n) => ({ n, q: 8, c: card(k, n) })), onZoom() {}, vsAuto: T.solo ? undefined : "test-1234", deckName: k, deckId: k }));
+    s.root.render(s.e.createElement(Solo, { rows: FILL.map((n) => ({ n, q: 8, c: card(k, n) })), onZoom() {}, vsAuto: T.solo ? undefined : "test-1234", deckName: k, deckId: k, ...(o.cpu && k === "b" ? { cpu: "all", vsAuto: "cpu:test" } : o.cpu ? { vsAuto: "cpu:test" } : {}) }));
   };
   // A が先攻の対戦を始めて、A の2ターン目（自由に動ける所）まで進める
   T.start = async () => {
@@ -72,7 +73,7 @@ export async function two(tag = "two") {
     const R = Math.random; Math.random = () => 0.1; // 先攻は p1（A）
     await T.mount("a"); await T.run(3); await wait(); await T.run(2); await T.mount("b"); await T.run(3); await wait();
     T.A = side("a"); T.B = side("b");
-    for (const k of [T.A, T.B]) { await T.run(20, () => k.btn(/^対戦開始/)); k.click(/^対戦開始/); await T.run(1); }
+    for (const k of [T.A, T.B]) { await T.run(20, () => k.btn(/^対戦開始/)); if (!(o.cpu && k === T.B)) k.click(/^対戦開始/); await T.run(1); }
     const ok = await T.run(60, () => T.A.S().vsPhase === "game" && T.A.S().vsTurn === "me" && T.A.st().turn > 0 && /ターン終了/.test(T.A.txt()));
     Math.random = R;
     await T.run(4);

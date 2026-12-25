@@ -3,6 +3,8 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { CardImage, CIV_COLOR, useLandscape } from "./cards.jsx";
 import { markBg } from "./markDefs.js";
+import { rectIn } from "./rotate.js";
+import { fitOpt, textLen, OPT_GAP } from "./optFit.js";
 
 // カードの絵の所だけを、決めた大きさで見せる（表向きのシールド）
 export function ShieldArt({ card, name, img, w }) {
@@ -36,9 +38,9 @@ export function wholeHit(a, b) {
   return d[0] !== 0 && d.every((v) => v === d[0]);
 }
 // 攻撃の矢印：from・to は盤面の部品を探す字（または { x, y }）。動く盤面に合わせて測り直す。押す操作のじゃまはしない
-export function DuelArrow({ root, from, to, color = "#ff4d3d" }) {
+export function DuelArrow({ root, from, to, color = "#ff4d3d", z = 29 }) {
   const [p, setP] = useState(null), last = useRef("");
-  const at = (t) => { if (t && typeof t === "object") return t; const e = t && root.current && root.current.querySelector(t); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
+  const at = (t) => { if (t && typeof t === "object") return t; const e = t && root.current && root.current.querySelector(t); if (!e) return null; const r = rectIn(e.getBoundingClientRect()); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
   useLayoutEffect(() => {
     const f = () => { const a = at(from), b = at(to), k = a && b ? [a.x, a.y, b.x, b.y].map(Math.round).join() : ""; if (k !== last.current) { last.current = k; setP(k ? [a, b] : null); } };
     f();
@@ -51,7 +53,7 @@ export function DuelArrow({ root, from, to, color = "#ff4d3d" }) {
   if (len < 24) return null;
   const mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.12, my = (a.y + b.y) / 2 - (b.x - a.x) * 0.12, deg = (Math.atan2(b.y - my, b.x - mx) * 180) / Math.PI;
   return (
-    <svg data-atkarrow="1" aria-hidden="true" style={{ position: "fixed", left: 0, top: 0, width: "100vw", height: "100vh", zIndex: 29, pointerEvents: "none", overflow: "visible" }}>
+    <svg data-atkarrow="1" aria-hidden="true" style={{ position: "fixed", left: 0, top: 0, width: "calc(var(--vw, 1vw) * 100)", height: "calc(var(--vh, 1vh) * 100)", zIndex: z, pointerEvents: "none", overflow: "visible" }}>
       <path d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke="rgba(0,0,0,.55)" strokeWidth="11" strokeLinecap="round" />
       <path d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />
       <path className="dmFlow" d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke="#fff" strokeOpacity=".85" strokeWidth="2.5" strokeDasharray="3 13" strokeLinecap="round" />
@@ -111,7 +113,7 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
   const A = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
   const w = fitW((A.length || 1) + Math.ceil(A.filter((x) => x.tap).length * 0.45), W, sz[1] - (B.length ? 74 : 10)), wb = A.length ? 52 : fitW(B.length || 1, W, sz[1] - 40);
   const one = (x, w) => (
-    <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
+    <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-x pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
       <div data-tapped={x.tap ? 1 : undefined} style={x.tap ? { position: "absolute", left: Math.round(w * 0.2), top: 0, width: w, height: Math.round(w * 1.4), transform: "rotate(90deg)" } : undefined}>
       {x.face !== false && x.c ? <CardImage card={x.c} name={x.n} img={x.img} width={w} /> : back(w)}
       {(x.can || x.on) && <span style={{ position: "absolute", inset: 0, borderRadius: 5, pointerEvents: "none", ...glow[x.on ? "on" : "cand"] }} />}
@@ -149,3 +151,131 @@ export const BigPlay = ({ card, name, img, how, opp, h }) => (
     <b style={{ padding: "3px 14px", borderRadius: 8, background: "rgba(8,11,22,.88)", color: how ? "#ffd34d" : "#fff", fontSize: 13 }}>{how || (opp ? "相手が使用" : "使用")}</b>
   </div>
 );
+
+// 効果を選ぶ画面（12-25）：何の効果か・選んだ数・決めるボタンをいつも見える所に置き、選択肢は送らずに読める大きさで並べる
+// items：{ k, title, text（文か部品）, len（部品の時の文の長さ）, on, cnt（何回選んだか）, mark, card, go, inc, dec }。inc があると、増やす・減らすのボタンを出す
+const stp = (off) => ({ width: 52, height: 40, borderRadius: 9, border: "1.5px solid #7f92cc", background: "#1b2748", color: "#fff", fontSize: 22, lineHeight: 1, fontWeight: 700, fontFamily: "inherit", opacity: off ? 0.3 : 1, cursor: off ? "default" : "pointer" });
+export function OptTray({ items, src, title, note, count, left, right, extra, foot, tall, pic, style }) {
+  const el = useRef(null), [sz, setSz] = useState([600, 220]);
+  useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
+  const lens = items.map((x) => x.len ?? textLen(x.text)), step = items.some((x) => x.inc), cards = items.some((x) => x.card), plain = !step && !cards && lens.every((l) => l <= 16);
+  const F = fitOpt(lens, sz[0] - 20, sz[1] - 8, { extra: 50 + (step ? (tall ? 14 : 48) : 0), tall, side: cards ? 58 : 0, min: cards || (tall && step) ? 230 : 150 });
+  const stepper = (x) => x.inc && (
+    <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: tall ? 0 : 8, cursor: "default" }}>
+      <button aria-label={`${x.title}を減らす`} disabled={!x.dec} onClick={x.dec || undefined} style={stp(!x.dec)}>−</button>
+      <b style={{ minWidth: tall ? 36 : 46, textAlign: "center", fontSize: 17, color: x.cnt ? "#ffd34d" : "#8794bd" }}>{x.cnt || 0}回</b>
+      <button aria-label={`${x.title}を増やす`} disabled={x.full} onClick={x.inc} style={stp(x.full)}>＋</button>
+    </div>
+  );
+  const btnCss = ".dmOptFoot button{min-height:46px!important;padding:6px 18px!important;border-radius:10px!important;font-size:15px!important;font-weight:800!important;white-space:nowrap;justify-content:center!important;text-align:center!important}.dmOptFoot>div{margin:0!important;gap:10px!important;justify-content:center}";
+  return (
+    <div data-opttray="1" style={{ position: "fixed", inset: 0, zIndex: 30, display: "flex", flexDirection: "column", gap: 6, boxSizing: "border-box", background: "rgba(6,9,20,.97)", color: "#fff", ...style }}>
+      <style>{btnCss}</style>
+      <div style={{ flexShrink: 0, display: "flex", flexWrap: tall ? "wrap" : "nowrap", alignItems: "center", gap: 8, padding: "0 8px" }}>
+        <div data-optleft="1" style={{ flex: tall ? 1 : "0 0 150px", minWidth: 0, display: "flex", gap: 6 }}>{left}</div>
+        <div style={{ order: tall ? 3 : 0, flex: tall ? "1 0 100%" : 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+          {pic}
+          <div style={{ minWidth: 0 }}>
+            {src && <div style={{ fontSize: 12, fontWeight: 700, color: "#b9c6ea", lineHeight: 1.3 }}>{src}</div>}
+            <b data-opttitle="1" style={{ display: "block", fontSize: 16, lineHeight: 1.3, color: "#ffd34d" }}>{title}</b>
+          </div>
+        </div>
+        <div style={{ flex: tall ? 1 : "0 0 150px", display: "flex", gap: 6, justifyContent: "flex-end" }}>{right}</div>
+      </div>
+      {note && <div style={{ flexShrink: 0, maxHeight: 52, overflowY: "auto", padding: "0 14px", fontSize: 12, lineHeight: 1.4, color: "#b9c6ea", textAlign: "center" }}>{note}</div>}
+      {extra}
+      <div ref={el} data-optscroll="1" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "4px 10px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+        <div data-optcols={F.cols} style={{ margin: "auto 0", display: "grid", gridTemplateColumns: `repeat(${F.cols}, minmax(0, 1fr))`, gap: OPT_GAP }}>
+          {items.map((x) => (
+            <div key={x.k} role="button" tabIndex={0} data-opt={x.k} aria-pressed={!!x.on} onClick={x.go} style={{ position: "relative", minWidth: 0, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: "7px 11px 8px", borderRadius: 10, border: `2px solid ${x.on ? "#ffd34d" : "#3f4f86"}`, background: x.on ? "linear-gradient(180deg,#2c3c74,#1c2850)" : "linear-gradient(180deg,#18223f,#10182f)", boxShadow: x.on ? "0 0 12px rgba(255,211,77,.35)" : "none", cursor: "pointer", touchAction: "pan-x pan-y" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 24, marginBottom: 3, fontSize: 13, fontWeight: 800, color: x.on ? "#ffd34d" : "#9fb0dc" }}>
+                <span style={{ flex: 1, minWidth: 0, ...(x.card ? { color: "#fff" } : {}) }}>{x.title}</span>
+                {x.mark}
+                {tall && stepper(x)}
+                {!step && <span aria-hidden="true" style={{ width: 20, height: 20, flexShrink: 0, boxSizing: "border-box", borderRadius: 6, border: `2px solid ${x.on ? "#ffd34d" : "#5d6da3"}`, background: x.on ? "#ffd34d" : "transparent", color: "#10182f", fontSize: 15, lineHeight: "16px", textAlign: "center" }}>{x.on ? "✓" : ""}</span>}
+              </div>
+              <div style={{ flex: 1, display: "flex", gap: 8, alignItems: plain ? "center" : "flex-start" }}>
+                {x.card && x.card.c && <CardImage card={x.card.c} name={x.card.n} img={x.card.art} width={50} />}
+                <div style={{ flex: 1, minWidth: 0, fontSize: plain ? 17 : F.font, fontWeight: plain ? 700 : 400, lineHeight: 1.5, ...(plain ? { textAlign: "center", padding: "10px 0 14px" } : {}) }}>{x.text}</div>
+              </div>
+              {!tall && stepper(x)}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="dmOptFoot" data-optfoot="1" style={{ flexShrink: 0, display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: 12, padding: "0 10px" }}>
+        {count && <b data-optcount="1" style={{ color: "#ffd34d", fontSize: 16, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{count}</b>}
+        {foot}
+      </div>
+    </div>
+  );
+}
+
+// シールドの状態を見る画面（12-25）：見るだけ。上に選んだ側のシールドを大きく並べ、押した1つの中身（重なりを上から順・城・印）を出す
+// sides：[{ k, l（見出し）, list（shieldView.js の形）, rules: [{ n, t }] }]、at：いま見ている [側, 番号]、info(カード) → { sub, text }、act：{ l, go }（自分のシールドだけ）
+export function ShieldView({ sides, at, setAt, tall, back, exCol, info, onZoom, onClose, act, style }) {
+  const S = sides.find((x) => x.k === at[0]) || sides[0], i = Math.min(at[1], S.list.length - 1), x = S.list[i], row = useRef(null), [W, setW] = useState(400);
+  useLayoutEffect(() => { const e = row.current; if (e && Math.abs(e.clientWidth - W) > 1) setW(e.clientWidth); });
+  const n = S.list.length, w = Math.max(38, Math.min(tall ? 66 : 74, Math.floor((W - 20) / Math.max(1, n)) - 12)), h = Math.round(w * 1.4);
+  const tags = (x) => [x.stack[0].n ? ["表向き", "#b8860b"] : ["裏向き", "#46558a"], ...(x.stack.length > 1 ? [[`${x.stack.length}枚重なり`, markBg("shpile")]] : []), ...(x.castles.length ? [["城", markBg("shcas")]] : []), ...(x.ex != null ? [["EXライフ", exCol(x.exk)]] : []), ...(x.added ? [["追加", markBg("shadd")]] : []), ...(x.seen ? [["見た", markBg("shsaw")]] : [])];
+  const chip = ([t, bg]) => <span key={t} style={{ padding: "0 6px", borderRadius: 7, background: bg, color: "#fff", fontSize: 10.5, fontWeight: 800, lineHeight: "17px", whiteSpace: "nowrap" }}>{t}</span>;
+  const line = (k, c, head, d) => (
+    <div key={k} data-shline={k} style={{ display: "flex", gap: 10, padding: "7px 0", borderTop: "1px solid #26335f" }}>
+      <span style={{ flexShrink: 0, cursor: c.n ? "pointer" : "default" }} onClick={c.n ? () => onZoom({ c: c.c, n: c.n, img: c.art }) : undefined}>{c.n ? <CardImage card={c.c} name={c.n} img={c.art} width={52} /> : back(52)}</span>
+      <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.45 }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, color: "#9fb0dc" }}>{head}</div>
+        <b style={{ fontSize: 14 }}>{c.n || "裏向きのカード"}</b>
+        {c.n ? <><div style={{ fontSize: 11.5, color: "#b9c6ea" }}>{info(c.c).sub}</div><div style={{ whiteSpace: "pre-wrap" }}>{info(c.c).text}</div></> : <div style={{ color: "#b9c6ea" }}>{d || "中身は見られません"}</div>}
+      </div>
+    </div>
+  );
+  return (
+    <div data-shview={S.k} style={{ position: "fixed", inset: 0, zIndex: 40, display: "flex", flexDirection: "column", gap: 6, boxSizing: "border-box", background: "rgba(6,9,20,.97)", color: "#fff", ...style }}>
+      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8, padding: "0 6px" }}>
+        {sides.map((s) => <button key={s.k} data-shside={s.k} onClick={() => setAt([s.k, 0])} style={{ minHeight: 40, padding: "4px 12px", borderRadius: 9, border: `1.5px solid ${s === S ? "#ffd34d" : "#46558a"}`, background: s === S ? "#26345f" : "transparent", color: s === S ? "#ffd34d" : "#cfd8f5", fontSize: 13, fontWeight: 800, fontFamily: "inherit", whiteSpace: "nowrap", cursor: "pointer" }}>{s.l} {s.list.length}</button>)}
+        <span style={{ flex: 1 }} />
+        <button data-shclose="1" onClick={onClose} style={{ minHeight: 40, padding: "4px 16px", borderRadius: 9, border: "1px solid #6d7ba6", background: "rgba(18,24,44,.96)", color: "#fff", fontSize: 13, fontWeight: 800, fontFamily: "inherit", cursor: "pointer" }}>閉じる</button>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: tall ? "column" : "row", gap: 8 }}>
+        <div ref={row} style={{ ...(tall ? { flexShrink: 0, maxHeight: "44%" } : { width: "46%" }), overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", padding: "6px 10px" }}>
+          {!n && <div style={{ textAlign: "center", color: "#b9c6ea", fontSize: 13, padding: 20 }}>シールドはありません</div>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 12px", justifyContent: "center", alignItems: "flex-start" }}>
+            {S.list.map((y, j) => {
+              const d = Math.min(3, y.stack.length - 1);
+              return (
+                <button key={j} data-shone={j} aria-pressed={j === i} aria-label={`左から${j + 1}つ目のシールド`} onClick={() => setAt([S.k, j])} style={{ width: w, padding: 0, border: "none", background: "transparent", color: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
+                  <span style={{ position: "relative", display: "block", width: w, height: h + d * 5, borderRadius: 5, outline: j === i ? "3px solid #ffd34d" : y.ex != null ? `2px solid ${exCol(y.exk)}` : "none", outlineOffset: 2 }}>
+                    {y.stack.slice(0, d + 1).map((c, z) => ({ c, z })).reverse().map(({ c, z }) => <span key={z} style={{ position: "absolute", left: 0, top: z * 5, display: "block", borderRadius: 5, boxShadow: z ? "none" : "0 1px 5px rgba(0,0,0,.6)", filter: z ? "brightness(.7)" : "none" }}>{c.n ? <CardImage card={c.c} name={c.n} img={c.art} width={w} /> : back(w)}</span>)}
+                  </span>
+                  <b style={{ display: "block", marginTop: 5, fontSize: 13, color: j === i ? "#ffd34d" : "#cfd8f5" }}>{j + 1}</b>
+                  <span style={{ display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", marginTop: 1 }}>{tags(y).slice(1).map(chip)}</span>
+                </button>
+              );
+            })}
+          </div>
+          {S.rules.length > 0 && (
+            <div data-shrules="1" style={{ marginTop: 12, padding: "7px 10px", borderRadius: 9, border: "1px solid #3f4f86", background: "#121b35", fontSize: 12.5, lineHeight: 1.45 }}>
+              <b style={{ color: "#ffd34d" }}>このシールドゾーンにかかっている効果</b>
+              {S.rules.map((r, j) => <div key={j} style={{ marginTop: 3 }}>{r.n ? <b>《{r.n}》</b> : null}{r.t}</div>)}
+            </div>
+          )}
+        </div>
+        <div data-shdetail="1" style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", margin: "0 6px", padding: "8px 12px", borderRadius: 10, background: "#0f1730", border: "1px solid #33416e" }}>
+          {x && <>
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 5, paddingBottom: 7 }}>
+              <b style={{ fontSize: 15, color: "#ffd34d", marginRight: 4 }}>左から{i + 1}つ目</b>
+              {tags(x).map(chip)}
+              <span style={{ flex: 1 }} />
+              {S.k === "me" && act && <button data-shact="1" onClick={() => act.go(x.id)} style={{ minHeight: 34, padding: "2px 10px", borderRadius: 8, border: "1px solid #46558a", background: "transparent", color: "#cfd8f5", fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>{act.l}</button>}
+            </div>
+            {x.ex != null && <div style={{ fontSize: 13, paddingBottom: 6 }}>{x.ex ? `《${x.ex}》` : "クリーチャー"}のEXライフのシールドです。</div>}
+            {x.seen && <div style={{ fontSize: 13, paddingBottom: 6 }}>効果で一度中身を見たシールドです。</div>}
+            {x.added && <div style={{ fontSize: 13, paddingBottom: 6 }}>ゲームの途中で増えたシールドです。</div>}
+            {x.castles.map((c, j) => line(`c${j}`, c, "このシールドに付いている城"))}
+            {x.stack.map((c, j) => line(`s${j}`, c, x.stack.length < 2 ? "シールドのカード" : j === 0 ? "一番上" : j === x.stack.length - 1 ? `${j + 1}枚目（一番下）` : `${j + 1}枚目`))}
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}

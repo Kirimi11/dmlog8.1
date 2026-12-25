@@ -1,4 +1,5 @@
 // 担当 frev：革命チェンジ・ファイナル革命（ドギラゴン悪・ドギラゴン逆など）とスレイヤーのテスト：node tools/finalrev-test.mjs
+import { cipStart } from "../src/fx/cipstart.js";
 import fs from "node:fs";
 const E = await import(new URL("../src/effects.js", import.meta.url).href);
 const texts = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url), "utf8"));
@@ -56,7 +57,7 @@ ok(/!o\.bl && \(o\.oppEff \|\| \(vs && \(oppFxRef\.current/.test(src), "place：
 ok(/const myKept = myDies && !myLoss && oppStayOf\(s0, myId\)/.test(src), "vsBattle：スレイヤーだけの破壊は、離れない効果で防ぐ（守る側）");
 ok(/const keptSl = !!\(m\.atkDies && m\.atkSl && wid && oppStayOf\(live\.current, wid\)\)/.test(src), "atkres：スレイヤーだけの破壊は、離れない効果で防ぐ（攻撃側）");
 ok(/const meSl = meSl0 && !oppStayOf\(s0, fx\.src\)/.test(src) && /スレイヤー：バトルした/.test(src), "効果のバトル（ドギラゴン悪など）でもスレイヤーが働く");
-ok(/frx && frx\.ext && frx\.steps\.length/.test(src), "地封龍 ギャイア：極限ファイナル革命も「このクリーチャーが出た時」で始まる能力（Q&A 3075）");
+ok(/cipStart\(faceOf\(/.test(src) && cipStart("極限ファイナル革命：このクリーチャーが出た時、カードを1枚引く。"), "地封龍 ギャイア：極限ファイナル革命も「このクリーチャーが出た時」で始まる能力（Q&A 3075）");
 ok(/const why = qa4RevWhy\(live\.current, h\)/.test(src), "革命チェンジが失敗した時もログに残す");
 ok(/if \(via \? r\.ext : !r\.ext\) return \[\];/.test(src), "ファイナル革命は革命チェンジで出た時、極限は出た時");
 ok(/const frE = opt\.auto && mode === "creature" && to === "battle"/.test(src), "召喚して出た時も極限ファイナル革命が誘発する（前は革命チェンジで出た時だけ）");

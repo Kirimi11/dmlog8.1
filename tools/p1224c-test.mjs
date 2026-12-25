@@ -8,7 +8,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   const st = effectsOf({ n: "堕魔 ヴァイプシュ", t: "クリーチャー", e: "自分が呪文を唱えた時、このクリーチャーを自分の墓地から手札に戻してもよい。" }, "castme").steps;
   ok(st[0] && st[0].k === "if" && st[0].c.selfIn === "grave" && st[1].k === "self" && st[1].to === "hand" && st[1].may, "ヴァイプシュ：墓地にある時に手札へ戻してもよい");
   ok(/const castWatch = \(sid, graveAt = null\)/.test(src) && /\(graveAt \|\| s0\.z\.grave\)\.filter/.test(src), "唱えた時に墓地にあったカードだけ見る（呪文の処理中に墓地に置かれたカードは見ない）");
-  ok(/const g0 = \[\.\.\.live\.current\.z\.grave\]; setTimeout\(\(\) => castWatch\(id, g0\), 0\); \} \/\/ 12-24：ステイ・バースト/.test(src), "ステイ・バーストで捨てたカードは唱える前の墓地に入る");
+  ok(/const g0 = \[\.\.\.live\.current\.z\.grave\]; late\(\(\) => castWatch\(id, g0\)\); \} \/\/ 12-24：ステイ・バースト/.test(src), "ステイ・バーストで捨てたカードは唱える前の墓地に入る");
   ok(/const g0 = \[\.\.\.live\.current\.z\.grave\];[^\n]*\n[^\n]*queue\(\[\.\.\.extra, \.\.\.mainEffs/.test(src), "ふつうに唱えた時も、効果の前の墓地を覚える");
 }
 {

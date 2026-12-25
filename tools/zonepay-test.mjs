@@ -102,7 +102,7 @@ eq("s3Count は used を除く", /\(x !== src \|\| !per\.other\) && x !== used/.
 // 8. 担当 zonepay2（2回目）：表向きのシールドにある自分は数えない・フシギバースでマナに置くクリーチャーの軽減も効く（Q&A 2021.9.24《ボルシャック・西南・ドラゴン》）
 eq("表向きのシールドを数えるときも自分を除く", /shieldUpCount\(s0\) - \(self != null && s0\.z\.shield\.includes\(self\) && s0\.cards\[self\]\.up \? 1 : 0\)/.test(src) && /shieldUpCount\(st\) - \(st\.z\.shield\.includes\(id\) && st\.cards\[id\]\.up \? 1 : 0\)/.test(src), true);
 {
-  const ax = src.slice(src.indexOf("const altExec = () => {"), src.indexOf("const altCancel = () => {"));
+  const ax = src.slice(src.indexOf("const altExec_ = () => {"), src.indexOf("const altCancel = () => {"));
   eq("フシギバースの軽減はマナに置く前に見る（preReds が change より前）", ax.indexOf("const preReds") > 0 && ax.indexOf("const preReds") < ax.indexOf("change(`代わりのコスト"), true);
   eq("マナに置くクリーチャーのササゲールは使えない", /rs\.filter\(\(r\) => !\(r\.sasage && chosen\.includes\(r\.src\)\)\)/.test(ax), true);
 }

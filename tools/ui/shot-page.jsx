@@ -8,6 +8,7 @@ const q = JSON.parse(new URLSearchParams(location.search).get("q") || "{}");
 const DK = { "#f4efe4": "#0b1226", "#fdfaf4": "#141d3a", "#d9cfb8": "#33416e", "#2b2620": "#eef2ff", "#ece3cf": "#202c50", "#8a7a5c": "#9fb0dc", "#b5432e": "#5b8cff" };
 if (q.duel) { setCardTheme((h) => DK[String(h).toLowerCase()] || h); setGameTheme(true); }
 if (q.pay) localStorage.setItem("dmlog_solo_opt", JSON.stringify({ payMana: true, simple: true })); // q.pay：マナを払う設定
+for (const [k, v] of Object.entries(q.ls || {})) localStorage.setItem(k, JSON.stringify(v)); // q.ls：端末に残っているもの（保存したループなど）
 const load = async (f) => (await fetch(f)).json();
 const [cs, tx] = await Promise.all([load("/cards.json"), load("/cards-text.json")]);
 const list = Array.isArray(cs) ? cs : cs.list || Object.values(cs);
@@ -41,10 +42,21 @@ mk("grave", 2);
 for (let i = 0; i < (q.look || 0); i++) mk("look", i);
 for (const n of q.hyn || []) { rows.push({ n, q: 1, c: card(n) }); mk("hyper", rows.length - 1); }
 for (let i = 0; i < (q.hyper || 0); i++) { mk("hyper", i); mk("gr", i); }
+// q.sh：自分のシールドの重なり { 番号: { top:[名前,表] , under:[[名前,表]…], seen, castle:名前 } }
+const xc = (n, up) => { rows.push({ n, q: 1, c: card(n) }); return mk(null, rows.length - 1, { up: !!up }); };
+for (const [i, v] of Object.entries(q.sh || {})) {
+  let id = z.shield[+i];
+  if (v.top) { const t = xc(...v.top); cards[t].under = [id]; cards[t].sh0 = cards[id].sh0; z.shield[+i] = id = t; }
+  if (v.under) cards[id].under = [...(cards[id].under || []), ...v.under.map((u) => xc(...u))];
+  if (v.seen) cards[id].peekd = 1;
+  if (v.castle) { const c = xc(v.castle, true); cards[c].fort = id; cards[c].bt = 1; z.battle.push(c); }
+}
 if (q.mono) z.mana.forEach((m) => (cards[m].c = { ...cards[m].c, c: [q.mono] })); // q.mono：自分のマナを1文明だけに
 const st = { cards, z, turn: 5, first: true, opp: 5, ended: false, win: 0, tmp, ...(q.cast ? { castT: { t: 5, n: q.cast }, castK: "5:me" } : {}), ...(q.draw ? { drawT: q.draw } : {}), ...(q.oppAtk ? { oppAtk: { vs: true, by: NM[4], target: "player", breaks: 1 } } : {}) };
 const vals = NM.map((n) => card(n));
 const opp = q.opp == null ? null : { turn: 4, deck: 22, hand: 4, grave: [NM[1]], mana: NM.slice(0, 6).map((n) => ({ n, tap: false })), shield: Array.from({ length: q.osh || 5 }, (_, i) => (i >= (q.osh || 5) - (q.shup || 0) ? NM[i] : null)), sb: Array(q.osh || 5).fill(0), sx: Array(q.osh || 5).fill(0), battle: Array.from({ length: q.opp }, (_, i) => { const m = q.omk || 0; const n = NM[(i + 4) % NM.length]; return { n, tap: !!q.tap && i % q.tap === q.tap - 1, p: 6000 + 500 * i, b: i % 3 === 0 ? 2 : 1, ...(m >= 1 ? { hy: 1 } : {}), ...(m >= 2 ? { u: 2, un: [NM[0], NM[1]] } : {}), ...(m >= 3 ? { sl: 2 } : {}), ...(m >= 4 ? { ex: 1 } : {}), ...(m >= 5 ? { nk: 1 } : {}) }; }) };
+if (opp && q.osh2) Object.assign(opp, q.osh2); // q.osh2：相手の盤面に足すもの（sb・su・sc など）
+if (opp && q.oba) opp.battle.push(...q.oba);
 globalThis.__shot = opp ? { lab: !!q.lab, vs: { room: q.lab ? "cpu-shot" : "cpu:shot", seat: 1, first: true }, turn: q.oppTurn ? "opp" : "me" } : null;
 createRoot(document.getElementById("root")).render(
   <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", background: q.duel ? "#0b1226" : "#f4efe4", fontFamily: "sans-serif" }}>

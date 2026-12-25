@@ -35,7 +35,7 @@ const prev = { z: { battle: ["a", "g", "p", "m", "o"], grave: [] }, cards: { a: 
 const n = { z: { battle: [], grave: ["a", "o"], gr: ["g"], hyper: ["p"], mana: ["m"] }, cards: prev.cards, desGo: ["g", "p"] };
 eq("墓地・GR・サイキックは破壊、マナに置く置換とオーラは数えない", destroyedIds(prev, n, isCr), ["a", "g", "p"]);
 eq("desGo がなければ前と同じ（墓地だけ）", destroyedIds(prev, { ...n, desGo: undefined }, isCr), ["a"]);
-eq("GRの行き先を変えたら破壊として覚える（place）", /if \(to === "grave" && isCreature\(s\.cards\[id\]\.c\)\) s\.desGo = /.test(src), true);
+eq("GRの行き先を変えたら破壊として覚える（place）", /if \(from === "battle" && to === "grave" && isCreature\(s\.cards\[id\]\.c\)\) s\.desGo = /.test(src), true);
 eq("破壊の儀の数は destroyedIds で数える", /const desIds = destroyedIds\(prev, n, isCreature\)/.test(src), true);
 // 4. 対戦：相手のクリーチャーが破壊された分も破壊の儀に数える（「クリーチャーが破壊された時」はお互いのクリーチャー）
 eq("破壊の儀の文は「自分の」と書いていない", /^クリーチャーが破壊された時、このターン中、他に2体以上破壊されていたら/.test(ht.e), true);

@@ -48,7 +48,7 @@ ok(/const tuckInto[\s\S]{0,1600}evoPowers\(/.test(src), "tuckInto が進化元�
 ok(/hits\.find\(\(x\) => x\.b === by\) \|\| hits\[0\]/.test(src), "そうしたらは使った創世竜1体ぶんだけ");
 ok(/mubBy: b/.test(src), "ボタンで選んだ創世竜を渡す");
 ok(/const manaUseStep/.test(src) && /manaUseStep\];/.test(src), "CPUもマナからタマシードを実行する");
-ok(/setTimeout\(\(\) => evoPendFlush\(\), 0\)/.test(src), "シンカパワーは同じ操作の誘発と一緒に待機へ");
+ok(/late\(\(\) => evoPendFlush\(\)\)/.test(src), "シンカパワーは同じ操作の誘発と一緒に待機へ");
 
 console.log(ng ? `NG ${ng}` : "ALL OK");
 process.exit(ng ? 1 : 0);

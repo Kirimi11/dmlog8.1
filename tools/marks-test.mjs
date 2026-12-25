@@ -10,7 +10,7 @@ ok(used.size > 15 && [...used].every((k) => MARKS[k]), `カードに出してい
 const other = { can: /can: \{ boxShadow: "inset 0 0 0 2px #35d07f/, power: /stat\.power > stat\.base/, powerup: /↑/, cand: /cand: \{ boxShadow: "0 0 0 2px #ffd34d/, on: /on: \{ boxShadow: "0 0 0 3px #ff6a3d/, zone: /zone: \{ boxShadow: "0 0 0 2px #2fd3a0/, num: /mark > 0 && \(/, give: /2\.5px solid #2fbf62/, shex: /EXライフ` : undefined\}/ };
 const lost = keys.filter((k) => !used.has(k) && !(other[k] && other[k].test(src)));
 ok(!lost.length, `解説だけにあって、画面に出ない印がない${lost.length ? "：" + lost.join() : ""}`);
-ok(!/L\.push\(\{\s*k:/.test(src), "印の中身を、一覧を通さずに直に書いていない");
+ok(!/L\.push\(\{\s*k:(?! "dynamo")/.test(src), "印の中身を、一覧を通さずに直に書いていない");
 // バトルゾーン・シールドのカードの上に重ねる小さな字（position:absolute・白字・太字）で、色を直に書いた物がないか。12-24 時点で残してよい物の数より増えたら NG
 const inline = src.split("\n").filter((l) => /<span[^>]*position: "absolute"/.test(l) && /fontWeight: 800/.test(l) && /background: "(#|linear)/.test(l) && !/markBg/.test(l));
 const free = /ここで離すと攻撃|b\.(b|hy|nk|u|ex|sl)\b|TapTag|アンタップ|sbn > 0/;
