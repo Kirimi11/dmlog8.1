@@ -70,6 +70,9 @@ export function loadCards() {
         return r.json();
       })
       .then((list) => {
+        // 文明の表記ゆれ（「火[ジョーカーズ]」「VR  水」「闇？」など120枚）を、文明の言葉だけに直す。
+        // 前は《ボルシャック・モモキングNEX》などが「火のクリーチャー」「火の侵略」などの条件に合わなかった（Q&A 40241）
+        list.forEach((c) => [c, ...(c.b || [])].forEach((f) => { if (f.c && f.c.some((v) => !/^(?:光|水|闇|火|自然|無色)$/.test(v))) f.c = [...new Set(f.c.map((v) => (String(v).match(/光|水|闇|火|自然|無色/) || [v])[0]))]; }));
         list.forEach((c) => {
           c._n = normCard(c.n);
           c._y = c.y ? normCard(c.y) : "";

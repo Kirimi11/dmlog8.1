@@ -8,6 +8,7 @@
 //     "相:名"＝「相手のクリーチャーから選ぶ」に切りかえてから選ぶ。待機の一覧では、名前を書くとその効果を先に処理する
 //     答えが書いてない所は、選ばなければならない物は先頭、「してもよい」は断る
 import { two } from "../pvp/two.mjs";
+import { hyperPair } from "../../src/effects.js";
 export const F = "予言者クルト";
 const KILL = { kill: "デーモン・ハンド", bounce: "スパイラル・ゲート", tomana: "ナチュラル・トラップ", killall: "アポカリプス・デイ" }; // 本物の呪文で動かす
 let uid = 0;
@@ -16,18 +17,21 @@ globalThis.__srcPatch = (f, s) => (/DuelBoard\.jsx$/.test(f) ? s.replace("data-t
 const ZONES = { deck: 20, hand: 0, shield: 5, mana: 0 };
 const norm = (s) => String(s || "").normalize("NFKC").replace(/\s/g, "");
 export function setBoard(T, P, o) {
+  const hyId = [];
   P.S().change("点検：盤面を決める", (s) => {
     const e = T.P.S[P.k].e, db = e.cardsNow();
-    s.cards = {}; for (const z of Object.keys(s.z)) s.z[z] = [];
+    s.cards = {}; for (const z of Object.keys(s.z)) s.z[z] = []; if (!s.turn) s.turn = 1; // 後攻の1ターン目前（turn 0）だと、パワー0の破壊などが動かない
     const mk = (x, z) => {
       if (typeof x === "string") x = { n: x };
       const id = "t" + ++uid, c = e.findCard(db, x.n); if (!c) throw new Error("カードがない：" + x.n);
       s.cards[id] = { id, n: c.n, c, up: x.up != null ? !!x.up : !["deck", "shield"].includes(z), tap: !!x.tap, under: (x.under || []).map((u) => mk(u, "battle")), ...(z === "battle" ? { bt: x.sick ? s.turn : 0 } : {}), ...(x.st || {}) };
+      const hp = hyperPair(c); if (hp) { s.cards[id].hp = hp; s.cards[id].c = x.hy ? hp.on : hp.off; s.cards[id].hy = 2; hyId.push([id, x.hy ? 1 : 0]); } // hy: 2＝盤面を決める間はZラッシュを働かせない
       if (x.seal) s.cards[id].seal = x.seal.map((u) => { const i = mk(u, "battle"); s.cards[i].up = false; return i; });
       return id;
     };
     for (const [z, v] of Object.entries({ ...ZONES, ...o })) if (s.z[z]) for (const n of Array.isArray(v) ? v : Array.from({ length: v }, () => F)) s.z[z].push(mk(n, z));
   });
+  if (hyId.length) P.S().change("点検：ハイパーモード", (s) => hyId.forEach(([id, on]) => (s.cards[id] = { ...s.cards[id], hy: on })));
 }
 const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|ドロー|\?|×|閉じる|自動|手札|墓地|マナ|山札|記録|投了|ループ|チャット)/;
 export async function scene(o, V = 0) {
