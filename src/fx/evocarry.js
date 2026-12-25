@@ -21,6 +21,12 @@ export function evoCarry(prev, n) {
     const pc = prev.cards[p] || {}, f = {};
     FLAGS.forEach((k) => { if (pc[k] != null && pc[k] !== false && n.cards[x][k] == null) f[k] = pc[k]; });
     if (Object.keys(f).length) n.cards[x] = { ...n.cards[x], ...f };
+    // Q&A 33709：「このターンの終わりに、このカードを〜」など、ターンの終わりの予約も引きつぐ（りんご娘で出したカードの上に進化）
+    if ((n.later || []).some((r) => r && (r.src === p || (r.moved || []).includes(p)))) n.later = n.later.map((r) => {
+      if (!r || (r.src !== p && !(r.moved || []).includes(p))) return r;
+      const mv = r.moved || [], i = mv.indexOf(p);
+      return { ...r, src: r.src === p ? x : r.src, moved: mv.map((id) => (id === p ? x : id)), ...(i >= 0 && r.ment ? { ment: r.ment.map((v, k) => (k === i ? n.cards[x].entK || 0 : v)) } : {}) };
+    });
     if (left) n.topNx = { ...(n.topNx || {}), [p]: x };
     else if (pc.hy && pc.hp && !pc.hp.zrush && n.cards[x].hp && !n.cards[x].hy) n.cards[x] = { ...n.cards[x], c: n.cards[x].hp.on, hy: 1 }; // 「ハイパー化」で解放した分は引きつぐ（49084）。Zラッシュは引きつがない（49085）
   }

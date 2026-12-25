@@ -3,7 +3,7 @@ const F = "予言者クルト", X = (n, x) => Array(n).fill(x), has = (l, n, k =
 const J = "解体人形ジェニー", SG = "スパイラル・ゲート", DR = "ボルシャック・ドラゴン", DH = "デーモン・ハンド", SURF = "アクア・サーファー", OCH = "天真妖精オチャッピィ", LIFE = "フェアリー・ライフ";
 const DECL = "/宣言する/", YES = "/^する$/";
 export default [
-  { q: 37959, t: "メラヴォルガル：出た時のブレイク中でも、S・トリガーを先に使う", A: { shield: [F, J], battle: [DR], hand: ["凶鬼卍号 メラヴォルガル"] }, B: { shield: [DH, SURF, F] }, go: ["put メラヴォルガル"], a: ["予言者+ジェニー"], b: [DECL, DH, "メラヴォルガル", "相:ボルシャック"], end: (a, b) => no(a.b, "メラヴォルガル") && has(b.b, SURF), v: 1 },
+  { q: 37959, t: "メラヴォルガル：出た時のブレイク中でも、S・トリガーを先に使う", A: { shield: [F, J], battle: [DR], hand: ["凶鬼卍号 メラヴォルガル"] }, B: { shield: [DH, F, SURF] }, go: ["put メラヴォルガル"], a: ["予言者+ジェニー"], b: [DECL, DH, "メラヴォルガル", "相:ボルシャック"], end: (a, b) => no(a.b, "メラヴォルガル") && has(b.b, SURF), v: 1 },
   { q: 37858, t: "アルファリオン：S・トリガーの召喚はコストがいらない", A: { battle: [F, "聖霊王アルファリオン"] }, B: { shield: [SURF, F] }, go: ["atk 予言者"], b: [DECL], end: (a, b) => has(b.b, SURF) },
   { q: 37846, t: "アリーナ・カモーネのDスイッチ：後から出たクリーチャーは攻撃できない", A: { battle: ["Dの炎闘 アリーナ・カモーネ", F, DR] }, B: { battle: [J], shield: [SURF, F] }, go: ["end"], end: () => true },
   { q: 37689, t: "G・ブレイカー：S・トリガーで足されたシールドはブレイクしない", A: { battle: ["20thSP じーさん"] }, B: { shield: ["DNA・スパーク"] }, go: ["atk じーさん"], b: [DECL, YES], end: (a, b) => b.s.length === 1, v: 1 },
@@ -14,7 +14,7 @@ export default [
   { q: 37420, t: "S・トリガーかS・バックか、どちらかだけ", A: { battle: [F, J] }, B: { hand: [OCH], shield: [LIFE, F] }, go: ["atk 予言者"], b: ["/S・トリガー使う/", "/S・バック使わない/", DECL, "/^使う/"], end: (a, b) => has(b.b, OCH) && has(b.g, LIFE) && b.m.length === 0, v: 1 },
   { q: 374201, t: "同じ：S・トリガーを先に使ったら、もう捨てられない", A: { battle: [F, J] }, B: { hand: [OCH], shield: [LIFE, F] }, go: ["atk 予言者"], b: ["/S・バック使わない/", DECL, "/^使う/"], end: (a, b) => has(b.h, OCH) && b.m.length === 1, v: 1 },
   { q: 37419, t: "シールドから手札に加えるS・バックのカード自身は、使えない", A: { battle: [F, J] }, B: { shield: [OCH, F] }, go: ["atk 予言者"], b: [DECL], end: (a, b) => has(b.h, OCH) },
-  { q: 37418, t: "捨てたカード1枚につき、S・バックは1枚だけ", A: { battle: [F, J] }, B: { hand: [OCH, OCH], shield: [LIFE, F] }, go: ["atk 予言者"], b: ["/S・バック使わない/", DECL, "/^使う/", "/^使う/"], end: (a, b) => has(b.b, OCH) && has(b.h, OCH), v: 1 },
+  { q: 37418, t: "捨てたカード1枚につき、S・バックは1枚だけ", A: { battle: [F, J] }, B: { hand: [OCH, OCH], shield: [LIFE, F] }, go: ["atk 予言者"], b: ["/S・トリガー使う/", "/S・バック使わない/", DECL, "/^使う/", "/^使う/"], end: (a, b) => has(b.b, OCH) && has(b.h, OCH), v: 1 },
   { q: 37306, t: "ザシャックのクルー・ブレイカー：枚数はブロックされないと決まった時に決まる", A: { battle: ["超竜ザシャック", DR] }, B: { shield: [DH, F, F] }, go: ["atk ザシャック"], b: [DECL, "ボルシャック"], end: (a, b) => b.s.length === 1, v: 1 },
   { q: 37302, t: "シータ・トゥレイト：S・トリガーは共有されない", A: { battle: [F] }, B: { battle: ["シータ・トゥレイト"], shield: [J, F] }, go: ["atk 予言者"], b: [DECL], end: (a, b) => has(b.h, J) },
   { q: 37245, t: "デュエンジェル：3つから1つブレイクすると2つなので、光以外の呪文は唱えられない", A: { battle: [F, "九極 デュエンジェル"] }, B: { shield: [DH, F, F] }, go: ["atk 予言者"], b: [DECL], end: (a, b) => has(b.h, DH) },

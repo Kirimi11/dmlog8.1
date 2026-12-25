@@ -5,6 +5,7 @@
 //   fxaPick(x, ids, api)  … pick の to: "sel"（選ぶだけ）／"fight"（自分のクリーチャー2体をバトル）。処理したら true
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
+import { topOffHQ } from "./hq.js";
 import { oselStepsFC } from "./fc.js"; // 全カード点検 fc
 import { krisOnP1, krisCostP1 } from "./p1.js"; // 並列 E
 import { fxa4Run } from "./a4.js";
@@ -549,7 +550,7 @@ export function fxaRun(x, api) {
       // このカード自身を、from にあるときだけ to へ（ターンの終わりの予約など。ほかのゾーンへ移っていたら何もしない）
       const z = api.zoneOf ? api.zoneOf(s0, x.src) : null;
       if (!s0.cards[x.src] || z !== x.from) return api.flash(`${x.text || "効果"}：${nm(s0, x.src)}が${{ battle: "バトルゾーン", grave: "墓地", hand: "手札", mana: "マナゾーン" }[x.from] || x.from}にないので、何もしません`, 3000), [];
-      api.change(`効果：${nm(s0, x.src)}を${{ battle: "バトルゾーン", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: x.bottom ? "山札の下" : "山札の上" }[x.to] || x.to}へ`, (s) => api.place(s, x.src, x.to, { bottom: !!x.bottom }));
+      api.change(`効果：${nm(s0, x.src)}を${{ battle: "バトルゾーン", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: x.bottom ? "山札の下" : "山札の上" }[x.to] || x.to}へ`, (s) => (x.from === "battle" && /^このカードを/.test(x.text || "") ? void topOffHQ(s, x.src, { to: x.to, place: api.place }) /* Q&A 33709：「このカードを」は一番上のカードだけが離れ、下は残る */ : api.place(s, x.src, x.to, { bottom: !!x.bottom })));
       if (x.to === "battle" && x.etb && api.effFor) return [api.effFor(x.src, "creature")].filter(Boolean);
       return [];
     }
