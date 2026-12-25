@@ -60,4 +60,4 @@
 - 相手の選択待ち（12-25）：待つ種類は turnwait.js の ACK_T。人との対戦は、選んでいる側が poll に bz=1（3秒に1回）、待つ側が w=1 → 返事の live。live の間は「待たずに進める」を5分まで出さず、自動でも進まない（oppLive・ackKeep・forceMs）。
 - 残りを戻す順番（rest）は、相手の確認中（rvm）に先に決められる：手順の ordOk に順番を入れ、確認が終わると見張りが戻す。CPUの側は前と同じ（oppwait）。
 - 2画面の点検の土台：tools/pvp/two.mjs（仮の時計・通信を切れる）。
-- 効果をためるループ（12-25）：src/loopStock.js（判定）・src/LoopStockUI.jsx（画面）・SoloPlay の bulkStart／bulkStep（2回本物で使って同じなら残りをまとめる）。確認は node tools/loop-stock-test.mjs と loop-stock-real-test.mjs（本物のカード）。
+- 効果をためるループ（12-25）：src/loopStock.js（判定）・src/LoopStockUI.jsx（画面）・SoloPlay の bulkStart／bulkStep（2回本物で使って同じなら残りをまとめる）。確認は node tools/loop-stock-test.mjs と loop-stock-real-test.mjs（本物のカード）、数字のまとめ宣言と破棄は num-bulk-test.mjs。

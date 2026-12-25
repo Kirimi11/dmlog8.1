@@ -57,7 +57,7 @@ import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存�
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
-import CpuChat, { CpuChatDot, AskModeSwitch } from "./CpuChat.jsx";
+import CpuChat, { CpuChatButton, CpuChatDot, AskModeSwitch } from "./CpuChat.jsx";
 import CpuAiPanel from "./CpuAi.jsx"; // 担当 cpurl
 import { AutoMarks, UseTag } from "./PlayMarks.jsx";
 import { MarkChips, MarkList, oppMarks } from "./BattleMarks.jsx";
@@ -3361,7 +3361,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       <div key={d.name} data-numrow={d.name} style={{ border: `1px solid ${P.line}`, borderRadius: 10, padding: 8, marginBottom: 8 }}>
         <div style={{ marginBottom: 6, lineHeight: 1.5 }}>1周ごとに《{d.name}》で数字を1つ選べるので、まとめて宣言できます。</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button data-numall="1" onClick={() => numPlanGo({ from, d }, NUM_ALL)} style={sbtn(true, { flex: "1 1 200px", minHeight: 44, fontSize: 14 })}>0〜999と∞を全部</button>
+          <button data-numall="1" onClick={() => numPlanGo({ from, d }, NUM_ALL)} style={sbtn(true, { flex: "1 1 200px", minHeight: 44, fontSize: 14, justifyContent: "center" })}>0〜999と∞を全部</button>
           <button data-numask="1" onClick={() => setNumPlan({ from, name: d.name, d, max: null, v: "" })} style={sbtn(false, { minHeight: 44 })}>数字を選ぶ</button>
         </div>
       </div>
@@ -25962,6 +25962,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {st.z.hand.length > 0 && <MenuTile P={P} id="lhand" label="手札の一覧" sub={st.z.hand.length} onClick={go(() => openList("hand"))} />}
                   {st.turn > 0 && <MenuTile P={P} id="cnt" label="ターンの回数" onClick={go(() => setCntOpen(true))} />}
                   <MenuTile P={P} id="guide" label="マーク解説" onClick={go(() => setGuide(true))} />
+                  {my && !cpuMode && !loopMarked && st.z.battle.length > 0 && <MenuTile P={P} id="loopstart" icon={<RotateCcw size={15} />} label="ループ開始" onClick={go(loopMarkStart)} />}
                   {savedLoops.length > 0 && <MenuTile P={P} id="loops" label="保存したループ" sub={savedLoops.length} onClick={go(() => setLoopList(true))} />}
                   {cpuRoom() && <MenuTile P={P} id="chat" icon={<span style={{ position: "relative", width: 0 }}><CpuChatDot /></span>} label="CPUとチャット" onClick={go(() => setChatOpen(true))} />}
                   {cpuRoom() && vsPhase === "game" && <MenuTile P={P} id="demo" label={demoOn ? "お手本をやめる" : "お手本を見せる"} on={demoOn} onClick={go(demoFlip)} />}

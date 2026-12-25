@@ -25,7 +25,7 @@ if (!only || only === "1") {
   S().change("点検：表向き", (s) => { const k = s.z.shield.find((i) => s.cards[i].n === K); s.cards[k].up = true; }); await T.run(1);
   S().change("点検：ヒバナを破壊", (s) => { const h = s.z.battle.find((i) => s.cards[i].n === H); s.z.battle = s.z.battle.filter((i) => i !== h); s.z.grave.push(h); }); await T.run(1);
   const put = async (n) => { S().fxDo([id("grave", n)]); await T.run(1); };
-  const castK = async () => { A.click(/^決定$/); await T.run(0.8); await sel([0, 1]); S().fxDo([]); await T.run(0.6); await sel([A.step().options.findIndex((x) => /自分のクリーチャー2体/.test(x.text))]); const hs = A.z().battle.filter((i) => A.st().cards[i].n === H); S().fxDo(hs); await T.run(0.8); };
+  const castK = async () => { A.click(/^決定$|^使う（\d+枚）$/); await T.run(0.8); await sel([0, 1]); S().fxDo([]); await T.run(0.6); await sel([A.step().options.findIndex((x) => /自分のクリーチャー2体/.test(x.text))]); const hs = A.z().battle.filter((i) => A.st().cards[i].n === H); S().fxDo(hs); await T.run(0.8); };
   const back = async () => { await take(H, "destroy"); await put(K); await own(B); await take(B, "gleave"); await put(H); await take(H, "destroy"); await put(B); await take(B, "gplace"); await put(H); };
   await take(H, "destroy"); await put(B); await take(B, "gplace"); await put(H); await own(K); await castK(); await back();
   const w0 = sum(); await mark(); await own(K); await castK(); await back(); await end();
@@ -38,7 +38,7 @@ if (!only || only === "2") {
   A.set({ battle: [W, X, D], hand: 0, mana: 3, deck: 15, shield: [K0, K0], grave: [F] }); await T.run(1);
   const fa = async (n) => { const x = id("battle", n); S().fxDo([x]); await T.run(0.5); if (A.step() && A.step().to === "battle") S().fxDo([x]); await T.run(1); };
   const etb = async (n) => { if (!A.step()) await take(X, "creature"); S().fxDo([id("grave", F)]); await T.run(0.8); await fa(n); };
-  const brk = async (n) => { await own(F); A.click(/^決定$/); await T.run(0.8); await fa(n); };
+  const brk = async (n) => { await own(F); A.click(/^決定$|^使う（\d+枚）$/); await T.run(0.8); await fa(n); };
   const rest = async () => { for (let i = 0; i < 4 && sum()[`${X}/castme`]; i++) await take(X, "castme"); };
   S().queue([S().effFor(id("battle", X), "creature")]); await T.run(1); await etb(X); await brk(X); await rest();
   await mark(); await etb(X); await brk(X); await rest(); await end(); const a0 = sum();
@@ -80,7 +80,7 @@ if (!only || only === "3") {
 if (!only || only === "4") {
   const { T, A, S, q, id, sum, take, press, mark, end, declare } = await kit("lr4"), P = "撃髄医 スパイナー", M = "百発人形マグナム", B = "暴発秘宝ベンゾ", H = "月を閉じ込めたヒバナ", D = "天災 デドダム";
   A.set({ battle: [M, B, D], hand: 0, mana: 3, deck: 15, shield: [P], grave: [H] }); await T.run(1); S().setF(null);
-  S().queue([S().effFor(id("battle", B), "creature")]); await T.run(1); S().fxDo([id("shield", P)]); await T.run(1); A.click(/^決定$/); await T.run(1); // シールド0でスパイナーをスーパー・S・トリガーで出す
+  S().queue([S().effFor(id("battle", B), "creature")]); await T.run(1); S().fxDo([id("shield", P)]); await T.run(1); A.click(/^決定$|^使う（\d+枚）$/); await T.run(1); // シールド0でスパイナーをスーパー・S・トリガーで出す
   ok(sum()[`${P}/creature`] === 2 && sum()[`${M}/magnum`] === 1, "スパイナーが出て、マグナムの破壊がたまる", sum());
   S().setF({ ...A.fx(), wait: A.fx().wait.map((e) => (e.kind === "magnum" ? { ...e, cnt: 4 } : e)) }); await T.run(0.5); // ここまでの周でたまった分
   S().change("点検：ヒバナを場へ", (s) => { const h = s.z.grave.find((i) => s.cards[i].n === H); s.z.grave = s.z.grave.filter((i) => i !== h); s.z.battle.push(h); }); await T.run(1);
@@ -89,7 +89,7 @@ if (!only || only === "4") {
     await take(H, "destroy"); S().fxDo([id("grave", P)]); await T.run(1);
     const w = A.fx().wait.find((e) => e.name === P && JSON.stringify(e.steps).includes('"from":"grave"')), o = w && q("[data-opt]").find((x) => x.getAttribute("data-opt") === String(w.key)); if (o) o.click(); await T.run(0.2); A.click(/^この効果を処理する/); await T.run(0.6);
     const x = A.step(); ok(x && x.from === "grave" && x.to === "battle", "シールドが増えた後でも、使った時に0枚だったスパイナーのS能力は使える", x); S().fxDo([B, H, D].map((n) => id("grave", n))); await T.run(1.2);
-    await take(B, "creature"); if (A.step()) { S().fxDo([id("shield", P)]); await T.run(1); } A.click(/^決定$/); await T.run(1.2);
+    await take(B, "creature"); if (A.step()) { S().fxDo([id("shield", P)]); await T.run(1); } A.click(/^決定$|^使う（\d+枚）$/); await T.run(1.2);
   };
   await lap(); await mark(); await lap(); await end(); const w0 = sum(); ok(await declare(100), "1周として認め、100回を宣言できる", A.bs().slice(-200)); const w1 = sum();
   ok(w1[`${D}/creature`] - w0[`${D}/creature`] === 99 && w1[`${P}/creature`] - w0[`${P}/creature`] === 99, "デドダムの出た時と、スパイナーの -3000 が99ずつたまる", [w0, w1]); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);

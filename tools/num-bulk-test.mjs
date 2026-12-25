@@ -59,5 +59,37 @@ if (!only || only === "4") {
   S().setF(null); await T.run(0.5); S().queue([ef(), { ...ef(), cnt: 9, lp: true }]); await T.run(1); press("[data-lpdrop]"); await T.run(0.3); press("[data-dropall]"); await T.run(0.6); const a = nl(DD); ok(press('[aria-label="戻す"]'), "戻すボタンを押せる", A.bs().slice(-300)); await T.run(1); ok(a === 0 && nl(DD) === 9, "戻すボタンで、破棄した分が戻る", [a, nl(DD), A.S().hist.entries.length]); await T.run(3); ok(K.logB().some((l) => /破棄を取り消しました/.test(l)), "相手のログにも、取り消したことが出る", K.logB().slice(-3));
   ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
+// ── 5. ユーザーの創世竜ループ（12-25）：《ドギラゴン逆》で負けない・山札0枚。スコーピオン＋アトランティスでマナを起こし、パーリ騎士で墓地の呪文を山札→マナ→手札と戻して、同じ呪文をまた唱える ──
+if (!only || only === "5") {
+  const Z = "創世竜 Drache der'Zen", SC = "轟廻！グランドスラム・スコーピオン", AT = "アトランティスの海幻", PA = "パーリ騎士の心絵", SP = "♪立ち上がる 悪魔に天使 堕ちるかな", RV = "烈しき切札 ドギラゴン逆";
+  const K = await kit("nb5", { battle: [Z, Z, RV], hand: [SC, AT, PA, SP], mana: Array(7).fill(Z), deck: 1, shield: 1 }, foe), { T, A, B, S, q, press, id, sp } = K, N = (i) => A.st().cards[i].n, tapOf = (i) => A.st().cards[i].tap;
+  S().queue([S().effFor(id("battle", RV), "creature")]); await T.run(2); S().change("点検：山札0枚・マナ1枚タップ", (s) => { s.z.deck = []; const m = s.z.mana[0]; s.cards[m] = { ...s.cards[m], tap: true }; }); await T.run(2); A.click(/^する$/); await T.run(1);
+  const tap = async (n) => { S().change(`マナを${n}枚タップ`, (s) => { let k = n; s.z.mana.forEach((m) => { if (k && !s.cards[m].tap) (s.cards[m] = { ...s.cards[m], tap: true }), k--; }); if (k) ok(false, "マナが足りる"); }); await T.run(0.2); };
+  let host;
+  const settle = async () => { for (let i = 0; i < 30 && A.fx(); i++) {
+    const f = A.fx(), x = A.step(), nm = f.name;
+    if (x) {
+      if (x.k === "plsel") A.click(/^自分$/);
+      else if (x.k === "declare") { S().setF({ ...f, num: "1" }); await T.run(0.2); A.click(/^宣言する$/); }
+      else if (x.k === "tuck") { if (!A.z().battle.includes(x.that)) A.click(/^置かない$/); else press(`[data-tuckhost="${host}"]`); }
+      else if (x.k === "oppwait") await T.run(3);
+      else if (x.k === "pick" && nm === PA) S().fxDo([id("mana", SP)]);
+      else if (x.k === "pick" && nm === SC) S().fxDo(A.z().mana.slice().sort((a, b) => (tapOf(b) ? 1 : 0) - (tapOf(a) ? 1 : 0)).slice(0, 4));
+      else if (x.k === "pick" && nm === AT) S().fxDo(x.to === "grave" || x.from === "grave" ? [] : [host]);
+      else return ok(false, "読めない手順", x);
+      await T.run(0.8); continue;
+    }
+    if (!f.wait.length) return;
+    const e = f.wait.find((w) => w.name !== Z) || f.wait[0], drop = e.name === Z && ![SC, AT, PA].some((n) => id("battle", n)), o = q("[data-opt]").find((y) => y.getAttribute("data-opt") === String(e.key));
+    if (o) o.click(); await T.run(0.2); A.click(drop ? /^破棄$/ : /^この効果を処理する/); await T.run(0.8);
+  } };
+  const cast = async (n, c) => { await tap(c); host = A.z().battle.find((i) => N(i) === Z); S().useCard(id("hand", n), n === SP ? "grave" : "battle", n === SP ? "spell" : "creature"); await T.run(1.2); await settle(); };
+  press('[aria-label="メニュー"]'); await T.run(0.4); ok(press('[data-menu="loopstart"]'), "効果を処理していない時も、メニューから「ループ開始」を押せる"); await T.run(0.4);
+  await cast(SP, 4); await cast(PA, 1); for (let i = 0; i < 3; i++) { await cast(SC, 1); await cast(AT, 1); }
+  ok(A.names("hand").length === 4 && A.names("hand").includes(SP) && A.z().mana.filter((m) => !tapOf(m)).length === 6 && !A.z().deck.length && !A.z().grave.length, "1周で、呪文が手札に戻り、マナも元に戻る", [A.names("hand"), A.names("mana")]);
+  A.click(/^1周終わり$/); await T.run(0.6); ok(!/始めと盤面が少し違います/.test(A.txt()), "1周として証明できる（盤面のちがいなし）"); ok(press("[data-numall]"), "「0〜999と∞を全部」が出る", A.bs().slice(-200)); await T.run(4);
+  ok(A.S().hist.entries.some((e) => e.label === `宣言：数字「0〜999・∞」（《${SP}》をループで1001回）`), "1回押すだけで1001回分を宣言できる"); ok(sp(FA) && sp("夢幻の無"), "相手は、どのコストの呪文も唱えられない");
+  ok(B.z().battle.every((i) => (B.st().tmp || []).some((x) => x.id === i && /コスト0〜999・∞のエレメントの能力を無視する/.test(x.text))), "バトルゾーンの相手のエレメントの能力は、全部無視される", B.st().tmp); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+}
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);
