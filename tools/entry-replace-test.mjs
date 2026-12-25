@@ -121,7 +121,7 @@ await scene("熱き邪道 レッドゾーンZ", { ...S1, meta: ["熱き邪道 �
 await scene("楽蛇の虚 フミガルド", { ...S1, meta: "楽蛇の虚 フミガルド", x: "にやにYAH", A: { battle: [F], hand: 1 }, B: { shield: ["にやにYAH"] }, want: ["にやに"], go: brk });
 await scene("ダブル・リボルバードラゴン", { ...S1, meta: { n: "ダブル・リボルバードラゴン", tap: true }, off: ["ダブル・リボルバードラゴン"], x: "にやにYAH", B: { shield: ["にやにYAH"] }, want: ["にやに"], go: brk });
 await scene("スパダチ ケントナークR", { ...S1, to: "mana", meta: { n: "スパダチ ケントナークR", kf: 1 }, off: ["スパダチ ケントナークR"], x: "にやにYAH", B: { shield: ["にやにYAH"] }, want: ["にやに"], go: async (g) => { const k = id(A, "スパダチ ケントナークR"); if (A.st().cards[k].kf) { A.S().change("点検：キリフダッシュで出た", (s) => (s.cards[k] = { ...s.cards[k], kfT: s.turn })); await T.run(3); } brk(g); } });
-await scene("ア：ニーオ：マクア", { ...S1, to: "mana", meta: "ア：ニーオ：マクア", x: "にやにYAH", B: { shield: ["にやにYAH"] }, want: ["にやに"], go: brk });
+await scene("ア：ニーオ：マクア", { ...S1, to: "mana", meta: "ア：ニーオ：マクア", x: "にやにYAH", B: { shield: ["にやにYAH"] }, want: ["にやに", "マナゾーンに置かせる"], go: brk });
 const three = async ({ A, x }) => { for (const h of A.z().hand.filter((y) => y !== x)) { A.S().useCard(h, "battle", "creature", { label: "点検", cost: 0 }); await T.run(1.5); } A.S().useCard(x, "battle", "creature", { label: "点検", cost: 0 }); };
 for (const [n, to] of [["ベイビー「刃鬼」／「俺たちも必ず勝つ!!」", "grave"], ["マンハッタンの心絵", "mana"], ["リツイーギョ ＃桜 ＃満開", "mana"], ["忠犬な騎士スゴイワン", "mana"]])
   await scene(n + "（3体目）", { ...S2, meta: n, to, x: CIP, A: { hand: [F, "A・ザラシー", CIP] }, go: three, chk: null, n3: true });
