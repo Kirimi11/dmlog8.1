@@ -161,7 +161,9 @@ import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastStep
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
-import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
+import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName } from "./loopFind.js";
+import { sgOf, reuseSteps, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
+import { StockPlan, BulkAsk, BulkBar } from "./LoopStockUI.jsx"; // 12-25 // 担当 loop：手順の長いループを見つける・手で宣言する
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナティック進化 // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
@@ -1199,6 +1201,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [savedLoops, setSavedLoops] = useState(() => { try { const v = JSON.parse(localStorage.getItem("dmlog_loops") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }, NK);
   const saveLoops = (l) => { try { localStorage.setItem("dmlog_loops", JSON.stringify(l)); } catch { /* 入らなくてもよい */ } };
   const [loopList, setLoopList] = useState(false);
+  // 12-25：効果をためるループ（src/loopStock.js）。stockPlan：どのクリーチャーにいくつ当てるか選ぶ画面、bulkAsk：まとめて使う数を聞く画面、
+  // bulkRef：まとめて使っている途中 { key, name, items:[{ x, xn, n, all }], inUse, snaps, script }（bulkUI はその見せ方）、useRecRef：いま処理している効果で選んだ答え
+  const [stockPlan, setStockPlan] = useState(null);
+  const [bulkAsk, setBulkAsk] = useState(null);
+  const [bulkUI, setBulkUI] = useState(null);
+  const bulkRef = useRef(null), useRecRef = useRef({ list: [], at: "" }), candRef = useRef(null), bulkStepRef = useRef(null);
   const [seeView, setSeeView] = useState(null); // 効果で見たシールド（D4に敗北は許されない！など）：確認するまで見せる
   const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
@@ -2937,6 +2945,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (/^ループを宣言/.test(label)) return;
     L.labs.push({ q: ++L.q, label }); // 担当 loop：長いループの見つけ方で、区切りのあいだの操作に使う
     if (L.labs.length > 3000) L.labs = L.labs.slice(-2000);
+    if (bulkRef.current) return; // 12-25：まとめて使っている間は、ループとして数えない
     if (!L.samples) L.samples = {};
     const stk = {};
     stockNow().forEach((e) => {
@@ -2980,12 +2989,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 担当 loop：効果と効果のあいだ（nextWait）で、盤面（名前で数える）と待機中の効果（ストック）を覚える。
   // 前と同じ盤面に戻り、ストックが減らずに何か増えていたら、1周でループとして知らせる（src/loopFind.js の findCycle）
+  const onceNow = () => [...onceRef.current, ...[allyOnceRef, dblOnceRef, cOnceRef].flatMap((r) => Object.entries(r.current || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`))]; // 12-25：「ターンに1回」の使った記録
   const loopSnapOf = (list) => {
     const L = loopRef.current;
     const s0 = live.current;
     if (!L.samplesN) L.samplesN = {};
     (list || []).forEach((e) => e && (L.samplesN[stockKeyN(e)] = e));
-    return { sig: boardSigN(s0), lsig: boardSigLoose(s0), res: resOf(s0), z: boardZones(s0), turn: s0.turn, stk: stockMap(list), opp: s0.opp || 0, q: L.q, busy: busyList(list), oe: L.oe || 0 }; // 担当 marshal：busy・oe
+    return { sig: boardSigN(s0), lsig: boardSigLoose(s0), res: resOf(s0), z: boardZones(s0), turn: s0.turn, stk: stockMap(list), opp: s0.opp || 0, q: L.q, busy: busyList(list), oe: L.oe || 0, ents: Object.fromEntries(s0.z.battle.map((id) => [id, (s0.cards[id] && s0.cards[id].entK) || 0])), ctr: ctrOf(s0), once: onceNow() }; // 担当 marshal：busy・oe // 12-25：ents（出た番号）・ctr（このターンの回数）
   };
   const loopGainE = (gain) => gain.map((g) => ({ ...g, e: (loopRef.current.samplesN || {})[g.key] })).filter((g) => g.e);
   const loopActsIn = (qa, qb) => loopRef.current.acts.filter((a) => a.q > qa && a.q <= qb).map((a) => a.m);
@@ -2993,14 +3003,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (cpuMode) return; // CPUは前の見つけ方（2周）だけ。宣言はしない
     const L = loopRef.current;
     const b = loopSnapOf([...(wait || []), ...pendRef.current]);
+    b.tr = trOf(L.snaps[L.snaps.length - 1], b); // 12-25：1つの効果をクリーチャー1体に当てただけの区切り（どのクリーチャーにも当てられる、と1回見せた）
+    if (b.tr) (L.recipe = L.recipe || {})[b.tr.key] = { ...b.tr, list: useRecRef.current.list };
     L.snaps.push(b);
     if (typeof window !== "undefined" && window.__loopDebug) window.__loopDebug = L; // 確かめる用（テストが true を入れたときだけ）
     if (L.snaps.length > 400) L.snaps = L.snaps.slice(-300);
     const r = findCycle(L.snaps, L.labs, L.acts, { skip: L.skipN });
     if (!r) return;
     const a = L.snaps[r.i];
-    const hit = { res: r.res, k: r.labels.length, labels: r.labels, nsig: b.sig, z: b.z, sigs: L.snaps.slice(r.i, r.j + 1).map((x) => x.sig), oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(a.q, b.q), gain: loopGainE(r.gain), untap: r.untap || 0, done: 1, auto1: true };
+    const hit = { res: r.res, k: r.labels.length, labels: r.labels, nsig: b.sig, z: b.z, sigs: L.snaps.slice(r.i, r.j + 1).map((x) => x.sig), oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(a.q, b.q), gain: loopGainE(r.gain), untap: r.untap || 0, done: 1, auto1: true, trs: L.snaps.slice(r.i + 1, r.j + 1).map((x) => x.tr).filter(Boolean), ctr: ctrDiff(a.ctr, b.ctr) };
     setLoopHit((h) => h || hit);
+    loopOnce(hit, a, b);
+  };
+  // 12-25：1周の中で「ターンに1回」の効果を使っていたら：待機に残っていれば、その分は1周ごとに増えない（1回だけ）。使い切っていれば、同じ1周はもうできない
+  const loopOnce = (hit, a, b) => {
+    const ids = onceUsed(a, b);
+    if (ids.length) setTimeout(() => {
+      const w = [...stockNow(), fxRef.current && fxRef.current.steps && fxRef.current.steps.length ? fxRef.current : null].filter(Boolean), gone = ids.filter((id) => !w.some((e) => String(e.src) === id)), nm = (l) => l.map((id) => `《${(live.current.cards[id] || {}).n || "カード"}》`).join("");
+      setLoopHit((h) => (h !== hit ? h : { ...h, gain: h.gain.filter((g) => !ids.includes(String(g.e && g.e.src))), ...(gone.length ? { res: { ok: false, loose: true, left: 0, why: `1周で${nm(gone)}の「ターンに1回」の効果を使っているので、同じ1周をくり返せない` } } : {}) }));
+    }, 0);
   };
   // 担当 loop：手で宣言する（自動で見つからないとき）。「ループ開始」で今を覚え、「1周終わり」で比べる
   const loopMarkStart = () => {
@@ -3015,10 +3036,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = manualCycle(L.mark, b, L.labs, L.acts);
     if (typeof window !== "undefined" && window.__loopDebug) L.lastManual = { a: L.mark, b }; // 確かめる用
     if (!r.labels.length) return flash("まだ何も操作していません。1周したら「1周終わり」を押してください", 3500);
-    const hit = { res: r.res, k: r.labels.length, labels: r.labels, nsig: b.sig, z: L.mark.z, savedTry: L.savedTry || null, sigs: [L.mark.sig, ...L.snaps.filter((x) => x.q > L.mark.q && x.q <= b.q).map((x) => x.sig)], oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(L.mark.q, b.q), gain: loopGainE(r.gain), lost: loopGainE(r.lost), diff: r.diff, untap: r.untap || 0, done: 1, manual: true };
+    const hit = { res: r.res, k: r.labels.length, labels: r.labels, nsig: b.sig, z: L.mark.z, savedTry: L.savedTry || null, sigs: [L.mark.sig, ...L.snaps.filter((x) => x.q > L.mark.q && x.q <= b.q).map((x) => x.sig)], oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(L.mark.q, b.q), gain: loopGainE(r.gain), lost: loopGainE(r.lost), diff: r.diff, untap: r.untap || 0, done: 1, manual: true, trs: L.snaps.filter((x) => x.q > L.mark.q && x.q <= b.q).map((x) => x.tr).filter(Boolean), ctr: ctrDiff(L.mark.ctr, b.ctr) };
+    const mk0 = L.mark;
     L.mark = null;
     setLoopMarked(false);
     setLoopHit(hit);
+    loopOnce(hit, mk0, b); // 12-25
   };
   const loopSkip = (hit) => {
     if (!hit) return;
@@ -3058,6 +3081,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`${head}：「${text}」を合計${times}回くり返す（${L.k}手で一周・1周ごとに${res}）`, (s) => {
       if (!vs && L.oppD) s.opp = Math.max(0, (s.opp || 0) + L.oppD * more);
       if (L.keep != null) untapFinish(s, L.keep); // 担当 untaploop：最終盤面＝選んだマナ1枚だけタップ、ほかのマナはアンタップ
+      if (L.ctr) ctrAdd(s, L.ctr, more); // 12-25：「このターンに唱えた呪文の数」などの回数も、くり返した分だけ足す
     });
     const acts = L.acts || [];
     if (vs) vsSend({ t: "loop", times, text, k: L.k, n: more, acts: more ? acts : [], res, name: L.saved || L.name || "", shown: !!L.shown, kind: /^このループを行う/.test(head) ? "do" : "" });
@@ -3093,8 +3117,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const tapped = (s0.z.mana || []).filter((id) => s0.cards[id] && s0.cards[id].tap && id !== keep).length;
     loopDeclare((L.done || 1) + Math.max(1, untapMore(tapped, L.untap)), keep);
   };
-  const loopDeclare = (times, keep) => {
-    const L = loopHit;
+  const loopDeclare = (times, keep, over) => {
+    const L = loopHit && over ? { ...loopHit, ...over } : loopHit; // 12-25：over＝ためる効果を選び直した1周の結果（gain）
     if (!L) return;
     times = Math.max(1, Math.min(LOOP_MAX, Math.floor(+times) || 0));
     if (L.res && !L.res.ok && L.res.left != null) times = Math.max(1, Math.min(times, (L.done || 1) + L.res.left)); // 担当 silent：成立しないループは、続けられる周まで
@@ -3105,12 +3129,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     R.h = []; // 担当 loop2：宣言の前の記録と比べない（宣言で足したストックを1周の増えた分に数えないように）
     R.snaps = [];
     R.savedTry = null;
-    const sv = vs ? savedFor(L) : null; // 担当 loop2：対戦で、保存したループと同じ1周を相手に見せた
+    const sv = vs ? savedFor(loopHit) : null; // 担当 loop2：対戦で、保存したループと同じ1周を相手に見せた
     const name = sv ? sv.name : loopName(L.labels);
     loopApply({ ...L, name, saved: sv ? sv.name : "", shown: !!sv, keep: keep != null ? keep : null }, more, times, keep != null ? `ループを宣言（マナアンタップ：《${(live.current.cards[keep] || {}).n || "マナ"}》を1枚タップで残す）` : sv ? `ループを宣言（保存したループ「${sv.name}」を1周見せた）` : "ループを宣言");
     const sigs = [...new Set([L.nsig, ...(L.sigs || [])].filter(Boolean))];
-    setLoopDone({ ...L, name, sigs, turn: live.current.turn, done: 0 });
-    if (!cpuMode && L.z && (L.gain && L.gain.length || L.oppD || L.oppE || (L.acts || []).length)) setSavedLoops((l) => { const nl = addSaved(l, toSaved({ ...L, name }, L.z)); saveLoops(nl); return nl; });
+    setLoopDone({ ...loopHit, name, sigs, turn: live.current.turn, done: 0 });
+    if (!cpuMode && L.z && (L.gain && L.gain.length || L.oppD || L.oppE || (L.acts || []).length)) setSavedLoops((l) => { const nl = addSaved(l, toSaved({ ...loopHit, name }, L.z)); saveLoops(nl); return nl; });
   };
   const loopDoRow = () =>
     loopReady && !cpuMode ? (
@@ -3133,13 +3157,219 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ) : null;
   const savedFor = (h) => (h && h.z ? [h.savedTry, ...savedLoops].filter(Boolean).find((sv) => savedMatch(sv, h.z) && sameResult(sv, h)) || null : null);
   // 担当 loop2：「このループを行う」：始めの盤面に戻っている間、手順をくり返さずに n 周分の結果をまとめて行う
-  const loopDoRun = (n) => {
+  const loopDoRun = (n, over) => {
     const D = loopDone;
     n = Math.max(1, Math.min(LOOP_MAX, Math.floor(+n) || 0));
     if (!D || !n) return;
     setLoopAsk(null);
-    loopApply(D, n, n, `このループを行う「${D.name}」`);
+    loopApply(over ? { ...D, ...over } : D, n, n, `このループを行う「${D.name}」`);
   };
+  // ───────── 12-25：効果をためるループ・まとめて使う（判定は src/loopStock.js、画面は src/LoopStockUI.jsx） ─────────
+  // 効果を処理している時に選んだ答えを、手順ごとに覚える（まとめて使う時に、2つ目からは同じ選び方をする）
+  const recAns = (cur, fn, a) => {
+    const x = !cpuMode && cur && cur.steps && cur.steps[cur.i];
+    if (!x) return;
+    const R = useRecRef.current, at = `${cur.key || cur.name}:${cur.i}`;
+    if (R.at === at) return; // fxDo の中から呼ばれる fxNext は、同じ手順の続き
+    R.at = at;
+    const ob = (oppSnapRef.current && oppSnapRef.current.battle) || [];
+    R.list.push({ sg: sgOf(x), fn, ...a, names: Array.isArray(a.ids) ? a.ids.map((id) => (typeof id === "number" ? (ob[id] || {}).n : (live.current.cards[id] || {}).n)) : null });
+  };
+  // この効果を「自分のクリーチャーに当てて、出た時の効果をためる」のに使えるか：効果そのもの・いま墓地などから唱えられる呪文・前に1回見せた使い方
+  const reuseOf = (e) => {
+    if (!e) return null;
+    const s0 = live.current, own = reuseSteps(e.steps);
+    if (own) return { via: e.name, f: own.f || {} };
+    const cr = castReuse(e.steps, s0.z, (x, id) => id !== e.src && s0.cards[id] && s0.cards[id].c && matchFilter(x.f || {}, s0.cards[id].c, zoneOf(s0, id)), (id) => (effFor(id, "spell") || {}).steps);
+    if (cr) return { via: s0.cards[cr.ids[0]].n, f: (reuseSteps(effFor(cr.ids[0], "spell").steps) || {}).f || {} };
+    const r = (loopRef.current.recipe || {})[stockKeyN(e)];
+    return r && r.list.length ? { via: e.name, f: {}, rec: r } : null;
+  };
+  // 1周の結果 L から、クリーチャーに当てられる効果を探す（1周の中でもう1体に当てていたら、その前の形に直す）→ { key, e, per, gain, via }
+  const stockSrc = (L) => {
+    for (const g of (L && L.gain) || []) { const r = reuseOf(g.e); if (r) return { key: g.key, e: g.e, per: g.n, gain: L.gain, ...r }; }
+    const cv = L && convertGain(L.gain, L.trs), e = cv && (loopRef.current.samplesN || {})[cv.key], r = e && reuseOf(e);
+    return r ? { key: cv.key, e, per: 1, gain: [...cv.rest, { key: cv.key, n: 1, e }], ...r } : null;
+  };
+  const stockAskBtn = (L, from) => {
+    const S = !cpuMode && L ? stockSrc(L) : null;
+    if (!S) return null;
+    const max = L.res && !L.res.ok && L.res.left != null ? L.res.left * S.per : null;
+    return (
+      <button data-stockask="1" onClick={() => (setLoopAsk(null), setStockPlan({ from, key: S.key, name: S.e.name, via: S.via, f: S.f, per: S.per, gain: S.gain, max, cnt: {} }))} style={{ ...sbtn(true), width: "100%", marginBottom: 8, fontSize: 13 }}>
+        どのクリーチャーの効果をいくつためるか選ぶ
+      </button>
+    );
+  };
+  const stockRows = (S) => {
+    const s0 = live.current;
+    return s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c) && matchFilter(S.f || {}, s0.cards[id].c, "battle")).map((id) => {
+      const e = effFor(id, "creature"), l = ((e && e.steps) || []).filter((y) => y.k !== "finish").map(stepLabel).filter(Boolean);
+      return { id, c: s0.cards[id].c, n: s0.cards[id].n, img: s0.cards[id].art, tap: !!s0.cards[id].tap, text: l.slice(0, 2).join("・") + (l.length > 2 ? " など" : ""), self: !!S.key && e && [e, ...(e.split || [])].some((y) => stockKeyN(y) === S.key) };
+    }).sort((a, b) => (a.text ? 0 : 1) - (b.text ? 0 : 1));
+  };
+  const stockGo = () => {
+    const S = stockPlan, T = S ? sumCount(S.cnt) : 0;
+    if (!T) return;
+    const items = Object.entries(S.cnt).filter(([id]) => live.current.cards[id]).map(([id, n]) => ({ x: id, xn: live.current.cards[id].n, n, all: n }));
+    setStockPlan(null);
+    bulkStart(S.key, S.name, items, S.via, () => {
+      const laps = lapsFor(T, S.per);
+      if (S.from === "hit") loopDeclare(((loopHit && loopHit.done) || 2) + laps, null, { gain: S.gain });
+      else if (S.from === "done") loopDoRun(laps, { gain: S.gain });
+    });
+  };
+  // 待機の一覧の「まとめて使う」
+  const stockBtns = (cur) => {
+    if (cpuMode || !cur || !fx) return null;
+    const key = stockKeyN(cur), dup = waitCount(fx.wait.filter((w) => stockKeyN(w) === key));
+    if (dup < 3 || (fx.only && fx.only.length)) return null;
+    const r = reuseOf(cur);
+    return (
+      <>
+        {r && <button data-stockaim="1" onClick={() => setStockPlan({ from: "wait", key, name: cur.name, via: r.via, f: r.f, per: 1, max: dup, cnt: {} })} style={sbtn(true, { padding: "9px 12px" })}>当てるクリーチャーと数を選ぶ</button>}
+        <button data-bulkask="1" onClick={() => setBulkAsk({ key, name: cur.name, max: dup, n: "" })} style={sbtn(false, { padding: "9px 12px" })}>まとめて使う</button>
+        {cur.opt && <button data-bulkdrop="1" onClick={() => fxDiscard(cur.key, true)} style={sbtn(false, { padding: "9px 12px" })}>×{dup}を全部破棄</button>}
+      </>
+    );
+  };
+  const bulkGo = (n) => {
+    const A = bulkAsk;
+    n = Math.max(1, Math.min(A.max, Math.floor(+n) || 0));
+    setBulkAsk(null);
+    bulkStart(A.key, A.name, [{ x: null, n, all: n }], "");
+  };
+  // 使う前と後を比べるための控え（sameRun）
+  const bulkSnap = (x) => {
+    const s0 = live.current, L = loopRef.current, o = (vs && oppSnapRef.current) || null;
+    return {
+      sig: boardSigN(s0), stk: stockMap(stockNow()), opp: s0.opp || 0, ctr: ctrOf(s0), once: onceNow(),
+      oth: JSON.stringify(s0.z.battle.filter((id) => id !== x).sort().map((id) => { const { c, art, ...r } = s0.cards[id]; return r; })),
+      os: o ? JSON.stringify([o.battle, o.shield, o.hand, o.grave, o.mana, o.deck]) : "", acts: `${L.acts.length}:${L.oe || 0}:${L.labs.filter((l) => OPP_LABEL.test(l.label)).length}`,
+    };
+  };
+  const bulkShow = () => {
+    const B = bulkRef.current, v = B && { name: B.name, items: B.items.map((i) => ({ xn: i.xn, n: i.n, all: i.all })), done: B.done, total: B.total, ask: !!B.ask, before: !!B.before, slow: oppWatching() };
+    if (JSON.stringify(v) !== B?.shown) (B && (B.shown = JSON.stringify(v)), setBulkUI(v || null));
+  };
+  const bulkKick = (ms) => setTimeout(() => bulkStepRef.current && bulkStepRef.current(), ms);
+  // before：始める前にすること（ループの宣言でストックを足す）。先に bulkRef を立てておくので、足した効果が勝手に始まらない
+  const bulkStart = (key, name, items, via, before) => {
+    const f = fxRef.current;
+    bulkRef.current = { key, name, via, items, turn: live.current.turn, total: items.reduce((t, i) => t + i.n, 0), done: 0, inUse: false, snaps: [], script: ((loopRef.current.recipe || {})[key] || {}).list || null, x0: ((loopRef.current.recipe || {})[key] || {}).x, tried: "" };
+    // 同じ効果がもう始まっていて、まだ何も選んでいなければ、待機に戻す
+    if (f && f.steps.length && f.o0 && f.o0.q === loopRef.current.q && !useRecRef.current.list.length && stockKeyN(f.o0.e) === key) setF(waitOnly([f.o0.e, ...f.wait]));
+    useRecRef.current = { list: [], at: "" };
+    if (before) before();
+    bulkShow();
+    bulkKick(60);
+  };
+  const bulkEnd = (why = "") => {
+    const B = bulkRef.current;
+    if (!B) return;
+    bulkRef.current = null;
+    setBulkUI(null);
+    Object.assign(loopRef.current, { h: [], snaps: [] }); // まとめて使った分を、次のループの「1周で増えた」と数えない
+    useRecRef.current = { list: [], at: "" };
+    const did = B.items.filter((i) => i.all > i.n), t = B.items[0] && B.items[0].x != null ? `${B.via && B.via !== B.name ? `《${B.name}》の効果の《${B.via}》` : `《${B.name}》の効果`}を、${did.map((i) => `《${i.xn}》に${i.all - i.n}回`).join("・")}使いました` : `《${B.name}》の効果を${B.done}回使いました`;
+    if (B.done) {
+      flash(`${t}${why ? `（${why}）` : ""}`, 6000);
+      if (vs) vsSend({ t: "loop", kind: "stock", times: B.done, text: t, k: 1, n: 0, acts: [], res: "", name: B.name });
+    } else if (why) flash(why, 3500);
+    const f = fxRef.current;
+    if (f && !f.steps.length) nextWait(packStock(f.wait, stockKey, stockN));
+  };
+  const oppWatching = () => !!vs && ((oppSnapRef.current && oppSnapRef.current.battle) || []).some((b) => b && b.n && !b.sl && watches((oppCard(b.n) || {}).e));
+  // 残り m 回分の結果を、かけ算でまとめて入れる
+  const bulkMany = (B, it, r) => {
+    const f = fxRef.current, d = dropStock(f.wait, B.key, it.n, stockKeyN, stockN), m = d.took;
+    if (!m) return;
+    const add = r.gain.map((g) => ({ g, e: [...f.wait].reverse().find((w) => stockKeyN(w) === g.key) })).filter((y) => y.e).map(({ g, e }) => { const { cnt, ...o } = e; return { ...o, key: ++keyRef.current, i: 0, ...(g.n * m > 1 ? { cnt: g.n * m } : {}) }; });
+    change(`効果：《${B.name}》を${it.xn ? `《${it.xn}》に` : ""}あと${m}回、同じように使う${add.length ? `（待機に${stockText(add.map((e) => ({ e })), true)}）` : "（何も変わらない）"}`, (s) => void ctrAdd(s, r.ctr, m));
+    const cur = fxRef.current;
+    setF({ ...cur, wait: packStock([...dropStock(cur.wait, B.key, m, stockKeyN, stockN).wait, ...add], stockKey, stockN) });
+    it.n -= m;
+    B.done += m;
+  };
+  // 覚えた答えを、いまの手順に当てはめる。null：本人に選んでもらう、"wait"：画面がまだ
+  const bulkAns = (B, it, f, x) => {
+    const at = `${f.key}:${f.i}`, C = candRef.current && candRef.current.at === at ? candRef.current : null;
+    if (x.k === "pick" && !C) return "wait";
+    if (x.k === "pick" && it.x != null) {
+      if (!C.ids.length) return B.hit ? { fn: "do", ids: [] } : "stop"; // 選べるカードがない：出し直せなかったなら先へ、そもそも唱える呪文などがなければ止める（ためた効果をむだに減らさない）
+      if (x.from === "battle" && x.to !== "battle" && !B.hit && C.ids.includes(it.x)) return (B.hit = true), { fn: "do", ids: [it.x] };
+      if ((x.only || x.onlyMoved) && x.to === "battle" && C.ids.includes(it.x)) return { fn: "do", ids: [it.x] };
+      if (x.to === "cast" && !B.hit) { const id = C.ids.find((y) => reuseSteps((effFor(y, "spell") || {}).steps)); if (id) return { fn: "do", ids: [id] }; }
+    }
+    const sg = sgOf(x), p = useRecRef.current.list.length, S = B.script || [], r = S[p] && S[p].sg === sg ? S[p] : S.find((y) => y.sg === sg);
+    if (!r) return null;
+    if (r.fn === "next") return r.n || /"(only|ids|key)":/.test(JSON.stringify(r.ins || [])) ? null : { fn: "next", ins: JSON.parse(JSON.stringify(r.ins || [])), skip: r.skip };
+    if (!Array.isArray(r.ids) || !r.ids.length) return { fn: "do", ids: r.ids, cnt: r.cnt, dest: r.dest };
+    const ob = (oppSnapRef.current && oppSnapRef.current.battle) || [], used = [];
+    for (let i = 0; i < r.ids.length; i++) {
+      const id = r.ids[i], want = B.x0 != null && id === B.x0 && it.x != null ? it.x : id;
+      if (typeof id === "number") { if (!ob[id] || ob[id].n !== r.names[i]) return null; used.push(id); continue; }
+      const nid = !C ? null : C.ids.includes(want) && !used.includes(want) ? want : C.ids.find((y) => !used.includes(y) && live.current.cards[y] && live.current.cards[y].n === r.names[i]);
+      if (nid == null) return null;
+      used.push(nid);
+    }
+    return { fn: "do", ids: used, cnt: r.cnt, dest: r.dest };
+  };
+  const bulkStep = () => {
+    const B = bulkRef.current;
+    if (!B) return;
+    const slow = oppWatching(), next = (ms = slow ? 1600 : vs ? 260 : 40) => { // slow：相手の誘発は、届いた盤面の違いで見つける（破壊・出し直しを1つずつ届ける）
+      bulkShow(); if (bulkRef.current === B) bulkKick(ms); };
+    if (live.current.turn !== B.turn || vsResult || live.current.ended) return bulkEnd("ここで止めました");
+    if (trigAskRef.current || pendRef.current.length || pay || evo || useChoice || altPick || altUse || hyPick || stackFor || seeView || vsWait) return next(150);
+    const f = fxRef.current, it = B.items.find((i) => i.n > 0);
+    if (!f || !f.steps.length) {
+      B.before = false;
+      if (B.inUse) { // 1つ使い終わった
+        const cur = B.cur;
+        B.inUse = B.ask = false;
+        B.done++;
+        cur.n--;
+        B.snaps = [...B.snaps, bulkSnap(cur.x)].slice(-3);
+        if (useRecRef.current.list.length) (B.script = useRecRef.current.list), (B.x0 = cur.x);
+        const r = f && cur.n > 0 && !slow ? sameRun(...(B.snaps.length === 3 ? B.snaps : [null]), B.key, cur.x) : null;
+        if (r && r.ok) bulkMany(B, cur, r);
+        return next();
+      }
+      if (!it) return bulkEnd();
+      const e = f && f.wait.find((w) => stockKeyN(w) === B.key && (!f.only || f.only.includes(w.key)));
+      if (!e) return f && f.wait.some((w) => stockKeyN(w) === B.key) ? next(300) : bulkEnd("使える効果がなくなったので止めました");
+      if (it.x != null && !live.current.z.battle.includes(it.x)) {
+        flash(`《${it.xn}》がバトルゾーンにいないので、残りの${it.n}回は当てません（効果は待機に残ります）`, 5000);
+        it.all -= it.n;
+        it.n = 0;
+        return next();
+      }
+      if (B.cur !== it) (B.cur = it), (B.snaps = [bulkSnap(it.x)]);
+      B.inUse = true;
+      B.hit = false;
+      B.tried = "";
+      useRecRef.current = { list: [], at: "" };
+      setWaitSel(null);
+      fxResolve(e.key);
+      return next();
+    }
+    if (!B.inUse) return (B.before = true), next(200); // まとめて使う前からの効果：本人が終えるのを待つ
+    const x = f.steps[f.i], at = `${f.key}:${f.i}`;
+    if (f.hold || !x || ["oppwait", "h2wait"].includes(x.k)) return next(200);
+    if (B.tried === at) return (B.triedN = (B.triedN || 0) + 1) > 3 && (B.ask = true), next(200);
+    const a = bulkAns(B, B.cur, f, x);
+    if (a === "wait") return (B.waitN = (B.waitN || 0) + 1) > 10 ? ((B.tried = at), (B.ask = true), next(200)) : next();
+    if (a === "stop") return bulkEnd(`《${B.via || B.name}》が使えないので止めました`);
+    B.waitN = B.triedN = 0;
+    B.tried = at;
+    B.ask = !a;
+    if (!a) return next(200);
+    if (a.dest) setF({ ...fxRef.current, dest: a.dest });
+    if (a.fn === "next") fxNext(a.ins, a.skip); else fxDo(a.ids, a.cnt);
+    next();
+  };
+  bulkStepRef.current = bulkStep;
   // 攻撃中のクリーチャーがバトルゾーンを離れたら、効果の処理がすべて終わったところで攻撃を中断する
   const atkCheck = () =>
     setTimeout(() => {
@@ -3187,6 +3417,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     vsSend({ t: "rewind", turn: e.t, first: vs.first === vs.seat });
   };
   const undo = () => {
+    if (bulkRef.current) return bulkEnd("一手戻す"); // 12-25：まとめて使っている途中なら、まず止める
     if (!(hist.idx > (hist.off ? 1 : 0))) return; // 担当 a21：古い操作を消したあとは、ゲーム開始まで飛ばない
     // 12-24：盤面だけでなく、処理の途中も1つ前に戻す（例：知龍神の魔人で「1枚を手札に」と決めた直後に戻すと、振り分けを選ぶ画面に戻る）。
     // 盤面に入っている記録（各ターン1度の使用・使ったマナなど）も盤面と一緒に戻る。戻す前の処理の途中を覚えていない古い操作は、盤面だけ戻す
@@ -9622,6 +9853,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       flash(`相手の《${m.by || "カード"}》の効果で、自分のクリーチャーに封印が${n0}つ付きました`, 4500);
     } else if (m.t === "loop") {
       // 担当 loop2：相手への効果は1つの通信にまとめて届く（acts × n）。相手のカードは有限なので ACT_CAP 回まで、何も変わらなくなったら止める
+      if (m.kind === "stock") return void (m.aq && ackWhenCalm(m.aq), change(`相手が効果をまとめて使いました：${m.text}`, () => {}), flash(`相手が${m.text}`, 7000)); // 12-25：何を何回ためたか
       const head = m.shown && m.name ? `相手がループ「${m.name}」を1周見せたので、${m.times}回くり返したことにします` : m.kind === "do" ? `相手がループ「${m.name}」を${m.times}回行いました` : `相手がループを宣言：合計${m.times}回くり返す`;
       change(`${head}（1周ごとに${m.res || "盤面は変わらない"}）：「${m.text}」`, () => {});
       const acts = Array.isArray(m.acts) ? m.acts : [];
@@ -15050,7 +15282,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const nextWait = (wait0) => {
     if (typeof window !== "undefined" && window.__dmlogSweepSeen) try { const S0 = window.__dmlogSweepSeen; (wait0 || []).forEach((e) => { if (e && e.key != null && e.src != null && !S0.has(deckName + ":" + e.key)) { S0.add(deckName + ":" + e.key); window.__dmlogSweepLog.push({ src: e.src, kind: e.kind, name: e.name, key: e.key, dbl: !!e.dbl, via: "W" }); } }); } catch { /* 確かめる用 */ } // 担当 tsweep
-    if (!trigAskRef.current) loopSnap(wait0); // 担当 loop：効果と効果のあいだの盤面とストックを覚える（長いループを見つける。S・トリガーの宣言待ちは区切りにしない）
+    if (!trigAskRef.current && !bulkRef.current) loopSnap(wait0); // 担当 loop：効果と効果のあいだの盤面とストックを覚える（長いループを見つける。S・トリガーの宣言待ちは区切りにしない）
+    if (!bulkRef.current) useRecRef.current = { list: [], at: "" }; // 12-25：1つの効果で選んだ答えの記録は、次の効果で始めから
     const wait = pruneMd(wait0);
     // 担当 loop：S・トリガーなどの宣言を待っている間は、待機中の効果（ストック）を勝手に始めない。宣言した S・トリガーを先に使う（宣言のあと trigQueue がまとめて並べ直す）
     if (wait.length && trigAskRef.current) return setF(waitOnly(wait));
@@ -15059,7 +15292,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       atkCheck();
       return turnDraw();
     }
-    const take1 = (e) => { const [one, rest] = takeW(wait, e, ++keyRef.current); return advance({ ...one, i: 0, wait: rest }); }; // 担当 loop2：まとめた効果（×n）は1つ取り出して、残りは待機に
+    const take1 = (e) => { const [one, rest] = takeW(wait, e, ++keyRef.current); return advance({ ...one, i: 0, wait: rest, ...(cpuMode ? {} : { o0: { e: one, q: loopRef.current.q } }) }); }; // o0（12-25）：始める前の形（まだ何もしていなければ、待機に戻して「どれに当てるか」を選べる） // 担当 loop2：まとめた効果（×n）は1つ取り出して、残りは待機に
+    // 12-25：まとめて使っている間と、ループでためた効果（×n）が多く残っている間は、勝手に次を始めずに一覧で止める（まとめて使う・やめる を選べるように）
+    const hold = !cpuMode && !wait.some((w) => waitPri(w) > 0) && (!!bulkRef.current || (waitCount(wait) >= 5 && wait.some((w) => stockN(w) > 1)));
+    if (hold) return setF(waitOnly(wait));
     if (wait.length === 1) return take1(wait[0]);
     // ルール：宣言したS・トリガーと、唱えている呪文の効果を先に処理してから、ほかの誘発した効果を処理する
     // 担当 strig：宣言したS・トリガー・G・ストライク・S・バックは、呪文もクリーチャーなども同じ組で「好きな順番で処理」（公式Q&A 45078・42951・47076）。
@@ -15086,9 +15322,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const [one, rest] = takeW(cur.wait, e, ++keyRef.current); // 担当 loop2
     advance({ ...one, i: 0, wait: rest });
   };
-  const fxDiscard = (key) => {
+  const fxDiscard = (key, all) => {
     const cur = fxRef.current;
     const e = cur.wait.find((w) => w.key === key);
+    if (all) { // 12-25：ためた任意の効果の残りを、まとめて使わないことにする
+      const k = stockKeyN(e), n = waitCount(cur.wait.filter((w) => stockKeyN(w) === k));
+      change(`効果を破棄：《${e.name}》×${n}（まとめて）`, () => {});
+      const rest = cur.wait.filter((w) => stockKeyN(w) !== k);
+      return cur.steps.length ? setF({ ...cur, wait: rest }) : nextWait(rest);
+    }
     const wait = takeW(cur.wait, e)[1]; // 担当 loop2：まとめた効果（×n）は1つだけ破棄
     change(`効果を破棄：《${e.name}》${stockN(e) > 1 ? `（残り×${stockN(e) - 1}）` : ""}`, () => {});
     if (cur.steps.length) setF({ ...cur, wait });
@@ -15097,6 +15339,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ins: いまの効果に差し込む手順（選んだモードなど）、effs: 新しく誘発した効果
   const fxNext = (ins = [], skip = false, effs = []) => {
     const cur = fxRef.current;
+    recAns(cur, "next", { ins, skip, n: (effs || []).filter(Boolean).length }); // 12-25
     const steps = cur.steps.slice();
     steps.splice(cur.i + 1, 0, ...ins);
     if (skip) steps[cur.i] = { ...steps[cur.i], skipped: true };
@@ -15195,6 +15438,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const fxDo = (ids, cnt, f0) => {
     let fx = f0 || fxRef.current; // 担当 常在2：let（装備先とのバトルで src を変える）
     let x = fx.steps[fx.i];
+    if (!f0) recAns(fx, "do", { ids, cnt, dest: fx.dest }); // 12-25
     if (Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, movedN: ids.length }; // 「選ばれたカードの枚数以下のコスト」で使う
     if (x && x.k === "pick" && x.from === "hand" && x.to === "grave" && Array.isArray(ids) && ids.length && fxRef.current) fxRef.current = h2RememberOwn(fxRef.current, ids.map((id) => live.current.cards[id] && live.current.cards[id].c), ids); // 担当 handes2：自分の手札から捨てたカード（「こうして捨てたカード以下のコスト」などで使う）
     // 担当 jazzy：「そのクリーチャー以下のコストの相手のクリーチャー」（ジャジーブラッド）：選んだカードのコストを覚える（手札に戻らなくても、そのコスト：公式Q&A 46508）
@@ -20218,7 +20462,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                               });
                             })}
                           </div>
-                          <div style={{ position: "sticky", bottom: 0, display: "flex", gap: 8, justifyContent: "center", alignItems: "center", marginTop: 8, padding: "8px 0", background: P.tray, zIndex: 1 }}>
+                          <div style={{ position: "sticky", bottom: 0, display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center", alignItems: "center", marginTop: 8, padding: "8px 0", background: P.tray, zIndex: 1 }}>
+                            {stockBtns(cur) /* 12-25：同じ効果が2つ以上ある時の「まとめて使う」 */}
                             {cur && cur.opt && (
                               <button onClick={() => fxDiscard(cur.key)} style={sbtn(false)}>
                                 破棄
@@ -20467,6 +20712,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     from: new Set([x.from, x.from2, x.from3, x.from4].filter(Boolean)),
                     cands: new Set(cands.filter((id) => fx.sel.includes(id) || ((!x.sumMax || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id)))),
                     sel: new Set(fx.sel),
+                    at: (candRef.current = { at: `${fk}:${fi}`, ids: cands, lim }).at, // 12-25：いま選べるカード（まとめて使う時に、同じ選び方ができるか確かめる）
                     lim, title: `${x.n >= 99 ? "カードを好きな数" : `カードを${x.n}枚${x.upTo ? "まで" : ""}`}選んでください`, why: `${ZN[x.from] || ""}${x.cond ? `の「${x.cond}」` : ""}`,
                     toggle: (id) => setFx((f) => (f && f.key === fk && f.i === fi ? { ...f, sel: f.sel.includes(id) ? f.sel.filter((y) => y !== id) : lim === 1 ? [id] : f.sel.length >= lim ? f.sel : [...f.sel, id] } : f)),
                   };
@@ -23069,10 +23315,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
       {/* 担当 loop2：「このループを行う」の回数 */}
-      {loopAsk && loopDone && (
+      {loopAsk && loopDone && !stockPlan && (
         <div data-loopask="1" style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: 8, zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>このループを行う「{loopDone.name}」</div>
           <div style={{ color: P.sub, marginBottom: 6 }}>1周ごとに：{cycleText(loopDone)}。何回行いますか？（手順はくり返さずに、結果だけをまとめて行います）</div>
+          {stockAskBtn(loopDone, "done")}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             {[1, 10, 100, 1000].map((t) => (
               <button key={t} onClick={() => loopDoRun(t)} style={sbtn(false)}>
@@ -23109,7 +23356,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ))}
         </Sheet>
       )}
-      {loopHit && (
+      {bulkUI && <BulkBar B={bulkUI} P={P} sbtn={sbtn} onStop={() => bulkEnd("止めました")} />}
+      {bulkAsk && !bulkUI && <BulkAsk A={bulkAsk} P={P} sbtn={sbtn} onGo={bulkGo} onClose={() => setBulkAsk(null)} />}
+      {stockPlan && !bulkUI && <StockPlan S={stockPlan} P={P} sbtn={sbtn} rows={stockRows(stockPlan)} onSet={(id, n) => setStockPlan((v) => v && { ...v, cnt: setCount(v.cnt, id, n, v.max) })} onGo={stockGo} onClose={() => setStockPlan(null)} />}
+      {loopHit && !stockPlan && (
         <div style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: 8, zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
           {/* 担当 loop：見つけ方ごとの見出し（前の見つけ方＝2周、新しい見つけ方＝同じ盤面に1周で戻った、手で区切った1周） */}
           <div style={{ fontWeight: 700, marginBottom: 4 }}>
@@ -23144,6 +23394,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </div>
             </div>
           )}
+          {stockAskBtn(loopHit, "hit") /* 12-25：どのクリーチャーの効果をいくつためるか */}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             {[3, 10, 100, 1000].map((t) => (
               <button key={t} onClick={() => loopDeclare(t)} style={sbtn(t === 10)}>
