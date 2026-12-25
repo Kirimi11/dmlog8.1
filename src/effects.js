@@ -5345,6 +5345,7 @@ export function trigZone(card, kind) {
   if (r.steps.some((x) => x.k === "self" && x.hg)) return "handgrave";
   if (r.steps.some((x) => x.k === "if" && x.c && x.c.b7 && x.c.b7.zone === "hand" && x.c.b7.k === "entName")) return "hand"; // 続き12：ジョリー・ザ・ジョルネード // 続き12：手札または墓地から出る（幽幻人形キヨ＆ヨン＆シー）
   if ((kind === "end" || kind === "oppend") && /リベンジ・チャンス\s*[:：−\-―]\s*各ターンの終わりに/.test(card.e || "") && r.steps.some((x) => x.k === "self" && x.to === "battle" && x.sum)) return "hand"; // 続き12：リベンジ・チャンスは手札で働く（地雷冥土The World Is Mine）
+  if ((kind === "end" || kind === "oppend") && /呪文/.test((card && card.t) || "") && r.steps.some((x) => x.k === "self" && x.to === "cast")) return "hand"; // Q&A 46852・46517：「相手のターンの終わりに、〜この呪文をコストを支払わずに唱えてもよい」は手札で働く（真気楼と誠偽感の決断・ジョルネード・グランドラインなど。前は一度も聞かれなかった）
   const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が(?:表向きで)?自分の(墓地|マナゾーン|超次元ゾーン|手札|シールドゾーン)にあ/);
   return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand", シールドゾーン: "shield" }[m[1]] : outZoneGC(r.text) || "battle"; // 全カード点検 gc：「このクリーチャーを自分の墓地（手札・マナゾーン）から〜」はそのゾーンで働く
 }
