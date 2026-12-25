@@ -25222,8 +25222,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
       {/* 12-25：《ア：ニーオ：マクア》：使うか聞かれた側・答えを待つ側 */}
       {nioQ && (
-        <div data-nioq style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center", padding: `0 ${SAFE_R} calc(96px + env(safe-area-inset-bottom)) ${SAFE_L}` }}>
-          <div style={{ width: "100%", maxWidth: 440, background: P.card || "#fff", border: `1px solid ${P.accent}`, borderRadius: 12, padding: 12, fontSize: 14, maxHeight: "70vh", overflowY: "auto" }}>
+        <div data-nioq style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center", padding: `0 ${SAFE_R} calc(96px + var(--sa-bottom, env(safe-area-inset-bottom, 0px))) ${SAFE_L}` }}>
+          <div style={{ width: "100%", maxWidth: 440, background: P.card || "#fff", border: `1px solid ${P.accent}`, borderRadius: 12, padding: 12, fontSize: 14, maxHeight: "calc(var(--vh, 1vh) * 70)", overflowY: "auto" }}>
             <div>相手が{nioQ.names.map((n) => `《${n}》`).join("")}を出します。《{nioQ.by}》の効果で、かわりにマナゾーンに置かせますか？（各ターンに一度）</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
               {nioQ.names.map((n, i) => (
