@@ -375,7 +375,7 @@ export function sentFC(s0) {
   const bm = s.match(/^【FCバトル:([^:】]+):(\d+)】$/); // 自分のクリーチャーと相手のクリーチャーを1体ずつ選んでバトル
   if (bm) return [SEL(bm[1] === "クリーチャー" ? null : { word: bm[1].replace(/・クリーチャー$/, ""), type: "クリーチャー" }, `バトルさせる自分の${bm[1]}`), ...(+bm[2] ? [GR("turn", `このターン、そのクリーチャーのパワーを+${bm[2]}する`, { power: +bm[2] })] : []), OA({ to: "battle", fighter: "moved", text: "相手のクリーチャーを1体選び、選んだ自分のクリーチャーとバトルさせる" })];
   const km = s.match(/^【FCかわりに:(\d+):(\d+):([^】]+)】$/);
-  if (km) return [{ k: "if", c: /ドラゴン/.test(km[3]) ? { zone: "battle", w: "ドラゴン", n: 1, op: "以上", neg: false } : { zone: "mana", w: "ツインパクトカード", n: 1, op: "以上", neg: false }, text: `${km[3]}があれば`, g: 98762 }, ...[km[2], km[1]].map((n, i) => OA({ to: "grave", f: { pmax: +n, type: "クリーチャー" }, cond: `パワー${n}以下のクリーチャー`, text: `相手のパワー${n}以下のクリーチャーを1体選び、破壊する`, ...(i ? { og: 98762 } : { ig: 98762 }) }))];
+  if (km) return [{ k: "if", c: /ドラゴン/.test(km[3]) ? { zone: "battle", w: "ドラゴン", n: 1, op: "以上", neg: false } : { zone: "mana", w: "ツインパクトカード", n: 1, op: "以上", neg: false }, text: `${km[3]}があれば`, g: 98762 }, ...[km[2], km[1]].map((n, i) => OA({ to: "grave", f: { pmax: +n, type: "クリーチャー" }, cond: `パワー${n}以下のクリーチャー`, text: `相手のパワー${n}以下のクリーチャーを1体選び、破壊する`, ...(i ? { og: 98762 } : { ig: 98762, nch: 1 /* 48748 */ }) }))];
   const fm = s.match(/^【FC(面を変える|面を変えてもよい|ドラゴンを下に):([^】]+)】$/);
   if (fm) {
     const flip = (g) => ({ k: "flipself", may: fm[1] !== "面を変える", untap: false, name: fm[2], etb: true, ...g, text: `このカードを《${fm[2]}》側に${fm[1] === "面を変える" ? "する" : "してもよい"}` });

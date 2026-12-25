@@ -197,7 +197,7 @@ export function preA4(s0, ctx) {
 // ---------- 数える ----------
 export function perA4(p, s0, src, cur) {
   if (p.a4 === "movedCivs") {
-    const mid = ((cur && cur.moved) || []).find((id) => s0.cards[id]);
+    const mid = [...((cur && cur.moved) || []), ...((cur && cur.triedIds) || [])].find((id) => s0.cards[id]); // Q&A 40675：手札に残っても、捨てようとしたカードの文明を見る
     if (mid == null) return 0;
     const c = s0.cards[mid].c;
     const civ = (v) => (String(v).match(/光|水|闇|火|自然/) || [""])[0];

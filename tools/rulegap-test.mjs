@@ -6,7 +6,7 @@ await split(import.meta.url, "公式との違いの直し");
 const H = "アクア・ハルカス", D = "ボルシャック・ドラゴン", DH = "デーモン・ハンド";
 const pk = (from, to, n = 1, x = {}) => ({ k: "pick", from, n, may: false, to, f: {}, cond: "点検", ...x });
 const eff = (P, steps, i = 0) => P.S().queue([P.S().mkEff(P.z().battle[i], "点検", steps, "creature")]);
-const own = (P, m = "creature") => { const w = P.z().battle[0]; P.S().queue([P.S().mkEff(w, P.names("battle")[0], effectsOf(P.st().cards[w].c, m).steps.map((y) => (y.c && y.c.sst ? { ...y, c: { ...y.c, sstOk: true } } : y)), m)]); };
+const own = (P, m = "creature") => { const w = P.z().battle[0] ?? P.z().hand[0]; P.S().queue([P.S().mkEff(w, P.st().cards[w].n, effectsOf(P.st().cards[w].c, m).steps.map((y) => (y.c && y.c.sst ? { ...y, c: { ...y.c, sstOk: true } } : y)), m)]); };
 const use = (P, m = "creature") => P.S().useCard(P.z().hand[0], m === "spell" ? "grave" : "battle", m, { label: "点検", cost: 0 });
 // 決まった答え：mine（点検の手順で選ぶカードの番号）・pickMode（選択肢）。断れるかどうかは can に残す
 const step = (o = {}) => async ({ P, st, f, T, A }) => {
@@ -31,9 +31,9 @@ const B0 = { battle: [H, F], hand: 1 };
 // ---- 断れない効果 ----
 { const can = []; await scene("ギャブル：呪文があれば必ず選んで唱える", { step: step({ can }), A: { battle: ["超奇天烈 ギャブル"] }, B: { battle: [F], deck: [F, DH, "エナジー・ライト", F, DH, H, H, H] }, go: ({ A }) => own(A),
   end: ({ B }) => ok(can.length && can.every((x) => !x[2]) && can.some((x) => /^残り/.test(x[0]) && x[1] === 4) && has(B, "grave", DH) && has(B, "grave", F), "ギャブル：唱えた・残り4枚だけ山札の下", can) }); }
-{ const can = []; await scene("グリモア：両方の墓地にある", { step: step({ can }), A: { battle: ["裏魔導書グリモア-I章"], shield: 0, grave: ["エナジー・ライト"] }, B: { battle: [F], grave: [DH] }, go: ({ A }) => own(A),
-  end: ({ A }) => ok(can[0] && can[0][1] === "自分の墓地から唱える/相手の墓地から唱える" && A.z().hand.length === 2, "グリモア：「唱えない」は選べない", can) }); }
-{ const can = []; await scene("グリモア：相手の墓地だけ", { step: step({ can }), A: { battle: ["裏魔導書グリモア-I章"], shield: 0 }, B: { battle: [F], grave: [DH] }, go: ({ A }) => own(A),
+{ const can = []; await scene("グリモア：両方の墓地にある", { step: step({ can }), A: { hand: ["裏魔導書グリモア-I章"], shield: 0, grave: ["エナジー・ライト"] }, B: { battle: [F], grave: [DH] }, go: ({ A }) => own(A),
+  end: ({ A }) => ok(can[0] && can[0][1] === "自分の墓地から唱える/相手の墓地から唱える" && A.z().hand.length === 3, "グリモア：「唱えない」は選べない", can) }); }
+{ const can = []; await scene("グリモア：相手の墓地だけ", { step: step({ can }), A: { hand: ["裏魔導書グリモア-I章"], shield: 0 }, B: { battle: [F], grave: [DH] }, go: ({ A }) => own(A),
   end: ({ B }) => ok(can[0] && can[0][0] === "ocast" && !can[0][2] && has(B, "grave", F) && !has(B, "grave", DH), "グリモア：聞かずに唱えて、持ち主の山札の下へ", can) }); }
 await scene("守護と偶然の象徴：1枚だけ", { step: step(), A: { hand: ["守護と偶然の象徴"], deck: ["アクア・ガード", "光器ペトローバ", "アクア・ガード", F, F, F, F] }, B: B0, go: ({ A }) => use(A, "spell"), end: ({ A }) => ok(A.z().hand.length === 1 && A.z().deck.length === 6, "象徴：手札に1枚・残り3枚は山札の下", A.names("hand")) });
 // ---- 相手の攻撃を中止する ----
