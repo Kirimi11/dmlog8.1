@@ -99,7 +99,7 @@ export async function scene(o, V = 0) {
     }
     if (++idle[P.k] < (o.patience || 6)) return true;
     if (P.S().pay && o.opt) { // 支払いの画面：文明を満たすように、選べるマナから払う（o.opt = { payMana: true } の場面だけ）
-      const S = P.S(), y = S.pay, k = S.payInfo(y).cost, s = P.st(), c0 = s.cards[y.id].c, c1 = y.mode === "spell" && !/呪文/.test(c0.t) ? (c0.b || []).find((f) => /呪文/.test(f.t || "")) || c0 : c0, cv = (y.alt && y.alt.civs) || (c1.c || c0.c || []).filter((v) => v !== "無色");
+      const S = P.S(), y = S.pay, k = S.payInfo(y).cost, s = P.st(), c0 = s.cards[y.id].c, c1 = y.mode === "spell" && !/呪文/.test(c0.t) ? (c0.b || []).find((f) => /呪文/.test(f.t || "")) || c0 : c0, cv = (y.reds || []).some((r) => r.free && y.on && y.on[r.key]) ? [] : (y.alt && y.alt.civs) || (c1.c || c0.c || []).filter((v) => v !== "無色");
       const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => s.cards[m].c.c || [], got = [];
       const rec = (i) => { if (i >= cv.length) return true; for (const m of M) if (!got.includes(m) && cs0(m).includes(cv[i])) { got.push(m); if (rec(i + 1)) return true; got.pop(); } return false; };
       const ok = rec(0), ch = [...got, ...M.filter((m) => !got.includes(m))].slice(0, Math.max(k, got.length));
