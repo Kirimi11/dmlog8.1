@@ -73,6 +73,7 @@ import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto 
 import { bswapRule, bswapCondOk, bswapPick, bswapText, bswapOwnSteps } from "./fx/bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど）
 import { oppAckBusy, atkGate, ATK_ACK_MAX, forceMs } from "./fx/atkorder.js";
 import { brkRemain, brkSolo } from "./fx/breakcast.js"; // 担当 breakcast
+import { castDests, castDestLabel } from "./fx/castdest.js"; // 12-25：唱え終わった呪文の行き先
 import { cipStart, nioCpuPick } from "./fx/cipstart.js"; // 12-25：「このクリーチャーが出た時」で始まる能力を持つか
 import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, ACK_T, sqBusy, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
@@ -11588,6 +11589,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     flash(`相手の《${mm.n}》の効果で、《${nm}》はマナゾーンに置かれました`, 4000);
     return true;
   };
+  // 12-25：唱え終わった呪文の行き先。castInfo：唱え始めに覚えること（どのゾーンから・S・トリガーか・魔導具か）、castAt：いま場にいるカードによる候補
+  const castInfo = (id, from, strig) => { const c = live.current.cards[id].c; return { from, strig, madogu: [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => /魔導具/.test(r))) }; };
+  const castAt = (o, s0 = live.current) => castDests(s0.z.battle.map((b) => s0.cards[b]).filter((c) => c && c.c && c.up !== false && !sIg(c)).map((c) => ({ id: c.id, n: c.n, c: c.c })), o);
+  // 唱えた呪文 id を d へ置く（まだ唱えかけ・墓地にある時だけ）。返り値は新しく誘発した効果
+  const castPut = (id, d) => {
+    const s0 = live.current;
+    if (!s0.cards[id] || !["use", "grave"].includes(zoneOf(s0, id))) return [];
+    const h = d.to === "under" ? (s0.z.battle.includes(d.host) ? d.host : null) : null;
+    if (d.to === "under" && h == null) return zoneOf(s0, id) === "use" && change(`《${s0.cards[id].n}》の効果を解決（墓地へ）`, (s) => place(s, id, "grave")), [];
+    change(`《${s0.cards[id].n}》を唱えた後、墓地のかわりに${castDestLabel(d)}${d.to === "under" ? "に置く" : `へ（《${d.by}》）`}`, (s) => (h != null ? tuckInto(s, id, h) : place(s, id, d.to, { bottom: !!d.bottom })));
+    return h != null && d.draw ? [mkEff(h, s0.cards[h].n, [{ k: "draw", n: 1, may: true, upTo: false, src: h }], "under")] : [];
+  };
+  // 行き先が2つ以上ある時は選ぶ（総合ルール 609.8・公式Q&A 46249）
+  const castAsk = (id, ds, extra = []) => [{ k: "modes", n: 1, must: true /* 必ずどれか（「選ばない」を出さない） */, src: id, text: `《${live.current.cards[id].n}》を唱えた後、墓地のかわりにどこへ置くか`, options: [...ds.map((d) => ({ text: `${castDestLabel(d)}${d.to === "under" ? "" : `（《${d.by}》）`}`, steps: [{ k: "castput", src: id, d }] })), ...extra] }];
   const doUse = (id, to, mode, mana, alt) => {
     if (zoneOf(live.current, id) === "hand") bcNote("use", id); // 担当 cpurl
     // 両面とも呪文のツインパクト：下の面を選んだら、下の面として唱える
@@ -11690,28 +11705,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 裁きの紋章：手札から唱えた後、墓地のかわりにシールド1つの上へ（手札からでなければ、またはシールドがなければ墓地へ）
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
-    // 担当 常在2：ブロッケン・ヴォーン「自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい」（置くほうを選ぶ）
-    if (mode === "spell" && to === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !sIg(x) && /自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい/.test(String(x.c.e || "").normalize("NFKC")); })) to = "mana";
     // 中途半端の点検 28：《絶望と反魂と滅殺の決断》「この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く」
     if (mode === "spell" && to === "grave" && zoneOf(live.current, id) === "grave" && /(?:^|\n)この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く/.test(String((live.current.cards[id].c && live.current.cards[id].c.e) || "").normalize("NFKC"))) to = "deckbottom";
-    // 中途半端の点検 29：《龍素記号wD サイクルペディア》「自分の墓地から呪文を唱えた後、墓地のかわりに山札の下に置く」
-    if (mode === "spell" && to === "grave" && zoneOf(live.current, id) === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !sIg(x) && /(?:^|\n)自分の墓地から呪文を唱えた後、墓地のかわりに山札の下に置く/.test(String(x.c.e || "").normalize("NFKC")); })) to = "deckbottom";
-    // 中途半端の点検 13：《龍素記号Cg ダイシャリン》「自分が唱える呪文は「チャージャー」を得る」（唱えた後、墓地のかわりにマナゾーンへ）
-    if (mode === "spell" && to === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !sIg(x) && /(?:^|\n)自分が唱える呪文は「チャージャー」を得る/.test(String(x.c.e || "").normalize("NFKC")); })) to = "mana";
-    // 常在2：超神龍バイラス・ゲイル「S・トリガーを使って自分の呪文を唱えたとき、その呪文を墓地に置くかわりに自分の手札に戻す」
-    if (mode === "spell" && to === "grave" && alt && alt.label === "S・トリガー" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !sIg(x) && /S・トリガーを使って自分の呪文を唱えたとき、その呪文を墓地に置くかわりに自分の手札に戻す/.test(String(x.c.e || "").normalize("NFKC")); })) to = "hand";
-    // 常在2：不夜城艦 クランヴィア「自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、このクリーチャーの下に置いてもよい」
-    let underHost = null;
-    if (mode === "spell" && to === "grave" && zoneOf(live.current, id) === "hand") {
-      const kv = live.current.z.battle.find((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !sIg(x) && /自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、?このクリーチャーの下に置いてもよい|自分の手札から呪文を唱えた後、墓地に置くかわりに、?このクリーチャーの下に置いてもよい/.test(String(x.c.e || "").normalize("NFKC")); }); // 中途半端の点検 29：氷牙要塞クランヴィアV世の書き方も
-      if (kv != null) (to = "under"), (underHost = live.current.cards[kv].n);
-    }
-    // 中途半端の点検 29：《卍 新世壊 卍》「自分の魔導具呪文を唱えた後、墓地のかわりにこのフィールドの下に置いて、カードを1枚引いてもよい」
-    let underDraw = false;
-    if (mode === "spell" && to === "grave" && [live.current.cards[id].c, ...(live.current.cards[id].c.b || [])].some((f) => ((f && f.r) || []).some((r) => /魔導具/.test(r)))) {
-      const kv = live.current.z.battle.find((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !sIg(x) && /(?:^|\n)自分の魔導具呪文を唱えた後、墓地のかわりにこのフィールドの下に置いて、カードを1枚引いてもよい/.test(String(x.c.e || "").normalize("NFKC")); });
-      if (kv != null) (to = "under"), (underHost = live.current.cards[kv].n), (underDraw = true);
-    }
+    // 12-25：場のカードによる「墓地のかわりに〜」（サイクルペディア・ブロッケン・ヴォーン・ダイシャリン・バイラス・ゲイル・クランヴィア・卍 新世壊 卍）は、唱え終わって置く時に決める（castEnd）。
+    const castO = mode === "spell" && to === "grave" ? castInfo(id, zoneOf(live.current, id), !!(alt && alt.label === "S・トリガー")) : null;
     const emblem = mode === "spell" && to === "shieldtop";
     const evoNow = !!(alt && alt.evo && alt.evo.length);
     odPaidRef.current[id] = (alt && alt.od) || null;
@@ -11748,7 +11745,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const bf = (live.current.cards[id].c.b || [])[0];
       if (bf && bf.e) steps.push(...parseFace(bf.e, "spell").steps.map((x) => ({ ...x, src: id })));
     }
-    const viaUse = mode === "spell" && (steps.length > 0 || emblem);
+    const viaUse = mode === "spell" && (steps.length > 0 || emblem || !!(castO && castAt(castO).length));
     const abParts = opt.auto && mode !== "spell" ? abilParts(id, mode, evoNow).map(rep) : [];
     sumRef.current = null;
     const name = live.current.cards[id].n;
@@ -11764,7 +11761,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
       if (mode === "spell" && mana.length) s.mSpK = `${s.turn}:${vsTurnRef.current || "me"}`; // 並列 F：このターン、マナをタップして呪文を唱えた（オルガンクルーの「各ターン、はじめて」）
-      place(s, id, viaUse ? "use" : to === "under" ? "grave" : to, { evo: alt && alt.evo, summon: mode === "creature" && to === "battle", cast: mode === "spell", strig: !!(alt && alt.label === "S・トリガー") });
+      place(s, id, viaUse ? "use" : to, { evo: alt && alt.evo, summon: mode === "creature" && to === "battle", cast: mode === "spell", strig: !!(alt && alt.label === "S・トリガー") });
       // 鬼黒皇グレイテスト・ジャオウガ：召喚する時に選んだシールド（出た時に手札へ）
       if (mode === "creature") s.cards[id] = { ...s.cards[id], shPick: (alt && alt.shPick) || [], sumKill: (alt && alt.sumKill) || 0, sumFrom: fromZone, sumT: s.turn, odT: alt && alt.od && alt.od.length ? s.turn : null /* 中途半端の点検 C：O・ドライブで出したターン（大電導コンセント・バトラー） */ }; // 408：どこから召喚したか（陰陽の舞）
       s.useLog = { t: s.turn, ids: [...(s.useLog && s.useLog.t === s.turn ? s.useLog.ids || [] : []), id] }; // 409：このターンに実行したカード
@@ -11795,7 +11792,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (alt && alt.gyaku && vs) vsSend({ t: "req", by: name, text: `《${name}》の逆転撃を使いました` });
     const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
     const mb = manaBonusEffs(id, fromZone, alt && alt.mubBy); // 担当 drache2
-    const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to, ...(underHost ? { host: underHost, underDraw } : {}) }] : steps, mode)] : [];
+    const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : viaUse || steps.length ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to, ...(castO ? { castO } : {}) }] : steps, mode)] : [];
     // 置換効果（キャディ・ビートルなど）でバトルゾーンに出なかった：「出た時」の能力は誘発しない
     const noEnter = mode === "creature" && ((noEnterRef.current.has(id) && !live.current.z.battle.includes(id)) || !!(live.current.cards[id] && live.current.cards[id].noCip && live.current.cards[id].bt === live.current.turn && live.current.z.battle.includes(id))); // 担当 s4：noCip
     const extra = opt.auto && mode === "creature" && to === "battle" && !noEnter ? entryExtra(id).map((p) => mkEff(id, name, p, "creature")) : [];
@@ -12031,8 +12028,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表向きにしたカードの確認。残りを並べて戻す手順（カードが見える）が続くときは、確認を省いてその画面で見てもらう（押す回数を減らす）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck") && !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1)) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "ordlast" || x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" || x.k === "decksw" || x.k === "zonetop" || x.k === "raceadd" || x.k === "memotta" || x.k === "polyall" || x.k === "polyset" || x.k === "blkswap" || x.k === "outevo" || x.k === "giveabil" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
-  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
+    x.k === "castend" || x.k === "castput" || x.k === "ordlast" || x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" || x.k === "decksw" || x.k === "zonetop" || x.k === "raceadd" || x.k === "memotta" || x.k === "polyall" || x.k === "polyset" || x.k === "blkswap" || x.k === "outevo" || x.k === "giveabil" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "castend" || x.k === "castput" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
     if (v && typeof window !== "undefined" && window.__dmlogSweepSeen) try { const S0 = window.__dmlogSweepSeen; [v, ...(v.wait || [])].forEach((e) => { if (e && e.key != null && e.src != null && !S0.has(deckName + ":" + e.key)) { S0.add(deckName + ":" + e.key); window.__dmlogSweepLog.push({ src: e.src, kind: e.kind, name: e.name, key: e.key, dbl: !!e.dbl, via: "fx" }); } }); } catch { /* 確かめる用 */ } // 担当 tsweep
@@ -14155,6 +14152,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：${ZN[x.from]}の${ids.length}枚を${x.shuf ? "シャッフルして" : ""}${toLabel(x)}へ`, (s) => order.forEach((id) => place(s, id, x.to, { bottom: x.bottom })));
         return [];
       }
+      case "castput":
+        return castPut(x.src, x.d);
+      case "castend": {
+        // 12-25：効果・S・トリガーで唱えた呪文（もう墓地にある）を唱え終わった：場のカードによる「墓地のかわりに〜」
+        if (zoneOf(s0, x.src) !== "grave" || !s0.cards[x.src]) return [];
+        const ds = castAt(x.castO);
+        if (!ds.length) return [];
+        // 唱えさせた効果の「それを唱えた後、墓地のかわりに〜」があとにあれば、それも候補（同じ行き先なら選ばない）
+        const cur = fxRef.current, y = cur && cur.steps ? cur.steps.slice(cur.i + 1).find((z) => z && z.k === "spellto" && z.target === "it" && !z.skipped && !z.may && (!z.ids || z.ids.includes(x.src))) : null;
+        const same = y && ds.find((d) => d.to === y.to && !!d.bottom === !!y.bottom && d.to !== "under");
+        if (ds.length === 1 && (!y || same)) return castPut(x.src, ds[0]);
+        return castAsk(x.src, ds, y && !same ? [{ text: `${y.to === "deck" ? (y.bottom ? "山札の下" : "山札") : ZN[y.to] || y.to}（この効果）`, steps: [] }] : []);
+      }
       case "finish":
         // 唱え終わった呪文を墓地（チャージャーはマナ）へ
         { // 続き7：《SC龍飛→SC風流》「自分がツインパクトカードの呪文側を手札から唱えた時、そのコストがクリーチャー側のコスト以上なら、唱えた後、そのカードを墓地に置くかわりに出す」
@@ -14166,12 +14176,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             x = { ...x, to: "battle" };
           }
         }
+        if (x.castO && s0.z.use.includes(x.src) && (!x.to || x.to === "grave")) { // 12-25：場のカードによる「墓地のかわりに〜」は、いま場にいるかで決める
+          const ds = castAt(x.castO);
+          if (ds.length === 1 || (ds.length && x.noAsk)) return castPut(x.src, ds[0]);
+          if (ds.length) return castAsk(x.src, ds);
+        }
         // 水晶チャージャー：裏向きにしてマナゾーンへ
         // 「唱えた後、墓地のかわりに自分の《X》1つの下に置く」（担当 c）：その名前のカードがバトルゾーンになければ墓地へ
         if (s0.z.use.includes(x.src) && x.to === "under") {
           const h = s0.z.battle.find((b) => s0.cards[b].up !== false && s0.cards[b].n === x.host);
           change(h ? `《${s0.cards[x.src].n}》を唱えた後、墓地のかわりに《${s0.cards[h].n}》の下に置く` : `《${s0.cards[x.src].n}》の効果を解決（《${x.host}》がいないので墓地へ）`, (s) => (h ? tuckInto(s, x.src, h) : place(s, x.src, "grave")));
-          return h && x.underDraw ? [mkEff(h, s0.cards[h].n, [{ k: "draw", n: 1, may: true, upTo: false, src: h }], "under")] : []; // 中途半端の点検 29：卍 新世壊 卍
+          return [];
         }
         if (s0.z.use.includes(x.src)) {
           const cc = x.to === "mana" && (effectsOf(s0.cards[x.src].c, "spell") || {}).ccharger;
@@ -15197,7 +15212,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // マナドライブの条件を満たしていない効果（条件を満たさないと何もしないもの）
   const mdDead = (e) => {
     const m = e && e.steps && e.steps.find((y) => y.k === "md");
-    return !!m && !mdOk(m) && e.steps.every((y) => y.k === "md" || y.mdg || y.k === "finish");
+    return !!m && !mdOk(m) && e.steps.every((y) => y.k === "md" || y.mdg || y.k === "finish" || y.k === "castend");
   };
   // 待機中の効果が、条件を満たしていないマナドライブだけになったら破棄する
   // （ほかの効果が残っている間は、それを先に処理すればマナが増えて使えるかもしれないので残す）
@@ -15964,7 +15979,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const fxStop = () => {
     const cur = fxRef.current;
     const fin = cur.steps.slice(cur.i).find((y) => y.k === "finish");
-    if (fin) runStep(fin);
+    if (fin) runStep({ ...fin, noAsk: true });
     if (cur.opt && cur.name) change(`効果を破棄：《${cur.name}》`, () => {});
     nextWait(cur.wait);
   };
@@ -16213,7 +16228,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const spellStrig = [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
     const mode = spellSide === false ? "creature" : spellSide || spellStrig || isSpell(c) ? "spell" : "creature";
     const to0 = mode === "spell" ? (spellTo(c) === "shieldtop" ? "grave" : spellTo(c)) : "battle"; // 裁きの紋章のシールド行きは手札から唱えたときだけ
-    const to = mode === "spell" && to0 === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !sIg(x) && /S・トリガーを使って自分の呪文を唱えたとき、その呪文を墓地に置くかわりに自分の手札に戻す/.test(String(x.c.e || "").normalize("NFKC")); }) ? "hand" : to0; // 常在2：超神龍バイラス・ゲイル
+    const to = to0;
+    const castFr = zoneOf(live.current, id); // 12-25：どのゾーンから唱えたか
+    const castEndS = mode === "spell" && to === "grave" ? [{ k: "castend", src: id, castO: castInfo(id, castFr, !byFx) }] : []; // 場のカードによる「墓地のかわりに〜」（サイクルペディア・バイラス・ゲイルなど）は、唱え終わってから決める
     // 「呪文を唱えられない」「クリーチャーを出せない」：S・トリガーや効果で使うときも止める
     {
       const bl = blockedBy(faceOf(c, mode), mode === "spell" ? "spell" : "creature", undefined, false); // 308：コストを支払わずに使う
@@ -16248,6 +16265,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     try {
     change(`${byFx ? "効果" : "S・トリガー"}：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : isCreature(c) ? "コストを支払わずに召喚" : "出す"}`, (s) => {
       place(s, id, to, { cast: mode === "spell", summon: mode === "creature" && to === "battle" && isCreature(c), strig: !byFx });
+      if (mode === "spell" && s.cards[id]) s.cards[id] = { ...s.cards[id], uFrom: castFr }; // 12-25：「自分の手札から呪文を唱えた時」を、墓地などから唱えた時に使わない
       // 担当 spec：S・トリガー・効果で唱えた呪文も「唱えた」ので、「そのターン自分が呪文を唱えていれば」・回数の制限に数える（doUse と同じ数え方）
       if (mode === "spell") lastUseFC(s, `${s.turn}:${vsTurnRef.current || "me"}`, false); // 全カード点検 fc：サイクロン
       if (mode === "spell") castAdd(s, turnK(s));
@@ -16278,7 +16296,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 tsweep（12-24）：S・トリガーで出したクリーチャーの「出た時」は、ふつうに召喚した時と同じく能力ごとに別々の効果にする（順番を選べる）。
     // 召喚として出している間（sumRef）に作っておき、呼んだ側（strig）が手順のかわりに使う（前は2つの「出た時」が1つの効果にまとまっていた）
     strigSplitRef.current = mode === "creature" && to === "battle" && live.current.z.battle.includes(id) ? { id, effs: flatEffs([effFor(id, "creature")].filter(Boolean)) } : null;
-    return stepsFor(id, mode);
+    return [...stepsFor(id, mode), ...castEndS];
     } finally {
       sumRef.current = sum0; // 担当 spec
     }
@@ -20412,9 +20430,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               const yesNo = (yes, no = "しない") => (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                   {yes}
+                  {x.must !== true && (
                   <button onClick={() => fxNext([], true)} style={sbtn(false)}>
                     {no}
                   </button>
+                  )}
                 </div>
               );
               let body = null;

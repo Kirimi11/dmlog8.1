@@ -65,7 +65,7 @@ export function sqBusy(cur, pend) {
   return (pend || []).some(sqHit);
 }
 // 送った効果のあとに、まだこの効果の続き（「このカードを出す」など）があるか
-const SQ_TAIL_SKIP = new Set(["finish", "oppwait", "note"]);
+const SQ_TAIL_SKIP = new Set(["finish", "castend", "oppwait", "note"]);
 export function sqWaitNeed(steps, i) {
   return (steps || []).slice(i + 1).some((y) => y && !y.skipped && !SQ_TAIL_SKIP.has(y.k));
 }

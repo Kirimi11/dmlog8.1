@@ -4572,6 +4572,10 @@ export function stepLabel(x) {
       return "S・バックを使うか選ぶ";
     case "finish":
       return "唱えた呪文を墓地へ";
+    case "castend":
+      return "唱えた呪文の行き先を決める";
+    case "castput":
+      return "唱えた呪文を置く";
     case "self":
       return x.to === "cast" ? `この呪文をコストを支払わずに唱える${opt}` : `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
     case "hyperon":
