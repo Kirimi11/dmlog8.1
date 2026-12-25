@@ -5087,7 +5087,10 @@ export function reducersOf(card) {
   if (!card || !card.e) return [];
   const out = reducersFC(card); // 全カード点検 fc：駱駝の御輿
   const raw = String(card.e).normalize("NFKC");
-  const sm = raw.match(/ササゲール\s*(\d+)/);
+  // 「自分の他のクリーチャーすべてに「ササゲール2」を与える」（パーフェクト・ワールド）は自身のササゲールではない（Q&A 42647。与えられた分は SoloPlay の redsFor）
+  const gm = raw.match(/(?:^|\n)(?:[^\n。、]*[>＞:：]\s*)?(?:([^\n。、]+?)(?:なら|あれば|いれば)、)?このクリーチャーに「ササゲール\s*(\d+)」を与える/);
+  if (gm) out.push({ n: +gm[2], opt: true, f: parseFilter("ディスペクター"), kind: "creature", sasage: true, text: `ササゲール${gm[2]}`, ...(gm[1] ? { cond: gm[1].replace(/のシールドが合計/, "のシールドの数が合計") } : {}) });
+  const sm = raw.replace(/「ササゲール[^」]*」/g, "").match(/ササゲール\s*(\d+)/);
   if (sm) out.push({ n: +sm[1], opt: true, f: parseFilter("ディスペクター"), kind: "creature", sasage: true, text: `ササゲール${sm[1]}` });
   for (const l0 of cleanText(card.e).split("\n")) {
     const l = l0.trim();

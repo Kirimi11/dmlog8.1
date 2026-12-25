@@ -50,7 +50,7 @@ export function fxaDyn(x, api) {
     const d = x.f.dyn;
     const { dyn, ...rest } = x.f;
     let v = null;
-    if (d.srcPower) v = api.s0.z.battle.includes(api.src) ? powOf(api, api.s0, api.src) : null;
+    if (d.srcPower) v = api.s0.z.battle.includes(api.src) ? powOf(api, api.s0, api.src) : api.lki && api.lki[api.src] ? api.lki[api.src].pw : null; // lki：Q&A 45925（離れる直前のパワー）
     else if (d.hostPower) { const h = api.s0.cards[api.src] && api.s0.cards[api.src].cross; v = h != null && api.s0.z.battle.includes(h) ? powOf(api, api.s0, h) : null; } // 386：これをクロスしたクリーチャーのパワー
     else if (Array.isArray(d.cnt) && d.cnt.length === 1 && d.cnt[0] === "movedCost" && !((api.cur && api.cur.moved) || []).length && x.that != null && api.s0.cards[x.that]) v = parseInt(String(api.s0.cards[x.that].c && api.s0.cards[x.that].c.k || "0").replace(/[^\d]/g, ""), 10) || 0; // 302：「それより」＝きっかけになったカード（動かしたカードがないとき）
     else v = countDyn(d.cnt, api);
