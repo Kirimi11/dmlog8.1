@@ -11,13 +11,13 @@ export default function ZoneView({ side, zone, tabs, items, hasOpp, tall, back, 
   useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
   const T = tabs.find((t) => t.k === zone) || tabs[0], x = items.find((y) => y.k === sel);
   const w = fit(items.length + Math.ceil(items.filter((y) => y.tap).length * 0.45), sz[0] - 24, sz[1] - 20, tall ? 104 : 112), h = Math.round(w * 1.4);
-  const inf = x && x.c ? info(x.c) : null;
+  const inf = x && x.c ? info(x.c) : null, W = window.innerWidth, pw = tall ? Math.min(128, Math.round(W * 0.3)) : W > 800 ? 132 : 86;
   return (
     <div data-zoneview={`${side}:${zone}`} role="dialog" aria-label={`${side === "me" ? "自分" : "相手"}の${T.l}`} style={{ position: "fixed", inset: 0, zIndex: 57, display: "flex", flexDirection: "column", gap: 7, boxSizing: "border-box", background: "rgba(6,9,20,.98)", color: "#fff", ...style }}>
       <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 6, padding: "0 6px" }}>
         {hasOpp && [["me", "自分", "#2f5fc4", "#8fb1ff"], ["opp", "相手", "#a8352c", "#ff9d8c"]].map(([k, l, bg, bd]) => <button key={k} data-zvside={k} aria-pressed={side === k} onClick={() => onSide(k)} style={{ ...btn, border: `1.5px solid ${side === k ? "#fff" : bd}`, background: side === k ? bg : "transparent" }}>{l}</button>)}
-        <b style={{ minWidth: 0, padding: "7px 12px", borderRadius: 9, background: T.col, fontSize: tall ? 14 : 16, whiteSpace: "nowrap" }}>{T.l}　{items.length}枚</b>
-        {!tall && note && <span style={{ fontSize: 12, color: "#cfd8f5" }}>{note}</span>}
+        <b style={{ minWidth: 0, padding: "7px 12px", borderRadius: 9, background: T.col, fontSize: tall ? 14 : 16, whiteSpace: "nowrap" }}>{T.l}{tall && hasOpp ? "" : `　${items.length}枚`}</b>
+        {!tall && note && W > 700 && <span style={{ fontSize: 12, color: "#cfd8f5" }}>{note}</span>}
         <span style={{ flex: 1 }} />
         {onMove && <button data-zvmove="1" onClick={onMove} style={{ ...btn, ...(tall ? { padding: "4px 8px", fontSize: 12 } : {}) }}>まとめて動かす</button>}
         <button data-zvclose="1" onClick={onClose} style={{ ...btn, ...(tall ? { padding: "4px 10px" } : { padding: "4px 18px" }) }}>閉じる</button>
@@ -42,12 +42,12 @@ export default function ZoneView({ side, zone, tabs, items, hasOpp, tall, back, 
         {x && (
           <div data-zvinfo={x.n || ""} style={{ flexShrink: 0, display: "flex", flexDirection: "column", gap: 7, boxSizing: "border-box", padding: 9, borderRadius: 12, border: "1.5px solid #6f86cf", background: "#0f1838", ...(tall ? { maxHeight: "52%" } : { width: "40%" }) }}>
             <div style={{ flex: "0 1 auto", minHeight: 0, display: "flex", gap: 10 }}>
-              <span onClick={x.c ? () => onZoom({ c: x.c, n: x.n, img: x.img }) : undefined} style={{ flexShrink: 0, cursor: "pointer" }}>{x.c ? <CardImage card={x.c} name={x.n} img={x.img} width={tall ? 128 : 132} /> : back(tall ? 128 : 132)}</span>
+              <span onClick={x.c ? () => onZoom({ c: x.c, n: x.n, img: x.img }) : undefined} style={{ flexShrink: 0, cursor: "pointer" }}>{x.c ? <CardImage card={x.c} name={x.n} img={x.img} width={pw} /> : back(pw)}</span>
               <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", fontSize: 13, lineHeight: 1.5 }}>
+                <button aria-label="カードを閉じる" data-zvback="1" onClick={() => onSel(null)} style={{ ...btn, float: "right", width: 42, padding: 0, margin: "0 0 4px 6px" }}>×</button>
                 <b style={{ display: "block", fontSize: 15, lineHeight: 1.3 }}>{x.n || "裏向きのカード"}</b>
                 {inf ? <><div style={{ fontSize: 11.5, color: "#b9c6ea", margin: "2px 0 4px" }}>{inf.sub}</div><div style={{ whiteSpace: "pre-wrap" }}>{inf.text}</div></> : <div style={{ color: "#b9c6ea" }}>中身は見られません</div>}
               </div>
-              <button aria-label="カードを閉じる" data-zvback="1" onClick={() => onSel(null)} style={{ ...btn, alignSelf: "flex-start", minWidth: 40, padding: 0 }}>×</button>
             </div>
             {extra && <div style={{ flexShrink: 0, maxHeight: "50%", overflowY: "auto" }}>{extra(x)}</div>}
           </div>

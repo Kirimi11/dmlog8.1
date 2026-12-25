@@ -19509,7 +19509,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </>}
         <CivBand map={manaCivs} size={yoko || tate ? 21 : 16} fit={yoko ? landL - 10 : tate ? (vp.w < 400 ? 96 : 112) : 70} />
         {duel && <ZonePulse k={puls.m} col="#ff9a3d" r={14} />}
-        {duel && !zoneMarkOf("mana") && canCharge({ my: !vs || vsTurn === "me", turn: st.turn, ended: st.ended, hand: st.z.hand.length, done: chargedN(), busy: !!fx || !!pay || !!trigAsk, atkN: st.atkN || st.atk }) && <span data-canmana="1" style={{ position: "absolute", inset: -1, borderRadius: yoko ? 10 : 8, pointerEvents: "none", boxShadow: "0 0 0 2px #ff9a3d, 0 0 12px 3px rgba(255,154,61,.75)", animation: "dmGlow 1.6s ease-in-out infinite" }} />}
+        {duel && !zoneMarkOf("mana") && canCharge({ my: !vs || vsTurn === "me", turn: st.turn, ended: st.ended, hand: st.z.hand.length, done: chargedN(), busy: !!fx || !!pay || !!trigAsk, atkN: st.atkN || st.atk }) && <span data-canmana="1" style={{ position: "absolute", inset: -1, borderRadius: yoko ? 10 : 8, pointerEvents: "none", boxShadow: `0 0 0 2px ${markBg("mch")}, 0 0 12px 3px ${markBg("mch")}bb`, animation: "dmGlow 1.6s ease-in-out infinite" }} />}
         {zoneMarkOf("mana") && <ZmRing r={8} />}
         {zoneMarkOf("mana") && <ZmBadge label={zoneMarkOf("mana")} /> /* 担当 zonemark */}
       </div>

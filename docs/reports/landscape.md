@@ -90,3 +90,13 @@
 - **場の能力**：場のカードを押すと `FieldPop`（src/FieldPop.jsx、置き場所は popPlace.js）。中身は SoloPlay の `fieldActs(id)`：ハイパー化、ステイ・バースト、輪廻∞（「リンフィニティ」はこれと見た）、ルナティック進化、TT能力、メテオバーン、ダイナモ、クロス・装備、零無とのリンク、G・G・G、山札の上から、超次元の呪文。処理は前からのボタンと同じ関数（hyperGo など）を呼ぶ。使えない時は薄く＋理由。いま使えるカードに「能力」の印（markDefs の act）。開いて0.3秒は押しても使わない。前の操作画面は「動かす・ほか」から
 - CPUが裏で動かす画面（cpuMode）と、シンプル表示でない画面は、場のカードを押すと前の操作画面のまま
 - 確かめ：fieldpop・shieldview・chooseopt・marks・marktext・loop・silent・marshal・lunatic・turncount・cpu-demo・cpu-loop・untaploop・gstrike・wholehit・cpu-resume2・render-test、ビルド、裏の対戦2試合、2画面の対戦1試合（種2）OK。440×870・956×440・375×667・667×375 の絵。iPhone の本物と全部のテストはまだ（公開の時）
+
+## 3本目の録画からの案（12-25。本人が「7,8,9以外全部やって」。枝 claude/choose-effect。未公開。案は reports/duelplay-ideas-3.md）
+- **墓地・マナなどの窓（1・2・3）**：`src/ZoneView.jsx`（見た目）と `src/zoneView.js`（中身。裏向きの名前を出さない決まりはここ）。`openList` は battle・hand・mana・grave・shield・hyper の時、まず `zv` を開く。前からある一覧（まとめて移動・山札・超GR・下のカード）は「まとめて動かす」から。相手の一覧（oppList）はなくなり、同じ窓の「相手」側に。シールドは押すと `ShieldView`
+- **ブレイクされたシールド（4）**：`src/BreakView.jsx` の BreakTray（使う物がある時。決まりは trigDecide のまま、`trigAsk.all` に一緒に割れたカード）と BreakShow（ない時。1.7秒で消える）。使わない／使う（n枚）。前の「決定」は無くなったので、tools の打ち手は「使う（」も押す
+- **相手がしていること（5）**：盤面の送信に `ds`（shield・brk・atk・def・fx）を足した。0.9秒続いた時だけ。カードの名前と、S・トリガーがあるかは送らない。CPU対戦では送らず「考え中」
+- **マナの光（6）**：`canCharge`。印は markDefs の mch。置くか、攻撃すると消える
+- **選ぶ途中で見る（10）**：選ぶ画面・払う画面・進化元の画面に「墓地・マナ」（zoneBtn。見るだけ）
+- **S・トリガー（11）**：TrigCut（1.2秒。押す操作のじゃまはしない）。使うか聞いている時は前の帯のまま
+- 作らなかった：7（相手の番の緑の枠を消す）・8（バトルで向き合う）・9（引いたカードを大きく）
+- 確かめ：zoneview・fieldpop・shieldview・chooseopt・marks・marktext・render・loop・silent・marshal・untaploop・gstrike・turncount・cpu-demo・cpu-loop・wholehit・cpu-resume2・lunatic・atkmark・handes3・vs-replay、ビルド、裏の対戦2試合、2画面の対戦2試合（種2・5）OK。440×870・956×440・375×667・667×375 の絵。iPhone の本物と全部のテストはまだ（公開の時）
