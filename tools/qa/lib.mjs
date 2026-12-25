@@ -101,7 +101,7 @@ export async function scene(o, V = 0) {
     idle[P.k] = 0;
     if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
-    if (press(P, /^(攻撃を受ける|この順で|今の並びで|攻撃を通す|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|ブロックしない|宣言しない|出さない|唱えない)/)) return true;
+    if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|ブロックしない|宣言しない|出さない|唱えない)/)) return true;
     if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
     if (!st && P.st().atk && press(P, /^攻撃を終える$/)) return true;
     if (st && st.k === "tuck" && !cs.length && press(P, /^置かない$/)) return true;
@@ -119,7 +119,8 @@ export async function scene(o, V = 0) {
     for (let i = 0; i < sec * 5 && still < 14; i++) {
       await T.run(0.2);
       for (const P of [A, B]) await act(P);
-      const free = !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !A.st().z.use?.length;
+      const over = A.S().vsResultRef.current && B.S().vsResultRef.current; // 勝ち負けが決まったら、残りの処理は待たない
+      const free = over || !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !A.st().z.use?.length;
       still = free ? still + 1 : 0;
     }
     return still >= 14;
