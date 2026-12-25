@@ -29,9 +29,11 @@ const mk = async (tag, vs) => { const T = await two(tag); if (vs) ok(await T.sta
 const zText = (A, name = ZN, e = ZT) => A.S().change("点検：カードの文", (s) => { const id = s.z.battle.find((i) => s.cards[i].n === "予言者クルト"); s.cards[id] = { ...s.cards[id], n: name, c: { ...s.cards[id].c, n: name, e } }; });
 const idOf = (A, n, z = "battle") => A.z()[z].find((i) => A.st().cards[i].n === n);
 const waits = (A) => { const m = {}; ((A.fx() || {}).wait || []).forEach((e) => (m[e.name] = (m[e.name] || 0) + (e.cnt || 1))); return m; };
-const lap = async (T, A, aim = ZN) => { // 効果を1つ使って FA を aim に当てる
+const lap = async (T, A, aim = ZN, reg = true) => { // 効果を1つ使って FA を aim に当てる
+  const mark = reg && press(A, '[data-loopedge="1"]'); await T.run(0.2); // 登録する前は、自分で「ループ開始」「1周終わり」で1周を示す
   if (!A.fx().steps.length) { A.click(/^OK$/); await T.run(0.5); }
   A.S().fxDo([idOf(A, FA, "grave")]); await T.run(0.3); const x = idOf(A, aim); A.S().fxDo([x]); await T.run(0.3); A.S().fxDo([x]); await T.run(0.6);
+  if (mark) { ok(!/ループを見つけました/.test(A.txt()), "登録していないループは、勝手に聞かない"); A.click(/^1周終わり$/); await T.run(0.3); }
 };
 const setup = async (T, A, battle, extra = {}, texts = {}) => { A.set({ battle: ["予言者クルト", ...battle], grave: [FA], hand: 3, mana: 7, deck: 15, ...extra }); zText(A); A.S().change("点検", (s) => { for (const [n, [m, e]] of Object.entries(texts)) { const id = s.z.battle.find((i) => s.cards[i].n === n); s.cards[id] = { ...s.cards[id], n: m, c: { ...s.cards[id].c, n: m, e } }; } }); await T.run(1); A.S().queue([A.S().effFor(idOf(A, ZN), "creature")]); await T.run(1); };
 const inp = (A, sel, v) => { const e = A.w.document.querySelectorAll(sel)[0]; e.props.onChange({ target: { value: String(v) } }); };
@@ -50,6 +52,10 @@ const press_ = (A) => A.w.document.querySelectorAll("[data-bulkbar]").length > 0
   ok(sec < 15 && A.S().hist.entries.length - h0 < 40, `100回分が一気に終わる（${sec.toFixed(1)}秒・操作の記録${A.S().hist.entries.length - h0}行）`);
   ok(A.st().castT.n - c0 === 200, "「このターンに唱えた呪文の数」にも、くり返した100周と使った100回が入る", String(A.st().castT.n - c0));
   console.log("  待機", JSON.stringify(w), "例外", T.P.errs.slice(0, 2));
+  // 登録ずみになったので、次に同じ1周をしたら「ループにしますか」が自動で出る
+  A.S().setF(null); A.S().change("点検", (s) => void (s.turn = 6)); await setup(T, A, [DD, ZA]); await lap(T, A, ZN, false); await T.run(1);
+  ok(/ループを見つけました|登録したループ|ループにしますか/.test(A.txt()) && press(A, "[data-stockask]"), "登録ずみのループと同じ1周なら、自動で聞いて、ためる画面も開ける", A.bs().slice(0, 300)); await T.run(0.4);
+  inp(A, `[data-stockn="${idOf(A, DD)}"]`, 7); await T.run(0.2); press(A, "[data-stockgo]"); await done(T, A); ok(waits(A)[DD] === 7, "7だけたまる", waits(A));
   ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
 // ためた効果をまとめて使う・途中で止める・まとめて破棄

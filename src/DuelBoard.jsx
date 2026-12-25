@@ -3,6 +3,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { CardImage, CIV_COLOR, useLandscape } from "./cards.jsx";
 import { markBg } from "./markDefs.js";
+import { fitOpt, textLen, OPT_GAP } from "./optFit.js";
 
 // カードの絵の所だけを、決めた大きさで見せる（表向きのシールド）
 export function ShieldArt({ card, name, img, w }) {
@@ -36,7 +37,7 @@ export function wholeHit(a, b) {
   return d[0] !== 0 && d.every((v) => v === d[0]);
 }
 // 攻撃の矢印：from・to は盤面の部品を探す字（または { x, y }）。動く盤面に合わせて測り直す。押す操作のじゃまはしない
-export function DuelArrow({ root, from, to, color = "#ff4d3d" }) {
+export function DuelArrow({ root, from, to, color = "#ff4d3d", z = 29 }) {
   const [p, setP] = useState(null), last = useRef("");
   const at = (t) => { if (t && typeof t === "object") return t; const e = t && root.current && root.current.querySelector(t); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
   useLayoutEffect(() => {
@@ -51,7 +52,7 @@ export function DuelArrow({ root, from, to, color = "#ff4d3d" }) {
   if (len < 24) return null;
   const mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.12, my = (a.y + b.y) / 2 - (b.x - a.x) * 0.12, deg = (Math.atan2(b.y - my, b.x - mx) * 180) / Math.PI;
   return (
-    <svg data-atkarrow="1" aria-hidden="true" style={{ position: "fixed", left: 0, top: 0, width: "100vw", height: "100vh", zIndex: 29, pointerEvents: "none", overflow: "visible" }}>
+    <svg data-atkarrow="1" aria-hidden="true" style={{ position: "fixed", left: 0, top: 0, width: "100vw", height: "100vh", zIndex: z, pointerEvents: "none", overflow: "visible" }}>
       <path d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke="rgba(0,0,0,.55)" strokeWidth="11" strokeLinecap="round" />
       <path d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />
       <path className="dmFlow" d={`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`} fill="none" stroke="#fff" strokeOpacity=".85" strokeWidth="2.5" strokeDasharray="3 13" strokeLinecap="round" />
@@ -149,3 +150,62 @@ export const BigPlay = ({ card, name, img, how, opp, h }) => (
     <b style={{ padding: "3px 14px", borderRadius: 8, background: "rgba(8,11,22,.88)", color: how ? "#ffd34d" : "#fff", fontSize: 13 }}>{how || (opp ? "相手が使用" : "使用")}</b>
   </div>
 );
+
+// 効果を選ぶ画面（12-25）：何の効果か・選んだ数・決めるボタンをいつも見える所に置き、選択肢は送らずに読める大きさで並べる
+// items：{ k, title, text（文か部品）, len（部品の時の文の長さ）, on, cnt（何回選んだか）, mark, card, go, inc, dec }。inc があると、増やす・減らすのボタンを出す
+const stp = (off) => ({ width: 52, height: 40, borderRadius: 9, border: "1.5px solid #7f92cc", background: "#1b2748", color: "#fff", fontSize: 22, lineHeight: 1, fontWeight: 700, fontFamily: "inherit", opacity: off ? 0.3 : 1, cursor: off ? "default" : "pointer" });
+export function OptTray({ items, src, title, note, count, left, right, extra, foot, tall, pic, style }) {
+  const el = useRef(null), [sz, setSz] = useState([600, 220]);
+  useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
+  const lens = items.map((x) => x.len ?? textLen(x.text)), step = items.some((x) => x.inc), cards = items.some((x) => x.card), plain = !step && !cards && lens.every((l) => l <= 16);
+  const F = fitOpt(lens, sz[0] - 20, sz[1] - 8, { extra: 50 + (step ? (tall ? 14 : 48) : 0), tall, side: cards ? 58 : 0, min: cards || (tall && step) ? 230 : 150 });
+  const stepper = (x) => x.inc && (
+    <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: tall ? 0 : 8, cursor: "default" }}>
+      <button aria-label={`${x.title}を減らす`} disabled={!x.dec} onClick={x.dec || undefined} style={stp(!x.dec)}>−</button>
+      <b style={{ minWidth: tall ? 36 : 46, textAlign: "center", fontSize: 17, color: x.cnt ? "#ffd34d" : "#8794bd" }}>{x.cnt || 0}回</b>
+      <button aria-label={`${x.title}を増やす`} disabled={x.full} onClick={x.inc} style={stp(x.full)}>＋</button>
+    </div>
+  );
+  const btnCss = ".dmOptFoot button{min-height:46px!important;padding:6px 18px!important;border-radius:10px!important;font-size:15px!important;font-weight:800!important;white-space:nowrap;justify-content:center!important;text-align:center!important}.dmOptFoot>div{margin:0!important;gap:10px!important;justify-content:center}";
+  return (
+    <div data-opttray="1" style={{ position: "fixed", inset: 0, zIndex: 30, display: "flex", flexDirection: "column", gap: 6, boxSizing: "border-box", background: "rgba(6,9,20,.97)", color: "#fff", ...style }}>
+      <style>{btnCss}</style>
+      <div style={{ flexShrink: 0, display: "flex", flexWrap: tall ? "wrap" : "nowrap", alignItems: "center", gap: 8, padding: "0 8px" }}>
+        <div data-optleft="1" style={{ flex: tall ? 1 : "0 0 150px", minWidth: 0, display: "flex", gap: 6 }}>{left}</div>
+        <div style={{ order: tall ? 3 : 0, flex: tall ? "1 0 100%" : 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+          {pic}
+          <div style={{ minWidth: 0 }}>
+            {src && <div style={{ fontSize: 12, fontWeight: 700, color: "#b9c6ea", lineHeight: 1.3 }}>{src}</div>}
+            <b data-opttitle="1" style={{ display: "block", fontSize: 16, lineHeight: 1.3, color: "#ffd34d" }}>{title}</b>
+          </div>
+        </div>
+        <div style={{ flex: tall ? 1 : "0 0 150px", display: "flex", gap: 6, justifyContent: "flex-end" }}>{right}</div>
+      </div>
+      {note && <div style={{ flexShrink: 0, maxHeight: 52, overflowY: "auto", padding: "0 14px", fontSize: 12, lineHeight: 1.4, color: "#b9c6ea", textAlign: "center" }}>{note}</div>}
+      {extra}
+      <div ref={el} data-optscroll="1" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "4px 10px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+        <div data-optcols={F.cols} style={{ margin: "auto 0", display: "grid", gridTemplateColumns: `repeat(${F.cols}, minmax(0, 1fr))`, gap: OPT_GAP }}>
+          {items.map((x) => (
+            <div key={x.k} role="button" tabIndex={0} data-opt={x.k} aria-pressed={!!x.on} onClick={x.go} style={{ position: "relative", minWidth: 0, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: "7px 11px 8px", borderRadius: 10, border: `2px solid ${x.on ? "#ffd34d" : "#3f4f86"}`, background: x.on ? "linear-gradient(180deg,#2c3c74,#1c2850)" : "linear-gradient(180deg,#18223f,#10182f)", boxShadow: x.on ? "0 0 12px rgba(255,211,77,.35)" : "none", cursor: "pointer", touchAction: "pan-y" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 24, marginBottom: 3, fontSize: 13, fontWeight: 800, color: x.on ? "#ffd34d" : "#9fb0dc" }}>
+                <span style={{ flex: 1, minWidth: 0, ...(x.card ? { color: "#fff" } : {}) }}>{x.title}</span>
+                {x.mark}
+                {tall && stepper(x)}
+                {!step && <span aria-hidden="true" style={{ width: 20, height: 20, flexShrink: 0, boxSizing: "border-box", borderRadius: 6, border: `2px solid ${x.on ? "#ffd34d" : "#5d6da3"}`, background: x.on ? "#ffd34d" : "transparent", color: "#10182f", fontSize: 15, lineHeight: "16px", textAlign: "center" }}>{x.on ? "✓" : ""}</span>}
+              </div>
+              <div style={{ flex: 1, display: "flex", gap: 8, alignItems: plain ? "center" : "flex-start" }}>
+                {x.card && x.card.c && <CardImage card={x.card.c} name={x.card.n} img={x.card.art} width={50} />}
+                <div style={{ flex: 1, minWidth: 0, fontSize: plain ? 17 : F.font, fontWeight: plain ? 700 : 400, lineHeight: 1.5, ...(plain ? { textAlign: "center", padding: "10px 0 14px" } : {}) }}>{x.text}</div>
+              </div>
+              {!tall && stepper(x)}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="dmOptFoot" data-optfoot="1" style={{ flexShrink: 0, display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: 12, padding: "0 10px" }}>
+        {count && <b data-optcount="1" style={{ color: "#ffd34d", fontSize: 16, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{count}</b>}
+        {foot}
+      </div>
+    </div>
+  );
+}

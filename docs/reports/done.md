@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 効果をためるループ（12-25・枝 claude/loop-stock。claude/choose-effect の上・未公開）
+- 1周を証明すると「どのクリーチャーの効果をいくつためるか」を選べる。ためた効果は「まとめて使う」「止める」「全部破棄」。2回本物で使って同じ結果の時だけ残りをかけ算（src/loopStock.js・LoopStockUI.jsx、SoloPlay の bulk・nextWait の hold）。ターン1回・離れた時・相手の誘発はルールどおり。テスト loop-stock。詳しくは loop-stock.md
+
 ## 毎週のサンプルリストをデッキ機能の全員に（12-25・枝 claude/samples-all・release-1225b で本番）
 - サンプル（tierSamples.js）の取り込みと「サンプルリスト」のタブを labOn → deckOn に。Gemini・提案・図鑑への自動追加は実験機能だけのまま（noLearn の印）。図鑑で自分のリスト（deckListId）を付けたデッキは上書きしない。テスト samples-all。画面・ビルドは公開前に。レポート samples-all.md
 
@@ -284,3 +287,4 @@
 - 12-25（パッチ wip/loop-more。release-1225b で本番）：表向きのG城《覇王の前線基地 ブラック・エクスプロード》《我竜塔第二層 ダルマンディ》の「自分のクリーチャーが出た時」が働くように。逆転龍神ループの手順を確かめ、「改善の提案」に足した（「入れる」まで今と同じ。スイッチ gy）（loop-more.md）
 - 12-25 本番の束 release-1225b：mana-pay・samples-all・deck-look・loop-more を1回で。順番を決めた後の画面で、番号のないカードを「選べないカード」に分けない。tools/pvp の打ち手を縦の暗い画面に合わせた
 - 12-25 点検のメモ：cpu-resume-test の「自分の操作が抜けない」は、試合が短い配りだと落ちることがある（前の版 a02bf1b でも同じ。操作の時刻が20種類以上あるかで見ているため）。落ちたら何回か流して、中身の数を見る
+- 12-25（枝 claude/choose-effect。未公開）：効果を選ぶ窓を画面いっぱいに（全部読める・選んだ数・増やす減らす・決定はいつも下）。矢印は窓の下。「ループ開始」は画面の端へ。「ループにしますか」は、登録したループと同じ動きの時だけ（landscape.md、tools/chooseopt-test.mjs）

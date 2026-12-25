@@ -32,7 +32,7 @@ const exe = await spart.executablePath();
 const Q = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const one = async (x) => { // 3つずつ並べて写す
   const b = await pw.launch({ executablePath: exe, args: spart.args, headless: true });
-  const g = await (await b.newContext({ viewport: { width: x.w || 390, height: x.h || 664 }, deviceScaleFactor: 2, hasTouch: true })).newPage(); const errs = []; g.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
+  const g = await (await b.newContext({ viewport: { width: x.w || 390, height: x.h || 664 }, deviceScaleFactor: 2, hasTouch: true })).newPage(); const errs = []; g.on("pageerror", (e) => errs.push(e.message.slice(0, 200))); if (x.sweep) await g.addInitScript(() => (window.__dmlogSweepOn = true));
   await g.goto(`http://127.0.0.1:${srv.address().port}/?q=${encodeURIComponent(JSON.stringify(x.q))}`); await g.waitForSelector('[data-zone="battle"]', { timeout: 15000 }).catch(() => {}); if (!(await g.$('[data-zone="battle"]'))) { console.log(x.name, "NG 画面が出ない", errs[0]); return b.close(); } await g.waitForTimeout(x.wait || 500);
   if (x.tapOn != null) { await g.locator('[data-zone="battle"] [data-cid]').nth(x.tapOn).click(); await g.waitForTimeout(300); }
   if (x.oppOn != null) { await g.locator(`[data-zone="opp"] [data-oppc="${x.oppOn}"]`).click(); await g.waitForTimeout(300); }
@@ -47,8 +47,10 @@ const one = async (x) => { // 3つずつ並べて写す
     else { await g.mouse.move(...await p(sel, dx, dy)); await g.mouse.down(); await g.mouse.move(...await p(sel, (dx ?? 20) + 4, (dy ?? 20) - 20), { steps: 3 }); await g.mouse.move(...await p(to, tx, ty), { steps: 10 }); if (k !== "hold") await g.mouse.up(); }
     await g.waitForTimeout(500);
   }
+  for (const [js, ms, nm] of x.js || []) { await g.evaluate(js); await g.waitForTimeout(ms || 400); if (nm) await g.screenshot({ path: path.join(O, nm + ".png") }); } // 12-25：画面の中で動かす文 [文, 待つ時間, 写す名前]（x.sweep で window.__dmlogSweep が使える）
   if (x.turn) { await g.setViewportSize({ width: x.turn[0], height: x.turn[1] }); await g.waitForTimeout(500); }
   await g.screenshot({ path: path.join(O, x.name + ".png") });
+  if (x.eval) console.log(x.name, "eval", JSON.stringify(await g.evaluate(x.eval)));
   const m = await g.evaluate(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.height)]; }; const cs = [...document.querySelectorAll('[data-zone="battle"] [data-cid]')].map((e) => e.getBoundingClientRect()); const sc = document.querySelector("#sc"); const SA = { l: +(getComputedStyle(sc0()).getPropertyValue('--dmSL') || '0').replace('px', ''), r: +(getComputedStyle(sc0()).getPropertyValue('--dmSR') || '0').replace('px', ''), b: +(getComputedStyle(sc0()).getPropertyValue('--dmSB') || '0').replace('px', '') }; function sc0() { return document.querySelector('#sc'); }
     const act = [...document.querySelectorAll('button, [data-zone="mana"], [data-zone="grave"], [data-zone="deck"], [data-zone="hyper"], [data-zone="gr"], [data-zone="hand"] [data-cid]')].map((e) => ({ e, r: e.getBoundingClientRect() })).filter((x) => x.r.width && getComputedStyle(x.e).visibility !== 'hidden');
     const nm = (e) => (e.getAttribute('aria-label') || e.innerText || e.dataset.zone || 'card').replace(/\s+/g, ' ').slice(0, 12);
