@@ -4,7 +4,7 @@ const EMO = "神聖龍 エモーショナル・ハードコア", STE = "天革�
 const YES = "/^(する|出す|唱える|はい|召喚する|召喚|引く)$/";
 export default [
   { q: 49854, t: "熊田すず：手札がなくても、その回数は使ったことになる", A: { hand: ["熊田すず＜わらわは天才！＞", "蒼神龍トライクラブ・トライショット"] }, B: { battle: [F], hand: [] }, go: ["put 熊田", "put トライクラブ"], a: ["=" + F], end: (a, b) => b.h.length === 1 },
-  { q: 49544, t: "先にいたエモーショナルがモモムゲンを無視する", A: { hand: [MU, EMO] }, B: {}, go: ["put エモーショナル", "put モモムゲン"], a: ["エモーショナル", "モモムゲン"], end: (a, b, x) => { const i = x.find(x.A, "モモムゲン", ["battle"]); return !!x.A.S().sIg(x.A.st().cards[i]); } },
+  { q: 49544, t: "先にいたエモーショナルがモモムゲンを無視する", A: { hand: [MU, EMO] }, B: {}, go: ["put エモーショナル", "put モモムゲン"], a: ["モモムゲン"], end: (a, b, x) => { const i = x.find(x.A, "モモムゲン", ["battle"]); return !!x.A.S().sIg(x.A.st().cards[i]); } },
   { q: 49400, t: "モウジャキンガ：選ばれたシールドを、ポッピのエスケープで手札に加えられる", A: { hand: ["勝敵逆夢王 モウジャキンガ"] }, B: { battle: [POP], hand: [F] }, go: ["put モウジャキンガ"], b: ["いっしょに墓地"], end: (a, b) => has(b.b, POP) && b.s.length === 4 && b.h.length === 1 },
   { q: 49038, t: "カワイさ：下にカードがあるじょらごんだけ選べる", A: { hand: ["デーモン・ハンド"] }, B: { battle: [{ n: KY, under: [F] }, "キャンベロ ＜レッゾ.Star＞"] }, go: ["spell デーモン"], a: ["キャンベロ"], end: (a, b) => has(b.b, "キャンベロ") },
   { q: 48744, t: "ジャヴェール2体：アビスが離れたら2枚捨てさせる", A: { battle: [JAV, JAV, "ティンパニ＝シンバリー"], hand: [] }, B: { hand: 3 }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "battle", n: 1, to: "grave", f: {}, cond: "" }])], a: ["ティンパニ"], end: (a, b) => b.h.length === 1 },
