@@ -125,16 +125,18 @@ export function actKind(m) {
   if (m.zone === "battle" && ["grave", "hand", "mana", "deck", "shield"].includes(to)) return "leave";
   return "";
 }
-export const oneByOne = (acts) => (acts || []).some((m) => actKind(m));
+// 相手の手札を捨てさせるだけの効果か（相手の手札が0枚なら、それ以上くり返しても何も起きない）
+export const onlyDiscard = (steps) => { const l = (steps || []).filter((y) => y && !["finish", "note"].includes(y.k)); return l.length > 0 && l.every((y) => (y.k === "oact" || y.k === "opp") && actKind({ ...y, t: "act" }) === "hand"); };
 export const hasDiscard = (acts) => (acts || []).some((m) => actKind(m) === "hand");
 // 攻撃を使う1周か
 export const isAtkLap = (ops) => (ops || []).some((o) => o.k === "atk");
 
 // 相手のカードで、1周のじゃまになりうるもの（使えない・出せない・かわりに・能力を無視）。証明した時にはなかった名前だけ → 名前の配列
 const HINDER = /(?:相手|プレイヤー|誰も)[^。\n]{0,60}(?:できない|無視)|かわりに|コストを?[^。\n]{0,12}多く|相手のクリーチャーが(?:出|バトルゾーンに)[^。\n]{0,24}(?:時|する)/;
+const SELF_LEAVE = /この(?:クリーチャー|エレメント|カード|タマシード)が[^。]{0,40}(?:捨てられる|離れる|破壊される|負ける)時/; // 自分が離れる・捨てられる時の「かわりに」は、じゃまをしない（バイケンなど）
 export function hinder(before, now, textOf) {
   const old = count(before || []), out = [];
-  Object.entries(count(now || [])).forEach(([n, k]) => { if (k > (old[n] || 0) && HINDER.test(String(textOf(n) || "").normalize("NFKC"))) out.push(n); });
+  Object.entries(count(now || [])).forEach(([n, k]) => { if (k > (old[n] || 0) && String(textOf(n) || "").normalize("NFKC").split(/[。\n]/).some((l) => HINDER.test(l) && !SELF_LEAVE.test(l))) out.push(n); });
   return out;
 }
 
