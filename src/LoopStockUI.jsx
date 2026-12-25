@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { CardImage } from "./cards.jsx";
 import { sumCount, lapsFor } from "./loopStock.js";
+import { NUM_ALL, numAdd, numDrop, numSize } from "./numSet.js";
 
 const L = "max(8px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))", R = "max(8px, env(safe-area-inset-right, 0px), var(--dmSR, 0px))";
 const box = (P, z = 46) => ({ position: "fixed", left: L, right: R, top: "max(8px, env(safe-area-inset-top, 0px))", zIndex: z, maxWidth: 640, margin: "0 auto", boxSizing: "border-box", display: "flex", flexDirection: "column", background: P.card || "#fff", color: P.text, border: `2px solid ${P.accent}`, borderRadius: 14, padding: 12, boxShadow: "0 6px 24px rgba(0,0,0,.35)", fontSize: 13 });
@@ -67,6 +68,56 @@ export function BulkAsk({ A, P, sbtn, onGo, onClose }) {
         <input value={n} onChange={(e) => setN(num(e.target.value))} inputMode="numeric" pattern="[0-9]*" placeholder="回数" aria-label="まとめて使う回数" style={field(P)} />
         <button onClick={() => +n > 0 && onGo(+n)} disabled={!(+n > 0)} style={sbtn(false, { minHeight: 44, opacity: +n > 0 ? 1 : 0.4 })}>この回数</button>
         <button onClick={onClose} style={sbtn(false, { minHeight: 44, marginLeft: "auto" })}>戻る</button>
+      </div>
+    </div>
+  );
+}
+
+// ループの宣言でためた効果の残りを破棄する数。A：{ name, max }
+export function DropAsk({ A, P, sbtn, onGo, onClose }) {
+  const [n, setN] = useState("");
+  return (
+    <div data-droppanel="1" style={box(P)}>
+      <b style={{ fontSize: 15 }}>《{A.name}》の残りを破棄しますか？</b>
+      <div style={{ color: P.sub, fontSize: 12, margin: "4px 0 10px", lineHeight: 1.5 }}>ループの宣言でためた{A.max}つだけが対象です。まちがえた時は、戻すボタン「↶」で取り消せます。</div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <button data-dropall="1" onClick={() => onGo(A.max)} style={sbtn(true, { minHeight: 44, padding: "8px 14px" })}>全部破棄（{A.max}）</button>
+        <input data-dropn="1" value={n} onChange={(e) => setN(num(e.target.value))} inputMode="numeric" pattern="[0-9]*" placeholder="数" aria-label="破棄する数" style={field(P)} />
+        <button data-dropgo="1" onClick={() => +n > 0 && onGo(+n)} disabled={!(+n > 0)} style={sbtn(false, { minHeight: 44, opacity: +n > 0 ? 1 : 0.4 })}>この数だけ破棄</button>
+        <button onClick={onClose} style={sbtn(false, { minHeight: 44, marginLeft: "auto" })}>戻る</button>
+      </div>
+    </div>
+  );
+}
+
+// まとめて宣言する数字。N：{ name, max（待機にたまった分を使う時の上限。ループの宣言の時は null）, v："0〜9・12・∞" }
+export function NumPlan({ N, P, sbtn, onSet, onGo, onClose }) {
+  const [a, setA] = useState(""), [b, setB] = useState("");
+  const n = numSize(N.v), over = N.max != null && n > N.max, hasInf = N.v.includes("∞"), list = N.v ? N.v.split("・") : [];
+  const add = (v) => onSet(numAdd(N.v, v)), put = () => (a === "" ? null : (add(b === "" ? a : `${a}〜${b}`), setA(""), setB("")));
+  return (
+    <div data-numplan="1" style={box(P)}>
+      <b style={{ fontSize: 16 }}>どの数字を宣言しますか？</b>
+      <div style={{ color: P.sub, fontSize: 12, margin: "4px 0 8px", lineHeight: 1.5 }}>《{N.name}》で選ぶ数字です。1回につき1つなので、選んだ数字の数だけ使います{N.max != null ? `（使えるのは${N.max}回分）` : ""}。</div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+        <button data-numset="all" onClick={() => onSet(NUM_ALL)} style={sbtn(false, { minHeight: 44 })}>0〜999と∞</button>
+        <button data-numset="999" onClick={() => add("0〜999")} style={sbtn(false, { minHeight: 44 })}>0〜999</button>
+        <button data-numset="inf" aria-pressed={hasInf} onClick={() => onSet(hasInf ? numDrop(N.v, "∞") : numAdd(N.v, "∞"))} style={sbtn(hasInf, { minHeight: 44, minWidth: 48, fontSize: 17 })}>∞</button>
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+        <input data-numa="1" value={a} onChange={(e) => setA(num(e.target.value))} inputMode="numeric" pattern="[0-9]*" placeholder="数字" aria-label="数字（範囲の始め）" style={field(P)} />
+        〜
+        <input data-numb="1" value={b} onChange={(e) => setB(num(e.target.value))} inputMode="numeric" pattern="[0-9]*" placeholder="なし" aria-label="範囲の終わり（1つだけなら空のまま）" style={field(P)} />
+        <button data-numadd="1" onClick={put} disabled={a === ""} style={sbtn(true, { minHeight: 44, opacity: a === "" ? 0.4 : 1 })}>足す</button>
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", minHeight: 36, maxHeight: 120, overflowY: "auto" }}>
+        {list.map((p) => <button key={p} data-numchip={p} onClick={() => onSet(numDrop(N.v, p))} aria-label={`${p}を外す`} style={sbtn(true, { minHeight: 36, padding: "4px 10px" })}>{p}　×</button>)}
+        {!list.length && <span style={{ color: P.sub, fontSize: 12, alignSelf: "center" }}>まだ選んでいません</span>}
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
+        <span style={{ flex: 1, fontSize: 12, color: over ? P.accent : P.sub }}>合計 <b style={{ color: P.text, fontSize: 16 }}>{n}</b>回{over ? "（多すぎます）" : ""}</span>
+        <button onClick={onClose} style={sbtn(false, { minHeight: 44, padding: "8px 14px" })}>戻る</button>
+        <button data-numgo="1" onClick={onGo} disabled={!n || over} style={sbtn(true, { minHeight: 44, padding: "8px 18px", fontSize: 14, opacity: n && !over ? 1 : 0.4 })}>宣言する</button>
       </div>
     </div>
   );

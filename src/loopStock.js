@@ -172,9 +172,23 @@ export function dropStock(wait, key, m, keyOf, cntOf) {
 }
 // 同じ効果が別々に並んでいるのを「×n」の1つにまとめる（min 個より多い時だけ。順番は、はじめに並んでいた所）
 export function packStock(wait, keyOf, cntOf, min = 5) {
-  const n = {}, seen = new Set();
+  const n = {}, seen = new Set(), key0 = keyOf;
+  keyOf = (e) => (e && e.lp ? "lp|" : "") + key0(e); // 12-25：ループの宣言でためた分（lp）と、ふつうに誘発した分は混ぜない（破棄できるのは前者だけ）
   (wait || []).forEach((e) => (n[keyOf(e)] = (n[keyOf(e)] || 0) + cntOf(e)));
   return (wait || []).flatMap((e) => { const k = keyOf(e); if (n[k] < min) return [e]; if (seen.has(k)) return []; seen.add(k); const { cnt, ...o } = e; return [{ ...o, cnt: n[k] }]; });
+}
+// ループの宣言でためた分（lp）の数と、そこから n 個を捨てた待機。同じ効果でも、印のない分（ふつうに誘発した分・宣言の前からあった分）は減らさない
+export const lpCount = (wait, key, keyOf, cntOf) => (wait || []).reduce((t, e) => t + (e && e.lp && keyOf(e) === key ? cntOf(e) : 0), 0);
+export function lpDrop(wait, key, n, keyOf, cntOf) {
+  let left = Math.max(0, Math.floor(n) || 0);
+  const out = [];
+  [...(wait || [])].reverse().forEach((e) => {
+    const c = e && e.lp && left > 0 && keyOf(e) === key ? cntOf(e) : 0, t = Math.min(c, left);
+    if (!t) return void out.unshift(e);
+    left -= t;
+    if (c > t) { const { cnt, ...o } = e; out.unshift(c - t > 1 ? { ...o, cnt: c - t } : o); }
+  });
+  return { wait: out, took: Math.max(0, Math.floor(n) || 0) - left };
 }
 // 相手のバトルゾーンに、自分のカードが出た・離れた・唱えた時に誘発する能力があるか（あれば、まとめずに1回ずつゆっくり使う）
 const WATCH = /相手の(?:クリーチャー|エレメント|カード|呪文|タマシード)[^。\n]{0,40}(?:出た|破壊された|離れた|唱えられた|置かれた)時|相手が[^。\n]{0,40}(?:出した|出す|唱えた|召喚した|実行した|使った)時|(?<!この|自分の|自分の他の)(?:クリーチャー|エレメント|カード)が[^。\n]{0,20}(?:出た|破壊された|離れた|置かれた)時/;

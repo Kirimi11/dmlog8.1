@@ -6,6 +6,7 @@ import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
 import { sNeoEvo, evoFix } from "./fx/evozone.js";
 import { civsForFilter, battleFace, faceCosts } from "./fx/twin.js"; // 担当 twin
+import { costNum, numHas } from "./numSet.js"; // 12-25：まとめて宣言した数字（0〜999・∞）
 import { extra_b, extra_b2 } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
@@ -1400,6 +1401,7 @@ export function matchFilter(f, c, zone) {
   const twK = !!zone && (c.b || []).length > 0; // 担当 twin：バトルゾーン以外のツインパクトは両方の面のコスト
   const kIn = (g, lo, hi) => (twK ? faceCosts(c, g.type, g.word) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi));
   if ((f.max != null || f.min != null) && !kIn(f, f.min, f.max)) return false;
+  if (f.nums != null && !(twK && !/∞/.test(String(c.k)) ? faceCosts(c, f.type, f.word) : [costNum(c.k)]).some((v) => numHas(f.nums, v))) return false; // 12-25：宣言した数字の集まり（src/numSet.js）
   if (f.cpar && (k % 2 === 1 ? 1 : 2) !== f.cpar) return false; // 334：コストが奇数・偶数
   if (f.pLast3 != null && (parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10) || 0) % 1000 !== f.pLast3) return false; // 544：パワーの最後の三桁が「500」（ファイブスター・ブラスター）
   if (f.costAny && !f.costAny.some((v) => kIn(f, v, v))) return false; // 362：いずれかのコストと同じ
@@ -2987,7 +2989,7 @@ function parseSentenceCore(s0, ctx) {
     if (/^【ZGK】。?$/.test(s)) return [{ k: "zgk", text: "オーラを1枚墓地から選び、破壊したクリーチャーよりコストが小さければ出し、そうでなければ手札へ" }]; // 続き7：罪・獄・殺
     if ((q = s.match(/^【OSEALSEL:(\d+)】。?$/))) return [{ k: "osealsel", n: +q[1], text: `選んだ相手のクリーチャーに封印を${q[1]}つ付ける` }]; // 続き7：バロメアレディの黒像
     if (/^相手のデュエリストを1つ破壊する。?$/.test(s)) return [{ k: "note", text: "（相手のデュエリストを破壊する：ゲームの処理はありません）" }]; // 続き7：フューチャー・ハンド（冗談の選択肢）
-    if ((q = s.match(/^相手のコスト(\d+)のエレメントの能力を、次の自分のターンのはじめまで無視する。?$/))) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: 0, until: "mystart", f: { min: +q[1], max: +q[1] }, tapf: null, cond: `コスト${q[1]}のエレメント`, note: "能力をすべて無視する", text: `次の自分のターンのはじめまで、相手のコスト${q[1]}のエレメントの能力を無視する` }]; // 続き7：♪立ち上がる 悪魔に天使 堕ちるかな（宣言した数字で読み直す）
+    if ((q = s.match(/^相手のコスト([\d〜・∞]+)のエレメントの能力を、次の自分のターンのはじめまで無視する。?$/))) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: 0, until: "mystart", f: /^\d+$/.test(q[1]) ? { min: +q[1], max: +q[1] } : { nums: q[1] }, tapf: null, cond: `コスト${q[1]}のエレメント`, note: "能力をすべて無視する", text: `次の自分のターンのはじめまで、相手のコスト${q[1]}のエレメントの能力を無視する` }]; // 続き7：♪立ち上がる 悪魔に天使 堕ちるかな（宣言した数字で読み直す）
     if (/^【PEEKDRAW】。?$/.test(s)) return [{ k: "peekdraw", f: { declK: true }, cond: "カード", text: "見た相手の手札のうち、選んだ数字と同じコストのカード1枚につき、カードを1枚引いてもよい" }]; // 続き7：超次元キラーメガネ・ホール（declare で f をコストに置きかえる）
     if (/^相手は金の宝袋を\d+つGETする。?$/.test(s)) return [{ k: "note", text: "（相手は金の宝袋をGETする：ゲームの処理はありません）" }]; // 続き7：光器トリプリカ（イベントのカード。宝袋はゲームの中にない）
     if ((q = s.match(/^このクリーチャーを《([^》]+)》側に裏返し、そのクリーチャーにクロスしてもよい。?$/))) return [{ k: "flipcross", name: q[1], may: true, text: `このクリーチャーを《${q[1]}》側に裏返し、そのクリーチャーにクロスする` }]; // 続き7：魔導の剣聖・魔導器プロテクト（サイキックのクロスギア面）
@@ -6075,7 +6077,7 @@ export function restrictRules(text) {
     if (/^、?自身のターン中、?/.test(c)) r.ownTurn = true; // 担当 常在2：「誰も、自身のターン中、〜」（相手のターンのS・トリガーなどは止めない）
     if (act.includes("creature") && /出せ|出すこと/.test(c)) r.put = true; // 担当 常在2：「出せない」は効果で出す時も（「召喚できない」は召喚だけ）
     let m;
-    if ((m = c.match(/(?:宣言した数字|選んだ数字)[（(](\d+)[）)]と同じコスト/))) (r.eq = +m[1]), (lastEq = r.eq);
+    if ((m = c.match(/(?:宣言した数字|選んだ数字)[（(]([\d〜・∞]+)[）)]と同じコスト/))) (r.eq = /^\d+$/.test(m[1]) ? +m[1] : m[1]), (lastEq = r.eq); // 12-25：まとめて宣言した数字（"0〜999・∞"）はそのまま持つ（src/numSet.js）
     else if (/同じコスト/.test(c) && lastEq != null) r.eq = lastEq;
     else if ((m = c.match(/コスト(\d+)以下/))) r.max = +m[1];
     else if ((m = c.match(/コスト(\d+)以上/))) r.min = +m[1];
@@ -6105,7 +6107,7 @@ export function restrictRules(text) {
     if (r.limit != null && /合計/.test(c)) r.sum = true; // 308：召喚と呪文を合わせた回数
     else if (/(?:一|1)度しか/.test(c)) r.limit = 1; // 担当 silent：「各ターンに一度しか呪文を唱えられない」
     // 読めない条件（種族・パワー・各ターンなど）があるものは自動で止めない
-    const rest = (r.notRaces ? c.replace(/^(?:バトルゾーンにある、?)?[ァ-ヶー・と]+以外の/, "") : r.race ? c.replace(r.race, "") : c).replace(/《[^》]+》という名前の|パワー\d+(?:以上|以下)の|コストが?(?:奇数|偶数)の|サイキック・クリーチャー|ゼニス|バトルゾーンに|(?:光|水|闇|火|自然)(?:文明)?(?:ではない|以外の)|多色ではない|多色以外の|各ターンに?|(?:一|1)度しか|唱えることができない|すべて|合計|各ターン|\d+(?:回|体|枚)(?:まで)?しか|(?:宣言した数字|選んだ数字)[（(]\d+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|自身のターン中|コストを支払って|コストを支払わずに|名前に《[^》]+》とある|召喚できない|召喚できず|召喚することはできない|召喚することができない|出せない|出すことはできない|出すことができない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|持つ|の/g, "");
+    const rest = (r.notRaces ? c.replace(/^(?:バトルゾーンにある、?)?[ァ-ヶー・と]+以外の/, "") : r.race ? c.replace(r.race, "") : c).replace(/《[^》]+》という名前の|パワー\d+(?:以上|以下)の|コストが?(?:奇数|偶数)の|サイキック・クリーチャー|ゼニス|バトルゾーンに|(?:光|水|闇|火|自然)(?:文明)?(?:ではない|以外の)|多色ではない|多色以外の|各ターンに?|(?:一|1)度しか|唱えることができない|すべて|合計|各ターン|\d+(?:回|体|枚)(?:まで)?しか|(?:宣言した数字|選んだ数字)[（(][\d〜・∞]+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|自身のターン中|コストを支払って|コストを支払わずに|名前に《[^》]+》とある|召喚できない|召喚できず|召喚することはできない|召喚することができない|出せない|出すことはできない|出すことができない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|持つ|の/g, "");
     if (rest) return;
     act.forEach((a) => out.push({ act: a, ...r }));
   });
@@ -6125,8 +6127,8 @@ export function restrictHits(rule, card, kind, from, used) {
     if (kind !== "spell" && kind !== "creature") return false;
   } else if (rule.act !== kind) return false;
   if (rule.act === "creature" && card.t && !/クリーチャー/.test(String(card.t))) return false; // 12-24：「クリーチャーを出せない」は、クリーチャーではないカード（タマシード・フィールドなど）には関係ない
-  const k = parseInt(card.k, 10) || 0;
-  if (rule.eq != null && k !== rule.eq) return false;
+  const k = costNum(card.k); // 12-25：コスト∞は、0 ではなく∞として見る
+  if (rule.eq != null && !numHas(rule.eq, k)) return false;
   if (rule.max != null && k > rule.max) return false;
   if (rule.min != null && k < rule.min) return false;
   if (rule.cpar && (k % 2 === 1 ? 1 : 2) !== rule.cpar) return false; // 334
