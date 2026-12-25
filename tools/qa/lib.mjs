@@ -41,7 +41,7 @@ export async function scene(o, V = 0) {
   if (!(await T.start())) return { ng: "始まらない" };
   const { A, B } = T;
   setBoard(T, A, o.A || {}); setBoard(T, B, o.B || {});
-  for (let q = 0, w = 0; q < 6 && w < 60; w++) { await T.run(0.5); q++; for (const P of [A, B]) if (P.fx()) { P.S().setF(null); q = 0; } } for (const P of [A, B]) P.S().onceRef.current.clear(); // 置いた時に誘発した物は消す
+  for (let q = 0, w = 0; q < 6 && w < 60; w++) { await T.run(0.5); q++; for (const P of [A, B]) if (P.fx()) { P.S().setF(null); q = 0; } } for (const P of [A, B]) { const S = P.S(); S.onceRef.current.clear(); S.oppFreeRef.current = S.oppFreeCrRef.current = -1; S.oppEntRef.current = null; S.oppPaidRef.current = []; S.change("点検：出た数を0に", (s) => { s.entCnt = s.entElm = null; }); } await T.run(0.5); // 置いた時に誘発した物は消す
   if (o.pre) { o.pre(T); await T.run(2); }
   const base = { a: new Set(A.bs().split("|")), b: new Set(B.bs().split("|")) };
   for (const P of [A, B]) base[P.k + "d"] = new Set(P.w.document.querySelectorAll("div").filter((e) => e.props.onClick && !e.closest("[data-zone]")).map((e) => { const im = e.querySelector("img"); return (im && im.getAttribute("alt")) || e.textContent.trim(); }));

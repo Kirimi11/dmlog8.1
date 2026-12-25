@@ -17,7 +17,7 @@ export default [
   { q: 46855, t: "2枚ともS・トリガーを宣言して、先に一音の妖精を破壊", A: { battle: ["一音の妖精", EMO] }, B: { shield: [DH, CB] }, go: ["atk エモーショナル"], b: [DH, "一音", "/3枚まとめて/"], end: (a, b) => b.h.length === 3 && has(b.g, CB) },
   { q: 46855, t: "一音の妖精が離れなければ、2枚目は手札に残る", A: { battle: ["一音の妖精", EMO] }, B: { shield: [DH, CB] }, go: ["atk エモーショナル"], b: [DH, "エモーショナル"], end: (a, b) => b.h.length === 1 && has(b.h, CB) },
   // 1回目のブレイクで宣言できるのはサイバー・ブレインだけ
-  { q: 46854, t: "もう呪文を唱えたので、次のブレイクで宣言できない", A: { battle: ["一音の妖精", F, STE] }, B: { shield: [CB, DH, F] }, go: ["atk 予言者", "atk ステラ"], b: ["/3枚まとめて/"], end: (a, b) => has(b.h, DH) && b.h.length === 5 && b.s.length === 0 },
+  { q: 46854, t: "もう呪文を唱えたので、次のブレイクで宣言できない", A: { battle: ["一音の妖精", F, STE] }, B: { shield: [CB, DH, F] }, go: ["atk 予言者", "wait 2", "atk ステラ"], b: ["/3枚まとめて/"], end: (a, b) => has(b.h, DH) && b.h.length === 5 && b.s.length === 0 },
   { q: 45925, t: "ストーム・ハイパーXX：破壊されても直前のパワー6000で", A: { battle: ["ハッター・ルピア", F, STE] }, B: { battle: ["終止の時計 ザ・ミュート"], shield: ["ストーム・ハイパーXX"] }, go: ["atk 予言者"], end: (a, b) => a.b.length === 1 && has(a.b, "ステラ") && has(b.g, "ストーム") },
   { q: 45916, t: "ドルゴ・バーロウ：破壊されてもバラバラエティ3は解決", A: { battle: ["ハッター・ルピア", F] }, B: { battle: [STE, EMO], mana: 3, grave: ["終止の時計 ザ・ミュート"], shield: ["魔誕神官ドルゴ・バーロウ"] }, go: ["atk 予言者"], b: ["ミュート"], end: (a, b) => has(b.b, "ミュート") && has(b.g, "ドルゴ") },
   { q: 45903, t: "S・トリガーの解決が、ハッター・ルピアより先", A: { battle: ["ハッター・ルピア", EMO] }, B: { mana: 3, shield: ["逆転の影ガレック", "邪魂転生"] }, go: ["atk エモーショナル"], b: ["ガレック", "邪魂", "ガレック"], end: (a, b) => b.h.length === 2 && has(b.g, "ガレック") },

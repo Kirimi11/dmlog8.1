@@ -12,7 +12,7 @@ export function classifyDemo(label) {
   const l = String(label || "");
   let m;
   if ((m = l.match(/^《([^》]+)》を手札からマナゾーンへ/))) return { act: "charge", n: m[1] };
-  if ((m = l.match(/^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) return m[1] === "S・トリガー：" ? null : { act: "use", n: m[2] };
+  if ((m = l.match(/^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:(?:[^《》]|《[^》]*》)*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) return m[1] === "S・トリガー：" ? null : { act: "use", n: m[2] };
   if ((m = l.match(/^《([^》]+)》で相手プレイヤー(?:を攻撃|にとどめ)/))) return { act: "atk", n: m[1], tgt: "pl" };
   if ((m = l.match(/^《([^》]+)》で相手のクリーチャー(?:《([^》]+)》)?を攻撃/))) return { act: "atk", n: m[1], tgt: "cr", tn: m[2] || "" };
   if ((m = l.match(/^《([^》]+)》でブロック/))) return { act: "blk", n: m[1] };

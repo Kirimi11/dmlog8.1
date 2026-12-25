@@ -214,7 +214,7 @@ function countLog(all, name, entries, seen, me, oppType) {
     if ((m = l.match(/^《([^》]+)》を手札からマナゾーンへ/))) {
       p.charge[m[1]] = (p.charge[m[1]] || 0) + 1;
       if (cur.ch < 0) cur.ch = cur.j;
-    } else if ((m = l.match(/^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) {
+    } else if ((m = l.match(/^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:(?:[^《》]|《[^》]*》)*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) {
       const u = p.use[m[2]] || (p.use[m[2]] = { c: 0, t: 0 });
       u.c++;
       u.t += t;
