@@ -65,7 +65,7 @@ import { mark, markBg, KW_ABBR } from "./markDefs.js"; // 12-24：印の色・�
 import { TurnLines, TurnPanel } from "./TurnCount.jsx";
 import { turnNeeds, tallyOf, castAdd, useAdd, castNow, usedOf } from "./turnCount.js"; // 12-25：このターンの回数
 import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク解説 // 12-24：混み合ったカードの印
-import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
+import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldView, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
 import { fitRows, rowWidth, zoneH as bzH, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
 import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
@@ -162,6 +162,7 @@ import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastStep
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
+import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shieldView.js";
 import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナティック進化 // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」
@@ -1083,6 +1084,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
     sb: st.z.shield.map((id) => (c(id).under || []).length), // シールドの束：下にあるカードの枚数（束は1つと数える）
     sx: st.z.shield.map((id) => (exo.own[id] ? 2 + exo.own[id].k : c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド、2以上＝EXライフ（2＋色の番号）
+    ...shieldSnap(st), // 12-25：シールドの重なりの中の表向きのカード・城が付いているシールド（どちらも公開情報。裏向きの名前は入れない）
     rs: restrictionsOf(st, room.bs), // この盤面が与えている行動の制限（相手にも見せる）
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !sIg(c(b)) && /(?:^|\n)\s*相手は、?自身の山札を見れず/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { ndl: 1 } : {}), // 555：相手は自身の山札を見れない
     ...(wcgOn(st) ? { wcg: 1 } : {}) /* 続き5：ワチャゴナ */,
@@ -1205,6 +1207,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [seeView, setSeeView] = useState(null); // 効果で見たシールド（D4に敗北は許されない！など）：確認するまで見せる
   const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
+  const [shView, setShView] = useState(null, NK); // 12-25：シールドの状態を見る画面 [側, 番号]
   const [cntOpen, setCntOpen] = useState(false, NK); // 12-25：このターンの回数の一覧
   const [guide, setGuide] = useState(false, NK); // 12-24：マーク解説（重ねて出すだけ。ほかの状態には触らない）
   useEffect(() => {
@@ -18450,6 +18453,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 効果で選んでいる最中は、光っている候補をタップすると選ぶ（下の一覧で選ぶのと同じ）
         if (pickHi && pickHi.cands.has(id)) return pickHi.toggle(id);
         if (handCanBig && !handBig && zoneOf(st, id) === "hand") return setHandBig(true); // 12-25：小さい手札は、まず大きくする
+        if (!cpuMode && zoneOf(st, id) === "shield") return setShView(["me", st.z.shield.indexOf(id)]); // 12-25：シールドは、まず状態を見る画面（動かす時はその中のボタンから）
         return setSel(id);
       }
       const to = zoneAt(ev.clientX, ev.clientY);
@@ -18939,6 +18943,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!e) return null;
     return <span style={{ position: "absolute", left: -4, top: -6, zIndex: 4, padding: "0 5px", borderRadius: 8, background: EX_COLORS[e.k % EX_COLORS.length], color: "#fff", fontSize: 9.5, fontWeight: 800, lineHeight: "16px", border: "1.5px solid #fff", pointerEvents: "none", whiteSpace: "nowrap" }}>EX×{e.n}</span>;
   };
+  const shCas = new Set(st.z.battle.map((b) => st.cards[b].fort).filter((x) => x != null)); // 12-25：城が付いているシールド
   const shieldCard = (id, i, w, glow) => {
     const c = st.cards[id];
     const prev = i > 0 ? st.cards[st.z.shield[i - 1]] : null;
@@ -18960,6 +18965,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         )}
         {c.peekd && !c.up && <span title="効果で中身を見たシールド" style={{ position: "absolute", right: -3, bottom: -4, zIndex: 3, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, background: markBg("shsaw"), color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>見</span> /* 担当 shieldview */}
         {added && <span style={{ position: "absolute", right: -3, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 2px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>追</span>}
+        {shCas.has(id) && <span title="城が付いているシールド" style={{ position: "absolute", left: 1, bottom: -4, zIndex: 3, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, background: markBg("shcas"), color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>城</span>}
         {(c.under || []).length > 0 && (
           <span title={`シールドの束（${c.under.length + 1}枚で1つ）`} style={{ position: "absolute", left: 1, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, background: markBg("shpile"), color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>
             束{c.under.length + 1}
@@ -19019,6 +19025,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (sh.some((c, i) => !c.up && !c.sh0 && !exo.own[st.z.shield[i]])) L.add("shadd");
     if (sh.some((c) => c.peekd && !c.up)) L.add("shsaw");
     if (sh.some((c) => (c.under || []).length)) L.add("shpile");
+    if (st.z.shield.some((x) => shCas.has(x))) L.add("shcas");
     return [...L];
   };
   // 12-25：このターンの回数。対戦の処理が使っている記録から並べる（src/turnCount.js）
@@ -19130,7 +19137,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const tShR = fieldW - 62 - (thinking ? 116 : 0) - (vsWait ? 130 : 0); // 縦画面で、相手のシールドを並べられる幅
     const osw = tate ? Math.max(12, Math.min(tShort ? 17 : 26, Math.floor((tShR - (tShR >= shN * 17 + 78 ? 78 : 24)) / shN) - 3)) : yoko ? Math.max(7, Math.min(22, Math.floor((shRoom - 22) / shN) - 3)) : 20, shLab = tate ? tShR >= shN * (osw + 3) + 76 : !yoko || shRoom >= shN * (osw + 3) + 74;
     const shields = (
-      <div style={{ display: "flex", alignItems: "center", gap: 3, justifyContent: "center" }}>
+      <div data-oppshview="1" onClick={(e) => { if (cpuMode || drag) return; const b = e.target.closest("[data-shi]"); setShView(["opp", b ? +b.dataset.shi : 0]); }} style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 3, justifyContent: "center" }}>
         {o.shield.map((n, i) => {
           const sxv = Array.isArray(o.sx) ? o.sx[i] : 0;
           const added = sxv === 1;
@@ -19140,8 +19147,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const c = n ? oppCard(n) : null;
           const bp = !!(brkPre && brkPre.idx && brkPre.idx.includes(i)); // 担当 breakcast：ブレイクすると決まったシールド
           return (
-            <span key={"s" + i} data-brkpick={bp ? i : undefined} title={bp ? "ブレイクするシールド" : sbn ? `シールドの束（${sbn + 1}枚で1つ）` : undefined} className="dmCard" style={{ position: "relative", display: "inline-flex", marginLeft: packed && !duel ? -9 : 0, borderRadius: 3, outline: bp ? "2px solid #e0453a" : exC ? `2px solid ${exC}` : added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
-              {n ? c ? duel ? <span onClick={() => onZoom({ c, n })} style={{ cursor: "pointer" }}><ShieldArt card={c} name={n} w={osw} /></span> : <CardImage card={c} name={n} width={osw} onClick={() => onZoom({ c, n })} /> : <CardBack w={osw} /> : backS("b", osw)}
+            <span key={"s" + i} data-shi={i} data-brkpick={bp ? i : undefined} title={bp ? "ブレイクするシールド" : sbn ? `シールドの束（${sbn + 1}枚で1つ）` : undefined} className="dmCard" style={{ position: "relative", display: "inline-flex", marginLeft: packed && !duel ? -9 : 0, borderRadius: 3, outline: bp ? "2px solid #e0453a" : exC ? `2px solid ${exC}` : added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
+              {n ? c ? duel ? <span style={{ cursor: "pointer" }}><ShieldArt card={c} name={n} w={osw} /></span> : <CardImage card={c} name={n} width={osw} /> : <CardBack w={osw} /> : backS("b", osw)}
+              {(o.sc || []).some((y) => y[1] === i) && <span title="城が付いているシールド" style={{ position: "absolute", left: -2, bottom: -4, padding: "0 2px", borderRadius: 6, background: markBg("shcas"), color: "#fff", fontSize: 8, fontWeight: 800, lineHeight: "11px" }}>城</span>}
               {sbn > 0 && <span style={{ position: "absolute", left: -2, top: -4, padding: "0 3px", borderRadius: 6, background: markBg("shpile"), color: "#fff", fontSize: 8, fontWeight: 800, lineHeight: "11px" }}>束{sbn + 1}</span>}
             </span>
           );
@@ -19353,7 +19361,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const myShields = () => {
     const sw0 = yoko ? landShS : wide && shortH ? 24 : crowd ? 26 : Math.round(Math.min(46, Math.max(28, vp.h * (wide ? 0.05 : 0.04)))), sw = tate ? Math.max(20, Math.min(tShort ? 22 : sw0, Math.floor((boardW - 100) / Math.max(1, st.z.shield.length)) - 4)) : sw0;
     return (
-      <div data-zone="shield" style={{ display: "flex", alignItems: "center", gap: 4, padding: yoko ? "2px 4px" : "3px 8px", ...(yoko ? { boxSizing: "border-box", width: landShW, flexShrink: 0 } : {}), borderRadius: 8, background: `rgba(${ME_TINT},.05)`, transition: "box-shadow .15s", ...zoneGlow("shield") }}>
+      <div data-zone="shield" onClick={(e) => { if (!cpuMode && !drag && !e.target.closest("[data-cid]")) setShView(["me", 0]); }} style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 4, padding: yoko ? "2px 4px" : "3px 8px", ...(yoko ? { boxSizing: "border-box", width: landShW, flexShrink: 0 } : {}), borderRadius: 8, background: `rgba(${ME_TINT},.05)`, transition: "box-shadow .15s", ...zoneGlow("shield") }}>
         <span style={{ fontSize: yoko ? 9 : 10.5, color: P.sub, whiteSpace: "nowrap", ...(yoko ? { writingMode: "vertical-rl" } : {}) }}>シールド</span>
         <b style={{ fontSize: 13, marginRight: yoko ? 0 : 4, ...(duel ? { display: "flex", flexDirection: "column", alignItems: "center", gap: 2 } : {}) }}>{st.z.shield.length}{duel && <UpCount n={st.z.shield.filter((s) => st.cards[s].up).length} />}</b>
         <div style={{ display: "flex", flex: 1, minWidth: 0, overflowX: "auto", minHeight: Math.round(sw * 1.4) + 8, alignItems: "center" }}>
@@ -19814,7 +19822,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {Object.keys(civ).length > 0 && (
                   <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 3 }}><CivBand map={civ} size={17} /></div>
                 )}
-                <div style={{ display: "flex", alignItems: "center", gap: 3, marginTop: 4, justifyContent: "center" }}>
+                <div onClick={() => !cpuMode && setShView(["opp", 0])} style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 3, marginTop: 4, justifyContent: "center" }}>
                   {o.shield.map((n, i) => {
                     const sxv = Array.isArray(o.sx) ? o.sx[i] : 0;
                     const added = sxv === 1;
@@ -23268,6 +23276,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </button>
         </Sheet>
       )}
+      {/* 12-25：シールドの状態（見るだけ） */}
+      {shView && !cpuMode && (() => {
+        const o = vs && oppSnap ? oppSnap : null;
+        const mine = [...st.z.battle, ...st.z.shield].map((b) => st.cards[b]).filter((x) => x.up === true && x.c && !sIg(x)).map((x) => ({ n: x.n, c: x.c }));
+        const his = o ? [...o.battle.filter((b) => b && b.n && !b.sl).map((b) => b.n), ...o.shield.filter(Boolean)].map((n) => ({ n, c: oppCard(n) })).filter((x) => x.c) : [];
+        const sides = [
+          { k: "me", l: "自分のシールド", list: ownShields(st, exo.own), rules: [...tmpLines(st), ...shieldRules(mine, "me", cleanText), ...shieldRules(his, "opp", cleanText)] },
+          ...(o ? [{ k: "opp", l: "相手のシールド", list: oppShields(o, oppCard), rules: [...(o.sw || []), ...shieldRules(his, "me", cleanText), ...shieldRules(mine, "opp", cleanText)] }] : []),
+        ];
+        const sf = (a, b) => `max(${a}px, env(safe-area-inset-${b}, 0px), var(--dmS${b[0].toUpperCase()}, 0px))`;
+        return (
+          <ShieldView
+            sides={sides} at={shView} setAt={setShView} tall={vp.h > vp.w}
+            back={(w) => <CardBack w={w} />} exCol={(k) => EX_COLORS[k % EX_COLORS.length]} onZoom={onZoom} onClose={() => setShView(null)}
+            info={(c) => ({ sub: [c.t, (c.c || []).join("/"), c.k != null ? `コスト${c.k}` : "", c.p ? `パワー${c.p}` : ""].filter(Boolean).join("　"), text: [c, ...(c.b || [])].map((f) => cleanText(f.e || "").trim()).filter(Boolean).join("\n") })}
+            act={{ l: "動かす・使う", go: (id) => (setShView(null), setSel(id)) }}
+            style={{ padding: `${sf(6, "top")} ${sf(6, "right")} ${sf(8, "bottom")} ${sf(6, "left")}` }}
+          />
+        );
+      })()}
       {seeView && (
         <Sheet peek P={P} onClose={() => (setSeeView(null), (fxRef.current = { ...fxRef.current, moved: seeView.ids }), fxNext())} z={45}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>見たシールド（自分だけに見えています）</div>
@@ -23350,7 +23378,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 いまの場所：{selFrom === "under" ? "ほかのカードの下" : ZN[selFrom]}
                 {selCard.tap ? "（タップ中）" : ""}
                 {(selCard.under || []).length > 0 && (
-                  <div style={{ marginTop: 2 }}>下：{selCard.under.map((u) => `《${st.cards[u].n}》`).join("")}</div>
+                  <div style={{ marginTop: 2 }}>下：{selCard.under.map((u) => (selFrom === "shield" && !st.cards[u].up ? "裏向きのカード" : `《${st.cards[u].n}》`)).join("、")}</div>
                 )}
                 {!selHidden && costOf(selCard.c) != null ? `　コスト${costOf(selCard.c)}` : ""}
               </div>

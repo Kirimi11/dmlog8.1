@@ -35,8 +35,9 @@ export const MARKS = {
   shadd: { g: G3, how: "pill", s: "追", l: "増えたシールド", t: "ゲームの途中で増えたシールド。枠も同じ色", bg: "#2f9e8f" },
   shup: { g: G3, how: "pill", s: "2", l: "表向きのシールドの数（横画面）", t: "シールドの数の横の黄色い数字。表向きのシールドは絵のまま見えます", bg: "#ffc93d" },
   shex: { g: G3, how: "sh", s: "EX", l: "EXライフのシールド", t: "同じ色のEXの印が付いたクリーチャーの身代わりになります", bg: "#7b5cd6" },
-  shsaw: { g: G3, how: "pill", s: "見", l: "中を見たシールド", t: "効果で中身を見たシールド。押すと何だったか分かります", bg: "#2b7fd4" },
-  shpile: { g: G3, how: "pill", s: "束2", l: "シールドの束", t: "その枚数で、1つのシールドとして数えます", bg: "#6a4fb3" },
+  shsaw: { g: G3, how: "pill", s: "見", l: "中を見たシールド", t: "効果で中身を見たシールド", bg: "#2b7fd4" },
+  shcas: { g: G3, how: "pill", s: "城", l: "城が付いたシールド", t: "城で要塞化しているシールド。シールドの欄を押すと、どの城か見られます", bg: "#8a5a2b" },
+  shpile: { g: G3, how: "pill", s: "束2", l: "シールドの束", t: "その枚数で、1つのシールドとして数えます。シールドの欄を押すと、重なりを上から順に見られます", bg: "#6a4fb3" },
 };
 // 印1つを作る。k：上の一覧の名前、o：その場の中身（s 短い字・l 名前・t 説明・bg 色）
 export const mark = (k, o = {}) => { const d = MARKS[k]; if (!d) throw new Error(`印の一覧（markDefs.js）にない印：${k}`); return { k, s: d.s, l: d.l, t: d.t, bg: d.bg, ...o }; };

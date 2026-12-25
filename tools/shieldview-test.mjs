@@ -1,0 +1,20 @@
+// 12-25：シールドの状態を見る画面（src/shieldView.js）：裏向きの名前が、画面にも相手に送る分にも入らないこと
+import { ownShields, oppShields, shieldSnap, shieldRule, shieldRules } from "../src/shieldView.js";
+let ng = 0; const ok = (n, v) => (v ? console.log("OK", n) : (ng++, console.log("NG", n)));
+const C = (n, e = "") => ({ n, t: "呪文", e }), k = (n, up, o = {}) => ({ n, c: C(n), up, under: [], ...o });
+const st = { cards: { a: k("秘密A", false, { sh0: true, peekd: 1 }), b: k("表B", true, { under: ["c", "d"] }), c: k("秘密C", false), d: k("表D", true), e: k("秘密E", false), w: k("城W", true, { fort: "a" }), x: k("秘密X", false, { fort: "e" }), y: k("Y", true) }, z: { shield: ["a", "b", "e"], battle: ["y", "w", "x"] }, tmp: [{ strigAll: true, text: "全部にS・トリガー", srcName: "Z" }, { strigAll: true, sid: "a", text: "1枚だけ" }] };
+const me = ownShields(st, { e: { owner: "y", k: 1 } }), snap = shieldSnap(st);
+ok("自分の画面に、裏向きの名前がない", !/秘密/.test(JSON.stringify(me)));
+ok("相手に送る分に、裏向きの名前がない", !/秘密/.test(JSON.stringify(snap)));
+ok("重なりは上から順", me[1].stack.map((x) => x.n).join() === "表B,,表D" && me[1].stack.length === 3);
+ok("城・見た・EXライフ", me[0].castles[0].n === "城W" && me[0].seen && me[2].ex === "Y" && !me[2].castles.length);
+ok("送る形", JSON.stringify(snap) === JSON.stringify({ su: [[], [null, "表D"], []], sc: [[1, 0]], sw: [{ n: "Z", t: "全部にS・トリガー" }] }));
+const o = { shield: [null, "表B", null], sb: [0, 2, 0], sx: [0, 0, 3], battle: [{ n: "Y", ex: 1 }, { n: "城W" }, { n: null }], ...snap }, he = oppShields(o, (n) => C(n));
+ok("相手の画面でも同じ", JSON.stringify(he.map((x) => [x.stack.map((y) => y.n), x.castles.map((y) => y.n), x.ex || null])) === JSON.stringify(me.map((x) => [x.stack.map((y) => y.n), x.castles.map((y) => y.n), x.ex || null])));
+ok("前の版から届いた盤面（su・sc がない）でも出る", oppShields({ shield: [null], sb: [1] }, () => null)[0].stack.length === 2);
+ok("何もなければ送らない", !Object.keys(shieldSnap({ cards: { a: k("a", false) }, z: { shield: ["a"], battle: [] } })).length);
+const S = "自分のシールドゾーンにあるオラクル、アンノウン、ゼニスすべてに、「S・トリガー」を与える。";
+ok("かかり続ける効果の行", shieldRule(S) === "me" && shieldRule("バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない。") === "me");
+ok("ちがう行は出さない", !["自分のシールドがなければ、このクリーチャーは離れない。", "自分のシールドゾーンに表向きのカードがあれば、このクリーチャーに「ブロッカー」を与える。", "このクリーチャーが出た時、自分のシールドゾーンにあるカードすべてに「S・トリガー」を与える。", "自分のシールドゾーンにあるこのクリーチャーに「S・トリガー」を与える。"].some(shieldRule));
+ok("持ち主の側だけ", shieldRules([{ n: "A", c: C("A", S) }], "me").length === 1 && !shieldRules([{ n: "A", c: C("A", S) }], "opp").length);
+console.log("NG", ng); process.exit(ng ? 1 : 0);
