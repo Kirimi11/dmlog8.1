@@ -11,7 +11,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   const sp = loseEvoPI("このタマシードから進化できるコスト5以下のデモニオ・クリーチャーを1体、自分の手札からこの上に置く");
   ok(sp && sp.max === 5 && sp.word === "デモニオ", "三眼槍：負けるかわりの文を読む");
   const tama = findCard("一王二命三眼槍の封");
-  ok(loseEvoOkPI(sp, findCard("CRY-S-MAX ジャオウガ"), tama, evoInfo, evoMatch), "三眼槍：CRY-S-MAX ジャオウガは置ける");
+  ok(!loseEvoOkPI(sp, findCard("CRY-S-MAX ジャオウガ"), tama, evoInfo, evoMatch), "三眼槍：S-MAX進化（CRY-S-MAX ジャオウガ）は置けない（公式Q&A 41463）");
   ok(loseEvoOkPI(sp, findCard("鬼黒皇グレイテスト・ジャオウガ"), tama, evoInfo, evoMatch), "三眼槍：グレイテスト・ジャオウガは置ける");
   ok(!loseEvoOkPI(sp, findCard("「非道」の鬼 ゴウケン齋"), tama, evoInfo, evoMatch), "三眼槍：進化でないクリーチャーは置けない");
   ok(/loseEvoPI\(act\)/.test(src) && /S-MAX進化の置きかえを使う/.test(src), "三眼槍：SoloPlay の負けるかわりに入っている");

@@ -7,13 +7,13 @@ export function loseEvoPI(act) {
   return { max: m[1] ? +m[1] : null, word: m[2] ? m[2].replace(/・$/, "") : null };
 }
 // 手札のカード c を、そのタマシード tama の上に置けるか（進化クリーチャーで、コスト・種族が合い、tama から進化できる）
-//   evoInfo・evoMatch は effects.js のもの（進化元を必要としない S-MAX 進化は、そのまま置ける）
+//   evoInfo・evoMatch は effects.js のもの（S-MAX進化は null：カードの上には置けない）
 export function loseEvoOkPI(spec, c, tama, evoInfo, evoMatch) {
   if (!spec || !c || !/進化/.test(c.t || "") || !/クリーチャー/.test(c.t || "")) return false;
   if (spec.max != null && !((parseInt(c.k, 10) || 0) <= spec.max)) return false;
   if (spec.word && ![c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => String(r).includes(spec.word)))) return false;
   let info = null;
   try { info = evoInfo(c); } catch { info = null; }
-  if (!info) return /S-MAX進化/.test(c.t || "");
+  if (!info) return false; // S-MAX進化は、カードの上に置いて出せない（公式Q&A 41463。前は置けることにしていた）
   try { return !!evoMatch(info, tama); } catch { return false; }
 }

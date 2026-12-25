@@ -3,7 +3,8 @@
 // self：出すカード { n, cost, p, gneo, opt（重ねなくてもよい＝NEO） }、b：進化元の候補 [{ id, n, zone, cost, p, tap, sick（出たターンで攻撃できない）, pow（進化元になる時の能力がある）, cre }]
 // mine：自分の番か。→ { id } か { none: true }（重ねずに出す）
 export function evoValue(self, b, mine = true) {
-  if (b.zone !== "battle") return 1 - (b.cost || 0) * 0.1; // 墓地・マナなど：軽いものから
+  // 墓地・マナなど：体が減らずにすぐ攻撃できるので、バトルゾーンのクリーチャーに重ねるより先（《アビスラブ＝ジャシン帝》のS-NEO進化（墓地）。前は場のクリーチャーを先に選び、重いカードしかない時は重ねなかった）
+  if (b.zone !== "battle") return 4 + (b.soul ? 2 : 0) + (b.pow ? 1 : 0) - Math.min(20, b.cost || 0) * 0.1; // 軽いものから
   let v = 0;
   if (!b.tap && b.sick && mine) v += 2.2 + (self.p || 0) / 8000; // すぐ攻撃できるようになる
   else if (!b.tap) v += ((self.p || 0) - (b.p || 0)) / 4000; // もう攻撃できるクリーチャーの入れかえ：強くなる分だけ

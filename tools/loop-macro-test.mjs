@@ -31,7 +31,7 @@ const lapM = async (K, first) => {
   await pick(enter); hum(() => S().fxDo([A.z().battle.find((i) => nm(i) === MI && A.st().cards[i].under.length)])); await T.run(1.5);
   await pick(isT); await put(M); await evo(A.z().hand.filter((i) => nm(i) === F));
   await pick(enter); hum(() => S().fxDo([id("battle", MI)])); await T.run(1.5);
-  await pick((e) => e.steps.length === 3, true);
+  if (A.fx() && A.fx().wait.some((e) => e.steps.length === 3)) ok(false, "離れた《マーキュリー》のメテオバーンは、待機に残らない（12-25 ユーザーの報告）");
   for (let k = 0; k < 3 && A.fx(); k++) { if (!A.step()) await pick(() => true); await mek(null); }
 };
 // 相手（B）の画面：《バイケン》は「かわりに出す」を選び、手札に戻す相手は to（なければ選ばない）
@@ -79,7 +79,9 @@ if (!only || only === "2") {
 if (!only || only === "3") {
   const K0 = await kit("mc3a"); K0.B.set(foe); await K0.board([F, F, F], [MI, MI], 15); await K0.begin(); await lapM(K0); K0.A.click(/^1周終わり$/); await K0.T.run(1); K0.A.click(/^ループとして3回$/); await K0.T.run(2);
   const sv = K0.A.w.localStorage.getItem("dmlog_loops"); ok(sv && JSON.parse(sv)[0] && JSON.parse(sv)[0].ops, "宣言すると、1周の手順ごと保存される", String(sv).slice(0, 100));
-  globalThis.__dmlogRooms.clear(); const K = await kit("mc3b", sv), { T, A, B, q, press, bar, board } = K; B.set(foe); await board([F, F, F], [MI, MI], 15);
+  // 12-25 の公開の版で保存したループ：離れた《マーキュリー》のメテオバーンを「破棄」した手順が入っている。今は自動で消えるので、飛ばして進む
+  const sv0 = JSON.parse(sv), op0 = sv0[0].ops, le = op0.map((o) => o.k).lastIndexOf("evo"); ok(op0[le + 1].k === "res" && op0[le + 2].k === "do", "前の版の手順を作る場所", op0.slice(le).map((o) => o.k)); op0.splice(le + 3, 0, { k: "disc", all: false, key: "x", fk: `${M}|attack` });
+  globalThis.__dmlogRooms.clear(); const K = await kit("mc3b", JSON.stringify(sv0)), { T, A, B, q, press, bar, board } = K; B.set(foe); await board([F, F, F], [MI, MI], 15);
   ok(q("[data-loopbtn]").length === 1 && !q("[data-loopstart]").length, "新しい対戦で始めの盤面がそろうと「ループ」ボタンが出る（勝手には動かない）", A.bs().slice(0, 200)); press("[data-loopbtn]"); await T.run(0.5);
   ok(/1周を自動で進める/.test(A.bs()), "「1周を自動で進める」が選べる", A.bs().slice(-120)); press("[data-loopgo]"); await T.run(2); ok(/1周目を進めています/.test(bar()), "省略せず、1手ずつ進む", bar());
   await T.run(30, () => /1周して、始めの盤面に戻りました/.test(A.txt())); ok(/1周して、始めの盤面に戻りました/.test(A.txt()) && q("[data-maccont]").length === 1, "元に戻ったら証明ずみになり、回数などを選ぶ画面になる", [bar(), A.bs().slice(-200)]);
@@ -92,7 +94,7 @@ if (!only || only === "4") {
   B.set(foe); await board([F, F, NO], [MI], dk); await begin(); hum(() => S().attack(id("battle", M), "player")); await T.run(2);
   await pick(isT); await put(MI); await evo([id("battle", M)]); await pick((e) => e.name === MI && e.kind === "creature"); await mek(CY); await T.run(1);
   await pick(enter); hum(() => S().fxDo([id("battle", MI)])); await T.run(1.5); if (A.step() && A.step().k === "rest") await mek(null);
-  await pick(isT); await put(M); await evo(A.z().hand.filter((i) => [F, NO].includes(nm(i)))); if (A.step()) (q('[data-pk="skip"]')[0] || A.btn(/^選ばない$|使わない/)).click(); else await pick((e) => e.steps.length === 3, true); await T.run(1.5);
+  await pick(isT); await put(M); await evo(A.z().hand.filter((i) => [F, NO].includes(nm(i)))); if (A.step()) (q('[data-pk="skip"]')[0] || A.btn(/^選ばない$|使わない/)).click(); await T.run(1.5);
   ok(!A.fx(), "1周の終わりに、残った効果がない", A.step()); ok(K.bz() === `${CY}+0,${M}+3` && A.names("hand").join() === MI, "《黄昏ミミ》のメクレイドでサイバーが出ると、攻撃前と同じ形（＋出たサイバー）に戻る", [K.bz(), A.names("hand"), A.fx() && A.fx().wait.map((e) => e.name)]);
   A.click(/^1周終わり$/); await T.run(1); ok(q("[data-macsave]").length === 1 && !A.btn(/^ループとして/) && !q("[data-stockask]").length, "証明できない1周：「マクロとして保存」だけが出て、回数の宣言は出ない", A.bs().slice(-200));
   press("[data-macsave]"); await T.run(0.8); ok(/もう1周/.test(bar()) && /山札 残り9枚|山札 残り1\d枚/.test(bar()), "保存すると「もう1周」と山札の残りが出る", bar());

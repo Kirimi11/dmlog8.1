@@ -14,16 +14,27 @@ export function evoZones(info) {
   return info.froms && info.froms.length ? info.froms : [info.from];
 }
 
+// 手札・墓地・マナゾーンなどの進化元：文に「呪文」「カード」「シールド」と書いてなければ、クリーチャーのカードだけ（ツインパクトはクリーチャーの面があればよい）。
+// タマシードの「シンカライズ」はバトルゾーンにある間だけなので、墓地進化・マナ進化などの進化元にはできない（公式Q&A 41081）。裏向きのマナもクリーチャーではない
+export function evoSrcOk(info, card) {
+  if (/呪文|カード|シールド/.test((info && info.cond) || "")) return true;
+  const c = card && card.c;
+  if (!c || card.up === false) return false;
+  return [c, ...(c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || ""));
+}
+
 // 進化元の候補（id の一覧）。s：盤面 { z, cards }、id：出す進化クリーチャー、isHost(c)：バトルゾーンで進化元になれるか（クリーチャー・シンカライズ）
 export function evoPoolOf(s, id, info, isHost) {
   if (!info || !s || !s.z) return [];
   if (info.top) return (s.z.deck || []).slice(0, info.top).filter((x) => x !== id);
-  const out = [];
+  const out = [], seen = new Set();
   const gear = /クロスギア/.test(info.cond || ""); // 進化クロスギア：バトルゾーンのクロスギアの上に置く（クリーチャーでなくてよい）
   for (const z of evoZones(info)) {
     for (const x of s.z[z] || []) {
-      if (x === id || out.includes(x)) continue;
+      if (x === id || seen.has(x)) continue;
       if (z === "battle" && isHost && !gear && !isHost((s.cards[x] || {}).c || {})) continue;
+      if (z !== "battle" && !evoSrcOk(info, s.cards[x])) continue;
+      seen.add(x);
       out.push(x);
     }
   }
