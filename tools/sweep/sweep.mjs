@@ -245,7 +245,7 @@ for (const n of names) {
   const strigLow = (card.b || []).some((f) => /呪文/.test(f.t || "") && stRx.test(String(f.e || ""))); // ツインパクトの呪文の面の S・トリガー
   const strig = strigTop || strigLow;
   const declT = async () => { await declT0(); if (process.env.DBG) { const f = S().fxRef.current; process.stderr.write(`STRIG fx=${f && f.name}/${f && f.kind} steps=${f && f.steps.map((y) => y.k + ":" + String(y.text || y.cond || "").slice(0, 25)).join(" | ")} wait=${f && (f.wait || []).map((e) => e.name + "/" + e.kind + "/" + e.steps.length).join(",")}\n`); } };
-  const declT0 = async () => { for (let i = 0; i < 6; i++) { const bt = [...el.querySelectorAll("button")].find((b) => /^(使うものを宣言|決定)$/.test(b.textContent.trim())); if (bt) { await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(80); return; } await tick(20); } };
+  const declT0 = async () => { for (let i = 0; i < 6; i++) { const bt = [...el.querySelectorAll("button")].find((b) => /^(使うものを宣言|決定|使う（[1-9]\d*枚）)$/.test(b.textContent.trim())); if (bt) { await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(80); return; } await tick(20); } };
   if (!ONLY && strigTop && isCr(card) && !evo) await tryT("strig", "hand", "creature", () => S().trigDecl([X], true), null, declT);
   if (!ONLY && strigLow && isCr(card)) await tryT("strigSp2", "hand", null, () => S().trigDecl([X], true), null, declT, "spell"); // ツインパクトの呪文の面を S・トリガーで唱える
   if (!ONLY && strig && isSp(card)) await tryT("strigSp", "hand", null, () => S().trigDecl([X], true), null, declT, "spell");
