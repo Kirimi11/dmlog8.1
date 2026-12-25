@@ -41,6 +41,7 @@ mk("grave", 2);
 for (let i = 0; i < (q.look || 0); i++) mk("look", i);
 for (const n of q.hyn || []) { rows.push({ n, q: 1, c: card(n) }); mk("hyper", rows.length - 1); }
 for (let i = 0; i < (q.hyper || 0); i++) { mk("hyper", i); mk("gr", i); }
+if (q.mono) z.mana.forEach((m) => (cards[m].c = { ...cards[m].c, c: [q.mono] })); // q.mono：自分のマナを1文明だけに
 const st = { cards, z, turn: 5, first: true, opp: 5, ended: false, win: 0, tmp, ...(q.cast ? { castT: { t: 5, n: q.cast }, castK: "5:me" } : {}), ...(q.draw ? { drawT: q.draw } : {}), ...(q.oppAtk ? { oppAtk: { vs: true, by: NM[4], target: "player", breaks: 1 } } : {}) };
 const vals = NM.map((n) => card(n));
 const opp = q.opp == null ? null : { turn: 4, deck: 22, hand: 4, grave: [NM[1]], mana: NM.slice(0, 6).map((n) => ({ n, tap: false })), shield: Array.from({ length: q.osh || 5 }, (_, i) => (i >= (q.osh || 5) - (q.shup || 0) ? NM[i] : null)), sb: Array(q.osh || 5).fill(0), sx: Array(q.osh || 5).fill(0), battle: Array.from({ length: q.opp }, (_, i) => { const m = q.omk || 0; const n = NM[(i + 4) % NM.length]; return { n, tap: !!q.tap && i % q.tap === q.tap - 1, p: 6000 + 500 * i, b: i % 3 === 0 ? 2 : 1, ...(m >= 1 ? { hy: 1 } : {}), ...(m >= 2 ? { u: 2, un: [NM[0], NM[1]] } : {}), ...(m >= 3 ? { sl: 2 } : {}), ...(m >= 4 ? { ex: 1 } : {}), ...(m >= 5 ? { nk: 1 } : {}) }; }) };

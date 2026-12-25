@@ -63,7 +63,7 @@ import { mark, markBg, KW_ABBR } from "./markDefs.js"; // 12-24：印の色・�
 import { TurnLines, TurnPanel } from "./TurnCount.jsx";
 import { turnNeeds, tallyOf, castAdd, useAdd, castNow, usedOf } from "./turnCount.js"; // 12-25：このターンの回数
 import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク解説 // 12-24：混み合ったカードの印
-import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, AtkMark, CivPips, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
+import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
 import { fitRows, rowWidth, zoneH as bzH, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
 import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
@@ -18781,7 +18781,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const sideW = wide ? Math.max(270, Math.min(440, Math.round(boardW * 0.4))) : boardW;
   const fieldW = wide ? boardW - sideW - 10 : boardW;
   // 12-24：横画面（デュエプレ風）。左右の列の幅・上の帯の高さ・手札のカードの幅。landSide：処理パネルか複数選択が開いている時は、中央の右側に出して盤面をせばめる（カードに重ねない）
-  const landL = shortH ? 74 : 92, landR = shortH ? 96 : 124, landTop = vp.h >= 400 ? 44 : 36;
+  const landL = shortH ? 84 : 96, landR = shortH ? 96 : 124, landTop = vp.h >= 400 ? 44 : 36;
   const landHandW = Math.round(Math.min(104, Math.max(42, landSz.all * 0.135)));
   const landSide = yoko && (!!multi || (!dockMin && dockH > 0));
   // 12-24：縦の小さめの画面で、場のカードがとても多い時だけ、手札とシールドを少し小さくしてバトルゾーンに高さを回す
@@ -18957,7 +18957,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       yoko ? <>マナ <b style={{ fontSize: 15, color: P.text }}>{o.mana.filter((m) => !m.tap).length}/{o.mana.length}</b></> : "マナ",
       <>
         {yoko ? null : `${o.mana.filter((m) => !m.tap).length}/${o.mana.length}`}
-        <span style={{ display: "inline-flex", verticalAlign: "middle", marginTop: yoko ? 0 : -2, marginLeft: yoko ? 0 : 5 }}><CivPips dark={GM} stack={yoko} map={civ} size={yoko ? (shortH ? 16 : 20) : tate ? (vp.w < 400 ? 14 : 19) : 15} /></span>
+        <span style={{ display: "inline-flex", verticalAlign: "middle", marginTop: yoko ? 0 : -2, marginLeft: yoko ? 0 : 5 }}><CivBand map={civ} size={yoko ? (shortH ? 18 : 22) : tate ? (tShort ? 18 : 20) : 16} fit={yoko ? landR - 8 : tate ? (vp.w < 400 ? 78 : 105) : 80} /></span>
       </>,
       () => setOppList("mana"),
       { gap: 2, ...(yoko ? { ...landChip, padding: "2px", flex: "none", justifyContent: "space-evenly", alignContent: "center", minHeight: 44 } : tChip || {}) }
@@ -19162,20 +19162,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 12-24：マナ・山（墓地・山札・超次元・超GR）・使っているカードの部品。縦は1行に並べ、横は左右の列に分けて置く
   const manaBox = () => (
-      <div data-zone="mana" onClick={() => openList("mana")} style={{ position: "relative", flexShrink: 0, width: yoko ? "100%" : tate ? (vp.w < 400 ? 106 : 122) : 78, minHeight: 46, boxSizing: "border-box", borderRadius: yoko ? 14 : 8, padding: tate ? "5px 4px" : "5px 0", textAlign: "center", cursor: "pointer", background: P.card, border: `1px solid ${P.line}`, ...(tate ? { backgroundImage: "linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 55%)" } : { borderBottom: `3px solid ${P.accent}` }), transition: "box-shadow .15s", ...zoneGlow("mana", pickZone("mana")) }}>
-        {tate ? (
+      <div data-zone="mana" onClick={() => openList("mana")} style={{ position: "relative", flexShrink: 0, width: yoko ? "100%" : tate ? (vp.w < 400 ? 106 : 122) : 78, minHeight: 46, boxSizing: "border-box", borderRadius: yoko ? 10 : 8, padding: yoko || tate ? "5px 4px 6px" : "5px 0", textAlign: "center", cursor: "pointer", background: P.card, border: `1px solid ${P.line}`, ...(yoko || tate ? { backgroundImage: "linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 55%)" } : { borderBottom: `3px solid ${P.accent}` }), transition: "box-shadow .15s", ...zoneGlow("mana", pickZone("mana")) }}>
+        {yoko || tate ? (
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", padding: "0 3px 3px", marginBottom: 4, borderBottom: `1px solid ${P.line}`, fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>
             <span style={{ fontSize: 10, color: P.sub, letterSpacing: ".08em" }}>マナ</span>
             <span style={{ fontSize: 21, fontWeight: 700, letterSpacing: "-.02em" }}>{untappedMana}<span style={{ fontSize: 12, fontWeight: 500, color: P.sub, marginLeft: 1 }}>/{st.z.mana.length}</span></span>
           </div>
         ) : <>
         <div style={{ fontSize: 9.5, color: P.sub, lineHeight: 1 }}>マナ</div>
-        <div style={{ fontSize: yoko || tate ? 21 : 18, fontWeight: 800, lineHeight: 1.15, fontVariantNumeric: "tabular-nums" }}>
+        <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.15, fontVariantNumeric: "tabular-nums" }}>
           {untappedMana}
           <span style={{ fontSize: 11, color: P.sub }}>/{st.z.mana.length}</span>
         </div>
         </>}
-        <CivPips dark={GM} stack={yoko || tate} map={manaCivs} size={tate && vp.w < 400 ? 18 : yoko || tate ? 21 : 16} />
+        <CivBand map={manaCivs} size={yoko || tate ? 21 : 16} fit={yoko ? landL - 10 : tate ? (vp.w < 400 ? 96 : 112) : 70} />
         {duel && <ZonePulse k={puls.m} col="#ff9a3d" r={14} />}
         {zoneMarkOf("mana") && <ZmRing r={8} />}
         {zoneMarkOf("mana") && <ZmBadge label={zoneMarkOf("mana")} /> /* 担当 zonemark */}
@@ -19610,7 +19610,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {chip("山札", o.dt && o.dt[0] ? `${o.deck}・上が表` : o.deck, o.dt && o.dt[0] ? () => setOppList("dt") : null) /* 12-24：表向きの山札の上 */}
                 </div>
                 {Object.keys(civ).length > 0 && (
-                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 3 }}><CivPips dark={GM} map={civ} size={17} /></div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 3 }}><CivBand map={civ} size={17} /></div>
                 )}
                 <div style={{ display: "flex", alignItems: "center", gap: 3, marginTop: 4, justifyContent: "center" }}>
                   {o.shield.map((n, i) => {
@@ -22416,7 +22416,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         "mana",
         <>
           マナ {st.z.mana.length}（使える {untappedMana}）
-          <CivPips dark={GM} map={manaCivs} size={18} />
+          <CivBand map={manaCivs} size={18} />
         </>,
         <div style={row}>
           {st.z.mana.map((id) => (

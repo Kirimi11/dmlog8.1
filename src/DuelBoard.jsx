@@ -82,31 +82,18 @@ export const ChooseBar = ({ count, btns, style }) => (
   </div>
 );
 
-// マナの文明の印（12-25）：いつも 光・水・闇・火・自然 の順。しるしの形は全部ここで描いた物（公式のマークは使わない）
-// [明るい色, まん中, 濃い色, しるしの形]
-const PIP = {
-  光: ["#f7e3a1", "#d9ae3f", "#94690f", "M8 .8 9.5 5 13.1 2.9 11 6.5 15.2 8 11 9.5 13.1 13.1 9.5 11 8 15.2 6.5 11 2.9 13.1 5 9.5 .8 8 5 6.5 2.9 2.9 6.5 5Z"],
-  水: ["#a9d8f7", "#4a9bdc", "#1b568f", "M8 1C8 1 2.9 7 2.9 10.2a5.1 5.1 0 0 0 10.2 0C13.1 7 8 1 8 1Z"],
-  闇: ["#cdb5ee", "#8a63c4", "#472a75", "M10.6 1.4A6.8 6.8 0 1 0 14.8 11 5.9 5.9 0 0 1 10.6 1.4Z"],
-  火: ["#f9b49f", "#dc5a40", "#8f2718", "M8.7.8C9.2 4 13 5.7 13 10.1a5 5 0 0 1-10 0C3 7.8 4.5 6.6 5 4.8 6 5.7 6.5 6.5 6.7 7.5 8 5.8 8.9 3.6 8.7.8Z"],
-  自然: ["#b3dfbc", "#4fa566", "#1d5a31", "M14.2 1.8C7 1.4 2.2 4.4 2.2 9.3c0 1.2.3 2.2.9 3L1.6 14.6l1 .8 1.7-2.1c.8.4 1.8.5 2.8.4C12 13.2 14 8.600 14.2 1.8ZM4.700 11.200C6 8.700 8 6.800 10.600 5.300 8.600 7.300 6.800 9.400 5.500 11.800Z"],
-};
-const PIP0 = ["#dfe2ea", "#9297a5", "#555a68", "M8 1.500 14.500 8 8 14.500 1.500 8Z"];
-export const CivPips = ({ map, size = 18, dark = true, stack = false /* しるしの下に枚数（せまい枠） */ }) => {
-  const K = Object.keys(PIP), L = Object.entries(map || {}).filter(([, n]) => n > 0).sort((a, b) => ((K.indexOf(a[0]) + 9) % 9) - ((K.indexOf(b[0]) + 9) % 9));
+// マナの文明の印（12-25。本人が選んだ「帯」）：文明の色を1本につなぎ、中に枚数。いつも 光・水・闇・火・自然 の順。fit：帯に使える幅
+// [明るい色, まん中, 濃い色]
+const CIV_BAND = { 光: ["#f7e3a1", "#d9ae3f", "#94690f"], 水: ["#a9d8f7", "#4a9bdc", "#1b568f"], 闇: ["#cdb5ee", "#8a63c4", "#472a75"], 火: ["#f9b49f", "#dc5a40", "#8f2718"], 自然: ["#b3dfbc", "#4fa566", "#1d5a31"] };
+export const CivBand = ({ map, size = 18, fit = 110 }) => {
+  const K = Object.keys(CIV_BAND), L = Object.entries(map || {}).filter(([, n]) => n > 0).sort((a, b) => ((K.indexOf(a[0]) + 9) % 9) - ((K.indexOf(b[0]) + 9) % 9));
   if (!L.length) return null;
-  const num = { fontWeight: 700, fontVariantNumeric: "tabular-nums", letterSpacing: "-.02em", textAlign: "center" };
+  const w = Math.min(Math.round(size * 1.5), Math.floor(fit / L.length));
   return (
-    <span data-civpips={L.length} style={{ display: "inline-flex", flexWrap: "wrap", gap: stack ? "2px 0" : size < 16 ? 2 : 4, justifyContent: "center", alignItems: "center" }}>
-      {L.map(([v, n]) => {
-        const [a, m, d, g] = PIP[v] || PIP0;
-        const id = `cp${K.indexOf(v)}`, w = Math.round(size * 0.72);
-        return (
-          <span key={v} title={`${v} ${n}枚`} style={{ display: "inline-flex", alignItems: "center", flexShrink: 0, ...(stack ? { flexDirection: "column", gap: 2, width: size + 1 } : { gap: 1.5, height: size }) }}>
-            <svg width={w} height={w} viewBox="0 0 16 16" aria-hidden="true" style={{ display: "block", filter: "drop-shadow(0 1px 1px rgba(0,0,0,.4))" }}><defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={dark ? a : m} /><stop offset="1" stopColor={dark ? m : d} /></linearGradient></defs><path d={g} fill={`url(#${id})`} fillRule="evenodd" /></svg>
-            <span style={{ ...num, fontSize: Math.round(size * (n > 9 ? 0.56 : 0.68)), lineHeight: 1 }}>{n}</span>
-          </span>
-        );
+    <span data-civband={L.length} style={{ display: "inline-flex", borderRadius: Math.round(size * 0.3), overflow: "hidden", verticalAlign: "middle", boxShadow: "0 0 0 1px rgba(255,255,255,.16), 0 1px 3px rgba(0,0,0,.4)" }}>
+      {L.map(([v, n], i) => {
+        const [a, m, d] = CIV_BAND[v] || ["#dfe2ea", "#9297a5", "#555a68"];
+        return <span key={v} title={`${v} ${n}枚`} aria-label={`${v}${n}枚`} style={{ width: w, height: size, lineHeight: `${size}px`, textAlign: "center", fontWeight: 700, fontVariantNumeric: "tabular-nums", letterSpacing: "-.02em", fontSize: Math.min(Math.round(size * 0.7), Math.floor(w * (n > 9 ? 0.72 : 1.1))), color: "#fff", textShadow: `0 1px 1px ${d}`, background: `linear-gradient(180deg, ${m}, ${d})`, boxShadow: `inset 0 1px 0 ${a}88${i ? ", inset 1px 0 0 rgba(0,0,0,.28)" : ""}` }}>{n}</span>;
       })}
     </span>
   );
