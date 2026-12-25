@@ -64,3 +64,11 @@ export const DiscShow = ({ title, cards, vp, opp }) => {
     </div>
   );
 };
+
+// 通れば勝つ攻撃（相手のシールドが0の時だけ）：相手の側が光り、「とどめ」と出す。相手の手札などには触れない
+export const FinishMark = () => (
+  <div data-finish="1" aria-hidden="true" style={{ position: "absolute", inset: 0, zIndex: 6, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "inherit", pointerEvents: "none" }}>
+    <span className="dmPulse" style={{ position: "absolute", inset: 0, borderRadius: "inherit", boxShadow: "inset 0 0 0 3px #ff4d3d, inset 0 0 40px rgba(255,70,50,.75), 0 0 22px rgba(255,70,50,.7)" }} />
+    <b style={{ position: "relative", padding: "0 22px 4px", fontSize: 38, fontStyle: "italic", letterSpacing: ".12em", lineHeight: 1.25, color: "#fff", WebkitTextStroke: "6px #b3140a", paintOrder: "stroke fill", textShadow: "0 0 18px #ff4d3d, 0 3px 8px #000", animation: "dmRevealK .2s ease-out" }}>とどめ</b>
+  </div>
+);
