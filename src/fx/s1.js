@@ -464,6 +464,11 @@ function bind(steps, w, that, s) {
     }
     if (y.k === "borrow" && y.ref === "prev" && that != null) return { ...y, ref: "list", ids: [that], src: w, that }; // 担当 tail1：「その〜の出た時の能力」＝出来事のカード（滝水仙人）
     if (y.k === "selThat") return that != null ? { k: "selid", id: that, src: w, that } : { k: "note", text: "（出たクリーチャーがわからないので飛ばします）", src: w }; // 続き14：出たクリーチャーを選んだことにする（このあと fighter: moved）
+    // 公式Q&A 45465・45463：捨てたツインパクトは、どちらか片方のコストだけを見る（解決する直前に決める）
+    if (y.onThat && that != null && y.f && y.f.dyn && y.f.dyn.key === "eq" && (y.f.dyn.cnt || [])[0] === "srcCost" && s && s.cards[that] && s.cards[that].c && zoneIn(s, that) !== "battle") {
+      const c = s.cards[that].c, ks = [...new Set([c, ...(c.b || [])].map((f) => parseInt(f && f.k, 10)).filter((k) => k >= 0))];
+      if (ks.length > 1) return { k: "modes", n: 1, text: `捨てた《${s.cards[that].n}》の、どちらのコストを見るか選ぶ`, options: ks.map((k) => ({ text: `コスト${k}：相手のコスト${k}のエレメントをすべて手札に戻す`, steps: [{ ...y, onThat: undefined, src: w, f: { min: k, max: k }, cond: `コスト${k}のエレメント` }] })), src: w, that };
+    }
     if (y.onThat && that != null) return { ...y, onThat: undefined, src: that, that, thatSrc: true }; // 続き13：出来事のカードを src に（srcCost で比べる）
     return { ...y, src: w, ...(that != null ? { that } : {}) };
   });

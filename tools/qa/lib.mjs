@@ -42,7 +42,7 @@ const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|�
 export async function scene(o, V = 0) {
   const dk = {};
   if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear();
-  const T = await two("q" + ++uid, o.cpu ? { cpu: true } : {});
+  const T = await two("q" + ++uid, { ...(o.cpu ? { cpu: true } : {}), ...(o.opt ? { opt: o.opt } : {}) });
   if (!(await T.start())) return { ng: "始まらない" };
   const { A, B } = T;
   setBoard(T, A, o.A || {}); setBoard(T, B, o.B || {});
@@ -69,7 +69,7 @@ export async function scene(o, V = 0) {
   const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$/.test(b.textContent.trim())));
   const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())); // 決定は後ろ（重なった画面）から
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
-  const DEC = /^(決定(?!（0)|進化して出す|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|出す$)/;
+  const DEC = /^(決定(?!（0)|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|出す$)/;
   const act = async (P) => {
     const cs = cands(P), bs = btns(P), q = Q[P.k], st = P.step(), f = P.fx();
     const see = `${f ? f.name + ":" + (st ? st.k + (st.cond ? "「" + String(st.cond).slice(0, 40) + "」" : "") : "待") : ""}〔${[...new Set(cs.map((c) => c.n))].slice(0, 12).join("、")}〕{${bs.map((b) => b.textContent.trim().slice(0, 26)).slice(0, 14).join("|")}}`;
@@ -86,18 +86,26 @@ export async function scene(o, V = 0) {
       if (/^\/.*\/$/.test(a)) { if (press(P, new RegExp(a.slice(1, -1)))) { q.splice(i, 1); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
       const rv = a.startsWith("進:"); if (rv) a = a.slice(2); // "進:名"：重なって出た「進化元を選ぶ画面」の方から選ぶ（同じ名前が下の画面にもある時）
-      const want = a.split("+"), used = new Set(), got = want.map((w) => { const c = (rv ? cs.filter((c) => !c.e.dataset.pcand).reverse() : cs).find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
+      const want = a.split("+"), used = new Set(), got = want.map((w) => { const cl = rv ? cs.filter((c) => !c.e.dataset.pcand).reverse() : cs, c = (w.startsWith("＝") && cl.find((x) => !used.has(x) && norm(x.n) === norm(w.slice(1)))) || cl.find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
       if (got.every(Boolean)) {
         say(P, `選ぶ ${a}（${st ? st.k : ""}）`); q.splice(i, 1);
         const cnt = {};
-        for (const w of want) { const l = (rv ? cands(P).filter((c) => !c.e.dataset.pcand).reverse() : cands(P)).filter((x) => norm(x.n).includes(norm(w)) && !(x.id && ((P.fx() || {}).sel || []).includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
+        for (const w of want) { const l = (rv ? cands(P).filter((c) => !c.e.dataset.pcand).reverse() : cands(P)).filter((x) => (w.startsWith("＝") ? norm(x.n) === norm(w.slice(1)) : norm(x.n).includes(norm(w))) && !(x.id && [...((P.fx() || {}).sel || []), ...((P.S().pay || {}).sel || [])].includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
         const s1 = P.step(); if (!st && f && f.wait && f.wait.length) return press(P, /^この効果を処理する/), true; if ((s1 && s1 === st) || !s1) { if (!press(P, DEC) && s1) say(P, "　決めるボタンが見つからない {" + btns(P).map((b) => b.textContent.trim().slice(0, 30)).join("|") + "}"); }
         return true;
       }
       if (want.length === 1 && st && st.k === "modes") { const pl = bs.filter((b) => b.textContent.trim() === "＋"), oi = (st.options || []).findIndex((y) => norm(y.text).includes(norm(a))); if (pl.length && pl[oi]) { say(P, `［＋ ${a}］`); pl[oi].click(); q.splice(i, 1); await T.run(0.3); return true; } }
       if (want.length === 1) { const b = bs.find((x) => norm(x.textContent).includes(norm(a))); if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); q.splice(i, 1); await T.run(0.3); if (P.step() === st) press(P, DEC); return true; } }
     }
-    if (++idle[P.k] < (o.patience || 6)) return true; // 画面が落ち着くのを少し待つ（相手の答えを待つ時も）
+    if (++idle[P.k] < (o.patience || 6)) return true;
+    if (P.S().pay && o.opt) { // 支払いの画面：文明を満たすように、選べるマナから払う（o.opt = { payMana: true } の場面だけ）
+      const S = P.S(), y = S.pay, k = S.payInfo(y).cost, s = P.st(), c0 = s.cards[y.id].c, c1 = y.mode === "spell" && !/呪文/.test(c0.t) ? (c0.b || []).find((f) => /呪文/.test(f.t || "")) || c0 : c0, cv = (y.alt && y.alt.civs) || (c1.c || c0.c || []).filter((v) => v !== "無色");
+      const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => s.cards[m].c.c || [], got = [];
+      const rec = (i) => { if (i >= cv.length) return true; for (const m of M) if (!got.includes(m) && cs0(m).includes(cv[i])) { got.push(m); if (rec(i + 1)) return true; got.pop(); } return false; };
+      const ok = rec(0), ch = [...got, ...M.filter((m) => !got.includes(m))].slice(0, Math.max(k, got.length));
+      if (!y._qa) { say(P, `支払い《${s.cards[y.id].n}》コスト${k}${ok ? "" : "（文明が足りない）"}`); (P.paid = P.paid || []).push(k); S.setPay({ ...y, chosen: ch, _qa: 1 }); return true; }
+      if (press(P, /^実行$/)) { await T.run(0.4); if (P.S().pay) { say(P, "支払えない"); P.S().setPay(null); } return true; }
+    } // 画面が落ち着くのを少し待つ（相手の答えを待つ時も）
     idle[P.k] = 0;
     if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
@@ -120,7 +128,7 @@ export async function scene(o, V = 0) {
       await T.run(0.2);
       for (const P of [A, B]) await act(P);
       const over = A.S().vsResultRef.current && B.S().vsResultRef.current; // 勝ち負けが決まったら、残りの処理は待たない
-      const free = over || !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !A.st().z.use?.length;
+      const free = over || !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !B.st().atk && !A.st().oppAtk && !A.st().z.use?.length;
       still = free ? still + 1 : 0;
     }
     return still >= 14;
@@ -138,7 +146,7 @@ export async function scene(o, V = 0) {
         else if (op === "use") S.useAny(x.find(P, n));
         else if (op === "put") { if (n !== "*") Q[P.k].unshift(n); const id = x.find(P, n, ["hand", "grave", "mana", "deck"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)); x.fx(P, [{ k: "pick", from: z, n: 1, may: false, to: "battle", f: {}, only: [id], cond: "クリーチャー" }]); }
         else if (op === "atk") { const [me, tg] = n.split(" > "); const id = x.find(P, me, ["battle"]); if (S.canAttack && !S.canAttack(id)) { say(P, "　攻撃できない"); continue; } if (tg) S.attack(id, "creature", (S.oppSnap.battle || []).findIndex((y) => y && norm(y.n).includes(norm(tg)))); else S.attack(id, "player"); }
-        else if (op === "zuse") { const id = x.find(P, n, ["grave", "mana", "hyper", "battle"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)), zo = S.zoneOpts(id, z); if (!zo.length || S.zoneNg(zo[0], id)) say(P, "　使えない" + (zo.length ? S.zoneNg(zo[0], id) : "")); else zo[0].run(); } // 墓地・マナのカードの「使えます」のボタン
+        else if (op === "zuse") { const [zn, tgt] = n.split(" > "), id = x.find(P, zn, ["grave", "mana", "hyper", "battle"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)), zo = S.zoneOpts(id, z).filter((o) => !tgt || o.title.includes(tgt)); if (!zo.length || S.zoneNg(zo[0], id)) say(P, "　使えない" + (zo.length ? S.zoneNg(zo[0], id) : "")); else zo[0].run(); } // 墓地・マナのカードの「使えます」のボタン
         else if (op === "end") S.endTurn();
         else if (KILL[op]) { const cn = KILL[op], id = "t" + ++uid; if (n !== "*") Q[P.k].unshift(n); S.change("点検：呪文を手札に", (s) => { const e = T.P.S[P.k].e, c = e.findCard(e.cardsNow(), cn); s.cards[id] = { id, n: c.n, c, up: true, tap: false, under: [] }; s.z.hand.push(id); }); await T.run(0.4); P.S().useCard(id, "grave", "spell"); }
         else if (op === "wait") await T.run(+n || 1);

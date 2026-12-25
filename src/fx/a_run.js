@@ -1,3 +1,4 @@
+import { zoneLocks } from "./handprot.js"; // 48749
 // 担当 a の手順を一人回し・対戦で実行する部分（src/fx/a.js が作る手順用）
 // SoloPlay.jsx からは api（盤面・change・place など）を渡して呼ぶ。ここは React に依存しない。
 //   fxaRun(x, api)        … { k: "fxa", op } の手順（ターンの終わりの予約・選んだカードのタップ／アンタップ・フリーズなど）
@@ -18,6 +19,7 @@ import { fxa13Run } from "./a13.js";
 const hiddenAt = (s0, id) => !!s0.z && ((s0.z.shield || []).includes(id) ? !(s0.cards[id] && s0.cards[id].up) : (s0.z.deck || []).includes(id) || (s0.z.hand || []).includes(id));
 const nm = (s0, id) => (hiddenAt(s0, id) ? ((s0.z.shield || []).includes(id) ? "裏向きのシールド" : "カード") : `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`);
 const powOf = (api, s0, id) => {
+  if (api.atkPw && s0.atk && s0.atk.id === id) { const v = api.atkPw(s0, id); if (v != null) return v; } // Q&A 40955：攻撃しているクリーチャーは「攻撃中、パワーを+N」も数える
   const bs = api.boardStats(s0)[id];
   if (bs) return bs.power;
   return parseInt(String((s0.cards[id] && s0.cards[id].c && s0.cards[id].c.p) || "0").replace(/[^\d]/g, ""), 10) || 0;
@@ -302,7 +304,9 @@ export function fxaRun(x, api) {
       // 461：数えた枚数を覚える（perCount の memoCnt で使う）：myGrave＝自分の墓地、oppGrave＝相手の墓地
       const o = api.oppSnap;
       const n = x.of === "myGrave" ? s0.z.grave.length : x.of === "oppHand" ? (o ? (Array.isArray(o.hand) ? o.hand.length : +o.hand || 0) : 0) /* Q&A 40653：セブ・シュテロン */ : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
-      if (api.setMemo) api.setMemo("cnt", n);
+      // Q&A 48749：相手の墓地が離れないなら（自分の《若き大長老 アプル》など）、「こうして山札の下に置かれた」のは0枚
+      const lockO = x.of === "oppGrave" && o && (s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && zoneLocks(s0.cards[b].c).some((r) => r.who !== "me" && r.zones.includes("grave"))) || (o.battle || []).some((b) => b && b.n && !b.sl && api.oppCard && zoneLocks(api.oppCard(b.n)).some((r) => r.who !== "opp" && r.zones.includes("grave"))));
+      if (api.setMemo) api.setMemo("cnt", lockO ? 0 : n);
       api.change(`効果：${x.text}（${n}枚）`, () => {});
       return [];
     }
@@ -398,7 +402,7 @@ export function fxaRun(x, api) {
     }
     case "uaT": {
       // 続き15：《下町のナポレたん》「次の自分のターンのはじめまで、すべてのクリーチャーはアンタップしているクリーチャーを攻撃でき、攻撃クリーチャーは、可能ならクリーチャーを攻撃する」：盤面の印（ua）。自分の分は SoloPlay の untapHit と攻撃先で見る
-      api.change(`効果：${x.text}`, (s) => void (s.uaT = { t: s.turn }));
+      api.change(`効果：${x.text}`, (s) => void (s.uaT = { t: s.turn, k: ((s.uaT && s.uaT.k) || 0) + 1, ids: [...s.z.battle] }));
       return [];
     }
     // 全カード点検 fc

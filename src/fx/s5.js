@@ -308,6 +308,7 @@ const HEADS = [
   [/^自分のクリーチャーが出たターンに攻撃する時/, () => ({ ev: "atk", what: "クリーチャー", newOnly: true })], // 手が空いた時の点検 3：堕チシ八叉ノ蛇神
   [/^クリーチャーが(プレイヤー|クリーチャー)を攻撃する時/, (m) => ({ ev: "atk", any: true, target: m[1] === "クリーチャー" ? "creature" : "player" })],
   // ---- 相手の出来事（対戦） ----
+  [/^相手が、?「S・トリガー」を持つカードを使った時/, () => ({ ev: "use", who: "opp", stk: true })], // ビックリーノ：「S・トリガー」として使った時だけでなく、手札から唱えた時・スマッシュ・バーストでも（公式Q&A 45549）
   [/^相手(?:は、?|が、?)(?:自分自身の|自身の)?(?:シールドの)?「S・トリガー」(?:を持つカード|能力)?を使(?:った|う)時/, () => ({ ev: "ostrig" })],
   [/^このクリーチャーがシールドをブレイクし、相手が「S・トリガー」を使った場合/, () => ({ ev: "ostrig", atkSelf: true })], // 464：ポコルル（このクリーチャーの攻撃中に使われたものだけ）
   [/^相手が、?自身の(山札|手札以外)からカードをマナゾーンに置いた時|^相手が、?自身の手札以外から自身のマナゾーンにカードを置いた時/, (m) => ({ ev: "omana", from: /山札/.test(m[0]) ? "deck" : "notHand" })],
@@ -811,6 +812,7 @@ export function s5Atk(s0, ev, info, ctx) {
   const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk", "block", "atk"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
   const handSeen = new Set();
   atkSrc.forEach(([w, wz]) => {
+    if (ctx.onlyW && !ctx.onlyW.includes(w)) return; // Q&A 45922：先に離れたカードの分だけ
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
       if ((d.zone || "battle") !== wz || (ev === "atk" && wz === "hand" && !d.handAtk)) return;
       if (!turnOk(d, ctx)) return;
@@ -895,6 +897,7 @@ export function s5Use(s0, info, ctx) {
       // 中途半端の点検 29：召喚した時（info.summon）は「〜クリーチャーを召喚した時」だけ。墓地で働くのも、それだけ
       const rOf = (x) => [x, ...((x && x.b) || [])].flatMap((f) => (f && f.r) || []);
       if (d.who === "opp" && info.who !== "opp") return; // 並列 D
+      if (d.stk) { const sf = c && spell && isCr(c) ? (c.b || []).find((f) => f && /呪文/.test(f.t || "")) || c : c; if (!sf || info.put || !((sf.a || []).some((a) => /S・トリガー/.test(a)) || /(?:^|\n)\s*(?:スーパー・)?S・トリガー/.test(String(sf.e || "").normalize("NFKC")))) return; }
       if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
       if (d.yobi) { // 並列 D：《魔誕の騎士ザガーン》はじめて手札から召喚した他のクリーチャーに、そのターン「ヨビニオン」（召喚によって出た時の能力として、そのクリーチャーで使う）
         if (!(d.yobi === true ? hsFirst : hsNow && c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.yobi)))) || !c || !isCr(c)) return; // yobi が種族名：その種族なら毎回（桜龍スプリング・アース）
