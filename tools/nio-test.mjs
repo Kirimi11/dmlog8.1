@@ -22,8 +22,10 @@ const zone = (P, i) => Object.keys(P.z()).find((z) => P.z()[z].includes(i)) || (
 const asked = (P) => P.w.document.querySelectorAll("[data-nioq]").length, waiting = (P) => P.w.document.querySelectorAll("[data-niow]").length;
 const YES = /^(攻撃を受ける|攻撃を通す|確認した|わかった|宣言する|召喚する|使う$|する$|この順|今の並び|重ねる|決定(?!（0))/, NO = /^(使わない|選ばない|重ねずに出す|しない|閉じる)/;
 // 相手に聞く画面が出たら止まる
+// 強制の効果には「選ばない」がない（fx/mand.js）：選べる物を先頭から決まった数だけ選ぶ
+const must = (P, st) => { if (!st) return; if (st.k === "modes") { const b = P.w.document.querySelectorAll("button").find((y) => !y.disabled && y.textContent.includes(st.options[0].text)); if (b) b.click(); return; } const c = [...new Set(P.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand")))]; if (st.k === "pick" && c.length) P.S().fxDo(c.slice(0, st.n || 1)); };
 const go = async (sec, want = [], stop = true) => { for (let i = 0; i < sec * 2; i++) { if (stop && (asked(A) || asked(B))) return; for (const P of [A, B]) { if (waiting(P) || asked(P)) continue; const st = P.step(), h = P.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand")).filter((c) => want.includes((P.st().cards[c] || {}).n));
-  if (st && st.k === "pick" && h.length) P.S().fxDo(h.slice(0, st.n || 1)); else P.click(YES) || want.some((w) => { const b = P.w.document.querySelectorAll("button").find((y) => !y.disabled && y.textContent.includes(w) && !/一覧|ログ/.test(y.textContent)); if (b) b.click(); return !!b; }) || P.click(NO); } await T.run(0.5); } };
+  if (st && st.k === "pick" && h.length) P.S().fxDo(h.slice(0, st.n || 1)); else P.click(YES) || want.some((w) => { const b = P.w.document.querySelectorAll("button").find((y) => !y.disabled && y.textContent.includes(w) && !/一覧|ログ/.test(y.textContent)); if (b) b.click(); return !!b; }) || P.click(NO) || must(P, st); } await T.run(0.5); } };
 const ans = async (P, re) => { const r = P.click(re); await T.run(1); return r; };
 const log = (P, re) => P.S().hist.entries.filter((e) => re.test(e.label)).length;
 const scene = async (name, a, b, fn, o = {}) => {

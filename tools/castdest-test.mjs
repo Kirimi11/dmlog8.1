@@ -20,10 +20,12 @@ const put = (P, o) => { P.S().clearUI(); P.S().change("点検：盤面を決め�
 const id = (P, n) => (Object.values(P.st().cards).find((c) => c.n === n && Object.values(P.z()).some((q) => q.includes(c.id))) || {}).id;
 const at = (P, i) => { const z = Object.keys(P.z()).find((k) => P.z()[k].includes(i)); return z === "deck" ? (P.z().deck.at(-1) === i ? "山札の下" : "山札") : z || (Object.values(P.st().cards).some((c) => (c.under || []).includes(i)) ? "下" : "なし"); };
 const NO = /^(使わない|選ばない|唱えない|しない|閉じる|引かない|次へ|決定|確認した|今の並びで)/;
+// 強制の効果には「選ばない」がない（fx/mand.js）：選べる物を先頭から決まった数だけ選ぶ
+const must = (P, st) => { if (!st) return; if (st.k === "modes") { const b = P.w.document.querySelectorAll("button").find((y) => !y.disabled && y.textContent.includes(st.options[0].text)); if (b) b.click(); return; } const c = [...new Set(P.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand")))]; if (st.k === "pick" && c.length) P.S().fxDo(c.slice(0, st.n || 1)); };
 const go = async (sec, want = []) => { for (let i = 0; i < sec * 2; i++) { const P = A, st = P.step(), h = P.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand")).filter((c) => want.includes((P.st().cards[c] || {}).n));
   if (V > 1) console.log("  ", JSON.stringify(st || null).slice(0, 160), "|", P.bs().slice(0, 200));
   if (st && st.k === "modes" && st.must) { ok(!P.btn(/^選ばない/), "必ず選ぶ時は「選ばない」を出さない"); const i = st.options.findIndex((o) => want.some((w) => o.text.includes(w))); P.w.document.querySelectorAll("button").find((b) => b.textContent.includes(st.options[Math.max(0, i)].text)).click(); await T.run(0.5); P.click(/^決定/); }
-  else if (st && st.k === "pick" && h.length) P.S().fxDo(h.slice(0, st.n || 1)); else want.some((w) => { const b = P.w.document.querySelectorAll("button").find((y) => !y.disabled && y.textContent.includes(w) && !/一覧|ログ|山札\d|墓地\d/.test(y.textContent)); if (b) b.click(); return !!b; }) || P.click(/^(使う|する|唱える|出す|引く)$/) || P.click(NO); await T.run(0.5); if (!A.fx() && i > 6) break; } };
+  else if (st && st.k === "pick" && h.length) P.S().fxDo(h.slice(0, st.n || 1)); else want.some((w) => { const b = P.w.document.querySelectorAll("button").find((y) => !y.disabled && y.textContent.includes(w) && !/一覧|ログ|山札\d|墓地\d/.test(y.textContent)); if (b) b.click(); return !!b; }) || P.click(/^(使う|する|唱える|出す|引く)$/) || P.click(NO) || must(P, st); await T.run(0.5); if (!A.fx() && i > 6) break; } };
 const scene = async (name, a, fn, o = {}) => {
   if (ONLY ? !name.includes(ONLY) : sn++ % 4 !== +process.env.PART) return;
   if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear();
