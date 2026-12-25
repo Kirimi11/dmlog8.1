@@ -1,6 +1,8 @@
 // 全カード点検：一部だけ自動にならなかった処理（12-24）。純粋な関数と手順だけ
 const N = (e) => String(e || "").normalize("NFKC");
 
+import { mandMark } from "./mand.js"; // 担当 mand：強制・任意の印
+
 // ---------- 「表向きにする。それがXなら出す（手札に加える）」 ----------
 // 「〜してもよい」と書かれていないのに、「選ばない」で出さないことも選べていた → force：条件に合うカードがあれば必ず行う。
 // 進化元がない進化クリーチャー・同じ名前のドリーム・クリーチャーは出せないので、山札の上に残る（「それ以外なら」にも当たらない：公式Q&A 39645・37296・48942）
@@ -171,6 +173,9 @@ export function ordRecvHD(m, api) {
 
 // ---------- 読んだ手順の後始末（parseBody の最後） ----------
 export function postHD(text, steps0) {
+  return mandMark(text, postHD0(text, steps0)); // 担当 mand：いちばん最後に見る
+}
+function postHD0(text, steps0) {
   if (!Array.isArray(steps0)) return steps0;
   const t = N(text).replace(/\s/g, "");
   let steps = anySideHD(text, forceHD(text, steps0));
