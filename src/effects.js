@@ -3570,8 +3570,8 @@ export function parseSentence2(s, ctx) {
     if (/^【ANYGRAVE2】。?$/.test(String(s))) {
       const my = (n) => ({ k: "pick", from: "grave", n, upTo: false, may: false, to: "deck", bottom: true, tap: false, f: {}, cond: "自分の墓地のカード" });
       const op = (n) => ({ k: "oact", who: "me", zone: "grave", n, upTo: false, may: false, f: {}, tapf: null, cond: "墓地のカード", to: "deck", bottom: true, text: `相手の墓地からカードを${n}枚選び、持ち主の山札の一番下に置く` });
-      return [{ k: "modes", n: 1, text: "いずれかの墓地からカードを2枚選び、持ち主の山札の下に置く（どちらの墓地から選ぶか）", options: [{ text: "自分の墓地から2枚", steps: [my(2)] }, { text: "相手の墓地から2枚", steps: [op(2)] }, { text: "1枚ずつ", steps: [my(1), op(1)] }] }];
-    } // 460
+      return [{ k: "modes", n: 1, text: "いずれかの墓地からカードを2枚選び、持ち主の山札の下に置く（どちらの墓地から選ぶか）", options: [{ text: "自分の墓地から2枚", steps: [my(2)] }, { text: "相手の墓地から2枚", steps: [op(2)] }] }];
+    } // 460。Q&A 41174：いずれか1人の墓地から2枚（1枚ずつは選べない）
     if (/^【SHSTRIG1】。?$/.test(String(s))) return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "sel", f: {}, cond: "自分のシールド" }, { k: "strigall", moved: true, until: "mystart", text: "次の自分のターンのはじめまで、選んだシールドのカードすべてに「S・トリガー」を与える" }]; // 458
     if (/^(?:そうしたら、|その後、)?【ROMANOV】。?$/.test(String(s))) return [{ k: "oact", who: "rand", zone: "hand", n: 1, dynN: "movedN", to: "deck", bottom: true, f: {}, cond: "", text: "こうして墓地に置いたカード1枚につき、相手の手札を見ないで1枚選び、山札の一番下に置く" }]; // 459：大邪眼B・ロマノフ
     if (/^そのクリーチャーを相手のマナゾーンに置く。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "mana", f: { type: "クリーチャー", thatName: true }, tapf: null, cond: "出たクリーチャー", text: "出たクリーチャーを相手のマナゾーンに置く" }]; // 459：別格の超人
@@ -4381,6 +4381,11 @@ export function parseFace(e, kind) {
 }
 
 // カードを出した・唱えたときの効果。spellFace はツインパクトの呪文側を唱えるときの面
+// 選択肢の文に、内部の印（【ANYGRAVE2】など）が出ないようにする（ブレイン・コンチェルト）
+const optTx = (r) => {
+  ((r && r.steps) || []).forEach((y) => y && y.k === "modes" && (y.options || []).forEach((o) => { if (/【ANYGRAVE2】/.test(o.text || "")) o.text = "いずれかの墓地からカードを2枚選び、持ち主の山札の下に好きな順序で置く。"; }));
+  return r;
+};
 export function effectsOf(card, mode) {
   if (!card) return null;
   trigC();
@@ -4388,7 +4393,7 @@ export function effectsOf(card, mode) {
   trigA13(TRIG); // 担当 a（13回目）：手札から捨てられた時（src/fx/a13.js）
   if (mode === "spell") {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
-    return face && face.e ? parseFace(face.e, "spell") : null;
+    return face && face.e ? optTx(parseFace(face.e, "spell")) : null;
   }
   return card.e ? shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature"))) : null; // 全カード点検 fa：ランダムに選ぶ
 }
