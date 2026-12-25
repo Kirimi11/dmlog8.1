@@ -1,0 +1,98 @@
+// 12-25 1周の手順を本物の処理で進める（証明ずみをすぐ行う・保存したループを自動で1周・途中まで・マクロ・1周ずつのハンデス）：node tools/loop-macro-test.mjs [番号]
+import fs from "fs";
+import { two } from "./pvp/two.mjs";
+import { missParts, lapParts, tapDiff, tapFree, hinder, stopList, actKind } from "../src/loopMacro.js";
+let ng = 0;
+const ok = (c, m, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}${c ? "" : "　" + (typeof x === "string" ? x : JSON.stringify(x))}`); };
+const only = process.argv[2];
+const M = "愛銀河マーキュリー・スターフォージ", F = "昇カオスマントラ", MI = "黄昏ミミ＆トワイライトMk.3 -挑戦のヒロイン-", CY = "A・ザラシー", NO = "予言者クルト", BK = "斬隠蒼頭龍バイケン", DD = "天災 デドダム";
+const kit = async (tag, saved) => {
+  const T = await two(tag); if (saved) T.P.S.a.w.localStorage.setItem("dmlog_loops", saved);
+  if (!(await T.start())) return ok(false, "対戦が始まる"), null;
+  const { A, B } = T, S = () => A.S(), q = (s) => A.w.document.querySelectorAll(s), nm = (i) => A.st().cards[i].n, id = (z, n) => A.z()[z].find((i) => nm(i) === n);
+  const hum = (f) => { A.w.event = { type: "click" }; try { return f(); } finally { A.w.event = undefined; } };
+  const press = (s) => { const e = q(s)[0]; if (e) e.click(); return !!e; }, bar = () => (q("[data-macbar]")[0] || {}).textContent || "";
+  const pick = async (f, drop) => { const w = A.fx() && A.fx().wait.find(f); if (!w) return ok(false, "待機に選びたい効果がある", A.fx() && A.fx().wait.map((e) => e.name + e.kind)); const o = q("[data-opt]").find((y) => y.getAttribute("data-opt") === String(w.key)); if (o) o.click(); await T.run(0.3); A.click(drop ? /^破棄$/ : /^この効果を処理する|^OK$/); await T.run(1); };
+  const put = async (n) => { hum(() => S().fxDo([id("hand", n)])); await T.run(1); }, evo = async (ids) => { hum(() => S().evoPick(ids)); await T.run(1.5); };
+  // 《マーキュリー》の下に un を重ねた盤面
+  const board = async (un, hand, deck, more = {}) => { A.set({ battle: [M, ...un], hand, mana: 4, deck, shield: 3, ...more }); await T.run(2); S().change("点検：下に置く", (s) => { const m = s.z.battle[0], u = s.z.battle.slice(1, 1 + un.length); s.z.battle = [m, ...s.z.battle.slice(1 + un.length)]; s.cards[m] = { ...s.cards[m], under: u }; }); await T.run(1); };
+  const begin = async () => { press('[aria-label="メニュー"]'); await T.run(0.4); press('[data-menu="loopstart"]'); await T.run(0.4); };
+  const isT = (e) => e.kind === "attack" && e.steps.length === 1, enter = (e) => e.kind === "entero";
+  const mek = async (n) => { for (let k = 0; k < 14 && A.fx() && A.step(); k++) { const x = A.step(); if (x.k === "pick" && x.from === "look") { const i = n && A.z().look.find((y) => nm(y) === n); if (i) hum(() => S().fxDo([i])); else (q('[data-pk="skip"]')[0] || A.btn(/^選ばない$/)).click(); } else if (x.k === "rest") A.click(/今の並びで下に戻す/); else break; await T.run(1.2); } };
+  return { T, A, B, S, q, nm, id, hum, press, bar, pick, put, evo, board, begin, isT, enter, mek, bz: () => A.z().battle.map((i) => `${nm(i)}+${(A.st().cards[i].under || []).length}${A.st().cards[i].tap ? "T" : ""}`).sort().join(), log: () => A.S().hist.entries.map((e) => e.label), logB: () => B.S().hist.entries.map((e) => e.label) };
+};
+// ユーザーのマーキュリーのループの1周（下に《昇カオスマントラ》3枚・手札に《黄昏ミミ》2枚）
+const lapM = async (K) => {
+  const { S, T, A, id, hum, pick, put, evo, isT, enter, mek, nm } = K;
+  hum(() => S().attack(id("battle", M), "player")); await T.run(2);
+  await pick(isT); await put(MI); await evo([id("battle", M)]);
+  await pick(isT); await put(MI); if (S().evoNow) await evo([]);
+  await pick(enter); hum(() => S().fxDo([A.z().battle.find((i) => nm(i) === MI && A.st().cards[i].under.length)])); await T.run(1.5);
+  await pick(isT); await put(M); await evo(A.z().hand.filter((i) => nm(i) === F));
+  await pick(enter); hum(() => S().fxDo([id("battle", MI)])); await T.run(1.5);
+  await pick((e) => e.steps.length === 3, true);
+  for (let k = 0; k < 3 && A.fx(); k++) { if (!A.step()) await pick(() => true); await mek(null); }
+};
+const nextMine = async (K) => { const { T, A, B } = K; const t = A.st().turn; A.click(/^ターン終了/); await T.run(6); for (let i = 0; i < 40 && !(A.S().vsTurn === "me" && A.st().turn > t); i++) { if (B.S().vsTurn === "me") B.click(/^ターン終了/); await T.run(2); } await T.run(4); return A.st().turn > t; };
+const foe = { battle: [DD], hand: 2, mana: 3, deck: 15, shield: 5 };
+let savedStr = "";
+if (!only || only === "1") {
+  const un = (battle, cards) => ({ z: { hand: [], battle, mana: [], grave: [], hyper: [], shield: [], deck: [], look: [], gr: [] }, cards });
+  const c = (n, tap, under = []) => ({ n, tap, under, up: true });
+  const a = un(["x", "y"], { x: c("甲", false), y: c("乙", false) }), b = un(["x", "y"], { x: c("甲", false), y: c("乙", true) }), op = (n, o = {}) => ({ k: "atk", ref: { id: "x", n, z: "battle" }, ...o });
+  ok(tapDiff(a, b, [op("甲")]).free.length === 1 && !tapDiff(a, b, [op("甲")]).need.length, "手順に使わないカードの向きだけがちがう1周は、同じとみなす");
+  ok(tapDiff(a, b, [op("乙")]).need.length === 1 && tapDiff(a, b, [op("乙")]).left === 0, "攻撃などで使うカードなら、今までどおり止める（あと0周）");
+  ok(tapDiff(a, b, [{ k: "do", tapf: true, refs: [] }]).need.length === 1, "「タップしている〜」を読む効果があれば、関係するとみなす");
+  const s = un(["p", "q", "r"], { p: c("乙", false), q: c("乙", false), r: c("乙", true) }); tapFree(s, [{ k: "乙|0", n: "乙", d: 1 }], 5); ok(s.z.battle.every((i) => s.cards[i].tap), "省いた周の分だけ、関係ないカードの向きも実際と同じになる");
+  ok(actKind({ t: "act", who: "rand", zone: "hand", to: "grave", text: "相手の手札を1枚見ないで選び、捨てさせる" }) === "hand" && actKind({ t: "act", who: "all", zone: "battle", to: "tap", text: "" }) === "", "相手の手札を捨てさせる効果を見分ける");
+  ok(hinder([DD], [DD, "X"], (n) => (n === "X" ? "相手は呪文を唱えることができない。" : "")).join() === "X" && !hinder([DD, "X"], [DD, "X"], () => "相手は呪文を唱えることができない。").length, "証明した時にいなかった、じゃまをするカードだけを見つける");
+}
+// ── 2. マーキュリーのループ：証明 → 1周ずつ・続けて回す・やめる → 次の自分のターンにすぐ → 欠けていれば出ない ──
+if (!only || only === "2") {
+  const K = await kit("mc2"), { T, A, B, S, q, id, press, bar, board, begin } = K;
+  B.set(foe); await board([F, F, F], [MI, MI], 15);
+  await begin(); const z0 = K.bz(); await lapM(K); ok(K.bz() === z0 && A.names("hand").length === 2 && !A.st().atk, "攻撃から始まる1周で、攻撃前の盤面に戻る", [K.bz(), A.names("hand")]);
+  A.click(/^1周終わり$/); await T.run(1); ok(!/少し違います/.test(A.txt()) && q("[data-maccont]").length === 1 && !q("[data-macsave]").length, "証明できる1周：「1周ずつ回す」「続けて回す」が出る", A.bs().slice(-200));
+  const n0 = K.log().filter((l) => /相手プレイヤーを攻撃/.test(l)).length; press("[data-maccont]"); await T.run(40, () => /3周目/.test(bar())); ok(/3周目/.test(bar()), "続けて回すと、本物の処理で1周ずつ進む", bar()); ok(K.log().filter((l) => /相手プレイヤーを攻撃/.test(l)).length >= n0 + 2, "1手ずつログに出る");
+  await T.run(1.5); press('[data-mac="stop"]'); await T.run(1); const atk = !!A.st().atk, w = A.fx() ? A.fx().wait.length : 0; ok(!bar() && atk && w > 0, "途中でやめると、その時の盤面と待機のまま、ふつうの操作に戻る", [bar(), atk, w]);
+  // 元の盤面に戻して、次の自分のターンへ
+  S().setF(null); S().clearUI(); S().evoNow && S().clearUI(); await T.run(0.3); await board([F, F, F], [MI, MI], 15); S().change("点検：攻撃を消す", (s) => void (s.atk = null)); await T.run(2);
+  ok(await nextMine(K), "相手のターンをはさんで、次の自分のターン"); if (A.z().hand.length > 2) await T.run(1);
+  ok(q("[data-loopbtn]").length === 1 && !q("[data-loopstart]").length, "盤面がそろっているので「ループ」ボタンだけが出る（窓は勝手に出ない）", [K.bz(), A.names("hand"), A.bs().slice(0, 200)]);
+  press("[data-loopbtn]"); await T.run(0.6); ok(q("[data-loopask]").length === 1 && q("[data-macgo]").length === 1, "押すと、1周見せずに回数・1周ずつ・途中までを選ぶ画面になる", A.bs().slice(-250));
+  press("[data-part]"); await T.run(0.4); const st = q("[data-partstep]"); ok(st.length > 8, "1周の手順が並ぶ", st.map((x) => x.textContent)); const go = st.find((x) => /《黄昏ミミ＆トワイライトMk.3 -挑戦のヒロイン-》を選ぶ/.test(x.textContent)); go.click(); await T.run(0.2); press("[data-partgo]"); await T.run(1.5); await T.run(20, () => !bar()); await T.run(1);
+  ok(K.bz() === `${MI}+4T` && !bar() && A.st().atk, "0周と、選んだ手順（《黄昏ミミ》を重ねる所）まで本物の処理で進んで止まる", [K.bz(), bar(), K.log().slice(-3)]);
+  ok(K.logB().some((l) => /を0周と、.*所まで進めた/.test(l)), "相手のログにも、どこまで進めたかが出る", K.logB().slice(-3));
+  S().setF(null); S().clearUI(); S().evoNow && S().clearUI(); await T.run(0.3); await board([F, F, F], [MI], 15); S().change("点検：攻撃を消す", (s) => void (s.atk = null)); await T.run(2);
+  ok(!q("[data-loopbtn]").length, "手札の《黄昏ミミ》が1枚足りない時は出ない"); await board([F, F, F], [MI, MI, NO], 15, { battle: [M, F, F, F, DD] }); await T.run(1); ok(q("[data-loopbtn]").length === 1, "関係ないカードがふえても使える");
+  savedStr = A.w.localStorage.getItem("dmlog_loops") || ""; ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+}
+// ── 3. 保存したループ：次の対戦で、始めの盤面がそろったら自動で1周 → 証明 ──
+if (!only || only === "3") {
+  const K0 = await kit("mc3a"); K0.B.set(foe); await K0.board([F, F, F], [MI, MI], 15); await K0.begin(); await lapM(K0); K0.A.click(/^1周終わり$/); await K0.T.run(1); K0.A.click(/^ループとして3回$/); await K0.T.run(2);
+  const sv = K0.A.w.localStorage.getItem("dmlog_loops"); ok(sv && JSON.parse(sv)[0] && JSON.parse(sv)[0].ops, "宣言すると、1周の手順ごと保存される", String(sv).slice(0, 100));
+  globalThis.__dmlogRooms.clear(); const K = await kit("mc3b", sv), { T, A, B, q, press, bar, board } = K; B.set(foe); await board([F, F, F], [MI, MI], 15);
+  ok(q("[data-loopbtn]").length === 1 && !q("[data-loopstart]").length, "新しい対戦で始めの盤面がそろうと「ループ」ボタンが出る（勝手には動かない）", A.bs().slice(0, 200)); press("[data-loopbtn]"); await T.run(0.5);
+  ok(/1周を自動で進める/.test(A.bs()), "「1周を自動で進める」が選べる", A.bs().slice(-120)); press("[data-loopgo]"); await T.run(2); ok(/1周目を進めています/.test(bar()), "省略せず、1手ずつ進む", bar());
+  await T.run(30, () => /1周して、始めの盤面に戻りました/.test(A.txt())); ok(/1周して、始めの盤面に戻りました/.test(A.txt()) && q("[data-maccont]").length === 1, "元に戻ったら証明ずみになり、回数などを選ぶ画面になる", [bar(), A.bs().slice(-200)]);
+  ok(K.logB().length > 0 && B.S().oppSnap.battle.length === 1, "相手の画面も同じ盤面"); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+}
+// ── 4. マクロ：メクレイドで出たカードしだいで続く1周（当たり・はずれ） ──
+if (!only || only === "4") {
+  const K = await kit("mc4"), { T, A, B, S, q, id, nm, hum, press, bar, pick, put, evo, board, begin, isT, enter, mek } = K;
+  const dk = [CY, NO, NO, CY, NO, NO, NO, NO, NO, NO, NO, NO];
+  B.set(foe); await board([F, F, NO], [MI], dk); await begin(); hum(() => S().attack(id("battle", M), "player")); await T.run(2);
+  await pick(isT); await put(MI); await evo([id("battle", M)]); await pick((e) => e.name === MI && e.kind === "creature"); await mek(CY); await T.run(1);
+  await pick(enter); hum(() => S().fxDo([id("battle", MI)])); await T.run(1.5); if (A.step() && A.step().k === "rest") await mek(null);
+  await pick(isT); await put(M); await evo(A.z().hand.filter((i) => [F, NO].includes(nm(i)))); if (A.step()) (q('[data-pk="skip"]')[0] || A.btn(/^選ばない$|使わない/)).click(); else await pick((e) => e.steps.length === 3, true); await T.run(1.5);
+  ok(!A.fx(), "1周の終わりに、残った効果がない", A.step()); ok(K.bz() === `${CY}+0,${M}+3` && A.names("hand").join() === MI, "《黄昏ミミ》のメクレイドでサイバーが出ると、攻撃前と同じ形（＋出たサイバー）に戻る", [K.bz(), A.names("hand"), A.fx() && A.fx().wait.map((e) => e.name)]);
+  A.click(/^1周終わり$/); await T.run(1); ok(q("[data-macsave]").length === 1 && !A.btn(/^ループとして/) && !q("[data-stockask]").length, "証明できない1周：「マクロとして保存」だけが出て、回数の宣言は出ない", A.bs().slice(-200));
+  press("[data-macsave]"); await T.run(0.8); ok(/もう1周/.test(bar()) && /山札 残り9枚|山札 残り1\d枚/.test(bar()), "保存すると「もう1周」と山札の残りが出る", bar());
+  const top = () => A.z().deck.slice(0, 3).map(nm); console.log("  次の3枚", top());
+  press('[data-mac="more"]'); await T.run(25, () => /自分で選んで/.test(bar())); ok(/自分で選んで/.test(bar()) && A.step() && A.step().from === "look", "1回押すと、メクレイドで出すカードを選ぶ画面まで自動で進んで必ず止まる", [bar(), A.step()]);
+  const y = A.z().look.find((i) => nm(i) === CY); ok(!!y, "当たり（サイバー）がある"); hum(() => S().fxDo([y])); await T.run(30, () => /2周しました|1周しました|もう1周/.test(bar())); ok(/もう1周/.test(bar()) && K.bz() === `${CY}+0,${CY}+0,${M}+3`, "当たりを選ぶと、元の盤面に戻るまで自動で進み、「もう1周」で止まる", [bar(), K.bz(), A.names("hand"), K.log().slice(-3)]);
+  press('[data-mac="more"]'); await T.run(25, () => /自分で選んで/.test(bar())); (q('[data-pk="skip"]')[0] || A.btn(/^選ばない$/)).click(); await T.run(1.5); ok(!bar(), "はずれ（選べるカードがない）なら、マクロを終えて普通の操作に戻る", bar());
+  ok(/マクロ/.test(A.w.localStorage.getItem("dmlog_loops")), "マクロは次の対戦でも使えるように保存される"); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+}
+console.log(ng ? `NG ${ng}` : "すべて OK");
+process.exit(ng ? 1 : 0);

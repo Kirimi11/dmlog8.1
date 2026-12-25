@@ -115,6 +115,7 @@ export function fire(target, type, native = {}) {
   const ev = { type, target, nativeEvent: native, bubbles: true, button: 0, clientX: 0, clientY: 0, key: native.key, preventDefault() { def = true; }, stopPropagation() { stop = true; }, persist() {}, isPropagationStopped: () => stop, get defaultPrevented() { return def; } };
   const path = [];
   for (let e = target; e; e = e.parentElement) path.push(e);
+  const win = path.length && path[path.length - 1].win; if (win) win.event = ev; // window.event：本人が押した時だけある（SoloPlay の macOp）
   batch(() => {
     const h = HANDLER[type];
     if (h) {
@@ -124,6 +125,7 @@ export function fire(target, type, native = {}) {
       if (type === "input" || type === "change") { target.$v = undefined; target.$c = undefined; }
     }
   });
+  if (win) win.event = undefined;
   return def;
 }
 export function dispatchClick(e) {
@@ -167,7 +169,7 @@ export function makeWindow(o) {
     caches: undefined, Audio: undefined, AudioContext: undefined, Notification: undefined,
     dispatchEvent: (e) => (w.emit(e), true),
   }, o.shared || {});
-  w.top = w.parent = w; w.globalThis = w;
+  w.top = w.parent = w; w.globalThis = w; if (w.document && w.document.body) w.document.body.win = w;
   return w;
 }
 // SoloPlay などの部品に「window のもの」として渡す名前（まとめる道具 tools/headless/build が、部品の先頭でこの名前に入れかえる）
