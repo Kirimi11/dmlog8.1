@@ -6411,6 +6411,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return true;
     }
     if (!pool.length && !always) return false;
+    setPayPeek(null); // 12-25：前に「盤面を見る」を押したままでも、選ぶ画面から始める
     setEvo({ ...e, info, chosen: [] });
     return true;
   };
@@ -26647,7 +26648,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const { id, info, chosen } = evo;
           const pool = evoPoolOf(st, id, info, evoHostFor(id, st)); // 担当 evozone：いくつかのゾーン（S-NEO進化）・info.top（Mデッキ進化）
           const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c) && !(st.z.battle.includes(x) && /カードをこのクリーチャーの上に置くことはできない/.test(String((st.cards[x].c && st.cards[x].c.e) || "")))); // 342：スペリオル・シルキード（上に置けない）
-          const list = [...okIds, ...pool.filter((x) => !okIds.includes(x))];
+          // 12-25 ユーザーの報告：墓地などとバトルゾーンの両方から選べる時は、墓地などを先に並べる（前は場のクリーチャーが先で、墓地に重ねられないように見えた）
+          const zs1 = !info.hidden && new Set(okIds.map((x) => zoneOf(st, x))).size > 1, zOrd = (l) => (zs1 ? [...l.filter((x) => !st.z.battle.includes(x)), ...l.filter((x) => st.z.battle.includes(x))] : l);
+          const list = [...zOrd(okIds), ...zOrd(pool.filter((x) => !okIds.includes(x)))];
           const pk = (x) => ({ z: zoneOf(st, x), c: st.cards[x].c, under: (st.cards[x].under || []).length }); // 担当 evozone2：Ω（ゾーンごとに1体）・コストの合計・文明が揃う・進化元の枚数
           const picks = chosen.map(pk);
           const enough = evoEnough(info, chosen.length, picks); // 担当 evozone：「3体まで」は1体から
@@ -26668,7 +26671,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             return (
               <ChooseTray
                 key={`evo${id}`}
-                items={list.map((x) => { const on = chosen.includes(x), z = zoneOf(st, x), b = z === "battle"; return { k: x, c: st.cards[x].c, n: st.cards[x].n, img: st.cards[x].art, face: st.cards[x].up !== false || b, can: okIds.includes(x), on, tap: b && !!st.cards[x].tap, ord: chosen.length > 1 ? chosen.indexOf(x) + 1 : 0, tags: b ? (atkInfo(x).length ? atkInfo(x) : [st.cards[x].tap ? "タップ中" : "アンタップ"]) : [ZN[z] || z] }; })}
+                items={list.map((x) => { const on = chosen.includes(x), z = zoneOf(st, x), b = z === "battle"; return { k: x, sec: zs1 ? ZN[z] || z : null, c: st.cards[x].c, n: st.cards[x].n, img: st.cards[x].art, face: st.cards[x].up !== false || b, can: okIds.includes(x), on, tap: b && !!st.cards[x].tap, ord: chosen.length > 1 ? chosen.indexOf(x) + 1 : 0, tags: b ? (atkInfo(x).length ? atkInfo(x) : [st.cards[x].tap ? "タップ中" : "アンタップ"]) : [ZN[z] || z] }; })}
                 top={<>《{st.cards[id].n}》：{info.name}<span style={{ display: "block", fontSize: 11.5, fontWeight: 400, color: "#dfe6fb" }}>{evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{need}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}{evoRuleText(info) ? `　決まり：${evoRuleText(info)}` : ""}{info.alts.some((f) => f.loose) ? "　条件を一部読み取れないので、手で確認してください" : ""}</span>{inBz && tapIn && <span style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#ffb199" }}>横向き（タップ中）のカードに重ねると、タップして出ます</span>}</>}
                 none={`${evoZoneLabel(info, ZN)}に進化元にできるカードがありません`}
                 bar={{ count: `${chosen.length}/${info.many ? "" : info.n || 1}`.replace(/\/$/, "体"), btns: [{ l: "進化して出す", main: true, off: !enough, go: () => go(chosen) }, ...(info.opt || evo.kind === "move" /* 進化元なしは、手で動かして盤面を直す時だけ（総合ルール 801.1） */ ? [{ l: info.opt ? "重ねずに出す" : "進化元なしで出す", go: () => go([]) }] : []), { l: "盤面を見る", go: () => setPayPeek(`evo${id}`) }, zoneBtn, { l: "キャンセル", go: () => setEvo(null) }] }}
@@ -26703,6 +26706,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   return (
                     <div key={x} data-evocand={ok && !on && !full ? 1 : 0} data-evoid={x} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
                       {ownPic(x, 60)}
+                      {zs1 && <span style={{ position: "absolute", bottom: 2, left: 2, background: "rgba(8,11,22,.88)", color: "#fff", fontSize: 9.5, borderRadius: 6, padding: "0 4px" }}>{zoneOf(st, x) === "battle" ? "場" : ZN[zoneOf(st, x)]}</span>}
                       {on && <span style={{ position: "absolute", top: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{chosen.indexOf(x) + 1}</span>}
                     </div>
                   );

@@ -77,11 +77,11 @@ if (PART === "cpu") {
   const run = async (steps) => { const S = A.S(), x = A.z().battle[0]; S.queue([S.mkEff(x, "点検", steps.map((y) => ({ ...y, src: x })), "creature")]); await T.run(2); };
   B.set({ battle: [F], hand: 3 });
   if (PART === "vortex") { // ユーザーの報告：自分の番に《炎氷渦と鎮魂禍の決断》（パーフェクト・ヴォルテックス）で墓地から出した時
-    A.set({ hand: [V, F], grave: [J, J, G, U], mana: 7, deck: 10, battle: [] }); await T.run(2);
+    A.set({ hand: [V, F], grave: [J, J, G, U], mana: 7, deck: 10, battle: ["邪幽 ジャガイスト"] }); await T.run(2);
     A.S().useCard(A.z().hand[0], "grave", "spell", { cost: 0, label: "点検" }); await T.run(1.5);
     const plus = () => [...A.w.document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "＋")[2];
     plus().click(); await T.run(0.4); plus().click(); await T.run(0.4); A.click(/^決定/); await T.run(1);
-    for (const src of [G, U]) { const j = A.z().grave.find((i) => nm(i) === J); A.S().fxDo([j]); await T.run(1.5); ok(A.S().evoNow, "決断から出す：進化元を選ぶ画面が出る"); if (A.S().evoNow) await evo(src); ok(under(A, j).join() === src, `決断から出す：墓地の《${src}》に重なる`, labs(A, 0).slice(-300)); }
+    for (const src of [G, U]) { const j = A.z().grave.find((i) => nm(i) === J); A.S().fxDo([j]); await T.run(1.5); ok(A.S().evoNow, "決断から出す：進化元を選ぶ画面が出る"); { const t = A.txt(), g = t.indexOf("墓地（"), b = t.indexOf("バトルゾーン（"); ok(g >= 0 && b > g, "場にも候補がある時は、墓地の候補を先に見出しつきで出す", `${g}/${b} ${t.slice(-300)}`); } if (A.S().evoNow) await evo(src); ok(under(A, j).join() === src, `決断から出す：墓地の《${src}》に重なる`, labs(A, 0).slice(-300)); }
   } else if (PART === "all") {
     A.set({ battle: [F], hand: 1, grave: [F, F, U], deck: 10 }); await T.run(1);
     await run([{ k: "all", from: "grave", to: "battle", f: { type: "クリーチャー" }, tap: false, may: false }]);
