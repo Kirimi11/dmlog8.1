@@ -9979,6 +9979,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       change(`${hz !== "hand" ? `S級侵略（${ZN[hz]}から）` : "侵略"}：《${hn}》を《${an}》の上に重ねる`, (s) => {
         // 12-26：前はここで直接重ねていて、出る時の処理（相手の《神判のカルマ コットン》・出た数・EXライフ・シンカパワー・オーラなど）を通らなかった（Q&A 44670・40624）。ふつうの進化と同じ道を通す
+        // Q&A 37786：バトルゾーンから重ねるのは一番上のカードだけ。元の進化元はバトルゾーンに残る（前は下にあったカードがどこにもなくなっていた）
+        if (hz === "battle" && (s.cards[h].under || []).length) { const at0 = s.atk; topOff(s, h); s.atk = at0; }
         const tp = !!s.cards[at].tap; // 担当 atkpool：侵略（進化）も下のクリーチャーの向きを引きつぐ
         place(s, h, "battle", { tap: tp });
         if (!s.z.battle.includes(h)) return;
@@ -10024,6 +10026,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return flash(`置換効果で《${hn}》がバトルゾーンに出られないので、革命チェンジは失敗しました（《${an}》がそのまま攻撃します）`, 4500); // 担当 qa4
     }
     if (opt.auto) {
+      // Q&A 37802：侵略は全部重ねてから効果を解決する。まだ何も選んでいない前の効果の「下にカードがN枚以上」は、いまの枚数で見直す
+      { const f0 = fxRef.current; if (kind === "invade" && f0 && !(f0.sel || []).length && f0.i > 0 && f0.steps.slice(0, f0.i).every((y) => y.k === "if" || y.skipped) && f0.steps.slice(0, f0.i).some((y) => y.k === "if" && y.c && y.c.under)) advance({ ...f0, i: 0, steps: f0.steps.map(({ ok, skipped, ...y }) => y) }); } // eslint-disable-line no-unused-vars
       startFx(h, "creature");
       if (kind === "change") {
         const rv = effFor(h, "rev");
@@ -14145,7 +14149,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "shHandT") return s0.shHandT && s0.shHandT.k === `${s0.turn}:${vs ? vsTurnRef.current || "me" : "me"}` ? s0.shHandT.n : 0; // 続き16：このターン自分が手札に加えたシールド（起源神クォーク）
     if (p === "oppShGone") return s0.oppShN0 == null ? 0 : Math.max(0, s0.oppShN0 - (oppZoneN(oppSnapRef.current, "shield") || 0)); // 続き10：ジェスター・ブレイン：oppShCount で数えた数から減った相手のシールド
     if (p === "cards") { const hs = src != null && !s0.z.battle.includes(src) ? s0.z.battle.find((b) => (s0.cards[b].under || []).includes(src)) : null; return 1 + (((hs != null ? s0.cards[hs] : sc) || {}).under || []).length; } // Q&A 47901：上に重ねられた後も、そのクリーチャーに含まれるカードを数える
-    if (p === "under") return ((sc && sc.under) || []).length;
+    if (p === "under") { const hs = src != null && !s0.z.battle.includes(src) ? s0.z.battle.find((b) => (s0.cards[b].under || []).includes(src)) : null; return (((hs != null ? s0.cards[hs] : sc) || {}).under || []).length; }
     if (p === "civ") return new Set(s0.z.mana.flatMap((id) => mCivs(s0, id))).size;
     // 担当 a：このターンに捨てた手札の枚数・このターンに攻撃した自分のクリーチャーの数・このカード（クリーチャー）のコスト
     if (p === "discT") return s0.discT || 0;
@@ -14810,7 +14814,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           place(s, id, "battle", { evo: [top] });
           stackEvo(s, id, [top]);
         });
-        return [top, id].filter((y) => live.current.z.battle.includes(y)).map((y) => effFor(y, "creature")).filter(Boolean);
+        // Q&A 39799・39798：重ねる前に出たクリーチャーの「出た時」も使える（前は下に入ったので抜けていた）
+        { const L = live.current; return [top, id].filter((y) => L.z.battle.includes(y) || (y === top && L.z.battle.includes(id) && (L.cards[id].under || []).includes(top))).map((y) => effFor(y, "creature")).filter(Boolean); }
       }
       case "altuse":
         if (!altFeasible({ id: x.src, a: x.a })) flash(`《${s0.cards[x.src] ? s0.cards[x.src].n : ""}》：${teForm(altSummary(x.a))}出せますが、対象がいないので使えません`, 3500);
@@ -16023,6 +16028,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c && c.fix != null) return c.fix; // バラバラエティ（baraFix）
     const neg = (r) => (c.neg ? !r : r);
     const src = ctx && ctx.src;
+    const hsrc = src != null && !s0.z.battle.includes(src) ? s0.z.battle.find((b) => ((s0.cards[b] || {}).under || []).includes(src)) ?? src : src; // Q&A 37802：上に重ねられた後の「このクリーチャー」は、いま一番上のカード
     if (c.gaOpp) return !vs || condOppGA(c, fxRef.current, oppCard, refMatch); // 全カード点検 ga：「それ」が相手のカード（一人回しでは満たすものとして扱う）
     if (c.gaFace) { const id = ((ctx && ctx.moved) || [])[0]; const b = id != null && s0.cards[id] && s0.cards[id].c; return !!b && isCreature(b) && costNum(b.k) <= s0.z.mana.length; } // 全カード点検 ga：スペクトラム・サイン
     if (c.fa) return neg(condOkFa(c, { s0, os: oppSnapRef.current, oppCard, costOf, civsOf })); // 全カード点検 fa（src/fx/fa.js）
@@ -16162,7 +16168,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (c.castFrom) { const sc = src != null ? s0.cards[src] : null; return neg(!!sc && (zoneOf(s0, src) === "use" ? sc.uFrom : null) === c.castFrom); } // 続き9：この呪文をどこから唱えたか（魔弾ロマノフ・ストライク）
     if (c.underN || c.underF) { // 担当 常在2：このクリーチャーの下のカード
-      const ud = src != null && s0.cards[src] ? s0.cards[src].under || [] : [];
+      const ud = hsrc != null && s0.cards[hsrc] ? s0.cards[hsrc].under || [] : [];
       const f = c.underF ? parseFilter(c.underF) : null;
       if (c.underCnt) return neg(ud.filter((u) => s0.cards[u] && matchFilter(f, s0.cards[u].c || {}, "battle")).length >= c.underN); // 続き9：下の〜がN枚以上（ザトー）
       return neg(c.underN ? ud.length >= c.underN : ud.some((u) => s0.cards[u] && matchFilter(f, s0.cards[u].c || {}, "battle")));
@@ -16210,7 +16216,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const k = (s0.atkL || []).filter((id) => s0.cards[id] && (f.loose || matchFilter(f, s0.cards[id].c, "battle"))).length;
       return neg(c.ge ? k >= c.n : k === c.n);
     }
-    if (c.under) return neg(!!src && s0.cards[src] && (s0.cards[src].under || []).length >= c.under);
+    if (c.under) return neg(!!hsrc && s0.cards[hsrc] && (s0.cards[hsrc].under || []).length >= c.under);
     if (c.ref === "it" && c.w === "自分のクリーチャー") return neg(((ctx && ctx.moved) || []).length > 0); // 全カード点検 hb：相手のクリーチャーを戻した時は満たさない（ヴィルヴィー・スパイラル）
     if (c.ref) {
       const rid = c.ref === "self" ? src : ((ctx && ctx.moved) || [])[0] || s0.z.look[0] || (ctx && ctx.kind === "attack" && ctx.by && s0.cards[ctx.by.id] ? ctx.by.id : null); // 全カード点検 gc：装備したクリーチャーが攻撃する時の「それ」（ラッシュ・ギガハート）
@@ -22696,7 +22702,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const canGo = mand ? fx.sel.length > 0 && (fx.sel.length === lim || !moreSel) : (x.exact ? fx.sel.length === 0 || fx.sel.length === lim /* 担当 jagaist：ちょうどN枚か、捨てないか */ : x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin) && (!x.sumExact || selCost === x.sumMax) /* 全カード点検 hb */;
                 // 担当 atkorder：相手の効果で「（相手は）自身の手札を2枚選び、捨てる」など、選ぶのが決まっている（してもよい・まで ではない）ときは「選ばない」を出さない。
                 // 候補が選ぶ数以下なら、選ぶ余地がないので全部を自動で選ぶ
-                const oppLegalN = x.either ? oppLegalC(x, oppSnap, oppCard, isCreature, matchFilter) : 0;
+                const oppLegalN = x.either ? oppLegalC(x, oppSnap, oppCard, isCreature, matchFilter) + (qa5UnderOk(x) && oppSnap ? qa6UndCands({ ...x, k: "oact", who: "me", zone: "battle", und: true }, oppSnap.battle, oppCard, (c) => !x.f || x.f.loose || matchFilter(x.f, c, "battle")).length : 0) /* Q&A 37188：「カード」なら下のカードも選べる */ : 0;
                 const mustPick = (!!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx") || eitherMustC(x, !!(vs && oppSnap), cands.length, oppLegalN) || (!!x.force && cands.length > 0) /* 全カード点検 hd：「それがXなら出す」 */; // 担当 leftover-c：どちらのクリーチャーでもよい「必ず選ぶ」効果
                 const noSkip = mustPick || mand; // 担当 mand（自動で全部を選ぶのは、前と同じ mustPick の時だけ）
                 // 担当 leftover-c：どちらでもよい効果は、相手にも選べるものがあれば自分のを自動では選ばない（相手のを選べるように）

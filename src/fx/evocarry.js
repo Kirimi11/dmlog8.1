@@ -1,7 +1,7 @@
 // 進化・再構築しても「同じクリーチャー」なので、受けていた効果を引きつぐ（総合ルール 801.4c、公式Q&A 47066・44670・44117）
 //   進化した時：進化元（バトルゾーンにいたもの）→ 進化クリーチャー。一番上だけが離れた時：離れたもの → 残ったカード
 //   下に置いただけ（創世竜・エンドレスなど）・無月の門（n.noInh）では引きつがない（47069・49083・49536）
-const FLAGS = ["noAtkT", "noAtkOwn", "noBlkT", "lockBy", "frz", "jd", "eot", "luT"];
+const FLAGS = ["noAtkT", "noAtkOwn", "noBlkT", "lockBy", "frz", "jd", "eot", "luT", "joe", "bad", "abyss", "ninja" /* Q&A 31554・31593：B・A・D・J・O・E などで出たクリーチャーが進化しても、ターンの終わりの処理は残る */];
 export function evoCarry(prev, n) {
   const pb = new Set(prev.z.battle), B = n.z.battle, out = [];
   for (const x of B) {

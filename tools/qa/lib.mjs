@@ -81,11 +81,12 @@ export async function scene(o, V = 0) {
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { if (press(P, new RegExp(a.slice(1, -1)))) { q.splice(i, 1); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
-      const want = a.split("+"), used = new Set(), got = want.map((w) => { const c = cs.find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
+      const rv = a.startsWith("進:"); if (rv) a = a.slice(2); // "進:名"：重なって出た「進化元を選ぶ画面」の方から選ぶ（同じ名前が下の画面にもある時）
+      const want = a.split("+"), used = new Set(), got = want.map((w) => { const c = (rv ? cs.filter((c) => !c.e.dataset.pcand).reverse() : cs).find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
       if (got.every(Boolean)) {
         say(P, `選ぶ ${a}（${st ? st.k : ""}）`); q.splice(i, 1);
         const cnt = {};
-        for (const w of want) { const l = cands(P).filter((x) => norm(x.n).includes(norm(w)) && !(x.id && ((P.fx() || {}).sel || []).includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
+        for (const w of want) { const l = (rv ? cands(P).filter((c) => !c.e.dataset.pcand).reverse() : cands(P)).filter((x) => norm(x.n).includes(norm(w)) && !(x.id && ((P.fx() || {}).sel || []).includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
         const s1 = P.step(); if (!st && f && f.wait && f.wait.length) return press(P, /^この効果を処理する/), true; if ((s1 && s1 === st) || !s1) { if (!press(P, DEC) && s1) say(P, "　決めるボタンが見つからない {" + btns(P).map((b) => b.textContent.trim().slice(0, 30)).join("|") + "}"); }
         return true;
       }
