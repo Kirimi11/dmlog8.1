@@ -1,6 +1,7 @@
 // 12-25：場のカードを押した時の小さい窓。名前・種類・コスト・能力の文と、すぐ下に「コスト＋能力の名前」の大きいボタン。
 // 盤面は隠さない（暗くしない）。使えるかどうかの判定と処理は SoloPlay の fieldActs がする。ここは見た目と置き場所だけ
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import KwText from "./KwText.jsx";
 import { markBg } from "./markDefs.js";
 import { popPlace } from "./popPlace.js";
 import { vw, vh, rectIn, measureIn } from "./rotate.js";
@@ -43,7 +44,7 @@ export default function FieldPop({ id, name, sub, cost, text, acts, plain, tall,
           </div>
           {cost != null && <span aria-label={`コスト${cost}`} style={{ flexShrink: 0, minWidth: 28, height: 28, boxSizing: "border-box", padding: "0 5px", borderRadius: 14, background: "#fff", color: "#16203f", fontSize: 15, fontWeight: 900, lineHeight: "28px", textAlign: "center" }}>{cost}</span>}
         </div>
-        <div data-poptext="1" style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "7px 10px 9px", fontSize: 12.5, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{text || "能力はありません"}</div>
+        <div data-poptext="1" style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "7px 10px 9px", fontSize: 12.5, lineHeight: 1.5, }}><KwText text={text || "能力はありません"} /></div>
       </div>
       {acts.length > 0 && (
         <div style={{ flexShrink: 0, maxHeight: "62%", overflowY: "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", gap: 6 }}>

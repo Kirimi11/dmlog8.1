@@ -13,7 +13,7 @@ const load = async (f) => (await fetch(f)).json();
 const [cs, tx] = await Promise.all([load("/cards.json"), load("/cards-text.json")]);
 const list = Array.isArray(cs) ? cs : cs.list || Object.values(cs);
 const NM = ["ボルシャック・マントラ", "邪具 ガンマ＝ガンマ", "ボルシャック・メカ・ドラゴン", "霊騎ガルテオ", "ボルシャック・ロマネスク", "龍素記号wD サイクルペディア", "ボルシャック・ローレン・ドラゴン", "邪忍 シキガミ＝コブラ", "ボルシャック・ヴォルジャアク", "邪幽 ジャガイスト"];
-const card = (n) => { const c = { ...list.find((x) => x.n === n) }; const t = tx[n] || []; c.e = t[0] || ""; return c; };
+const card = (n) => { const c = { ...list.find((x) => x.n === n) }; const t = tx[n] || []; c.e = t[0] || ""; if (c.b) c.b = c.b.map((f, i) => ({ ...f, e: t[i + 1] || "" })); return c; };
 const rows = NM.map((n) => ({ n, q: 6, c: card(n) }));
 const cards = {}, z = { deck: [], hand: [], battle: [], mana: [], shield: [], grave: [], hyper: [], gr: [], look: [], use: [], abyss: [] };
 let k = 0;

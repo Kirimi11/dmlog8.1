@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { CardImage } from "./cards.jsx";
 import { ChooseBar } from "./DuelBoard.jsx";
+import KwText from "./KwText.jsx";
 
 // 並べる1枚の幅。n 枚が W×H に、下の字（26px）も入れて送らずに収まる一番大きい幅。小さくても low まで
 export const showW = (n, W, H, max, low = 76) => {
@@ -40,7 +41,7 @@ export function ShowTray({ cards, title, sub = "", help = "", log = null, tall, 
             {log && log.length > 0 && <div data-rvlog="1" style={{ marginBottom: inf ? 8 : 0, paddingBottom: inf ? 7 : 0, borderBottom: inf ? "1px solid #33416e" : "none", fontSize: 12 }}><b style={{ color: "#ffb9a6" }}>相手がした処理</b>{log.map((l, i) => <div key={i}>・{l}</div>)}</div>}
             {inf && <><b style={{ fontSize: 15 }}>{f.n}</b> <button onClick={() => zoom(f)} style={{ marginLeft: 6, minHeight: 30, padding: "0 10px", borderRadius: 7, border: "1px solid #6d7ba6", background: "transparent", color: "#cfd8f5", fontSize: 11.5, fontFamily: "inherit" }}>大きく見る</button>
             <div style={{ fontSize: 11.5, color: "#b9c6ea" }}>{inf.sub}</div>
-            <div style={{ whiteSpace: "pre-wrap", marginTop: 3 }}>{inf.text || "能力はありません"}</div></>}
+            <KwText key={f.n} text={inf.text || "能力はありません"} style={{ marginTop: 3 }} /></>}
           </div>
         )}
       </div>

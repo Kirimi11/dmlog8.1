@@ -3,6 +3,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { CardImage, CIV_COLOR, useLandscape } from "./cards.jsx";
 import { markBg } from "./markDefs.js";
+import KwText from "./KwText.jsx";
 import { rectIn } from "./rotate.js";
 import { fitOpt, textLen, OPT_GAP } from "./optFit.js";
 
@@ -225,7 +226,7 @@ export function ShieldView({ sides, at, setAt, tall, back, exCol, info, onZoom, 
       <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.45 }}>
         <div style={{ fontSize: 11.5, fontWeight: 700, color: "#9fb0dc" }}>{head}</div>
         <b style={{ fontSize: 14 }}>{c.n || "裏向きのカード"}</b>
-        {c.n ? <><div style={{ fontSize: 11.5, color: "#b9c6ea" }}>{info(c.c).sub}</div><div style={{ whiteSpace: "pre-wrap" }}>{info(c.c).text}</div></> : <div style={{ color: "#b9c6ea" }}>{d || "中身は見られません"}</div>}
+        {c.n ? <><div style={{ fontSize: 11.5, color: "#b9c6ea" }}>{info(c.c).sub}</div><KwText text={info(c.c).text} /></> : <div style={{ color: "#b9c6ea" }}>{d || "中身は見られません"}</div>}
       </div>
     </div>
   );

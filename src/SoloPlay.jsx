@@ -13,7 +13,7 @@ import { startReplay, endReplay } from "./cpuReplay.js"; // CPU対戦のリプ�
 import ReplayBtn from "./CpuReplayBtn.jsx";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords, Bug, X } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
-import { CardImage, useLandscape, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
+import { CardImage, useLandscape, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, jaText, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
 import { flyP1F, allMustAtkCrP1F } from "./fx/p1.js"; // 並列 F：飛行・レッツ・ハンティング・カイザー
@@ -66,8 +66,9 @@ import { MarkChips, MarkList, oppMarks } from "./BattleMarks.jsx";
 import FieldPop from "./FieldPop.jsx";
 import ZoneView from "./ZoneView.jsx";
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
+import KwText from "./KwText.jsx";
 import { BreakTray, BreakShow, TrigCut } from "./BreakView.jsx";
-import { ShieldPick, Shards, DiscShow, FinishMark } from "./BattleFx.jsx";
+import { ShieldPick, Shards, DiscShow, FinishMark, TwinPick } from "./BattleFx.jsx";
 import { whyOf, whyText, forced as redForced } from "./costShow.js"; // 12-25：軽くなった後のコストと、何で軽くなったか
 import { ShowTray } from "./ShowView.jsx"; // 12-25：公開・回収されたカードを大きく見せる
 import { mark, markBg, KW_ABBR } from "./markDefs.js"; // 12-24：印の色・名前・意味は全部ここから
@@ -19933,7 +19934,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`《${c.n}》の能力：超次元ゾーンから呪文を唱える（このターンはもう使えない）`, (s2) => { s2.zsOnce = { ...(s2.zsOnce || {}), [gk]: s2.turn }; });
     useCard(h, "grave", "spell", { label: "超次元ゾーンから", fromZone: true, zp: true });
   };
-  const cardInfo = (c) => ({ sub: [c.t, (c.c || []).join("/"), c.k != null ? `コスト${c.k}` : "", c.p ? `パワー${c.p}` : ""].filter(Boolean).join("　"), text: [c, ...(c.b || [])].map((f) => cleanText(f.e || "").trim()).filter(Boolean).join("\n") });
+  const cardInfo = (c) => ({ sub: [c.t, (c.c || []).join("/"), c.k != null ? `コスト${c.k}` : "", c.p ? `パワー${c.p}` : ""].filter(Boolean).join("　"), text: [c, ...(c.b || [])].map((f) => jaText(f.e)).filter(Boolean).join("\n") });
   const safePad = (a, b) => ["top", "right", "bottom", "left"].map((k) => `max(${k === "bottom" ? b : a}px, var(--sa-${k}, env(safe-area-inset-${k}, 0px)), var(--dmS${k[0].toUpperCase()}, 0px))`).join(" ");
   const zoneBtn = { l: "墓地・マナ", go: () => setZv({ s: "me", z: "grave", v: 1 }) }; // 選んでいる途中に、ゾーンを見に行くボタン（見るだけ）
   // 12-25：カードを見せる画面（ShowView.jsx）。「盤面を見る」で隠した間は、どこを押しても戻る。id：どの画面か、ok：下の中央の大きいボタン
@@ -24314,7 +24315,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const c = st.cards[id];
                 const cc = c.c || {};
                 const sx = cc && cc.sx ? soulX({ ...cc, e: `超魂X\n${cc.sx}` }) : []; // 12-24：超魂X の行は読み込む時に sx へ
-                const txt = cleanText(cc.e || "").split("\n").map((l) => l.trim()).filter(Boolean);
+                const txt = jaText(cc.e).split("\n").map((l) => l.trim()).filter(Boolean);
                 return (
                   <div key={id} style={{ display: "flex", gap: 8, padding: "7px 0", borderTop: i ? `1px solid ${P.line}` : "none" }}>
                     <div style={{ position: "relative", flexShrink: 0 }}>
@@ -24331,7 +24332,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           超魂X：{selCard.n}に与える → {sx.map((b) => [...b.kws, b.power ? `パワー+${b.power}` : ""].filter(Boolean).join("・")).filter(Boolean).join("／")}
                         </div>
                       )}
-                      {txt.length > 0 && <div style={{ marginTop: 3, color: P.text, lineHeight: 1.45, whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto" }}>{txt.join("\n")}</div>}
+                      {txt.length > 0 && <div style={{ marginTop: 3, color: P.text, lineHeight: 1.45, whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto" }}>{duel ? <KwText text={txt.join("\n")} /> : txt.join("\n")}</div>}
                     </div>
                   </div>
                 );
@@ -24621,8 +24622,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const mine = [...st.z.battle, ...st.z.shield].map((b) => st.cards[b]).filter((x) => x.up === true && x.c && !sIg(x)).map((x) => ({ n: x.n, c: x.c }));
         const his = o ? [...o.battle.filter((b) => b && b.n && !b.sl).map((b) => b.n), ...o.shield.filter(Boolean)].map((n) => ({ n, c: oppCard(n) })).filter((x) => x.c) : [];
         const sides = [
-          { k: "me", l: "自分のシールド", list: ownShields(st, exo.own), rules: [...tmpLines(st), ...shieldRules(mine, "me", cleanText), ...shieldRules(his, "opp", cleanText)] },
-          ...(o ? [{ k: "opp", l: "相手のシールド", list: oppShields(o, oppCard), rules: [...(o.sw || []), ...shieldRules(his, "me", cleanText), ...shieldRules(mine, "opp", cleanText)] }] : []),
+          { k: "me", l: "自分のシールド", list: ownShields(st, exo.own), rules: [...tmpLines(st), ...shieldRules(mine, "me", jaText), ...shieldRules(his, "opp", jaText)] },
+          ...(o ? [{ k: "opp", l: "相手のシールド", list: oppShields(o, oppCard), rules: [...(o.sw || []), ...shieldRules(his, "me", jaText), ...shieldRules(mine, "opp", jaText)] }] : []),
         ];
         const sf = (a, b) => `max(${a}px, var(--sa-${b}, env(safe-area-inset-${b}, 0px)), var(--dmS${b[0].toUpperCase()}, 0px))`;
         return (
@@ -24670,7 +24671,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <FieldPop
             key={id} id={id} name={x.n} tall={!yoko} cost={c.k != null ? c.k : null} acts={fieldActs(id)} plain={plain} onClose={() => setFpop(null)}
             sub={[c.t, (c.c || []).join("/"), (c.r || []).length ? [].concat(c.r).join("/") : "", c.p ? `パワー${(statFor(id) || {}).power || c.p}` : ""].filter(Boolean).join("　")}
-            text={[c, ...(c.b || [])].map((f, i) => [i && f.n ? `〔${f.n}〕` : "", cleanText(f.e || "").trim()]).filter((y) => y[1]).map((y) => y.filter(Boolean).join("\n")).join("\n")}
+            text={[c, ...(c.b || [])].map((f, i) => [i && f.n ? `〔${f.n}〕` : "", jaText(f.e)]).filter((y) => y[1]).map((y) => y.filter(Boolean).join("\n")).join("\n")}
           />
         );
       })()}
@@ -26376,14 +26377,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <b>相手の《{oppUnder.n}》の下のカード（{oppUnder.un.length}枚）</b>
           {oppUnder.un.map((n, i) => {
             const c = oppCard(n);
-            const txt = c ? cleanText(c.e || "").split("\n").map((l) => l.trim()).filter(Boolean) : [];
+            const txt = c ? jaText(c.e).split("\n").map((l) => l.trim()).filter(Boolean) : [];
             return (
               <div key={i} style={{ display: "flex", gap: 8, padding: "7px 0", borderTop: i ? `1px solid ${P.line}` : "none", marginTop: i ? 0 : 8 }}>
                 {c ? <CardImage card={c} name={n} width={64} onClick={() => onZoom({ c, n })} /> : <CardBack w={64} />}
                 <div style={{ flex: 1, minWidth: 0, fontSize: 12 }}>
                   <div style={{ fontWeight: 700, fontSize: 13 }}>{i + 1}. {n || "裏向きのカード"}</div>
                   {c && <div style={{ color: P.sub, fontSize: 11 }}>{[c.t, (c.c || []).join("/"), c.k != null ? `コスト${c.k}` : "", c.p ? `パワー${c.p}` : ""].filter(Boolean).join("　")}</div>}
-                  {txt.length > 0 && <div style={{ marginTop: 3, lineHeight: 1.45, whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto" }}>{txt.join("\n")}</div>}
+                  {txt.length > 0 && <div style={{ marginTop: 3, lineHeight: 1.45, whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto" }}>{duel ? <KwText text={txt.join("\n")} /> : txt.join("\n")}</div>}
                 </div>
               </div>
             );
@@ -26630,7 +26631,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* ツインパクトをどちらで使うか */}
-      {useChoice && st.cards[useChoice] && (
+      {useChoice && duel && st.cards[useChoice] && (() => {
+        const id = useChoice, x = st.cards[id], c0 = x.c._sw || x.c, two = bothSpells(c0), nm = faceNames(c0), L = two ? [] : costList(id);
+        const info = (f) => ({ sub: [f.t, (f.c || c0.c || []).join("/"), f.p ? `パワー${f.p}` : ""].filter(Boolean).join("　"), text: jaText(f.e) });
+        const go = (fn) => () => (setUseChoice(null), fn());
+        const faces = [c0, (c0.b || [])[0]].filter(Boolean).map((f, i) => {
+          const spell = two || /呪文/.test(f.t || ""), q = L.find((y) => y.mode === (spell ? "spell" : "creature"));
+          return {
+            k: i, spell, n: nm[i] || "", ...info(f), cost: q ? costArrow(q, 21) : f.k != null ? f.k : "？", why: q ? costChips(q.why, true) : null,
+            l: spell ? "唱える" : /クリーチャー/.test(f.t || "") ? "召喚する" : "出す",
+            // 前に下の面で唱えて向きが変わっているときは、元に戻してから選ぶ
+            go: go(two ? () => { if (x.c._sw) change(`《${x.n}》を元の向きに戻す`, (s) => (s.cards[id] = { ...s.cards[id], c: x.c._sw })); setTimeout(() => ((macRef.current.hum = true), useCard(id, "grave", "spell", i ? { side: 1 } : undefined), (macRef.current.hum = false)), 0); } : () => useCard(id, spell ? "grave" : "battle", spell ? "spell" : "creature")),
+          };
+        });
+        return <TwinPick title={`《${x.n}》をどちらで使いますか？`} card={{ c: x.c, n: x.n, img: x.art }} faces={faces} extra={turnLines(id)} tall={vp.h > vp.w} vp={vp} onZoom={onZoom} onClose={() => setUseChoice(null)} style={{ padding: safePad(6, 8) }} />;
+      })()}
+      {useChoice && !duel && st.cards[useChoice] && (
         <Sheet peek P={P} onClose={() => setUseChoice(null)} z={40}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>《{st.cards[useChoice].n}》を{bothSpells(st.cards[useChoice].c._sw || st.cards[useChoice].c) ? "どちら側で唱えますか？" : "どちらで使いますか？"}</div>
           {turnLines(useChoice)}

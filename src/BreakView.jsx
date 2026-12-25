@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { CardImage } from "./cards.jsx";
 import { ChooseBar } from "./DuelBoard.jsx";
+import KwText from "./KwText.jsx";
 
 const head = (left) => <b style={{ padding: "6px 12px", borderRadius: 9, background: "#2f7fb8", color: "#fff", fontSize: 14, whiteSpace: "nowrap" }}>シールド 残り{left}</b>;
 const cw = (n, W, H, tall) => Math.max(64, Math.min(tall ? 150 : 156, Math.floor((W - 24) / Math.min(n, tall ? 3 : 6)) - 14, Math.floor(H / 1.4)));
@@ -34,7 +35,7 @@ export function BreakTray({ cards, left, tall, vp, info, onToggle, onNone, onUse
           <div data-brktext={f.n} style={{ boxSizing: "border-box", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "9px 12px", borderRadius: 11, border: "1.5px solid #6f86cf", background: "#0f1838", fontSize: 13, lineHeight: 1.55, ...(tall ? { flex: "0 1 auto" } : { width: "36%", alignSelf: "center", maxHeight: "100%" }) }}>
             <b style={{ fontSize: 15 }}>{f.n}</b> <button onClick={() => onZoom({ c: f.c, n: f.n, img: f.img })} style={{ marginLeft: 6, minHeight: 30, padding: "0 10px", borderRadius: 7, border: "1px solid #6d7ba6", background: "transparent", color: "#cfd8f5", fontSize: 11.5, fontFamily: "inherit" }}>大きく見る</button>
             <div style={{ fontSize: 11.5, color: "#b9c6ea" }}>{inf.sub}</div>
-            <div style={{ whiteSpace: "pre-wrap", marginTop: 3 }}>{inf.text}</div>
+            <KwText key={f.n} text={inf.text} style={{ marginTop: 3 }} />
           </div>
         )}
       </div>

@@ -4,6 +4,7 @@ import { CardImage } from "./cards.jsx";
 import { ChooseBar } from "./DuelBoard.jsx";
 import { showW } from "./ShowView.jsx";
 import { markBg } from "./markDefs.js";
+import KwText from "./KwText.jsx";
 
 // 攻撃する側が、ブレイクするシールドを選ぶ画面。list：shieldView.js の形、pick：選んだ番号（選んだ順）、n：ブレイクする数、opts：使うブレイカー能力
 export function ShieldPick({ list, pick, n, title, sub, opts, tall, vp, back, exCol, onTog, btns, style }) {
@@ -72,3 +73,28 @@ export const FinishMark = () => (
     <b style={{ position: "relative", padding: "0 22px 4px", fontSize: 38, fontStyle: "italic", letterSpacing: ".12em", lineHeight: 1.25, color: "#fff", WebkitTextStroke: "6px #b3140a", paintOrder: "stroke fill", textShadow: "0 0 18px #ff4d3d, 0 3px 8px #000", animation: "dmRevealK .2s ease-out" }}>とどめ</b>
   </div>
 );
+
+// ツインパクトをどちらで使うか：大きいカードと、上と下の能力・コスト（軽くなった後）を見くらべて押す
+// faces：{ k, l 押す所の字, n 名前, cost（コストの表示）, why（何で軽くなったか）, sub, text, spell, go }
+export function TwinPick({ title, card, faces, extra, tall, vp, onZoom, onClose, style }) {
+  const w = Math.round(tall ? Math.min(170, vp.h * 0.17) : Math.min(230, (vp.h - 120) / 1.4, vp.w * 0.26));
+  return (
+    <div data-twinpick="1" style={{ position: "fixed", inset: 0, zIndex: 40, display: "flex", flexDirection: "column", gap: 8, boxSizing: "border-box", background: "rgba(6,9,20,.97)", color: "#fff", ...style }}>
+      <div style={{ flexShrink: 0, textAlign: "center", padding: "4px 10px 0" }}><b style={{ color: "#ffd34d", fontSize: tall ? 15.5 : 17, lineHeight: 1.35 }}>{title}</b></div>
+      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: tall ? "column" : "row", alignItems: tall ? "stretch" : "center", gap: tall ? 10 : 18, padding: "0 10px" }}>
+        <span onClick={() => onZoom(card)} style={{ flexShrink: 0, alignSelf: "center", cursor: "pointer", borderRadius: 8, boxShadow: "0 0 0 2px #5ec8ff, 0 0 20px rgba(94,200,255,.5)" }}><CardImage card={card.c} name={card.n} img={card.img} width={w} /></span>
+        <div style={{ flex: 1, minHeight: 0, minWidth: 0, ...(tall ? {} : { alignSelf: "stretch" }), display: "flex", flexDirection: "column", justifyContent: "center", gap: 10, padding: 3 }}>
+          {extra}
+          {faces.map((f) => (
+            <button key={f.k} data-twin={f.k} onClick={f.go} style={{ flex: "0 1 auto", minHeight: 92, display: "flex", flexDirection: "column", textAlign: "left", padding: "9px 12px", borderRadius: 11, border: `2px solid ${f.spell ? "#6f9bff" : "#e0a83c"}`, background: f.spell ? "#10214a" : "#33260f", color: "#fff", fontFamily: "inherit", cursor: "pointer", overflow: "hidden" }}>
+              <span style={{ flexShrink: 0, alignSelf: "stretch", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><b style={{ padding: "3px 10px", borderRadius: 8, background: f.spell ? "#2f5fd0" : "#b57912", fontSize: 14.5 }}>{f.l}</b><span style={{ fontSize: 14, fontWeight: 700 }}>コスト {f.cost}</span>{f.why}</span>
+              <span style={{ flexShrink: 0, marginTop: 5, fontSize: 14, fontWeight: 800 }}>{f.n}<span style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 400, color: "#c3cdea" }}>{f.sub}</span></span>
+              <span style={{ minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", alignSelf: "stretch", marginTop: 3, fontSize: 12.5, lineHeight: 1.5, fontWeight: 400, width: "100%" }}><KwText text={f.text || "能力はありません"} /></span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <ChooseBar btns={[{ l: "やめる（使わない）", go: onClose }]} style={{ position: "relative", flexShrink: 0 }} />
+    </div>
+  );
+}
