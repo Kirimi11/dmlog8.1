@@ -5,6 +5,7 @@
 ## 出る代わりに別のゾーンへ行くカード・同時に誘発した効果の順番（12-25・枝 claude/entry-replace-2・未公開）
 - 《単騎連射 マグナム》などで出なかったクリーチャーは、S・トリガー・スーパーS・ニンジャ・超次元・GR・革命0・Jチェンジ・無月の門・手札／マナ進化・オーラでも「出た時」などを使えない（useTrigger が noEnterRef を見ていなかった。cipOff）。テスト entry-replace
 - 同時に誘発した効果は、全部そろってから順番を選ぶ（後から待機に入る物は setTimeout でなく late() で入れる。ターン側が先）。テスト same-time。レポート entry-replacement-2.md
+- 小さい残り（12-25）：《ア：ニーオ：マクア》は出す前に持ち主へ使うか聞く（nioGate／nioq・nioa。CPUは一番コストの大きい物に使う）。「このクリーチャーが出た時」で始まる能力を持つかは文で決める（src/fx/cipstart.js）。ゾロ・ア・スタートは手札進化などの進化元もいっしょに超次元へ、戻る時に進化元がなければ残る。テスト nio・cipstart。tsweep は8分以上かかるので時間切れに注意
 
 ## 毎週のサンプルリストをデッキ機能の全員に（12-25・枝 claude/samples-all・release-1225b で本番）
 - サンプル（tierSamples.js）の取り込みと「サンプルリスト」のタブを labOn → deckOn に。Gemini・提案・図鑑への自動追加は実験機能だけのまま（noLearn の印）。図鑑で自分のリスト（deckListId）を付けたデッキは上書きしない。テスト samples-all。画面・ビルドは公開前に。レポート samples-all.md
