@@ -61,7 +61,7 @@ export async function two(tag = "two", o = {}) {
   const T = { P, C, sent, cut, room: () => [...globalThis.__dmlogRooms.entries()] };
   T.run = async (sec, until = () => false) => { const t = C.now + sec * 1000; while (C.now < t) { if (until()) return true; if (!(await C.step())) break; } return !!until(); };
   T.mount = async (k) => {
-    const s = P.S[k]; s.w.__dmlogSweepOn = true; s.w.__dmlogSweepBy = {}; s.w.confirm = () => true; s.w.localStorage.setItem("dmlog_vs_pid", "p-" + k);
+    const s = P.S[k]; s.w.__dmlogSweepOn = true; s.w.__dmlogSweepBy = {}; s.w.confirm = () => true; s.w.localStorage.setItem("dmlog_vs_pid", "p-" + k); if (o.opt) s.w.localStorage.setItem("dmlog_solo_opt", JSON.stringify(o.opt)); // o.opt：画面の設定（マナを払う、など）
     const { default: Solo } = await import(`file://${ROOT}/src/SoloPlay.jsx?s=${tag}${k}`);
     s.w.document.body.kids = [];
     s.root = s.e.createRoot(s.w.document.body);

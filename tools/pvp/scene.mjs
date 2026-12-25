@@ -18,7 +18,7 @@ const SH = process.env.SHARD, NSH = 4; let sn = 0; // 場面は4つに分けて�
 export const scene = async (name, o) => {
   if (ONLY ? !name.includes(ONLY) : sn++ % NSH !== +SH) return;
   if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear();
-  const T = await two("on" + ++uid, o.cpu ? { cpu: true } : {});
+  const T = await two("on" + ++uid, { ...(o.cpu ? { cpu: true } : {}), opt: o.opt });
   if (o.solo) await T.solo1(); else if (!(await T.start())) return ok(false, name, "始まらない");
   const { A, B } = T; if (o.solo) { A.click(/^(対戦開始|開始|このまま始める)/); await T.run(2); }
   put(T, A, o.A || {}); if (B) put(T, B, o.B || {}); await T.run(3);
@@ -37,7 +37,7 @@ export const scene = async (name, o) => {
       if (f && !f.steps.length && f.wait.length) { const b = P.w.document.querySelectorAll("button").find((x) => /^この効果を処理する|^OK$/.test(x.textContent.trim())); if (b) { b.click(); continue; } }
       if (st && st.k === "pick" && !st.may && !st.upTo && st.only) { P.S().fxDo(st.only.slice(0, st.n)); continue; }
       if (st && st.k === "pick" && st.from === "shield" && !st.may) { P.S().fxDo(P.z().shield.slice(0, st.n)); continue; }
-      const b = P.btn(/^(攻撃を受ける|攻撃を通す|おまかせで通す|確認した|わかった|決定(?!（0))/) || P.btn(/^(使わない|選ばない|しない|ブロックしない)/); if (b) b.click();
+      const b = P.btn(/^(攻撃を受ける|攻撃を通す|おまかせで通す|確認した|わかった|決定(?!（0))/) || P.btn(/^(使わない|選ばない|しない|ブロックしない)/); if (b && V > 2) console.log("  押す", P.k, b.textContent.slice(0, 40)); if (b) b.click();
     }
     const idle = !A.fx() && !A.st().atk && (!B || (!B.fx() && !B.st().oppAtk)); still = idle ? still + 1 : 0;
   }

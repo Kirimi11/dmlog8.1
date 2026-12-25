@@ -118,6 +118,15 @@ export const ninjaA18 = memo((card) => {
   return out;
 });
 
+// ---------- 自分の封印が離れた時（12-25：禁断の邪眼 ドキンダムR） ----------
+const SOFF_RX = /^自分の封印が離れた時、(.+)$/; // 「墓地に置かれた（置いた）時」は s1 の見張りが数える
+export const sealOffA18 = memo((card) => linesOf(card).flatMap((l) => { const m = l.match(SOFF_RX), st = m && safeBody(m[1]); return st && st.length ? [{ text: l, steps: st }] : []; }));
+// 盤面の前と後を比べて、外れた封印のカード1枚につき1回
+export const sealOffEffsA18 = (prev, n, ig) => {
+  const all = (s) => s.z.battle.flatMap((b) => (s.cards[b] && s.cards[b].seal) || []), now = new Set(all(n)), off = all(prev).filter((x) => !now.has(x) && n.cards[x]);
+  return !off.length ? [] : n.z.battle.filter((b) => n.cards[b] && n.cards[b].c && n.cards[b].up !== false && !(n.cards[b].seal || []).length && !ig(n.cards[b])).flatMap((b) => sealOffA18(n.cards[b].c).flatMap((d) => off.map(() => ({ w: b, n: n.cards[b].n, steps: d.steps }))));
+};
+
 // ---------- 封印がすべてなくなった時 ----------
 const SEAL_RX = /^(?:禁断機動[:：]|禁断解放[:：](?=この鼓動))?この(?:クリーチャー|タマシード|鼓動|Artifact)の封印がすべて(?:なくなった|外れた)時、(.+)$/;
 export const sealGoneA18 = memo((card) => {

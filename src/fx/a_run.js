@@ -596,7 +596,7 @@ export function fxaOact(x, fx, ids, api) {
     return true;
   }
   // 選んだ（出した）自分のクリーチャーと
-  const me = ((fx.moved || (api.cur && api.cur.moved)) || []).find((id) => s0.z.battle.includes(id));
+  const me = ((fx.moved || (api.cur && api.cur.moved)) || (x.that != null ? [x.that] : []) /* 12-25：「出た時、その2体をバトルさせる」の出たクリーチャー（レッド・プロミネンス） */).find((id) => s0.z.battle.includes(id));
   if (me == null) return api.flash("バトルさせる自分のクリーチャーがバトルゾーンにないので、バトルしません", 3000), true;
   if (api.bswapFight && api.bswapFight(me, ids[0], by, true)) {
     if (x.tapAlso) api.change(`効果：${nm(s0, me)}をタップ`, (s) => (s.cards[me] = { ...s.cards[me], tap: true }));
