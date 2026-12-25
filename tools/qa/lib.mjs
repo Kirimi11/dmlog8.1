@@ -74,6 +74,7 @@ export async function scene(o, V = 0) {
     for (let i = 0; i < Math.min(q.length, 4); i++) {
       let a = q[i];
       if (a[0] === "=") { if (i) break; a = a.slice(1); } // "=答え"：前の答えを全部使ってからでないと使わない
+      if (/^~\d/.test(a)) { const n = +a.slice(1); if (i) break; if (n < 1) { q.splice(i, 1); return true; } q[i] = "~" + (n - 1); return true; } // "~5"：相手の画面が届くまで少し待つ（1で約0.2秒）
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { if (press(P, new RegExp(a.slice(1, -1)))) { q.splice(i, 1); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }

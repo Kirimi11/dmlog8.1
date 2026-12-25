@@ -459,6 +459,21 @@ const auraNoAtk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] 
 const equipNoBlk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] && s0.cards[w].cross === id && s0.cards[w].up !== false && s0.cards[w].c && s7Rules(s0.cards[w].c).some((r) => r.k === "noblk" && r.who === "equip" && !r.lbl && !r.cond && !(r.by && Object.keys(r.by).length)));
 const SEGARE_RE = /(?:^|。|\n)相手が、?自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く/; // 担当 常在2：ベイB セガーレ
 const PON_RE = /相手のターンに相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出る時、自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計(\d+)つ以上なら、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く/; // 担当 常在2：ベイビーポンの助
+// 攻撃しているあいだだけの制限（「このクリーチャーの攻撃中、相手は〜できない」）。シールドをブレイクした後も、S・トリガーなどの処理が終わって攻撃が終わるまで続くので、
+// ブレイクで s.atk を消す時に atkHold へ写しておき、atkEnd で消す（12-26 Q&A 41574：前はブレイクした瞬間に制限が消え、呪文のS・トリガーを使えてしまっていた）
+const atkOut = (s0, A0) => {
+  const out = [];
+  if (A0 && A0.ncast) out.push({ w: "opp", t: "相手は呪文を唱えられない", s: A0.ncast, u: null, c: "" }); // Q&A 41551：効果で与えた「攻撃中」の制限は、攻撃クリーチャーが離れても攻撃が終わるまで残る（ジョジョジョ・マキシマム）
+  // 担当 常在2：《メガ・タイマン・ドラゴン》「このクリーチャーのアタック中、相手はクリーチャーをバトルゾーンに出せない」：攻撃しているあいだだけの制限
+  if (A0 && A0.id != null && s0.cards[A0.id] && s0.z.battle.includes(A0.id)) {
+    const ac = s0.cards[A0.id];
+    if (ac.up && ac.c && !sIg(ac) && /(?:^|\n)\s*このクリーチャーの(?:アタック|攻撃)中、相手はクリーチャーをバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: "相手はクリーチャーをバトルゾーンに出せない", s: ac.n, u: null, c: "" });
+    // 中途半端の点検 1：ほかの「このクリーチャーの攻撃中、相手は〜できない」（暴突の虹幻・祝え！冥帝王 ダイジュ・ディダノス・夢の弾丸 ジョリー・ザ・ジョニー）も攻撃中だけの制限に（src/fx/p1.js atkTimeRulesP1）
+    else if (ac.up && ac.c && !sIg(ac)) atkTimeRulesP1(ac.c, s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up && x.c && [x.c, ...(x.c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) /* 中途半端の点検 29：ここは部品の外なので isCreature が使えない */).map((x) => costNum(x.c.k))).forEach((t) => out.push({ w: "opp", t, s: ac.n, u: null, c: "" }));
+    if (!A0.ncast) (s0.tmp || []).filter((t) => t && A0 && t.id === A0.id && (t.kws || []).includes("このクリーチャーの攻撃中、相手は呪文を唱えられない")).slice(0, 1).forEach(() => out.push({ w: "opp", t: "相手は呪文を唱えられない", s: ac.n, u: null, c: "" })); // 全カード点検 fa：ジョジョジョ・マキシマム
+  }
+  return out;
+};
 const restrictionsOf = (s0, bs = null) => { // bs：boardStats（中途半端の点検 1：「このクリーチャーのパワーがN以上なら」を調べる。ないときはこれまでどおり条件つきのまま）
   const out = [];
   [...s0.z.battle, ...castleUps(s0)].forEach((id) => {
@@ -484,14 +499,7 @@ const restrictionsOf = (s0, bs = null) => { // bs：boardStats（中途半端の
       });
   });
   (s0.tmp || []).filter((t) => t.player && !t.wt && !spIgn(t.srcName)).forEach((t) => out.push({ w: t.player, t: t.text.replace(/^[^、]*、/, ""), s: t.srcName, u: t.until, c: "", ...(t.rid ? { i: t.rid } : {}) }));
-  // 担当 常在2：《メガ・タイマン・ドラゴン》「このクリーチャーのアタック中、相手はクリーチャーをバトルゾーンに出せない」：攻撃しているあいだだけの制限
-  if (s0.atk && s0.atk.id != null && s0.cards[s0.atk.id]) {
-    const ac = s0.cards[s0.atk.id];
-    if (ac.up && ac.c && !sIg(ac) && /(?:^|\n)\s*このクリーチャーの(?:アタック|攻撃)中、相手はクリーチャーをバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: "相手はクリーチャーをバトルゾーンに出せない", s: ac.n, u: null, c: "" });
-    // 中途半端の点検 1：ほかの「このクリーチャーの攻撃中、相手は〜できない」（暴突の虹幻・祝え！冥帝王 ダイジュ・ディダノス・夢の弾丸 ジョリー・ザ・ジョニー）も攻撃中だけの制限に（src/fx/p1.js atkTimeRulesP1）
-    else if (ac.up && ac.c && !sIg(ac)) atkTimeRulesP1(ac.c, s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up && x.c && [x.c, ...(x.c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) /* 中途半端の点検 29：ここは部品の外なので isCreature が使えない */).map((x) => costNum(x.c.k))).forEach((t) => out.push({ w: "opp", t, s: ac.n, u: null, c: "" }));
-    (s0.tmp || []).filter((t) => t && s0.atk && t.id === s0.atk.id && (t.kws || []).includes("このクリーチャーの攻撃中、相手は呪文を唱えられない")).slice(0, 1).forEach(() => out.push({ w: "opp", t: "相手は呪文を唱えられない", s: ac.n, u: null, c: "" })); // 全カード点検 fa：ジョジョジョ・マキシマム
-  }
+  atkOut(s0, s0.atk || (s0.atkHold && s0.atkHold.turn === s0.turn ? s0.atkHold : null)).forEach((x) => out.push(x));
   // 518：《「　」の頂天 クリス＝タブラ＝デ》「自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない」：いまの裏向きの枚数で決める
   s0.z.battle.forEach((id) => {
     const x = s0.cards[id];
@@ -9263,7 +9271,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ek = `${live.current.turn}:${vs ? whoseT() : "me"}`;
         oppEntRef.current = { k: ek, n: (oppEntRef.current && oppEntRef.current.k === ek ? oppEntRef.current.n : 0) + en };
       }
-      if (vs && vsTurn === "opp") { const ek = `${live.current.turn}:opp`; if (oppShAddRef.current.k !== ek) oppShAddRef.current = { k: ek, add: false }; if ((mv || []).some((x) => x && x.to === "shield" && x.from !== "shield")) oppShAddRef.current.add = true; } // 421：相手が自身のターンにシールドを加えたか（ハープーン・ランチャー）
+      if (vs && vsTurn === "opp") { const ek = `${live.current.turn}:opp`; if (oppShAddRef.current.k !== ek) oppShAddRef.current = { k: ek, add: false }; if ((a && b && oppZoneN(b, "shield") > oppZoneN(a, "shield") /* Q&A 41270：自分の効果で相手のシールドが増えた時も */) || (mv || []).some((x) => x && x.to === "shield" && x.from !== "shield")) oppShAddRef.current.add = true; } // 421：相手が自身のターンにシールドを加えたか（ハープーン・ランチャー）
       const ln = (mv || []).filter((x) => x && x.from === "battle" && x.to && x.to !== "battle" && (!oppCard(x.n) || isCreature(oppCard(x.n)))).length; // 421：このターン離れた相手のクリーチャーの数（ディアス Z）
       if (ln) { const ek = `${live.current.turn}:${vs ? whoseT() : "me"}`; oppLeftRef.current = { k: ek, n: (oppLeftRef.current.k === ek ? oppLeftRef.current.n : 0) + ln }; }
     }
@@ -9530,7 +9538,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const pwAt = atkPwNow(live.current, id);
     change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
-      s.atk = { id, target, tidx, oid: id, pw0: pwAt }; // pw0：攻撃を始めた時のパワー（侵略・革命チェンジの条件）
+      s.atk = { id, target, tidx, oid: id, pw0: pwAt, ...((s.tmp || []).some((t) => t && t.id === id && (t.kws || []).includes("このクリーチャーの攻撃中、相手は呪文を唱えられない")) ? { ncast: s.cards[id].n } : {}) }; // pw0：攻撃を始めた時のパワー（侵略・革命チェンジの条件）
  // 担当 revswap：oid＝攻撃を始めたクリーチャー
       s.atkN = (s.atkN || 0) + 1;
       s.atkL = [...(s.atkL || []), id];
@@ -9686,6 +9694,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return n >= +m[1];
   };
   const atkEnd = (id) => {
+    if (live.current.atkHold) change("攻撃の終わり", (s) => void (s.atkHold = null));
     // Q&A 40624・44117：攻撃中に一番上だけが離れても、残ったカードは同じクリーチャー（evocarry.js の topNx）
     { const L = live.current, nx = L.topNx || {}; for (let k = 0; k < 9 && !L.z.battle.includes(id) && nx[id] != null; k++) id = nx[id]; }
     {
@@ -10334,9 +10343,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const rkTag = (msg) => (vs && String(vs.room).startsWith("cpu-") ? { ...msg, rk: redoNRef.current } : msg);
   // 464：目玉坊ちゃんズ「次の自分のターンのはじめまで、自分を攻撃するクリーチャーをすべて、攻撃の後、破壊する」
   const eyePendRef = useRef(null);
+  const eyeByRef = useRef(null), eyeTrigRef = useRef(null);
   const eyeKillOn = () => { const e = live.current.eyeKill; return !!e && !(vsTurnRef.current === "me" && live.current.turn !== e.t); };
   const eyeAfter = (msg) => {
-    if (!msg || msg.t !== "atkres" || !eyePendRef.current) return;
+    // Q&A 41316：そのブレイクのS・トリガーで目玉坊ちゃんズが出た時も、いま攻撃しているクリーチャーを攻撃の後に破壊する（まだ予約していなければ、S・トリガーの処理が終わった時に）
+    if (msg && msg.t === "atkres" && !eyePendRef.current && msg.broke) return void (eyeTrigRef.current = eyeByRef.current);
+    if (msg && msg.t === "trigdone") { const b = eyeTrigRef.current; eyeTrigRef.current = null; if (!b || !eyeKillOn()) return; eyePendRef.current = b; } else if (!msg || msg.t !== "atkres" || !eyePendRef.current) return;
     const by = eyePendRef.current;
     eyePendRef.current = null;
     late(() => queueRef.current && queueRef.current([mkEff(null, "目玉坊ちゃんズの効果", [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameEq: by }, tapf: null, cond: `攻撃した《${by}》`, text: `攻撃した《${by}》を、攻撃の後に破壊する` }], "eyekill")]));
@@ -10788,6 +10800,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oppAttackEnd(true);
       showMyTurn();
     } else if (m.t === "atk") {
+      eyeByRef.current = m.target === "player" ? m.by : null;
+      eyeTrigRef.current = null;
       eyePendRef.current = m.target === "player" && eyeKillOn() ? m.by : null; // 464：目玉坊ちゃんズ（ブロックされた時は、まだ破壊しない）
       change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (markAtkdHC(s, m.target), s.oppAtk = { vs: true, by: m.by, ...(m.ubq ? { ubq: 1 } : {}), ...(m.ai != null ? { ai: m.ai } : {}), ...(m.an ? { an: m.an } : {}), target: m.target, tname: m.tname, breaks: m.breaks, nw: !!m.nw, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, pre: !!m.pre /* 担当 breakcast */, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null, loseTo: ["mana", "deckbottom", "tap"].includes(m.loseTo) || /^mill:\d{1,2}$/.test(String(m.loseTo || "")) ? m.loseTo : null /* 担当 常在2・529：アジャリ */, mill: m.mill > 0 && m.mill < 99 ? +m.mill : 0, nobrk: m.nobrk ? 1 : 0, mrs: m.mrs ? 1 : 0, ...(m.bsl ? { bsl: 1 } : {}), ...(m.nbbo ? { nbbo: 1 } : {}) /* 12-26：この3つは送られていたのに、受け取る側で捨てていた（ミラクルスター・ブラック・スレイヤー・アムシオン） */, sto: !!m.sto, nbat: m.nbat ? 1 : 0 /* 525 */, nrd: m.nrd ? 1 : 0 /* 557 */, ...(m.bsm ? { bsm: 1 } : {}), ...(Number.isFinite(+m.bmax) && m.bmax != null ? { bmax: +m.bmax } : {}), ...(Number.isInteger(m.fb) && m.fb >= 0 ? { fb: m.fb } : {}) /* 577 */, ...(m.nstb ? { nstb: 1 } : {}) /* 571：送られていたのに受け取っていなかった（ブロックの制限・S・トリガー禁止） */ }));
       oppAtkTrig();
@@ -11293,7 +11307,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if ((m.zone === "deck" || m.who === "top") && s0.z.battle.some((b) => s0.cards[b].up !== false && /相手の呪文の効果またはクリーチャーの能力によって、カードが自分の山札から離れる時、離れるかわりにとどまる/.test((s0.cards[b].c && s0.cards[b].c.e) || ""))) return flash(`${by}の効果：自分の山札のカードは離れずにとどまります（ドラグ変怪）`, 4000); // 289
     let ids = [];
     if (m.who === "top") ids = (s0.z.deck || []).slice(0, m.n || 1);
-    else if (m.who === "me") ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter(Boolean);
+    else if (m.who === "me") {
+      // 12-26：届く前にこちらの場の並びが変わっていたら（前の効果で1体離れた直後など）、選ばれた名前で探す。番号が場の数をこえていても、何も選ばれなかったことにしない
+      const used = new Set();
+      ids = (m.idx || []).map((i, j) => { const nm = m.names && m.names[j], id = zone[i]; const r = nm && (!s0.cards[id] || s0.cards[id].n !== nm) ? zone.find((y) => s0.cards[y].n === nm && !used.has(y)) : id; used.add(r); return r; }).filter(Boolean);
+    }
     if (m.who === "me" && Array.isArray(m.und)) ids = [...ids, ...qa6UndIds(s0, m.und)]; // 担当 qa6：クリーチャーの下のカード（堕呪 エアヴォ）
     else if (m.who === "all") { ids = pextKeep(s0, zone.filter(fits), m.f); if (m.cl) ids = allUps(s0, ids, (u) => matchFilter(m.f || {}, s0.cards[u].c, "battle") && (!m.nameIn || m.nameIn.includes(s0.cards[u].n)) && (!m.nameNot || !m.nameNot.includes(s0.cards[u].n))); } // 12-25：「カードをすべて」は下のカードも
     else if (m.who === "rand") ids = shuffle(m.zone === "battle" ? zone.filter(fits) : zone.slice()).slice(0, m.n || 1); // 担当 常在2：バトルゾーンは当てはまるもの（クリーチャー）から
@@ -11510,6 +11528,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const pre = target === "player" && opS > 0 && breakerExtras(s0, s0.atk, opS, true);
     change(target === "player" ? (opS > 0 ? `《${c.n}》の攻撃：相手のシールドを${n >= 99 ? "すべて" : `${Math.min(n, opS)}枚`}ブレイク${pre ? "する（ブロックされなければ、ブレイクの前の能力を解決してから）" : ""}${pk ? pickText(pk) : ""}` : `《${c.n}》でとどめの攻撃`) : `《${c.n}》で相手の《${tname}》を攻撃`, (s) => {
       s.atk = null;
+      s.atkHold = atkOut(s0, s0.atk).length ? { ...s0.atk, turn: s.turn } : null;
       if (target === "player" && opS > 0) s.brk = [...(s.brk || []), s0.atk.id]; if (target === "player" && opS > 0) s.brkFC = { id: s0.atk.id, t: s.turn, a: s.atkN || 0 };
       if (target === "player" && opS > 0 && c.c && !sIg(c) && NOBRK_RX.test(String(c.c.e || "").normalize("NFKC"))) for (let k = 0; k < Math.min(n, opS) && s.z.deck.length; k++) place(s, s.z.deck[0], "shield"); // 常在2：回帰の守護者タテフ・エール（ブレイクのかわりに自分の山札からシールド化）
       if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
