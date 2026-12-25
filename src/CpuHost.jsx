@@ -18,7 +18,7 @@ const quietJob = () => {
 
 export default function CpuHost() {
   const { db } = useCards(true);
-  const job = React.useMemo(() => {
+  const first = React.useMemo(() => {
     try {
       const q = quietJob();
       if (q) {
@@ -31,6 +31,13 @@ export default function CpuHost() {
     } catch {
       return null;
     }
+  }, []);
+  // ランダムな環境デッキ（cpuRandom.js）：待合画面で「対戦開始」を押した時に、自分の画面がデッキを入れかえる
+  const [swap, setSwap] = React.useState(null); // { job, n }
+  const job = swap ? swap.job : first;
+  React.useEffect(() => {
+    window.__dmlogCpuSwap = (j) => setSwap((v) => ({ job: j, n: v ? v.n + 1 : 1 }));
+    return () => { delete window.__dmlogCpuSwap; };
   }, []);
   // 「続きから」：いちばん上の画面が用意した、前の対戦の途中の状態（cpuKeep.js の revive）
   const boot = React.useMemo(() => {
@@ -54,5 +61,5 @@ export default function CpuHost() {
   const rows = (job.cards || []).map((x) => ({ n: x.n, q: x.q, c: findCard(db, x.n) })).filter((x) => x.c);
   // 選んだ記録に、似ているデッキの記録も足したもの（なければふつうのCPU）
   const prof = (job.prof && buildCpuProfile(job.prof, job.cards)) || {};
-  return <SoloPlay rows={rows} onZoom={() => {}} vsAuto={job.pass} deckName={job.deckName || "CPU"} cpu={prof} keepBoot={boot} />;
+  return <SoloPlay rows={rows} onZoom={() => {}} vsAuto={job.pass} deckName={job.deckName || "CPU"} cpu={prof} keepBoot={boot} deckVer={swap ? `swap${swap.n}` : ""} />;
 }

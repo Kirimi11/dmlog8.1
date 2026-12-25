@@ -314,3 +314,4 @@
 
 - 12-25（枝 claude/loop-stock。未公開）：証明ずみのループをすぐ回す（「ループ」ボタン）・登録ずみは1周を自動で・途中まで進める・マクロ（めくりしだいの1周）・途中でやめる・ハンデスとシールドのブレイクは1回ずつ。「〜なら、A。そうでなければ、B」のBが飛ぶまちがいなど3つも直した（loop-stock.md、tools/loop-macro-test.mjs）
 - 12-25（枝 claude/loop-stock。未公開）：攻撃から始まるループでも、《奇天烈 シャッフ》《シュトラ》などの効果をためられるように（ハンデスとブレイクは1周ずつのまま）（loop-stock.md）
+- 12-25（枝 claude/cpu-random-deck。未公開）：CPUのデッキに「ランダムな環境デッキ」。対戦開始を押した時に決め、始まるまで名前もカードも出さない。src/cpuRandom.js、tools/cpu-random-test.mjs（cpu-random-deck.md）
