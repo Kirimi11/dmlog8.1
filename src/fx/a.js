@@ -895,7 +895,7 @@ function extra2(s, s0, ctx, head) {
   if (/^このクリーチャーは可能(?:であれ|な)らブロックする。?$|^このクリーチャーは可能であればブロックする。?$/.test(s)) return [{ k: "note", text: "このクリーチャーはブロックできるなら、ブロックする（ブロックの画面で選んでください）" }];
   // ---- 相手のクリーチャーが攻撃する時の「そのクリーチャー」（攻撃している相手のクリーチャー）：相手に頼む ----
   if (!((ctx && ctx.steps) || []).length) {
-    if ((m = s.match(/^そのクリーチャーのパワーが(\d+)以下であれば破壊する。?$/))) return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, tapf: null, to: "grave", f: { pmax: +m[1] }, atkNow: true, cond: `攻撃している相手のクリーチャー（パワー${m[1]}以下）`, text: `攻撃している相手のクリーチャーのパワーが${m[1]}以下なら、破壊する` }]; // 担当 silent：相手に頼まず、攻撃しているクリーチャーを選んで破壊（atkNow）
+    if ((m = s.match(/^そのクリーチャーのパワーが(\d+)以下であれば破壊する。?$/))) return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, tapf: null, to: "grave", f: { pmax: +m[1] }, atkNow: true, thatA: 1, cond: `攻撃している相手のクリーチャー（パワー${m[1]}以下）`, text: `攻撃している相手のクリーチャーのパワーが${m[1]}以下なら、破壊する` }]; // 担当 silent：相手に頼まず、攻撃しているクリーチャーを選んで破壊（atkNow）
     if (/^そのクリーチャーは可能であればこのクリーチャーを攻撃する。?$/.test(s)) return [{ k: "note", text: "（攻撃先はこのクリーチャー：攻撃先を決める時に自動で）" }]; // 常在2：攻撃先の誘導は lureOf（相手の画面で攻撃先を決める時に見る）が処理する（仁義類鬼流目 ブラキオヤイバ）
   }
   // ---- プレイヤーを選ぶ効果の残り（印の文・数えるもの） ----
@@ -939,7 +939,7 @@ function extra2(s, s0, ctx, head) {
   if (/^(?:その後、)?攻撃している(?:相手の|相手)?クリーチャーを破壊する。?$/.test(s)) return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, f: {}, tapf: null, to: "grave", atkNow: true, cond: "攻撃している相手のクリーチャー", text: "攻撃している相手のクリーチャーを破壊する" }];
   // ---- 相手のクリーチャーが攻撃する時、そのクリーチャーとこのクリーチャーを破壊する（文の最初：そのクリーチャー＝攻撃しているクリーチャー） ----
   if (/^そのクリーチャーとこのクリーチャーを破壊する。?$/.test(s) && !((ctx && ctx.steps) || []).length)
-    return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, f: {}, tapf: null, to: "grave", atkNow: true, cond: "攻撃している相手のクリーチャー", text: "攻撃している相手のクリーチャーを破壊する" }, { k: "self", to: "grave", bottom: false, may: false }]; // 担当 silent：atkNow
+    return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, f: {}, tapf: null, to: "grave", atkNow: true, thatA: 1, cond: "攻撃している相手のクリーチャー", text: "攻撃している相手のクリーチャーを破壊する" }, { k: "self", to: "grave", bottom: false, may: false }]; // 担当 silent：atkNow
   // ---- 「バトルゾーンにある他のクリーチャーを1体選ぶ。そのクリーチャーとこのクリーチャーを持ち主の手札に戻す」 ----
   if ((m = s.match(/^そのクリーチャーとこのクリーチャーを(?:持ち主の)?(手札に戻す|破壊する)。?$/))) {
     const ls = lastStep(ctx);

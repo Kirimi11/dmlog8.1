@@ -15,7 +15,7 @@ ok(/相手のカードによる攻撃できない効果を無視/.test(rz.e), "�
 ok(JSON.stringify(atkIgnoreRules(rz)) === JSON.stringify([{ who: "team", opp: true, tgt: true }]), "レッドゾーン：自分のクリーチャー・相手のカードの効果だけ・攻撃されないも無視");
 ok(JSON.stringify(atkIgnoreRules(card("切札電融 リュウセール・カイザー"))) === JSON.stringify([{ who: "team", opp: true, tgt: true }]), "リュウセール・カイザーも同じ");
 ok(JSON.stringify(atkIgnoreRules(card("仮面のマジン・クロスノーム"))) === JSON.stringify([{ who: "self", opp: true, tgt: true }]), "クロスノーム：このクリーチャーだけ");
-ok(JSON.stringify(atkIgnoreRules(card("震空の鎖 メタルモグラ"))) === JSON.stringify([{ who: "team", opp: false, tgt: false }]), "メタルモグラ：自分のものも含めてすべて（攻撃されないは無視しない）");
+ok(JSON.stringify(atkIgnoreRules(card("震空の鎖 メタルモグラ"))) === JSON.stringify([{ who: "team", opp: false, tgt: true }]), "メタルモグラ：自分のものも含めてすべて（攻撃されないクリーチャーにも攻撃できる：Q&A 39079）");
 ok(atkIgnoreRules(card("白騎士の開眼者ウッズ"))[0]?.blk === 1, "ウッズ：「ブロッカー」を持つものだけ");
 ok(atkIgnoreRules(card("音奏 バグバイブス"))[0]?.gr === 3 && atkIgnoreRules(card("音奏 バグバイブス"))[0]?.who === "team", "バグバイブス：GR3体以上・自分のクリーチャー");
 ok(atkIgnoreRules(card("音奏 アサラト"))[0]?.who === "self" && atkIgnoreRules(card("音奏 アサラト"))[0]?.gr === 3, "アサラト：GR3体以上・このクリーチャー");

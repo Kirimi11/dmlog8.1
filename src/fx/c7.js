@@ -608,11 +608,11 @@ export function fxc7Run(x, api) {
       });
       return api.insert(st);
     }
-    case "difown": { // 315：見ているカードから、自分のどのクリーチャーともコストが異なる（選ぶものどうしも異なる）クリーチャー
+    case "difown": { // 315：見ているカードから、自分のどのクリーチャーともコストが異なるクリーチャー（選ぶものどうしは同じコストでもよい。公式Q&A 45924）
       const own = s0.z.battle.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c)).map((id) => costN(s0.cards[id].c));
       const ok = s0.z.look.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c) && !/進化/.test(String(s0.cards[id].c.t || "")) && costN(s0.cards[id].c) <= x.max && !own.includes(costN(s0.cards[id].c)));
       if (!ok.length) return api.flash("出せるクリーチャーがありません", 3000), [];
-      return api.insert([{ k: "pick", from: "look", n: ok.length, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { difCost: true }, only: ok, cond: `コスト${x.max}以下で、自分のどのクリーチャーともコストが異なるクリーチャー` }]);
+      return api.insert([{ k: "pick", from: "look", n: ok.length, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: {}, only: ok, cond: `コスト${x.max}以下で、自分のどのクリーチャーともコストが異なるクリーチャー` }]);
     }
     case "samecost":
     case "samename": { // 312：自分のクリーチャーと同じコスト（名前）のクリーチャーを、その数まで出す
