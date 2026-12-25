@@ -81,7 +81,7 @@ has(/待たずに進める/, "「待たずに進める」ボタン");
 has(/const tw = setInterval\(\(\) => \{[\s\S]{0,200}y\.sq === sqKey && !sqWaiting\(sqKey\)\) \{\s*clearInterval\(tw\);\s*fxNext\(\);/, "返事が先に届いていたら、待つ手順に戻ってきた時にすぐ続きへ（止まらない）");
 has(/if \(!fxOn \|\| !vsPick\) return;\s*setVsPick\(null\)/, "効果が始まったら攻撃する相手を選ぶ画面を閉じる");
 has(/sqTag\(mainTag\(turnTag\(atkAckTag\(msg\)\)\)\)/, "呪文の解決中に送る効果に sq を付ける（自分のターン中に送る効果にも番号）");
-has(/if \(m\.sq\) sqAckWhenCalm\(m\.sq, sqBase\)/, "受けた側は置換まで終わったら sqack");
+has(/if \(m\.sq\) sqAckWhenCalm\(m\.sq, sqBase, !!m\.ef\)/, "受けた側は置換まで終わったら sqack");
 has(/y\.k === "oppwait" && y\.sq === m\.sq\) fxNext\(\)/, "sqack で続きへ");
 has(/const w = sqWrap\(steps, i, \(\) => vsOact\((?:rqG \? \{ \.\.\.x, rq: rqG \} : )?x, f\.name \|\| ""\)\)/, "自動の手順で送る効果も待つ");
 has(/return fxNext\(sqW \? \[sqW\] : \[\]\)/, "選んで送る効果も待つ");

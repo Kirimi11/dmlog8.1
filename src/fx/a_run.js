@@ -558,20 +558,7 @@ function fightOwn(a, b, api, tapAlso) {
     api.bswapOwnFight(a, b);
     return;
   }
-  const s0 = api.s0;
-  const krisO = krisOnP1(s0, api.oppSnap && api.oppSnap.battle, api.oppCard); // 並列 E：クリス＝ゼ＝ブブ
-  const pa = krisO ? krisCostP1(s0.cards[a] && s0.cards[a].c) : powOf(api, s0, a) - qa5BattleMinus(s0, b); // 担当 qa5
-  const pb = krisO ? krisCostP1(s0.cards[b] && s0.cards[b].c) : powOf(api, s0, b) - qa5BattleMinus(s0, a); // 担当 qa5
-  const dead = [pa <= pb ? a : null, pb <= pa ? b : null].filter(Boolean);
-  api.change(`バトル：${nm(s0, a)}（${pa}）と${nm(s0, b)}（${pb}）→ ${dead.length === 2 ? "相打ち" : `${nm(s0, dead[0])}の負け`}`, (s) => {
-    if (tapAlso) [a, b].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true }));
-    dead.forEach((id) => api.place(s, id, "grave"));
-    // 担当 qa6：「このターン」の-N（ジャリ）はバトルのあとも残る
-    [[a, b], [b, a]].forEach(([x, y]) => {
-      const t = dead.includes(x) ? 0 : qa5BattleMinus(s0, y, true);
-      if (t > 0 && s.z.battle.includes(x)) s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(x, t, nm(s0, y), api.oppNow ? "mystart" : "turn")];
-    });
-  });
+  api.ownBattle(a, b, tapAlso); // 12-25：勝った時・負けた時・スレイヤーも働く（SoloPlay の ownBattle）
 }
 
 export function fxaPick(x, ids, api) {
@@ -605,13 +592,7 @@ export function fxaOact(x, fx, ids, api) {
       api.bswapOppPair(ids[0], ids[1], by);
       return true;
     } // 担当 abyssbattle
-    const [o1, o2] = [snap.battle[ids[0]], snap.battle[ids[1]]];
-    const krisN = krisOnP1(s0, snap.battle, api.oppCard); // 並列 E：クリス＝ゼ＝ブブ（コストで比べる）
-    const [p1, p2] = krisN ? [o1, o2].map((o) => krisCostP1(o && o.n && api.oppCard ? api.oppCard(o.n) : null)) : [oppPow(api, o1), oppPow(api, o2)];
-    const lose = [p1 <= p2 ? ids[0] : null, p2 <= p1 ? ids[1] : null].filter((v) => v != null);
-    api.change(`バトル：相手の《${(o1 && o1.n) || "クリーチャー"}》（${p1}）と《${(o2 && o2.n) || "クリーチャー"}》（${p2}）`, () => {});
-    if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 2));
-    if (lose.length) api.vsOact({ ...x, to: "grave", text: "バトルに負けたクリーチャーを破壊" }, by, lose);
+    api.oppPairBattle(ids[0], ids[1], by, x); // 12-25
     return true;
   }
   // 選んだ（出した）自分のクリーチャーと
@@ -623,20 +604,8 @@ export function fxaOact(x, fx, ids, api) {
     api.bswapFight(me, ids[0], by);
     return true;
   } // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど）
-  const o = snap.battle[ids[0]];
-  const krisM = krisOnP1(s0, snap.battle, api.oppCard); // 並列 E：クリス＝ゼ＝ブブ
-  const op = krisM ? krisCostP1(o && o.n && api.oppCard ? api.oppCard(o.n) : null) : oppPow(api, o) - qa5BattleMinus(s0, me); // 担当 qa5
-  const mp = krisM ? krisCostP1(s0.cards[me] && s0.cards[me].c) : powOf(api, s0, me) - qa5CardMinus(o && o.n && api.oppCard ? api.oppCard(o.n) : null) - qa6OppTeamMinus(snap, api.oppCard, ids[0]); // 担当 qa5／担当 qa6：相手の場のローズ・キャッスルなど
-  const oppLose = mp >= op;
-  const meLose = op >= mp;
-  api.change(`バトル：${nm(s0, me)}（${mp}）と相手の《${(o && o.n) || "クリーチャー"}》（${op}）${oppLose && meLose ? "→ 相打ち" : oppLose ? "→ 勝ち" : "→ 負け"}`, (s) => {
-    if (x.tapAlso) s.cards[me] = { ...s.cards[me], tap: true };
-    if (meLose) api.place(s, me, "grave");
-  });
-  if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 1));
-  if (oppLose) api.vsOact({ ...x, to: "grave", text: `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` }, by, ids.slice(0, 1));
-  if (api.setFight) api.setFight({ me, oppLose, meLose, oppCost: o && o.n && api.oppCard && api.oppCard(o.n) ? api.oppCard(o.n).k : null }); // 続き7：「相手のクリーチャーがそのバトルに負けたら」（ジョラゴン・ビッグ100）
-  if (api.qa6AfterFight) api.qa6AfterFight(me, meLose, oppLose, o && o.n && api.oppCard ? api.oppCard(o.n) : null, ids[0], by); // 担当 qa6
+  const o = snap.battle[ids[0]], r = api.effBattle(me, ids[0], by, x); // 12-25：効果によるバトル（SoloPlay の effBattle）
+  if (r && api.setFight) api.setFight({ me: r.me, oppLose: r.oppLose, meLose: r.meLose, oppCost: o && o.n && api.oppCard && api.oppCard(o.n) ? api.oppCard(o.n).k : null }); // 続き7：「相手のクリーチャーがそのバトルに負けたら」（ジョラゴン・ビッグ100）
   return true;
 }
 

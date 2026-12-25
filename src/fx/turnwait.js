@@ -67,6 +67,8 @@ export function sqBusy(cur, pend, base) {
   if (cur && (cur.wait || []).some(sqHit)) return true;
   return (pend || []).some(sqHit);
 }
+// 効果によるバトルの返事：この依頼のあとに待機に入った効果（バトルの結果の誘発）が全部終わるまで。「バトルの後」（ab）と「攻撃の終わりに」は、相手も待っているので数えない
+export const batBusy = (cur, pend, base) => !!base && [...(cur ? [cur, ...(cur.wait || [])] : []), ...(pend || [])].some((e) => e && e.key != null && !base.has(e.key) && !e.ab && e.kind !== "atkend" && !(e.steps && !e.steps.length));
 export const sqKeys = (cur, pend) => new Set([...(cur ? [cur, ...(cur.wait || [])] : []), ...(pend || [])].map((e) => e && e.key));
 // 送った効果のあとに、まだこの効果の続き（「このカードを出す」など）があるか
 const SQ_TAIL_SKIP = new Set(["finish", "castend", "oppwait", "note"]);
