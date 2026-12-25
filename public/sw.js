@@ -1,8 +1,8 @@
-// 担当 imgfast：カード画像（/cardimg/・/prodimg/）だけを端末に保存して、2回目からは通信せずに出す。
+// 担当 imgfast：カード画像（/cardimg/・/prodimg/・/matimg/）だけを端末に保存して、2回目からは通信せずに出す。
 // ほかの通信（アプリ本体・データ・API）には手を出さない（いつもどおりネットから読む）。
 const CACHE = "dm-card-img-v1";
 const MAX = 4000; // 保存しておく画像の数の上限（古い順に消す。1枚 数十KB）
-const IMG = /^\/(cardimg|prodimg)\/[^?]+\.jpg$/;
+const IMG = /^\/(cardimg|prodimg|matimg)\/[^?]+\.jpg$/;
 const inflight = new Map();
 let puts = 0;
 
