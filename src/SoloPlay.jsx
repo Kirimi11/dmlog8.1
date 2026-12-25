@@ -20111,7 +20111,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return m;
   }, [duel, st, vs, vsTurn, oppSnap && oppSnap.battle]); // eslint-disable-line react-hooks/exhaustive-deps
   const costChips = (why, dark) => <span data-costwhy={why.length} style={{ display: "inline-flex", flexWrap: "wrap", gap: 5, verticalAlign: "middle" }}>{whyText(why).map((t, i) => <span key={i} style={{ padding: "1px 8px", borderRadius: 9, fontSize: 11.5, fontWeight: 700, lineHeight: "19px", border: `1px solid ${why[i].d > 0 ? "#e08a7d" : "#4fae72"}`, background: why[i].d > 0 ? "rgba(150,40,30,.35)" : "rgba(28,120,62,.4)", color: dark ? "#fff" : P.text }}>{t}</span>)}</span>;
-  const costArrow = (x, size = 20) => <span style={{ whiteSpace: "nowrap" }}><s style={{ opacity: 0.65, fontWeight: 400 }}>{x.base}</s> → <b data-costnow={x.cost} style={{ fontSize: size, lineHeight: 1, color: x.cost < x.base ? "#6fe39a" : "#ff9d8a" }}>{x.cost}</b></span>;
+  const costArrow = (x, size = 20) => <span style={{ whiteSpace: "nowrap" }}><s style={{ opacity: 0.65, fontWeight: 400 }}>{x.base}</s> → <b data-costnow={x.cost} style={{ fontSize: size, lineHeight: 1, color: x.cost < x.base ? "#6fe39a" : "#ff9d8a" }}>{x.cost}</b>{x.why && x.cost > x.base + x.why.reduce((n, y) => n + y.d, 0) && <span style={{ fontSize: 10.5, fontWeight: 400, opacity: 0.8 }}>（これより軽くならない）</span>}</span>;
   // カードに出す常在効果の表示：パワー・ブレイク数・与えられたキーワード・効果を出している側の枠
   const bstats = boardStats(st);
   const statFor = (id) => {
@@ -25324,7 +25324,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const payTap = (m) => setPay({ ...pay, chosen: pay.chosen.includes(m) ? pay.chosen.filter((x) => x !== m) : [...pay.chosen, m] });
           const payNg = [short > 0 ? `マナがあと${short}枚足りません` : "", need.length > 0 ? `${need.join("・")}のカードが入っていません` : ""].filter(Boolean).join("　");
           const payOn = { ...pay.on }, payWhy = [...whyOf(reds, payOn), ...(pay.manual ? [{ n: "手で軽減", d: -pay.manual, k: 1 }] : [])]; // 何で増減したか
-          const payCost = <>コスト {red ? costArrow({ base, cost }) : cost}{crys ? `（水晶ソウル${crys}：裏向きのマナは${crys}）` : ""}{payWhy.length > 0 && <span style={{ marginLeft: 8 }}>{costChips(payWhy, duel && !pay.noMana)}</span>}</>;
+          const payCost = <>コスト {red ? costArrow({ base, cost, why: payWhy }) : cost}{crys ? `（水晶ソウル${crys}：裏向きのマナは${crys}）` : ""}{payWhy.length > 0 && <span style={{ marginLeft: 8 }}>{costChips(payWhy, duel && !pay.noMana)}</span>}</>;
           const payTurn = turnLines(pay.id, null, (n) => n.why !== "red"); // 軽減の分は、下の軽減の一覧に出ている
           const redPick = reds.filter((r) => r.type === "toggle" && (!redForced(r) || !r.red)); // 選べる軽減だけ並べる。必ず効く分は、コストの横に「何で・いくつ」で出す
           const payReds = (redPick.length > 0 || act) && (

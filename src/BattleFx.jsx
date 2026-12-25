@@ -8,7 +8,7 @@ import KwText from "./KwText.jsx";
 
 // 攻撃する側が、ブレイクするシールドを選ぶ画面。list：shieldView.js の形、pick：選んだ番号（選んだ順）、n：ブレイクする数、opts：使うブレイカー能力
 export function ShieldPick({ list, pick, n, title, sub, opts, tall, vp, back, exCol, onTog, btns, style }) {
-  const w = showW(list.length, vp.w - 40, vp.h - (tall ? 330 : 190), tall ? 118 : 128, 46);
+  const w = showW(list.length, vp.w - 40, vp.h - (tall ? (vp.h < 620 ? 250 : 330) : 190), tall ? 118 : 128, 46);
   return (
     <div data-shpickview={list.length} style={{ position: "fixed", inset: 0, zIndex: 44, display: "flex", flexDirection: "column", gap: 8, boxSizing: "border-box", background: "rgba(6,9,20,.97)", color: "#fff", ...style }}>
       <div style={{ flexShrink: 0, textAlign: "center", padding: "4px 10px 0" }}>
