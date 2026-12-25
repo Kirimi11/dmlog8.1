@@ -298,7 +298,7 @@ export function toSaved(c, z, now = Date.now()) {
   const acts = (c.acts || []).map((m) => ({ ...m }));
   const base = { z, gain: gain.map(({ key, n }) => ({ key, n })), oppD: c.oppD || 0, nActs: acts.length || c.nActs || 0 };
   // id：同じ始めの盤面・同じストックなら同じループ（一人回しと対戦で相手への効果の数え方がちがっても1つ）
-  return { id: "lp" + hash(zoneSig(z) + JSON.stringify(base.gain)), name: loopName(c.labels), k: c.k || (c.labels || []).length, labels: (c.labels || []).slice(0, SAVE_LABELS), z, gain, oppD: c.oppD || 0, oppE: c.oppE || 0, acts, nActs: base.nActs, at: now };
+  return { id: "lp" + hash(zoneSig(z) + JSON.stringify(base.gain)), name: loopName(c.labels), k: c.k || (c.labels || []).length, labels: (c.labels || []).slice(0, SAVE_LABELS), z, gain, oppD: c.oppD || 0, oppE: c.oppE || 0, acts, nActs: base.nActs, at: now, ...(c.ops && c.parts && !c.diff ? { ops: c.ops, parts: c.parts, inFx: c.inFx || [], oppB: c.oppB || [], atk: !!c.atk, ...(c.tgt ? { tgt: true } : {}), ...(c.brk ? { brk: true } : {}) } : {}) }; // 12-25：ops＝1周の手順（loopMacro.js）。次の対戦で、1周を自動で進めて証明できる
 }
 function hash(s) {
   let h = 5381;

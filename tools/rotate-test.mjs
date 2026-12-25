@@ -9,7 +9,7 @@ ok(rotOf(null, true, 0) === 0 && rotOf("tate", true, 0) === 0 && rotOf("yoko", f
 ok(rotOf("yoko", true, 0) === 1 && rotOf("tate", false, 90) === -1 && rotOf("tate", false, 270) === 1 && rotOf("tate", false, -90) === 1, "端末と違う向きを選んだ時だけ回す（持ち方に合わせる）");
 ok([1, -1].every((r) => new Set(Object.values(SIDES[r])).size === 4) && SIDES[1].left === "top" && SIDES[-1].top === "left", "カメラをよける余白は、4辺とも別の辺に読みかえる");
 // 回した中で、端末の座標・大きさ・余白をそのまま使っていないか（使うと位置がずれる）
-for (const f of ["SoloPlay", "FieldPop", "ZoneView", "BreakView", "ShieldView", "DuelBoard", "MarkGuide"]) {
+for (const f of ["SoloPlay", "FieldPop", "ZoneView", "BreakView", "ShieldView", "DuelBoard", "MarkGuide", "LoopMacroUI", "LoopStockUI"]) {
   const p = new URL(`../src/${f}.jsx`, import.meta.url); if (!fs.existsSync(p)) continue;
   const L = fs.readFileSync(p, "utf8").split("\n").map((x, i) => [i + 1, x]);
   const bad = L.filter(([, x]) => /window\.inner(Width|Height)|document\.elementFromPoint/.test(x) || (/client[XY]/.test(x) && !/u\.clientX - e\.clientX/.test(x)) || (/getBoundingClientRect/.test(x) && !/rectIn\(/.test(x)) || /(?<!, )env\(safe-area/.test(x));
