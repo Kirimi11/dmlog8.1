@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 出る代わりに別のゾーンへ行くカード・同時に誘発した効果の順番（12-25・枝 claude/entry-replace-2・未公開）
+- 《単騎連射 マグナム》などで出なかったクリーチャーは、S・トリガー・スーパーS・ニンジャ・超次元・GR・革命0・Jチェンジ・無月の門・手札／マナ進化・オーラでも「出た時」などを使えない（useTrigger が noEnterRef を見ていなかった。cipOff）。テスト entry-replace
+- 同時に誘発した効果は、全部そろってから順番を選ぶ（後から待機に入る物は setTimeout でなく late() で入れる。ターン側が先）。テスト same-time。レポート entry-replacement-2.md
+
 ## 毎週のサンプルリストをデッキ機能の全員に（12-25・枝 claude/samples-all・release-1225b で本番）
 - サンプル（tierSamples.js）の取り込みと「サンプルリスト」のタブを labOn → deckOn に。Gemini・提案・図鑑への自動追加は実験機能だけのまま（noLearn の印）。図鑑で自分のリスト（deckListId）を付けたデッキは上書きしない。テスト samples-all。画面・ビルドは公開前に。レポート samples-all.md
 

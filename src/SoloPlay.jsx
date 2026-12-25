@@ -2713,7 +2713,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       h2Only = Object.keys(n.z).every((k) => (prev.z[k] || []).length === n.z[k].length && n.z[k].every((v, j) => v === prev.z[k][j]));
       if (!h2Only) label += hh.some((x) => x.k === "last") ? "（円舞の使徒ラストルの能力を使うか選ぶまで、手札は捨てない）" : `（${hh.map((x) => `《${n.cards[x.id].n}》`).join("・")}は墓地に置くかわりの能力を使うか選ぶ）`;
       h2HoldRef.current.push(hh);
-      setTimeout(() => h2HoldFlushRef.current && h2HoldFlushRef.current(), 0);
+      late(() => h2HoldFlushRef.current && h2HoldFlushRef.current());
     }
     if (n.a16Q) { const q = n.a16Q; delete n.a16Q; late(() => queueRef.current && queueRef.current(q.filter((x) => live.current.z.battle.includes(x.w)).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "a16draw")))); } // 担当 a16
     if (n.a15Q) { const q = n.a15Q; delete n.a15Q; late(() => queueRef.current && queueRef.current(q.filter((x) => live.current.cards[x.w]).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "s4repl")))); } // 担当 a15：置換のあとの続きの手順
@@ -2813,7 +2813,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (hs.length) late(() => queue(hs.filter((h) => live.current.z.hand.includes(h)).map((h) => mkEff(h, live.current.cards[h].n, [{ k: "rev0", src: h, may: true, spell: true, name: live.current.cards[h].n, text: "コスト6以上のクリーチャーが召喚によって出たので、この呪文を手札からコストを支払わずに唱えてもよい", label: "楽楽楽" }], "onien"))));
       }
       justSumRef.current = new Set();
-      if (cmds.length && n.z.battle.some((id) => (n.cards[id].seal || []).length)) setTimeout(() => unsealFor(cmds, sumIds), 0);
+      if (cmds.length && n.z.battle.some((id) => (n.cards[id].seal || []).length)) late(() => unsealFor(cmds, sumIds));
     }
     // 禁断解放・禁断爆発（仮）：禁断の鼓動・最終禁断フィールドの封印がすべてなくなったら、クリーチャー側に裏返す
     n.z.battle
@@ -2894,7 +2894,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     jingiCheck(prev, n);
     hyperCheck(prev, n);
     enterCheck(prev, n);
-    if (evoPendRef.current.length) setTimeout(() => evoPendFlush(), 0); // 担当 drache2：シンカパワーは同じ操作で誘発した「出た時」と一緒に待機へ
+    if (evoPendRef.current.length) late(() => evoPendFlush()); // 担当 drache2：シンカパワーは同じ操作で誘発した「出た時」と一緒に待機へ
     untapCheck(prev, n);
     manaPutCheckH(prev, n); // 並列 H：殿堂王来空間
     tapUntapCheck(prev, n);
@@ -8416,8 +8416,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 攻撃してブロックされなかった時（一人回しの相手はブロックしない）
     if (here && opt.auto) startFx(id, "unblk");
     if (here) s5AtkFx("unblk", { id }); // 担当 s5：「自分の〜が攻撃してブロックされなかった時」
-    if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => eqBrkQ(id), 0); // 中途半端の点検 29：クロスしたクリーチャーがブレイクした時
-    if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）。担当 常在2：ブレイクしない（0枚）時は誘発しない
+    if (here && s0.opp > 0 && n > 0 && opt.auto) late(() => eqBrkQ(id)); // 中途半端の点検 29：クロスしたクリーチャーがブレイクした時
+    if (here && s0.opp > 0 && n > 0 && opt.auto) late(() => startFx(id, "brk")); // シールドをブレイクした時（担当 c）。担当 常在2：ブレイクしない（0枚）時は誘発しない
     if (here && s0.opp > 0 && n > 0 && opt.auto) late(() => live.current.z.battle.includes(id) && queue(tmpTrigEffs(live.current, id, /^このクリーチャーがシールドをブレイクした時、(.+)$/, "brk"))); // 続き7：効果で得た「ブレイクした時」（減れば増える）
     if (s0.opp > 0 && n > 0 && opt.auto) late(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))));
     if (s0.opp > 0 && n > 0 && opt.auto) late(() => queue(twA4(live.current, "break", id, vs ? vsTurnRef.current === "opp" : null).map((d) => mkEff(d.src, d.name, d.steps, "allybrk", { id })))); // 常在2：「このターン、自分のクリーチャーがシールドをブレイクした時」（ミラクル・サーチャー） // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
@@ -9529,7 +9529,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         // バトルに勝った時（バラギアラ-MAX など）
         if (m.myDies && (!m.atkDies || m.atkSl) && wid && live.current.z.battle.includes(wid)) (bwinDiffRef.current = { t: live.current.turn, id: wid, d: m.bd != null ? m.bd : null, lc: costOf((oppCard(m.mine) || {})), ln: m.mine || null /* 続き14：負けたクリーチャーの名前 */ }), bwinFx(wid); // 担当 frev：スレイヤーで破壊されても、バトルには勝っている
-        if (wid) setTimeout(() => s1BattleFx(wid), 0); // 担当 s1：バトルする時
+        if (wid) late(() => s1BattleFx(wid)); // 担当 s1：バトルする時
         if (m.atkDies && !m.myDies && !m.atkSl && m.mine) vespD(m.mine); // 並列 D：相手のクリーチャーがバトルに勝った（有毒目ヴェスプトックス）
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
@@ -10531,7 +10531,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (atkLoss && !myLoss) setTimeout(() => live.current.z.battle.includes(myId) && ((bwinDiffRef.current = { t: live.current.turn, id: myId, d: Number.isFinite(mpX - apX) ? mpX - apX : mpX > apX ? 1e9 : null, lc: costOf(atkCard || {}), ln: (atkCard && atkCard.n) || null /* 続き14 */, blk: a.blocked === myId /* 並列 F：ブロックして勝った */ }), bwinFx(myId)), 0); // 担当 frev：スレイヤーで破壊されても、バトルに勝っている
     if (opt.auto && myLoss && !atkLoss) startFx(myId, "blose");
     if (myLoss && !atkLoss && !atkDies) vespD(a.by); // 並列 D：相手のクリーチャーがバトルに勝った（有毒目ヴェスプトックス）
-    setTimeout(() => s1BattleFx(myId, a.blocked === myId ? "blk" : "atkd"), 0); // 担当 s1：バトルする時
+    late(() => s1BattleFx(myId, a.blocked === myId ? "blk" : "atkd")); // 担当 s1：バトルする時
     if (a.blocked === myId && !myDies && /このクリーチャーが攻撃またはブロックした後、その攻撃の後でこのクリーチャーを破壊する/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))) setTimeout(() => live.current.z.battle.includes(myId) && runStep({ k: "self", to: "grave", src: myId, text: "ブロックの後、このクリーチャーを破壊する" }), 50); // 常在2：凶鬼82号 ツリドン
     if (a.blocked === myId && !myDies && aurasOn(s0, myId).some((g) => s0.cards[g] && s0.cards[g].c && /(?:^|\n)\s*これを付けたクリーチャーがブロックした時、そのブロックの後で、そのクリーチャーを破壊する/.test(String(s0.cards[g].c.e || "").normalize("NFKC")))) setTimeout(() => live.current.z.battle.includes(myId) && runStep({ k: "self", to: "grave", src: myId, text: "ブロックの後、このクリーチャーを破壊する（零星シェダス）" }), 50); // 並列 F：オーラ《零星シェダス》
     const atkTo0 = atkDies && atkLoss && !sIg(s0.cards[myId]) ? battleLoseTo(s0.cards[myId].c) : null; // 担当 常在2：はさ目姉など（負けた相手のクリーチャーの行き先）
@@ -12833,7 +12833,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // バトルゾーンに出たクリーチャーは「出た時」を使う（担当 a 12回目：天上天下双極∞ のツインパクトなど）
       if (dest.to === "battle") {
         const ins = here.filter((id) => live.current.z.battle.includes(id));
-        if (ins.length) setTimeout(() => cipFor(ins, "grave", "battle"), 0);
+        if (ins.length) late(() => cipFor(ins, "grave", "battle"));
       }
     };
     if (x.target === "now") return moveNow([x.src], true), steps; // 唱えている呪文をすぐ動かす（レイド・エントリー：山札に加えてシャッフルしてからメクレイド。Q&A 2023.4.14）
@@ -13522,7 +13522,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           s.cards[x.src] = { ...s.cards[x.src], n: up.n, c: topFaceFC(up), bt: s.turn, sumT: s.turn, btAt: Date.now(), entK: s.entN, flipFrom: null };
           s.entT = [...(s.entT || []), x.src];
         });
-        setTimeout(() => enterCheck({ ...before, z: { ...before.z, battle: before.z.battle.filter((b) => b !== x.src) } }, live.current), 0);
+        late(() => enterCheck({ ...before, z: { ...before.z, battle: before.z.battle.filter((b) => b !== x.src) } }, live.current));
         return [effFor(x.src, "creature")].filter(Boolean);
       }
       case "awlink": {
