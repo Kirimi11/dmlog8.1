@@ -26,7 +26,7 @@ const tier = JSON.parse(fs.readFileSync("public/tier-lists.json", "utf8"));
 const v = attachLoops({ week: tier.week, decks: tier.decks.map((d) => ({ ...d, cards: d.cards })) }, (ns) => recipeLoop(g, ns) || g.loopFor(ns, g.knownLoops(undefined, {}, [])), 7);
 const by = (k) => v.decks.find((d) => d.key === k);
 const s = by("sousei-loop");
-ok(s && s.loop.length === 6 && s.loopSteps.length >= 5 && s.loopKind === "infinite" && /ユーザーの証明/.test(s.loopSrc) && s.loopCpu === undefined, `創世竜ループのサンプルに手順つきで付く（${s && s.loopSrc}）`);
+ok(s && s.loop.length === 6 && s.loopSteps.length >= 5 && s.loopKind === "infinite" && /確かめた手順/.test(s.loopSrc) && s.loopCpu === undefined, `創世竜ループのサンプルに手順つきで付く（${s && s.loopSrc}）`);
 const j = by("jokers");
 ok(j && j.loopKind === "bigturn" && j.loopCpu === false && j.loopSteps.length, "ジョーカーズのサンプルには「大きいターン」として付く（CPU には入れない）");
 ok(!by("redzone").loop && !by("demonio").loop, "ループのないデッキには付かない");

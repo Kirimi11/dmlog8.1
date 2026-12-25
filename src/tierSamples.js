@@ -1,4 +1,6 @@
-// 今週の Tier1〜2 のサンプルデッキ（実験機能を開いた端末だけ）
+// 今週の Tier1〜2 のサンプルデッキ（デッキ機能を開いた端末ぜんぶ。2026-12-25〜。前は実験機能の端末だけ）
+// みんな同じ public/tier-lists.json を読むだけ。Gemini で回し方を学ぶのと、改善の提案・相手デッキ図鑑へ入れるのは、今までどおり実験機能の端末だけ
+import { labOn } from "./cpuLock.js";
 // public/tier-lists.json（週に1回 GitHub Actions の tools/tierlists/update.py が DUEL HUB の CS 結果から作る）を読み、
 // 端末の localStorage「dmlog_tier_samples」に置く。自分のデッキ（deck_lists）とは別に置き、自分のデッキは変えない。
 // - 同じデッキタイプ（key）は同じ id「tier_<key>」のまま中身だけ新しくする（置きかえ）。Tier1〜2 から外れたタイプは消す。
@@ -101,7 +103,7 @@ export function attachLoops(value, loopOf, now = Date.now()) {
   return { ...value, decks, loopAt: now, loopV: LOOP_V };
 }
 // 担当 looprec：サンプルに付ける「手順のわかったループ」（loopRecipes.js。見せるだけのものも含む）→ attachLoops の loopOf の形
-const SURE = { proof: "ユーザーの証明", wiki: "解説ページの手順", card: "カードの文から", parts: "部品だけ・手順は未確認" };
+const SURE = { proof: "確かめた手順", wiki: "解説ページの手順", card: "カードの文から", parts: "部品だけ・手順は未確認" };
 export function recipeLoop(g, names) {
   const r = g && g.recipeFor ? g.recipeFor(names) : null;
   return r ? { loop: r.loop, src: `ループの手順（${SURE[r.sure] || r.sure}）`, steps: r.steps, fin: r.fin, kind: r.kind, cpu: r.cpu } : null;
@@ -109,7 +111,9 @@ export function recipeLoop(g, names) {
 // ループを学んでサンプルに保存する：①TopTier のまとめ・学んだ要約から付ける ②まだ回し方を学んでいないサンプルは解説記事から学ぶ
 // （Gemini。無料枠を残す決まりは cpuGuide.js の learnGuide のとおり）→ もう一度付ける。ループのあるサンプルがあれば、
 // 「リストがちがってもループを狙う」を改善の提案に出す（入れるかは持ち主が決める）
-export async function learnTierLoops({ learn = true } = {}) {
+// learn=false（デッキ機能だけの端末）：Gemini には聞かず、提案も出さない。手元のデータ（loopRecipes.js など）で分かるループだけ付け、
+// noLearn の印を残す（あとで実験機能を開いたら importTier が学び直す）
+export async function learnTierLoops({ learn = labOn() } = {}) {
   let g;
   try {
     g = await import("./cpuGuide.js");
@@ -117,7 +121,10 @@ export async function learnTierLoops({ learn = true } = {}) {
     return 0;
   }
   const own = (names) => recipeLoop(g, names) || g.loopFor(names, g.knownLoops(undefined, undefined, []));
-  let v = attachLoops(loadTier(), own);
+  const { noLearn, ...cur } = loadTier();
+  void noLearn;
+  let v = attachLoops(cur, own);
+  if (!learn) v.noLearn = true;
   saveTier(v);
   if (learn) {
     for (const d of v.decks) {
@@ -132,7 +139,7 @@ export async function learnTierLoops({ learn = true } = {}) {
     saveTier(v);
   }
   const n = v.decks.filter((d) => d.loop).length;
-  if (n) {
+  if (n && learn) {
     try {
       const { propose } = await import("./cpuPropose.js");
       propose({ ...g.LOOP_PROPOSAL, ev: v.decks.filter((d) => d.loop).map((d) => `${d.archetype}：${d.loop.map((x) => x.split("／")[0]).join("→")}`).join("／") });
@@ -158,7 +165,8 @@ export async function importTier({ force = false, fetchFn = typeof fetch === "fu
   const prev = loadTier();
   if (!force && data && data.week && prev.week && data.week <= prev.week) {
     // ループをまだ付けていないサンプル（前の版で取り込んだもの）は付ける
-    if (!prev.loopAt || prev.loopV !== LOOP_V) learnTierLoops().catch(() => {});
+    // デッキ機能だけの時に取り込んだもの（noLearn）は、実験機能を開いたら学ぶ
+    if (!prev.loopAt || prev.loopV !== LOOP_V || (prev.noLearn && labOn())) learnTierLoops().catch(() => {});
     return { ok: true, changed: false, count: prev.decks.length, week: prev.week };
   }
   const r = buildTier(data, prev);
@@ -217,10 +225,12 @@ export function syncTierProfiles(profiles, tier, newId = () => `dp_${Date.now()}
       return;
     }
     const p = out[i];
-    if (p.tierKey === d.id && !p.tierOut && sameCards(p.cards, d.cards)) return;
+    // 自分のデッキリストを付けた図鑑のデッキ（deckListId）は、カードを置きかえない（印だけ合わせる）
+    const own = !!p.deckListId;
+    if (p.tierKey === d.id && !p.tierOut && (own || sameCards(p.cards, d.cards))) return;
     const { tierOut, ...rest } = p;
     void tierOut;
-    out[i] = { ...rest, cards: cardsOf(d), tierKey: d.id, tierWeek: d.week || (tier && tier.week) || "" };
+    out[i] = { ...rest, cards: own ? p.cards : cardsOf(d), tierKey: d.id, tierWeek: d.week || (tier && tier.week) || "" };
     updated++;
   });
   out.forEach((p, i) => {

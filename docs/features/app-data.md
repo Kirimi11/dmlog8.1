@@ -32,7 +32,7 @@
   使用率OCRと共通・無料枠の回数も共通）→ なければサーバーの api/scan.js（Anthropic。使えるときだけ）の順。
   キーなし・無料枠切れ（429・回数の目安に達した）・通信エラーは絵柄照合の結果のまま理由を出し（FALLBACK）、「Gemini APIキーを登録する」は dmlog-open-gemini-key で設定のキー欄を開く。
   テストは scratchpad の Playwright（Gemini をモック）。
-- 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ。src/tierSamples.js）：毎週月曜 4:41（日本時間）に GitHub Actions（.github/workflows/update-tierlists.yml）が tools/tierlists/update.py で DUEL HUB の「CS 結果」（オリジナル・直近2週の入賞率。
+- 今週の Tier1〜2 のサンプル（デッキ機能を開いた端末ぜんぶ＝12-25〜。Gemini で回し方を学ぶ・改善の提案・図鑑へ入れるのは実験機能の端末だけ。src/tierSamples.js）：毎週月曜 4:41（日本時間）に GitHub Actions（.github/workflows/update-tierlists.yml）が tools/tierlists/update.py で DUEL HUB の「CS 結果」（オリジナル・直近2週の入賞率。
   Tier1＝10%以上・Tier2＝4%以上・入賞3件以上）から各タイプの順位の高い40枚のリストを取り、カード名を cards.json の名前にそろえて public/tier-lists.json に書く（中身が同じなら書きかえない）。
   アプリは起動時に週が新しければ localStorage dmlog_tier_samples に取り込み（同じタイプは id tier_<key> のまま置きかえ・外れたタイプは消す。
   自分のデッキ deck_lists は変えない。書き出しには入れない＝取り直せる）、「今週のTier1〜2のサンプルを○件取り込みました」。
