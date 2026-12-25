@@ -89,7 +89,7 @@ import { oppAckBusy, atkGate, ATK_ACK_MAX, forceMs } from "./fx/atkorder.js";
 import { brkRemain, brkSolo } from "./fx/breakcast.js"; // 担当 breakcast
 import { castDests, castDestLabel } from "./fx/castdest.js"; // 12-25：唱え終わった呪文の行き先
 import { cipStart, nioCpuPick } from "./fx/cipstart.js"; // 12-25：「このクリーチャーが出た時」で始まる能力を持つか
-import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, ACK_T, sqBusy, batBusy, sqKeys, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
+import { TPQ_KINDS, tpWatch, turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, ACK_T, sqBusy, batBusy, sqKeys, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
 import { deckOn } from "./cpuLock.js";
 import { setSource, openReport } from "./report/source.js"; // 不具合の報告（docs/features/reports.md）
@@ -2163,6 +2163,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const t = setTimeout(() => setDoing(doNow), 900);
     return () => clearTimeout(t);
   }, [doNow, doing]);
+  const tpTagRef = useRef(null);
   // 自分の見えている盤面を相手に送る（変わったら0.5秒後に）
   useEffect(() => {
     if (!vs) return;
@@ -2171,6 +2172,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     r.timer = setTimeout(() => {
       const snap = vsSnapOf(st, hist, deckName, { ds: doing, ot: !!vs && vsTurnRef.current === "opp", rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), pa: atkUps(st), bm: batUps(st), bq: batLRef.current, rf: fxRecv, oi: openInfo(st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !sIg(st.cards[b])).map((b) => st.cards[b].c), ((oppSnap && oppSnap.battle) || []).map((b) => (b && b.n && cardDb ? findCard(cardDb, b.n) : null))), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
       if (matMt) snap.mt = matMt;
+      if (tpTagRef.current) snap.tq = tpTagRef.current; // Q&A 47356
       if (keep.on) (keep.pw || (keep.pw = new WeakMap())).set(st, snap.battle); // リプレイ：その盤面のパワー
       const key = JSON.stringify(snap);
       if (key === r.last) return;
@@ -2968,6 +2970,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (t != null) {
           n.cards[id] = { ...n.cards[id], cross: t };
           label += `（《${n.cards[t].n}》に装備）`;
+        } else if (src != null && !n.z.battle.includes(src) && n.cards[src] && n.cards[src].c && isCreature(n.cards[src].c)) {
+          // Q&A 48117：装備するはずのクリーチャーがもういない（先にマグナムで破壊されたロージアなど）：出てすぐに墓地へ行き、超次元ゾーンに戻る（「出た時」は使える）
+          label += `（《${n.cards[src].n}》がバトルゾーンにいないので、《${n.cards[id].n}》は装備できず超次元ゾーンに戻る）`;
+          place(n, id, "hyper", { force: true });
         } else if (cr.length) late(() => queueRef.current && queueRef.current([mkEff(id, n.cards[id].n, [{ k: "crossto", src: id }], "cross")]));
       });
     }
@@ -4808,10 +4814,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         abil
           .filter((b) => !b.civ || (b.civ === "多色" ? multi : civs.includes(b.civ)))
           .filter((b) => { if (!b.once) return true; const kk = `sc1:${w}:${n.turn}`; if (onceRef.current.has(kk)) return false; onceRef.current.add(kk); return true; }) // 全カード点検 fb：「各ターン1度しか使えない」（パラス・マジシャン）
-          .forEach((b) => {
+          .forEach((b, bi) => {
             const e = mkEff(w, wc.n, b.steps.map((y, i) => ({ ...y, src: w, ...(i === 0 ? { may: true } : {}) })), "sc", { id: a });
             e.opt = true;
             e.note = `《${n.cards[a].n}》がマナゾーンに置かれた`;
+            e.scq = { k: `${w}:${a}:${chgSeqRef.current}`, i: bi }; // Q&A 48943：同じカードの分は、書かれている順に処理する
             effs.push(e);
           });
       });
@@ -7037,13 +7044,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (nioGate([id], "mugetsuGo", [x, sel])) return; // 12-25
     const pool = mgPool(s0, x.info, id);
     const ev = [...sel.filter((y) => pool.bat.includes(y)), ...sel.filter((y) => pool.gr.includes(y))];
+    const sum0 = sumRef.current; // Q&A 46612：無月の門も召喚なので、「召喚によって出た時」（＄スザーク＄の破壊と手札破壊）を使う（前は使っていなかった）
+    sumRef.current = id;
+    let cip = null;
+    try {
     change(`${x.info.name}：《${s0.cards[id].n}》を${ZN[from]}から、${ev.map((y) => `《${s0.cards[y].n}》`).join("")}の上に召喚`, (s) => {
-      place(s, id, "battle");
+      place(s, id, "battle", { summon: true, free: true });
       stackEvo(s, id, ev, true);
       if (!s.z.battle.includes(id)) return; // 12-25：置き換えで出なかった
       // 担当 neosick：無月の門は進化ではないので、魔導具のタップの状態を引き継がず、召喚酔いもする（公式Q&A 31666。召喚酔いは sickOf がタイプで決める）
       s.cards[id] = { ...s.cards[id], tap: entersTapped(s.cards[id].c) };
     });
+    cip = effFor(id, "creature");
+    } finally {
+      sumRef.current = sum0;
+    }
     const s1 = live.current;
     const follow = [];
     ["hand", "grave"].forEach((z) =>
@@ -7052,7 +7067,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (f && f.from.includes(z)) follow.push(mkEff(y, s1.cards[y].n, [{ k: "self", to: "battle", tap: f.tap, may: true, src: y }], "mfollow"));
       })
     );
-    fxNext([], false, [effFor(id, "creature"), ...follow].filter(Boolean));
+    fxNext([], false, [cip, ...follow].filter(Boolean));
   };
   const turnTriggers = (kind) => {
     if (!opt.auto) return;
@@ -10399,6 +10414,42 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }, 250, ["sqack", sq]);
   };
+  // Q&A 47356・46830（総合ルール 101.4）：相手のターン中は、同時に誘発した相手（ターン・プレイヤー）の効果が先。相手の場に「相手のクリーチャーが出た時」のような能力があれば、
+  // 自分の誘発した効果を始める前に、相手の画面に「先に処理する効果が残っていないか」を聞き、終わるまで待つ（tpq → sqack）
+  const tpSeqRef = useRef(-1);
+  const tpNeed = (wait) => vs && opt.auto && vsTurnRef.current === "opp" && !vsResultRef.current && !lateRef.current && !trigAskRef.current && tpSeqRef.current !== chgSeqRef.current && (wait || []).some((w) => TPQ_KINDS.has(w.kind)) && Math.max(...wait.map(waitPri)) <= 0 && tpWatch(oppSnapRef.current, oppCard);
+  const tpWaitOn = (sq) => {
+    lateRef.current++;
+    const t = setInterval(() => {
+      if (sqWaiting(sq) && !vsResultRef.current) return;
+      clearInterval(t);
+      if (sqPendRef.current[sq]) { const { [sq]: _d, ...rest } = sqPendRef.current; sqPendRef.current = rest; } // eslint-disable-line no-unused-vars
+      tpSeqRef.current = chgSeqRef.current;
+      if (!--lateRef.current && lateGoRef.current) lateGoRef.current();
+    }, 100, ["tpw", sq]);
+  };
+  const tpAsk = () => {
+    const sq = `${vs.seat || ""}t${Date.now().toString(36)}${++sqNRef.current}`;
+    sqPendRef.current = { ...sqPendRef.current, [sq]: waitNow() };
+    vsSend({ t: "tpq", sq });
+    tpTagRef.current = sq;
+    setSnapRetry((n) => n + 1); // いまの盤面に印（tq）を付けて送り直す：相手は、この盤面が届いて誘発が出そろってから返事をする
+    tpWaitOn(sq);
+  };
+  // 聞かれた側（ターン・プレイヤー）：相手の新しい盤面が届いて、誘発した効果が片づいたら返事をする。自分の効果が相手の返事を待っている時は、待ち合わないように返す
+  const tpqWatch = (sq) => {
+    let calm = 0, n = 0;
+    const t = setInterval(() => {
+      n++;
+      const f = fxRef.current, y = f && f.steps && f.steps[f.i], stop = !!y && (y.k === "oppwait" || y.k === "h2wait");
+      const got = n > 10 || !!(oppSnapRef.current && oppSnapRef.current.tq === sq);
+      calm = !got || (f && !stop) || pendRef.current.length || trigAskRef.current ? 0 : calm + 1;
+      if (calm >= 2 || n > (cpuRoomAny() ? 1e9 : 7200) || vsResultRef.current) {
+        clearInterval(t);
+        if (!vsResultRef.current && calm >= 2) vsSend({ t: "sqack", sq });
+      }
+    }, 250, ["tpq", sq]);
+  };
   // 担当 cpureset：CPU対戦で始め直した回数（rk）を付けて送る。始め直す前の対戦のメッセージがあとから届いても使わない
   const redoNRef = useRef(0);
   const rkTag = (msg) => (vs && String(vs.room).startsWith("cpu-") ? { ...msg, rk: redoNRef.current } : msg);
@@ -11211,6 +11262,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (m.aq) ackWhenCalm(m.aq); // 担当 atkorder：相手の「攻撃する時」の効果を処理し終えたら知らせる（相手はそれまでブレイク・バトルに進まない）
       if (m.sq) sqAckWhenCalm(m.sq, sqBase, !!m.ef); // ef：効果によるバトルは、こちらの勝った時・負けた時・破壊された時も終わってから
       // 担当 turnwait：相手の呪文の続きは、この効果（と置換の効果）が終わってから
+    } else if (m.t === "tpq") {
+      tpqWatch(m.sq);
     } else if (m.t === "sqack") {
       // 担当 turnwait：相手が送った効果を処理し終えた：呪文・能力の続きへ
       if (sqPendRef.current[m.sq]) { const { [m.sq]: _d, ...rest } = sqPendRef.current; sqPendRef.current = rest; }
@@ -13987,7 +14040,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (cur) { const n = { ...cur, wait: [...cur.wait, ...q] }, h = trigAskRef.current ? null : cutHold(n); if (h) nextWait(h); else setF(n); }
     // 担当 marshal：S・トリガーなどの宣言を待っている間は、1つだけでも勝手に始めない（ペテンズ・ゲートで「EXライフ」シールドをブレイクした時のバウMの能力が、
     // 宣言したS・トリガーより先に始まっていた。総合ルール 101.4：S・トリガーを先に処理する）。nextWait が待機の一覧にして、宣言のあとで並べ直す
-    else if (q.length === 1 && !trigAskRef.current && !lateRef.current && stockN(q[0]) === 1) advance({ ...q[0], i: 0, wait: [] }); // 担当 loop2：まとめた効果（×n）は nextWait で1つずつ
+    else if (q.length === 1 && !trigAskRef.current && !lateRef.current && stockN(q[0]) === 1 && !tpNeed(q)) advance({ ...q[0], i: 0, wait: [] }); // 担当 loop2：まとめた効果（×n）は nextWait で1つずつ
     else nextWait(q);
   };
   queueRef.current = queue;
@@ -17001,7 +17054,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       atkCheck();
       return turnDraw();
     }
-    if (lateRef.current) return setF({ ...waitOnly(wait), settle: true }); // 12-25：同時に誘発した効果がそろうのを待つ（late）
+    const tpw = tpNeed(wait);
+    if (tpw) tpAsk();
+    if (lateRef.current) return setF({ ...waitOnly(wait), settle: true, ...(tpw ? { tpw } : {}) }); // 12-25：同時に誘発した効果がそろうのを待つ（late）
     const take1 = (e) => { const [one, rest] = takeW(wait, e, ++keyRef.current); if (e.cont) { const { cont, contSkip, ...b } = one; return advance({ ...b, wait: rest }, contSkip); } /* 止めていた効果の続き */ return advance({ ...one, i: 0, wait: rest, ...(cpuMode ? {} : { o0: { e: one, q: loopRef.current.q } }) }); }; // o0（12-25）：始める前の形（まだ何もしていなければ、待機に戻して「どれに当てるか」を選べる） // 担当 loop2：まとめた効果（×n）は1つ取り出して、残りは待機に
     // 12-25：まとめて使っている間と、ループでためた効果（×n）が多く残っている間は、勝手に次を始めずに一覧で止める（まとめて使う・やめる を選べるように）
     const hold = !cpuMode && !wait.some((w) => waitPri(w) > 0) && (!!bulkRef.current || (waitCount(wait) >= 5 && wait.some((w) => stockN(w) > 1)) || wait.some((w) => w.lp)); // lp：ループでためた分が残っていれば、最後の1つでも一覧で止める（破棄できるように）
@@ -17018,6 +17073,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 呪文（宣言したS・トリガーを含む）が2つ以上あるときは、その中で処理する順を選ぶ。ほかの効果はそのあと
       if (grp.length > 1 && !sameFx(grp)) return setF({ ...waitOnly(wait), only: grp.map((w) => w.key), onlyDecl: grp.every((w) => w.decl), onlyAp: top < 2 }); // 担当 strig：onlyDecl＝宣言したものから使う順を選ぶ
       return take1(grp[0]);
+    }
+    // スペース・チャージ：1枚のカードで合った文明の効果は、書かれている順（前のものが残っている間は選べない）
+    {
+      const later = wait.filter((w) => w.scq && wait.some((o) => o.scq && o.scq.k === w.scq.k && o.scq.i < w.scq.i));
+      if (later.length) {
+        const ok = wait.filter((w) => !later.includes(w));
+        if (ok.length === 1 || sameFx(ok)) return take1(ok[0]);
+        return setF({ ...waitOnly(wait), only: ok.map((w) => w.key), onlySc: true });
+      }
     }
     // 待機中の効果がすべて同じ（同じカードの同じ能力）なら、順番を選ぶ意味がないので、そのまま1つ目から処理する
     if (sameFx(wait)) return take1(wait[0]);
@@ -17891,6 +17955,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         manaN: (cv) => s0.z.mana.filter((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(cv)).length,
         oppTurn: !!vs && vsTurnRef.current === "opp",
         multiCre: s0.z.battle.some((o) => s0.cards[o].up && s0.cards[o].c && civsOf(s0.cards[o].c).length > 1 && isCreature(s0.cards[o].c)),
+        shB: s0.z.shield.length,
         shN: s0.z.shield.length - brkN, // 全カード点検 fc：手札に加えた後のシールドの数
         exl: s0.z.battle.some((o) => qa5ExlOf(s0, o).includes(id)), // 全カード点検 fc：「EXライフ」シールド
         up, fortHere: bc.fort === id, linked: isLinked(s0, b), // 中途半端の点検 28：起源神レプトン
@@ -17908,7 +17973,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         m = l.match(/自分のシールドゾーンにある(.+?)すべてに「S・トリガー」を与える/);
         if (m && !/表向き|このカード|この呪文|このクリーチャー/.test(m[1])) {
           // 担当 tsweep（12-24）：前の条件（革命2「自分のシールドが2つ以下なら」・「〜あれば」など）を見ていなかった（シールドが5つでも与えていた：レオなど）
-          const pre = l.slice(0, l.indexOf("自分のシールドゾーンにある")).replace(/、$/, "");
+          const pre = l.slice(0, l.indexOf("自分のシールドゾーンにある")).replace(/、$/, "").replace(/^[^:：、。]{1,14}[:：]\s*/, ""); // Q&A 44344：「革命2：」が付いていると条件を読めず、シールドが何枚でも与えていた
           if (pre && /(?:なら|あれば|いれば)$/.test(pre)) { const pc = parseIf(pre.replace(/(?:なら|あれば|いれば)$/, "")); if (pc && ifOk(pc, s0, { src: b }) === false) return false; }
           return matchCond(parseCond(m[1]), c.c);
         }
@@ -20335,7 +20400,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // CPU対戦の「続きから」：覚えた時に動いていた見張りを、もう一度始める
   useEffect(() => {
     if (!keep.boot) return;
-    const F = { ack: ackWhenCalm, sqack: sqAckWhenCalm, blk: blkWatch, got: gotWatch, blkqa: blkqaWatch, brkgo: brkgoWatch, ub: ubWatch, ubans: ubAnsWatch, disc: h2AckDisc, brkpre: brkPreWatch, trig: waitTrigDone, hold: turnHoldOn, draw: turnDraw, atkhold: holdAttack };
+    const F = { ack: ackWhenCalm, sqack: sqAckWhenCalm, blk: blkWatch, got: gotWatch, blkqa: blkqaWatch, brkgo: brkgoWatch, ub: ubWatch, ubans: ubAnsWatch, disc: h2AckDisc, tpq: tpqWatch, tpw: tpWaitOn, brkpre: brkPreWatch, trig: waitTrigDone, hold: turnHoldOn, draw: turnDraw, atkhold: holdAttack };
     (keep.boot.jobs || []).forEach(([n, ...a]) => F[n] && F[n](...a));
     if (!cpuMode) flash("対戦の続きから始めました", 3000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -22448,12 +22513,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {waitList(false)}
                   </div>
                 );
+              if (fx.settle && fx.tpw) return ( // 少し待っても終わらない時だけ見せる（すぐ終わる時にちらつかない）
+                <div style={{ fontSize: 12.5, color: P.sub, padding: "6px 2px", animation: "tpwin 0s 1.6s both" }}>
+                  <style>{"@keyframes tpwin{from{visibility:hidden}to{visibility:visible}}"}</style>
+                  先に、ターンを進めている相手の効果を処理しています。終わると、自分の効果が始まります。
+                </div>
+              );
               if (fx.settle) return null;
               if (!fx.steps.length && optOn) {
                 const can = (e) => !fx.only || fx.only.includes(e.key), cur = fx.wait.find((e) => e.key === waitSel && can(e)) || fx.wait.find(can), N = waitCount(fx.wait);
                 return optView({
                   title: "先に処理する効果を選んでください",
-                  note: fx.only ? (fx.onlyDecl ? "宣言したものを、先に1つずつ使います（出た時の効果は、すべて使ってから処理します）" : "先に、呪文の効果を1つずつ処理します") : "",
+                  note: fx.only ? (fx.onlySc ? "スペース・チャージは、書かれている順に処理します" : fx.onlyDecl ? "宣言したものを、先に1つずつ使います（出た時の効果は、すべて使ってから処理します）" : "先に、呪文の効果を1つずつ処理します") : "",
                   count: `待機中 ${N}件`,
                   items: fx.wait.filter((e, i) => can(e) && fx.wait.findIndex((w) => stockKey(w) === stockKey(e)) === i).map((e) => {
                     const dup = waitCount(fx.wait.filter((w) => stockKey(w) === stockKey(e))), l = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? (y.decl ? (e.declSpell ? "宣言したS・トリガー：唱える" : "宣言したS・トリガー：バトルゾーンに出す") : "S・トリガーで使うか選ぶ") : y.k === "strigdecl" ? "使うS・トリガーを宣言する" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
@@ -22481,6 +22552,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>
                             {fx.only && fx.onlyDecl /* 担当 strig */
                               ? `宣言したS・トリガーなどが${fx.only.length}つあります。先に使うものを1つ選んで「OK」を押してください（呪文は唱え、クリーチャーなどはバトルゾーンに出します。出た時の効果は、宣言したものをすべて使ってから処理します）。`
+                              : fx.only && fx.onlySc
+                              ? `${waitCount(fx.wait)}つの効果が待機しています。1つ選んで「OK」を押してください（スペース・チャージは、書かれている順に処理します）。`
                               : fx.only && fx.onlyAp
                               ? `先に処理する効果が${fx.only.length}つあります。1つ選んで「OK」を押してください（ターンを進めているプレイヤーの効果が先です。ほかの${fx.wait.length - fx.only.length}つは、そのあとで処理します）。`
                               : fx.only

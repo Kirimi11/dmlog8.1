@@ -99,3 +99,18 @@ export function mainAckTag(msg, myTurn, mkId) {
   const aq = mkId();
   return { msg: { ...msg, aq }, aq };
 }
+
+// ---------- Q&A 47356・46830（総合ルール 101.4）：同時に誘発した効果は、ターン・プレイヤーのものから ----------
+// 相手のターン中に、自分の画面で誘発した効果（出た時・離れた時など）。S・トリガーで唱えた呪文や、相手から送られた効果は入れない
+export const TPQ_KINDS = new Set(["creature", "leave", "destroy", "entero", "leaveo", "destroyo", "s1", "s5", "oppenter", "oppuse", "sc", "manain", "fromgrave"]);
+// 相手（ターン・プレイヤー）の場に、こちらの動きで誘発する能力（「相手のクリーチャーが出た時」「相手のシールドが離れた時」など）を書いたカードがあるか
+const TPW = /(?:相手の|相手が|いずれかの|プレイヤーが|(?:^|[、。:：\n])(?:コスト\d+以[上下]の)?クリーチャーが)[^。\n「」]{0,40}(?:出て、|(?:出た|出した|離れた|破壊された|唱えた|召喚した|実行した|使った|引いた|捨てた|捨てられた|置かれた|ブレイクされた|トリガーした)時)/;
+const TPC = new Map();
+export function tpWatch(snap, oppCard) {
+  const l = snap && Array.isArray(snap.battle) ? snap.battle : [];
+  return l.some((b) => {
+    if (!b || !b.n || b.sl || b.na) return false;
+    if (!TPC.has(b.n)) { const c = oppCard(b.n); if (!c) return false; TPC.set(b.n, TPW.test(String(c.e || "").normalize("NFKC").replace(/[（(][^）)]*[）)]/g, ""))); }
+    return TPC.get(b.n);
+  });
+}
