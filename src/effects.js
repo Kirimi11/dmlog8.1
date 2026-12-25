@@ -1421,7 +1421,7 @@ export function matchFilter(f, c, zone) {
   if (f.notName && (faces.some((x) => (x.n || "") === f.notName) || c._full === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.notNameHas && (faces.some((x) => (x.n || "").includes(f.notNameHas)) || String(c._full || "").includes(f.notNameHas))) return false; // 335：名前に《X》とあるカード以外
-  if (f.kw && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => String(x.e || "").normalize("NFKC").replace(/「[^」]+」(?:能力)?を与え/g, "").includes(f.kw))) return false; // 担当 qa3：条件で「S・トリガー」を与えるだけのカードは持っていない（公式Q&A 2026.4.10 ベンゾルス）
+  if (f.kw && !(c._kwG || []).includes(f.kw) && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => String(x.e || "").normalize("NFKC").replace(/「[^」]+」(?:能力)?を与え/g, "").includes(f.kw))) return false; // 担当 qa3：条件で「S・トリガー」を与えるだけのカードは持っていない（公式Q&A 2026.4.10 ベンゾルス）
   // orWord：文明が合わなくても、この言葉（種族など）を持てば合う（「闇、火、またはナイト呪文」担当 a 10回目）
   const cv = civsForFilter(f, c, zone); // 担当 twin：ツインパクトは両方の面の文明
   if (f.civ && !cv.some((v) => f.civ.includes(v)) && !(f.orWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.orWord)) || (x.t || "").includes(f.orWord)))) return false;
