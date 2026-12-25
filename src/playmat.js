@@ -127,7 +127,7 @@ function usePainted(src, W, H, flip, crop) {
     }, () => on && setU(null)), now.current ? 160 : 0); // 開け閉めの途中では描き直さない
     return () => { on = false; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src, W, H, flip]);
+  }, [src, W, H, flip, String(crop)]); // 同じ画像の別の所を使うマットがあるので、絵の所も見る
   useEffect(() => () => { if (now.current) URL.revokeObjectURL(now.current); }, []);
   return src ? u : null;
 }

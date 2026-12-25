@@ -27,6 +27,74 @@
     {
       "source": "/matimg/cs9a.jpg",
       "destination": "https://cardbox.nextone-iga.co.jp/wp-content/uploads/2026/05/pkg_2026.jpg"
+    },
+    {
+      "source": "/matimg/gp242c.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/campaign/grandprix2410_campaign01/04.jpg"
+    },
+    {
+      "source": "/matimg/gp241c.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/campaign/grandprix2024_campaign/03.jpg"
+    },
+    {
+      "source": "/matimg/gp232c.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/campaign/dmgp20232ndcp/04.jpg"
+    },
+    {
+      "source": "/matimg/gp8a.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol29/play_mat_1.jpg"
+    },
+    {
+      "source": "/matimg/gp8b.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol29/play_mat_2.jpg"
+    },
+    {
+      "source": "/matimg/gp8c.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol29/play_mat_3.jpg"
+    },
+    {
+      "source": "/matimg/gp8d.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol29/play_mat_4.jpg"
+    },
+    {
+      "source": "/matimg/gp8e.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol29/play_mat_5.jpg"
+    },
+    {
+      "source": "/matimg/cs3a.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol30/08.png"
+    },
+    {
+      "source": "/matimg/cs3b.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol31/06.png"
+    },
+    {
+      "source": "/matimg/cs2.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol24/row-03__rubbermatt.jpg"
+    },
+    {
+      "source": "/matimg/dmp23.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol55/prize03.png"
+    },
+    {
+      "source": "/matimg/dmp22.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/c_letter/vol51/award01.png"
+    },
+    {
+      "source": "/matimg/nt26.jpg",
+      "destination": "https://dm.takaratomy.co.jp/img/event/nationalconvention2026/preliminaries/img08.png"
+    },
+    {
+      "source": "/matimg/dm25a.jpg",
+      "destination": "https://dm25th-tour.jp/assets/img/goods/goods-img-a06.webp"
+    },
+    {
+      "source": "/matimg/dm25b.jpg",
+      "destination": "https://dm25th-tour.jp/assets/img/goods/goods-img-a07.webp"
+    },
+    {
+      "source": "/matimg/ex5.jpg",
+      "destination": "https://dm.takaratomy.co.jp/wp-content/themes/dm2019/img/product/dm26ex5/sp3.jpg"
     }
   ],
   "functions": {

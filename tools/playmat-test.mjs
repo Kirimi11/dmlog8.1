@@ -14,7 +14,8 @@ for (const [iw, ih] of [[1000, 583], [550, 943], [800, 800]]) for (const [W, H] 
 }
 const rw = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")).rewrites.filter((r) => /matimg/.test(r.source));
 ok(OFF_MATS.length + EVENT_MATS.length === offMatList.length && new Set(offMatList.map((o) => o.id)).size === offMatList.length && offMatList.every((o) => /^\/(prodimg\/protect\/\d+_o|matimg\/[\w-]+)\.jpg$/.test(o.src) && (o.crop === null || (o.crop.every((x) => x >= 0 && x <= 1) && o.crop[0] + o.crop[2] <= 1 && o.crop[1] + o.crop[3] <= 1)) && o.label && o.group), "公式のマットは番号と名前だけ・読み込み先は決まった場所だけ");
-ok(rw.length === EVENT_MATS.length && EVENT_MATS.every(([k]) => rw.filter((r) => r.source === `/matimg/${k}.jpg`).length === 1) && rw.every((r) => !/[:*(]/.test(r.source) && /^https:\/\/(dm\.takaratomy\.co\.jp|www\.hbst\.net|cardbox\.nextone-iga\.co\.jp)\/[\x21-\x7e]+\.(png|jpg)$/.test(r.destination) && !/[:*]/.test(r.destination.slice(8))), "大会のマットの読み込み先は、vercel.json に1枚ずつ（まとめて通す形がない）");
+const im = new Set(EVENT_MATS.map(([k, , , , i = k]) => i));
+ok(rw.length === im.size && [...im].every((k) => rw.filter((r) => r.source === `/matimg/${k}.jpg`).length === 1) && rw.every((r) => !/[:*(]/.test(r.source) && /^https:\/\/(dm\.takaratomy\.co\.jp|dm25th-tour\.jp|www\.hbst\.net|cardbox\.nextone-iga\.co\.jp)\/[\x21-\x7e]+\.(png|jpg|webp)$/.test(r.destination) && !/[:*]/.test(r.destination.slice(8))), "大会のマットの読み込み先は、vercel.json に1枚ずつ（まとめて通す形がない）");
 ok(["o0", "o169x", "../x", "https://example.com/a.jpg", "__proto__", "o119", "e-x", "e-../x", "", null, 169, {}].every((x) => offMat(x) === null) && offMat("o169"), "知らない番号や住所は受け付けない");
 ok(!/fetch\(|vsSend|vsMat/.test(src) && /id !== "img"/.test(src), "自分で読み込んだ画像は相手に送らない（送る仕組みがない）");
 // 四隅の白：角の丸いマット・まわりの白い写真は切る。白い絵・四隅が白くない絵は切らない
