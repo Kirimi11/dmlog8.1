@@ -7,6 +7,7 @@ const q = JSON.parse(new URLSearchParams(location.search).get("q") || "{}");
 // q.duel：「デュエル」配色（いまの標準）に近い色で写す
 const DK = { "#f4efe4": "#0b1226", "#fdfaf4": "#141d3a", "#d9cfb8": "#33416e", "#2b2620": "#eef2ff", "#8a7a5c": "#9fb0dc", "#b5432e": "#5b8cff" };
 if (q.duel) { setCardTheme((h) => DK[String(h).toLowerCase()] || h); setGameTheme(true); }
+if (q.pay) localStorage.setItem("dmlog_solo_opt", JSON.stringify({ payMana: true, simple: true })); // q.pay：マナを払う設定
 const load = async (f) => (await fetch(f)).json();
 const [cs, tx] = await Promise.all([load("/cards.json"), load("/cards-text.json")]);
 const list = Array.isArray(cs) ? cs : cs.list || Object.values(cs);
@@ -29,7 +30,7 @@ for (let i = 0; i < (q.me || 0); i++) {
   if (m >= 5) c.seal = [mk(null, 3), mk(null, 4)];
   if (m >= 6) { const s = mk("shield", 0); cards[s].exl = id; c.exl = [s]; }
 }
-for (let i = 0; i < 6; i++) mk("mana", i, { tap: i < 2 });
+for (let i = 0; i < (q.mana || 6); i++) mk("mana", i, { tap: i < (q.manaTap ?? 2) }); // q.mana：マナの枚数
 for (const n of q.hn || []) { rows.push({ n, q: 1, c: card(n) }); mk("hand", rows.length - 1); } // q.hn：手札の先頭に足すカードの名前
 for (let i = 0; i < (q.hand ?? 5); i++) mk("hand", i + (q.hs ?? 3));
 for (let i = 0; i < 5; i++) { const s = mk("shield", i); cards[s].sh0 = true; if (i >= 5 - (q.shup || 0)) cards[s].up = true; }

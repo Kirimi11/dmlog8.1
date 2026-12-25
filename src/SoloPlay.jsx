@@ -779,7 +779,7 @@ const safeX = () => {
   }
 };
 
-function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek = false }) {
+function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek = false, foot = null /* 12-25：いつも下に見えているボタン（peek の時） */, peekMax = null }) {
   // peek：効果・使い方を選ぶ画面。低め（画面の半分ほど）に出し、「盤面を見る」でたたんで盤面を見られるようにする
   const [mini, setMini] = useState(false);
   // full：全画面（CPUと対戦の準備画面）
@@ -794,7 +794,7 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek 
       // たたんでいる間は背景を暗くせず、盤面の上をタップするとひらき直す（盤面のカードを動かしてしまわないように、タップは受け止める）
       // 盤面の上のバー（チャット・履歴など）と、たたんだ時は下の操作ボタン（ドローなど）にはかぶせない（--dmTopB・--dmFootH は盤面が測って入れる）
       <div onClick={mini ? () => setMini(false) : onClose} style={{ position: "fixed", left: 0, right: 0, top: "var(--dmTopB, 0px)", bottom: mini ? "var(--dmFootH, 0px)" : 0, zIndex: z, background: mini ? "transparent" : "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", transition: "background .2s" }}>
-        <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: mini ? "none" : "min(48vh, 480px)", overflowY: mini ? "hidden" : "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: `0 max(12px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) ${mini ? "calc(var(--dmSafeB, env(safe-area-inset-bottom, 0px)) + 4px)" : "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 12px)"} max(12px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))`, boxSizing: "border-box", boxShadow: "0 -6px 16px rgba(0,0,0,.22)", borderTop: `2px solid ${P.accent}` }}>
+        <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: mini ? "none" : peekMax || "max(min(48vh, 480px), min(100%, 340px))" /* 12-25：横画面では画面の高さが低いので、48vh だとボタンが下に隠れる */, overflowY: mini ? "hidden" : "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: `0 max(12px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) ${mini ? "calc(var(--dmSafeB, env(safe-area-inset-bottom, 0px)) + 4px)" : "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 12px)"} max(12px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))`, boxSizing: "border-box", boxShadow: "0 -6px 16px rgba(0,0,0,.22)", borderTop: `2px solid ${P.accent}` }}>
           {!mini && <button data-markbtn="sheet" onClick={() => openMarkGuide()} style={{ position: "absolute", right: "max(10px, env(safe-area-inset-right, 0px), var(--dmSR, 0px))", zIndex: 3, marginTop: 2, padding: "6px 10px", borderRadius: 6, border: `1px solid ${P.line}`, background: P.card, color: P.sub, fontSize: 10.5, fontFamily: "inherit", cursor: "pointer" }}>マーク解説</button>}
           <button
             onClick={() => setMini(!mini)}
@@ -803,6 +803,7 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek 
             {mini ? "▲ ひらく（選ぶ画面にもどる）" : "▼ たたんで盤面を見る"}
           </button>
           <div style={{ display: mini ? "none" : "block" }}>{children}</div>
+          {foot && !mini && <div data-sheetfoot="1" style={{ position: "sticky", bottom: "calc((max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 12px) * -1)", zIndex: 2, margin: "10px 0 calc((max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 12px) * -1)", padding: "8px 0 calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 10px)", background: P.bg, borderTop: `1px solid ${P.line}`, display: "flex", gap: 6, flexWrap: "wrap" }}>{foot}</div>}
         </div>
       </div>
     );
@@ -1159,6 +1160,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   });
   const [msg, setMsg] = useState("", NK);
   const [drag, setDrag] = useState(null, NK); // { id, x, y, over }
+  const [payPeek, setPayPeek] = useState(null, NK); // 12-25：横画面で、マナを選ぶ途中に盤面を見ているカード
   const [handBig, setHandBig] = useState(false, NK); // 12-25：横画面の手札の大小（押した場所だけで決まる：手札を押すと大きく、外を押すと小さく）
   // 動かしているあいだは画面全体で文字を選ばない（指がカードの外の文字の上を通っても青くならない）
   const dragOn = !!drag;
@@ -18798,7 +18800,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // G・ゼロは、使えるかどうかの判定（ほかの条件も含む）をそのまま使う
   const needOk = (id, nd) => { if (nd.why !== "gz") return undefined; const a = altAbilities(st.cards[id].c).find((y) => y.k === "gzero"); return a ? gzEval((t) => condEval(t, id), a.cond) !== false : undefined; };
-  const turnLines = (id, style) => { const nd = st.cards[id] && st.cards[id].c && st.cards[id].up !== false && st.turn > 0 ? turnNeeds(st.cards[id].c) : []; return nd.length ? <TurnLines needs={nd} T={tallyNow(id)} okOf={(n) => needOk(id, n)} P={P} style={style} /> : null; };
+  const turnLines = (id, style, only) => { const nd = st.cards[id] && st.cards[id].c && st.cards[id].up !== false && st.turn > 0 ? turnNeeds(st.cards[id].c).filter((n) => !only || only(n)) : []; return nd.length ? <TurnLines needs={nd} T={tallyNow(id)} okOf={(n) => needOk(id, n)} P={P} style={style} /> : null; };
   const turnPanel = () => {
     const T = tallyNow(null), uses = new Set((rows || []).flatMap((w) => turnNeeds(w && w.c)).map((n) => n.key));
     const seen = new Set(), cards = st.z.hand.filter((id) => { const c = st.cards[id]; if (!c || !c.c || seen.has(c.n) || !turnNeeds(c.c).some((n) => /^(?:gz|red|in|sum)$/.test(n.why) && !n.nth)) return false; seen.add(c.n); return true; }).map((id) => ({ id, n: st.cards[id].n, needs: turnNeeds(st.cards[id].c).filter((n) => /^(?:gz|red|in|sum)$/.test(n.why)), T: tallyNow(id) }));
@@ -23637,25 +23639,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const short = cost - paid;
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");
-          return (
-            <Sheet peek P={P} onClose={() => setPay(null)} z={40}>
-              <div style={{ fontWeight: 700 }}>
-                《{c.n}》を使う{pay.noMana ? "" : "：タップするマナを選ぶ"}
-              </div>
-              <div style={{ fontSize: 12.5, marginTop: 4, fontWeight: 700 }}>
-                コスト {red > 0 ? <><s style={{ color: P.sub, fontWeight: 400 }}>{base}</s> → {cost}（{red}軽減）</> : red < 0 ? <><s style={{ color: P.sub, fontWeight: 400 }}>{base}</s> → {cost}（{-red}増えた）</> : cost}
-                {!pay.noMana && <span style={{ fontWeight: 400 }}>　選んだマナ {paid}/{cost}{crys ? `（水晶ソウル${crys}：裏向きのマナは${crys}）` : ""}</span>}
-              </div>
-              {turnLines(pay.id)}
-              {reds.length > 0 && (
-                <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: P.tray }}>
+          const payTap = (m) => setPay({ ...pay, chosen: pay.chosen.includes(m) ? pay.chosen.filter((x) => x !== m) : [...pay.chosen, m] });
+          const payNg = [short > 0 ? `マナがあと${short}枚足りません` : "", need.length > 0 ? `${need.join("・")}のカードが入っていません` : ""].filter(Boolean).join("　");
+          const payCost = <>コスト {red > 0 ? <><s style={{ opacity: 0.7, fontWeight: 400 }}>{base}</s> → {cost}（{red}軽減）</> : red < 0 ? <><s style={{ opacity: 0.7, fontWeight: 400 }}>{base}</s> → {cost}（{-red}増えた）</> : cost}{crys ? `（水晶ソウル${crys}：裏向きのマナは${crys}）` : ""}</>;
+          const payTurn = turnLines(pay.id, null, (n) => n.why !== "red"); // 軽減の分は、下の軽減の一覧に出ている
+          const payReds = reds.length > 0 && (
+                <div style={{ marginTop: 8, padding: 8, borderRadius: 8, border: `1px solid ${P.line}` }}>
                   <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>{reds.some((r) => r.inc) ? "コストの増減" : "軽減"}（タップで使う・使わないを切り替え）</div>
                   {reds
                     .filter((r) => r.type === "toggle")
                     .map((r) => {
                       const v = !!pay.on[r.key];
                       return (
-                        <div key={r.key} onClick={() => (/^強制/.test(r.note || "") && v ? flash("強制の軽減なので、外せません", 2500) : setPay({ ...pay, on: { ...pay.on, [r.key]: !v } }))} /* 12-24：強制の軽減は入れたまま（ユーザーの決まり） */ style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 6px", marginBottom: 4, borderRadius: 8, cursor: "pointer", border: `1.5px solid ${v ? P.accent : P.line}`, background: v ? P.card : "transparent" }}>
+                        <div key={r.key} onClick={() => (/^強制/.test(r.note || "") && v ? flash("強制の軽減なので、外せません", 2500) : setPay({ ...pay, on: { ...pay.on, [r.key]: !v } }))} /* 12-24：強制の軽減は入れたまま（ユーザーの決まり） */ style={{ display: "flex", gap: 8, alignItems: "center", padding: "7px 8px", marginBottom: 4, borderRadius: 8, cursor: "pointer", border: `1.5px solid ${v ? P.accent : P.line}`, background: v ? P.card : "transparent" }}>
                           <span style={{ width: 18, height: 18, borderRadius: 5, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: v ? P.accent : P.card, border: `1.5px solid ${v ? P.accent : P.line}`, color: "#fff", fontSize: 12, fontWeight: 700 }}>{v ? "✓" : ""}</span>
                           <span style={{ flex: 1, minWidth: 0 }}>
                             <span style={{ fontSize: 12, fontWeight: 700 }}>{r.label}</span>
@@ -23681,7 +23677,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                               return (
                                 <div key={m} onClick={() => !dis && setPay({ ...pay, sel: v ? pay.sel.filter((x) => x !== m) : [...pay.sel, m] })} style={{ position: "relative", cursor: dis ? "default" : "pointer", outline: v ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: v ? 1 : dis ? 0.35 : 0.8 }}>
                                   {/* 裏向きのシールドは中身を見せない（カンゴク入道などと同じ） */}
-                                  {act.a.from === "shield" && !st.cards[m].up ? <CardBack w={46} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} img={st.cards[m].art} width={46} />}
+                                  {act.a.from === "shield" && !st.cards[m].up ? <CardBack w={56} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} img={st.cards[m].art} width={56} />}
                                   {act.a.from === "shield" && !st.cards[m].up && <span style={{ position: "absolute", top: 2, left: 2, background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 9.5, borderRadius: 6, padding: "0 4px" }}>{st.z.shield.indexOf(m) + 1}つ目</span>}
                                   {v && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{pay.sel.indexOf(m) + 1}</span>}
                                 </div>
@@ -23693,27 +23689,74 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       );
                     })()}
                 </div>
-              )}
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 12 }}>
-                <span style={{ color: P.sub }}>その他の軽減（手で）</span>
-                <button onClick={() => setPay({ ...pay, manual: Math.max(0, (pay.manual || 0) - 1) })} style={{ ...mini, padding: "0 9px" }} aria-label="軽減を減らす">
+              );
+          const payStep = (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                <span style={{ color: duel && !pay.noMana ? "#b9c6ea" : P.sub, whiteSpace: "nowrap" }}>手で軽減</span>
+                <button onClick={() => setPay({ ...pay, manual: Math.max(0, (pay.manual || 0) - 1) })} style={{ ...mini, minWidth: 40, minHeight: 34, fontSize: 16 }} aria-label="軽減を減らす">
                   −
                 </button>
                 <b style={{ minWidth: 14, textAlign: "center" }}>{pay.manual || 0}</b>
-                <button onClick={() => setPay({ ...pay, manual: (pay.manual || 0) + 1 })} style={{ ...mini, padding: "0 9px" }} aria-label="軽減を増やす">
+                <button onClick={() => setPay({ ...pay, manual: (pay.manual || 0) + 1 })} style={{ ...mini, minWidth: 40, minHeight: 34, fontSize: 16 }} aria-label="軽減を増やす">
                   ＋
                 </button>
               </div>
+          );
+          return (
+            // 12-25：横画面は、選ぶ画面と同じ暗い画面にマナを大きく並べる。軽減は左、ボタンは下にいつも見える
+            duel && !pay.noMana ? (
+              payPeek === pay.id ? (
+                <div onClick={() => setPayPeek(null)} style={{ position: "fixed", inset: 0, zIndex: 40 }}>
+                  <ChooseBar count={`${paid}/${cost}`} btns={[{ l: "選ぶ画面へ", main: true, go: () => setPayPeek(null) }]} style={{ bottom: "calc(max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) + 8px)" }} />
+                </div>
+              ) : (
+                <ChooseTray
+                  items={usable.map((m) => ({ k: m, c: st.cards[m].c, n: st.cards[m].n, img: st.cards[m].art, can: true, on: pay.chosen.includes(m), ord: pay.chosen.indexOf(m) + 1, tags: tapCr.includes(m) ? ["場のクリーチャー"] : [] }))}
+                  top={<>《{c.n}》を使う：タップするマナを選ぶ<span style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#dfe6fb" }}>{payCost}{payNg && <span style={{ color: "#ffb199" }}>　{payNg}</span>}</span></>}
+                  headR={payStep}
+                  side={reds.length || payTurn ? <>{payTurn}{payReds}</> : null}
+                  none="使えるマナがありません"
+                  bar={{ count: `${paid}/${cost}`, btns: [{ l: "実行", main: true, go: () => payExec(true) }, { l: "マナを使わずに出す", go: () => payExec(false) }, { l: "盤面を見る", go: () => setPayPeek(pay.id) }, { l: "キャンセル", go: () => setPay(null) }] }}
+                  glow={GLOW} back={(w) => <CardBack w={w} />}
+                  bind={(x) => tapHold(() => payTap(x.k), x.c ? () => onZoom({ c: x.c, n: x.n, img: x.img }) : null)}
+                  style={{ position: "fixed", left: 0, right: 0, zIndex: 40, color: "#fff", padding: "0 max(6px, env(safe-area-inset-right, 0px), var(--dmSR, 0px)) max(env(safe-area-inset-bottom, 0px), var(--dmSB, 0px)) max(6px, env(safe-area-inset-left, 0px), var(--dmSL, 0px))", paddingTop: "max(6px, env(safe-area-inset-top, 0px))", boxSizing: "border-box" }}
+                />
+              )
+            ) : (
+            <Sheet peek P={P} onClose={() => setPay(null)} z={40} peekMax="max(min(66vh, 640px), min(100%, 340px))" foot={
+              <>
+                <button onClick={() => payExec(!pay.noMana)} style={sbtn(true, { minHeight: 46, flex: "1 1 120px", justifyContent: "center", fontSize: 15 })}>
+                  {pay.noMana ? "使う" : "実行"}
+                </button>
+                {!pay.noMana && (
+                  <button onClick={() => payExec(false)} style={sbtn(false, { minHeight: 46 })}>
+                    マナを使わずに出す
+                  </button>
+                )}
+                <button onClick={() => setPay(null)} style={sbtn(false, { minHeight: 46 })}>
+                  キャンセル
+                </button>
+              </>
+            }>
+              <div style={{ fontWeight: 700 }}>
+                《{c.n}》を使う{pay.noMana ? "" : "：タップするマナを選ぶ"}
+              </div>
+              <div style={{ fontSize: 12.5, marginTop: 4, fontWeight: 700 }}>
+                {payCost}
+                {!pay.noMana && <span style={{ fontWeight: 400 }}>　選んだマナ {paid}/{cost}</span>}
+              </div>
+              {payTurn}
+              {payReds}
+              <div style={{ marginTop: 8 }}>{payStep}</div>
               {!pay.noMana && (
                 <>
-                  {short > 0 && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 6 }}>マナがあと{short}枚足りません</div>}
-                  {need.length > 0 && <div style={{ fontSize: 11.5, color: P.accent }}>{need.join("・")}のカードが入っていません</div>}
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                  {payNg && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 6 }}>{payNg}</div>}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(62px, 1fr))", gap: 8, marginTop: 8, padding: 3 }}>
                     {usable.map((m) => {
                       const on = pay.chosen.includes(m);
                       return (
-                        <div key={m} onClick={() => setPay({ ...pay, chosen: on ? pay.chosen.filter((x) => x !== m) : [...pay.chosen, m] })} style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : 0.75 }}>
-                          <CardImage card={st.cards[m].c} name={st.cards[m].n} img={st.cards[m].art} width={50} />
+                        <div key={m} onClick={() => payTap(m)} style={{ position: "relative", cursor: "pointer", borderRadius: 5, opacity: on ? 1 : 0.85, ...(on ? GLOW.on : {}) }}>
+                          <CardImage card={st.cards[m].c} name={st.cards[m].n} img={st.cards[m].art} width={62} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
                           {tapCr.includes(m) && <div style={{ fontSize: 9.5, textAlign: "center", color: P.sub }}>場のクリーチャー</div>}
                         </div>
                       );
@@ -23722,20 +23765,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </div>
                 </>
               )}
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
-                <button onClick={() => payExec(!pay.noMana)} style={sbtn(true)}>
-                  {pay.noMana ? "使う" : "実行"}
-                </button>
-                {!pay.noMana && (
-                  <button onClick={() => payExec(false)} style={sbtn(false)}>
-                    マナを使わずに出す
-                  </button>
-                )}
-                <button onClick={() => setPay(null)} style={sbtn(false)}>
-                  キャンセル
-                </button>
-              </div>
             </Sheet>
+            )
           );
         })()}
 
