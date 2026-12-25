@@ -61,9 +61,9 @@ export function PartPlan({ L: D, P, sbtn, onGo, onClose }) {
         <input data-partn="1" value={n} onChange={(e) => setN(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} inputMode="numeric" pattern="[0-9]*" aria-label="先に回す数" style={{ width: 72, height: 40, boxSizing: "border-box", textAlign: "center", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 17, fontWeight: 700 }} />
         周。そのあと、次の1周を選んだ手順まで進めます
       </label>
-      <div style={{ overflowY: "auto", minHeight: 0, display: "grid", gap: 4 }}>
+      <div style={{ overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 4 }}>
         {rows.map((r, k) => (
-          <button key={r.i} data-partstep={r.i} aria-pressed={at === r.i} onClick={() => setAt(r.i)} style={{ textAlign: "left", padding: "9px 10px", minHeight: 42, borderRadius: 9, border: `2px solid ${at === r.i ? P.accent : P.line}`, background: at != null && r.i <= at ? P.tray : "transparent", color: P.text, fontSize: 12.5, lineHeight: 1.4, fontFamily: "inherit", cursor: "pointer" }}>{k + 1}. {r.text}</button>
+          <button key={r.i} data-partstep={r.i} aria-pressed={at === r.i} onClick={() => setAt(r.i)} style={{ flexShrink: 0, textAlign: "left", padding: "9px 10px", minHeight: 42, borderRadius: 9, border: `2px solid ${at === r.i ? P.accent : P.line}`, background: at != null && r.i <= at ? P.tray : "transparent", color: P.text, fontSize: 12.5, lineHeight: 1.4, fontFamily: "inherit", cursor: "pointer" }}>{k + 1}. {r.text}</button>
         ))}
       </div>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 10 }}>

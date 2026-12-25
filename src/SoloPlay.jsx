@@ -170,7 +170,7 @@ import { MenuSec, MenuGrid, MenuTile, MenuList, SetRow } from "./SoloMenu.jsx";
 import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shieldView.js";
 import { boardSigLoose, loopResOk, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { sgOf, reuseSteps, blinkOk, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, lpCount, lpDrop, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
-import { packOps, refOf, findRef, findRefs, lapOps, lapBad, lapParts, missParts, tapDiff, tapFree, actKind, onlyDiscard, hasDiscard, isAtkLap, hinder, opText, stopList, RANDOM_ZONES, MAC_MAX } from "./loopMacro.js"; import { MacBar, LoopStart, PartPlan } from "./LoopMacroUI.jsx"; // 12-25：1周の手順を覚えて、本物の処理で進める
+import { packOps, refOf, findRef, findRefs, lapOps, lapBad, lapParts, missParts, tapDiff, tapFree, tgtOf, actKind, onlyDiscard, hasDiscard, isAtkLap, hinder, opText, stopList, RANDOM_ZONES, MAC_MAX } from "./loopMacro.js"; import { MacBar, LoopStart, PartPlan } from "./LoopMacroUI.jsx"; // 12-25：1周の手順を覚えて、本物の処理で進める
 import { StockPlan, BulkAsk, BulkBar, NumPlan, DropAsk } from "./LoopStockUI.jsx"; import { NUM_ALL, numNorm, numSize, numSteps, numOnly, numHas, costNum } from "./numSet.js"; // 12-25
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナティック進化 // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」
@@ -1212,8 +1212,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [loopAsk, setLoopAsk] = useState(null);
   const [savedLoops, setSavedLoops] = useState(() => { try { const v = JSON.parse(localStorage.getItem("dmlog_loops") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }, NK);
   const saveLoops = (l) => { try { localStorage.setItem("dmlog_loops", JSON.stringify(l)); } catch { /* 入らなくてもよい */ } };
-  const macRef = useRef({ ops: [], n: 0, depth: 0, run: null }), macStepRef = useRef(null); // 12-25：1周の手順（loopMacro.js）
-  const [macUI, setMacUI] = useState(null), [proved, setProved] = useState([]), [loopPanel, setLoopPanel] = useState(false), [partPlan, setPartPlan] = useState(null); // 進めている間の帯・この対戦で証明したループ・「ループ」ボタンの中身・途中まで進める
+  const macStepRef = useRef(null, NK);
+  const macRef = useRef({ ops: [], n: 0, depth: 0, run: null }, NK); // 12-25：1周の手順（loopMacro.js）
+  const [loopPanel, setLoopPanel] = useState(false, NK);
+  const [partPlan, setPartPlan] = useState(null, NK);
+  const [proved, setProved] = useState([]); // この対戦で証明したループ
+  const [macUI, setMacUI] = useState(null, NK); // 進めている間の帯・この対戦で証明したループ・「ループ」ボタンの中身・途中まで進める
   const savedRef = useRef([], NK); // 12-25：登録ずみのループ（同じ動きをした時だけ「ループにしますか」と聞く）
   const loopsOnly = savedLoops.filter((x) => !x.macro); // マクロ（証明できない1周）は、同じ動きを見つける所では使わない
   savedRef.current = loopsOnly;
@@ -3586,6 +3590,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const o = oppSnapRef.current || {}, touch = (o.battle || []).some((b) => b && b.n && !b.sl && /(?:離れ|破壊され|手札に戻)(?:る|た)時|かわりに/.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")));
     return (acts || []).some((m) => { const k = actKind(m); return k === "hand" ? macOh() !== 0 : k === "shield" ? (o.shield || []).length > 0 : k === "ask" ? true : k === "leave" ? touch : false; });
   };
+  const oneOnly = (L) => !!(L && L.ops && ((L.atk && hasDiscard(L.acts)) || L.brk)); // ためる形・回数の宣言を出さず、1周ずつだけ回す：攻撃から始まるハンデス・相手のシールドを選んでブレイクする1周
   const macOppList = (x) => { const o = oppSnapRef.current; return (o && Array.isArray(o[x.zone || "battle"]) && o[x.zone || "battle"]) || []; };
   const macDo = (ids, cnt) => {
     const f = fxRef.current, x = f && f.steps[f.i];
@@ -3605,7 +3610,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 1周分の手順と、向きのちがいの見直し（loopHit に足す）。関係しないカードの向きだけがちがう時は、同じ1周として認める
   const macLap = (a, b, res) => {
-    const ops = lapOps(macRef.current.ops, a.m, b.m), out = { ops: lapBad(ops) ? null : packOps(ops), parts: lapParts(ops, a.s), atk: isAtkLap(ops), rnd: ops.some((o) => o.rnd), inFx: Object.keys(a.stk || {}), oppB: ((oppSnapRef.current && oppSnapRef.current.battle) || []).map((o) => o && o.n).filter(Boolean) };
+    const ops = lapOps(macRef.current.ops, a.m, b.m), out = { ops: lapBad(ops) ? null : packOps(ops), parts: lapParts(ops, a.s), atk: isAtkLap(ops), rnd: ops.some((o) => o.rnd), ...tgtOf(ops), inFx: Object.keys(a.stk || {}), oppB: ((oppSnapRef.current && oppSnapRef.current.battle) || []).map((o) => o && o.n).filter(Boolean) };
     const td = tapDiff(a.s, b.s, ops);
     if (res && res.loose) {
       const m = loopResOk({ mana: a.res.mana, cr: 0 }, { mana: b.res.mana, cr: 0 });
@@ -3942,7 +3947,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ループの宣言の画面・「このループを行う」に足すボタン
   const macRowBtns = (L, from) => {
     if (cpuMode || !L || !L.ops || L.diff) return null;
-    const step = L.atk || oneNow(L.acts), bad = L.res && !L.res.ok && !(L.res.left > 0);
+    const step = L.atk || L.tgt || oneNow(L.acts), bad = L.res && !L.res.ok && !(L.res.left > 0);
     return (
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
         {step && !bad && <button data-macgo="1" onClick={() => macGo(L, false)} style={sbtn(true, { minHeight: 44 })}>1周ずつ回す</button>}
@@ -16036,7 +16041,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { blockedBy, live, change, useCard, attack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, macRef, evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, trigDecl, markGrant, onceRef, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, altOptions, frRef };
+    const o = { blockedBy, live, change, useCard, attack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, trigDecl, markGrant, onceRef, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, altOptions, frRef };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
   const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => fxDo_(ids, cnt, f0)); // 12-25：1周の手順として覚える（loopMacro.js）
@@ -19740,7 +19745,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     el._ro.observe(el);
   };
   const oppCard = (n) => (n && cardDb ? findCard(cardDb, n) || OUT_EXTRA[n] || null : null); // 続き18：一覧にないゲーム外のカード（ハイドランジア）
-  const hitRnd = !!(loopHit && (loopHit.left || (loopHit.rnd && loopHit.diff))), hitOne = !!(loopHit && !loopHit.diff && loopHit.atk && loopHit.ops && hasDiscard(loopHit.acts)), hitMac = !!(loopHit && loopHit.ops && loopHit.diff && !loopHit.left); // hitRnd：めくりしだいの1周、hitOne：攻撃から始まるハンデス（ためずに1周ずつ）、hitMac：マクロにできる
+  const hitRnd = !!(loopHit && (loopHit.left || (loopHit.rnd && loopHit.diff))), hitOne = !!(loopHit && !loopHit.diff && oneOnly(loopHit)), hitMac = !!(loopHit && loopHit.ops && loopHit.diff && !loopHit.left); // hitRnd：めくりしだいの1周、hitOne：攻撃から始まるハンデス（ためずに1周ずつ）、hitMac：マクロにできる
   const rowsNow = loopRows(), rowsOn = rowsNow.filter((r) => r.ready);
   const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length || (turnHold && vs) || (actWait && vs)); // 担当 turnwait
   // シールド1枚：表向きは前の表向きに少し重ねて詰める。あとから増えた裏向きのシールドは色の枠と「追」の印
@@ -24052,20 +24057,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {loopAsk && loopDone && !stockPlan && !numPlan && !partPlan && (
         <div data-loopask="1" style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: 8, zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>このループを行う「{loopDone.name}」</div>
-          <div style={{ color: P.sub, marginBottom: 6 }}>1周ごとに：{cycleText(loopDone)}。何回行いますか？（手順はくり返さずに、結果だけをまとめて行います）</div>
-          {!(loopDone.atk && hasDiscard(loopDone.acts)) && stockAskBtn(loopDone, "done")}
+          <div style={{ color: P.sub, marginBottom: 6 }}>1周ごとに：{cycleText(loopDone)}。{oneOnly(loopDone) ? "相手の手札やシールドに触るので、1周ずつ回します" : "何回行いますか？（手順はくり返さずに、結果だけをまとめて行います）"}</div>
+          {!oneOnly(loopDone) && stockAskBtn(loopDone, "done")}
           {numAskBtn(loopDone, "done")}
           {macRowBtns(loopDone, "done")}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            {[1, 10, 100, 1000].map((t) => (
+            {!oneOnly(loopDone) && [1, 10, 100, 1000].map((t) => (
               <button key={t} onClick={() => loopDoRun(t)} style={sbtn(false)}>
                 {t}回
               </button>
             ))}
-            <input value={loopAsk.n} onChange={(e) => setLoopAsk({ n: e.target.value.replace(/[^0-9]/g, "").slice(0, 5) })} inputMode="numeric" pattern="[0-9]*" placeholder={`回数（${LOOP_MAX}まで）`} aria-label="行う回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
+            {!oneOnly(loopDone) && <><input value={loopAsk.n} onChange={(e) => setLoopAsk({ n: e.target.value.replace(/[^0-9]/g, "").slice(0, 5) })} inputMode="numeric" pattern="[0-9]*" placeholder={`回数（${LOOP_MAX}まで）`} aria-label="行う回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
             <button onClick={() => +loopAsk.n >= 1 && loopDoRun(+loopAsk.n)} disabled={!(+loopAsk.n >= 1)} style={sbtn(true, { opacity: +loopAsk.n >= 1 ? 1 : 0.5 })}>
               この回数で行う
-            </button>
+            </button></>}
             <button onClick={() => setLoopAsk(null)} style={sbtn(false)}>
               やめる
             </button>

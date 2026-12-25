@@ -8,7 +8,7 @@ const only = process.argv[2];
 const M = "愛銀河マーキュリー・スターフォージ", F = "昇カオスマントラ", MI = "黄昏ミミ＆トワイライトMk.3 -挑戦のヒロイン-", CY = "A・ザラシー", NO = "予言者クルト", BK = "斬隠蒼頭龍バイケン", DD = "天災 デドダム";
 const kit = async (tag, saved, o) => {
   const T = await two(tag, o); if (saved) T.P.S.a.w.localStorage.setItem("dmlog_loops", saved);
-  if (!(await T.start())) return ok(false, "対戦が始まる"), null;
+  if (o && o.solo) { await T.solo1(); T.B = { S: () => T.A.S(), z: T.A.z, st: T.A.st, fx: () => null, set() {} }; T.A.S().change("点検", (s) => void (s.turn = 5)); } else if (!(await T.start())) return ok(false, "対戦が始まる"), null;
   const { A, B } = T, S = () => A.S(), q = (s) => A.w.document.querySelectorAll(s), nm = (i) => A.st().cards[i].n, id = (z, n) => A.z()[z].find((i) => nm(i) === n);
   const hum = (f) => { A.w.event = { type: "click" }; try { return f(); } finally { A.w.event = undefined; } };
   const press = (s) => { const e = q(s)[0]; if (e) e.click(); return !!e; }, bar = () => (q("[data-macbar]")[0] || {}).textContent || "";
@@ -144,6 +144,33 @@ if (!only || only === "7") {
   S().change("点検：関係ないカードがタップ", (s) => { const c = s.z.battle.find((i) => s.cards[i].n === CY); s.cards[c] = { ...s.cards[c], tap: true }; }); await lap(H); await T.run(1);
   A.click(/^1周終わり$/); await T.run(1); const t = A.txt().replace(/\s+/g, " "); ok(/手で区切った1周/.test(t) && !/少し違います/.test(t) && !/成立しません/.test(t), "途中で関係ないカードがタップしても、同じ1周として認める", t.match(/ループとして宣言する.{0,300}/)); ok(q("[data-stockask]").length === 1, "攻撃の途中のループでも、効果をためる形が出る", A.bs().slice(-200));
   A.click(/^ループとして3回$/); await T.run(1.5); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+}
+// ── 8. 一人回し ──
+if (!only || only === "8") {
+  const K = await kit("mc8", null, { solo: true }), { T, A, S, q, press, bar, board, begin } = K;
+  await board([F, F, F], [MI, MI], 15); await begin(); const z0 = K.bz(); await lapM(K); A.click(/^1周終わり$/); await T.run(1); ok(K.bz() === z0 && q("[data-maccont]").length === 1, "一人回しでも、1周ずつ回す形が出る", [K.bz(), A.bs().slice(-200)]);
+  press("[data-maccont]"); await T.run(30, () => /3周目/.test(bar())); ok(/3周目/.test(bar()), "続けて回せる", bar()); press('[data-mac="stop"]'); await T.run(0.5); ok(!bar(), "やめられる"); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+}
+// ── 9. シールドをブレイクするループ：1つずつ。S・トリガーは普段どおり聞かれる。途中の一手戻す ──
+if (!only || only === "9") {
+  const K = await kit("mc9"), { T, A, B, S, q, id, hum, press, bar, pick, board, begin } = K, H = "ループ点検H", FA = "フォース・アゲイン", ST = "デーモン・ハンド";
+  B.set({ battle: [DD], hand: 0, mana: 3, deck: 15, shield: [NO, ST, NO, NO, NO] }); A.set({ battle: [DD, CY], hand: 0, mana: 4, grave: [FA], deck: 15, shield: 3 }); await T.run(2);
+  S().change("点検：Hにする", (s) => { const h = s.z.battle[0]; s.cards[h] = { ...s.cards[h], n: H, c: { n: H, k: "4", t: "クリーチャー", c: ["闇"], r: [], p: "3000", e: "このクリーチャーが出た時、コスト4以下の呪文を1枚、自分の墓地からコストを支払わずに唱えてもよい。\nこのクリーチャーが出た時、相手のシールドを1つブレイクする。" } }; }); await T.run(1);
+  const e0 = S().effFor(id("battle", H), "creature"), all = [e0, ...(e0.split || [])], castE = all.find((e) => e.steps.some((x) => x.to === "cast")); console.log("  効果", all.map((e) => e.steps.map((x) => x.to || x.k).join()));
+  S().queue([castE]); await T.run(1); press('[data-loopedge="1"]'); await T.run(0.4);
+  const sel = async (a) => { S().setF({ ...A.fx(), sel: a }); await T.run(0.3); A.click(/^決定$/); await T.run(0.5); };
+  const isC = (e) => e.name === H && e.steps.some((x) => x.to === "cast"), isB = (e) => e.name === H && !isC(e);
+  if (!A.step()) await pick(isC); hum(() => S().fxDo([id("grave", FA)])); await T.run(1); for (let i = 0; i < 2 && A.step() && A.step().to !== "cast"; i++) { hum(() => S().fxDo([id("battle", H) || id("grave", H)])); await T.run(0.8); }
+  if (!A.fx() || !A.step()) await pick(isB); await T.run(2); await sel([0]); await T.run(4); console.log("  1周の後", A.fx() && [A.fx().name, A.step(), A.fx().wait.map((e) => e.name + (e.cnt || 1))], B.st().z.shield.length, B.names("hand"));
+  A.click(/^1周終わり$/); await T.run(1); console.log("  画面", (A.txt().match(/手で区切った.{0,260}/) || [""])[0]); ok(q("[data-macgo]").length === 1, "シールドをブレイクするループも、1周ずつ回せる", A.bs().slice(-300));
+  ok(!A.btn(/^ループとして/), "シールドは回数でまとめない", A.bs().slice(-200)); const n0 = B.st().z.shield.length; press("[data-maccont]"); let most = 0, prev = n0, trig = 0; for (let i = 0; i < 200 && (bar() || i < 4 || B.fx()); i++) { await T.run(0.25); const n = B.st().z.shield.length; most = Math.max(most, prev - n); prev = n; const y = B.btn(/使わない|手札に加える/); if (y) { if (!trig++) { await T.run(2); ok(B.st().z.shield.length === n, "S・トリガーを使うか聞いている間は、次のブレイクを送らない"); prev = n; } y.click(); } }
+  ok(most <= 1 && n0 >= 3 && B.st().z.shield.length < n0, "シールドは1つずつブレイクする", [n0, most, B.st().z.shield.length, bar(), A.txt().match(/.{0,60}(止めました|行いました|終わりました).{0,30}/)]); ok(trig > 0, "S・トリガーを使うか、普段どおり聞かれる", B.bs().slice(-200)); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+}
+if (!only || only === "10") {
+  const K = await kit("mc10", null, { solo: true }), { T, A, S, q, press, bar, board, begin } = K;
+  await board([F, F, F], [MI, MI], 15); await begin(); await lapM(K); A.click(/^1周終わり$/); await T.run(1); press("[data-maccont]"); await T.run(30, () => /2周目/.test(bar())); await T.run(2); const a = JSON.stringify(A.st().z), i0 = K.log().length;
+  hum: { const u = q('button[aria-label="戻す"]')[0] || q('button[title="戻す"]')[0]; ok(!!u, "回している間も「戻す」がある", q("button").map((b) => b.getAttribute("aria-label")).filter(Boolean).slice(-12)); if (!u) break hum; u.click(); await T.run(2); }
+  const s1 = JSON.stringify(A.st().z); await T.run(4); ok(!bar() && JSON.stringify(A.st().z) === s1 && (s1 !== a || K.log().length !== i0), "戻すと一手戻り、自動で進むのは止まる", [bar(), a === s1]); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);

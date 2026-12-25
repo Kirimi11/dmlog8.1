@@ -128,6 +128,8 @@ export function actKind(m) {
 // 相手の手札を捨てさせるだけの効果か（相手の手札が0枚なら、それ以上くり返しても何も起きない）
 export const onlyDiscard = (steps) => { const l = (steps || []).filter((y) => y && !["finish", "note"].includes(y.k)); return l.length > 0 && l.every((y) => (y.k === "oact" || y.k === "opp") && actKind({ ...y, t: "act" }) === "hand"); };
 export const hasDiscard = (acts) => (acts || []).some((m) => actKind(m) === "hand");
+// 相手のカードを指して選ぶ1周か（tgt）・相手のシールドを選んでブレイクする1周か（brk）：結果だけを足せないので、1周ずつ本物で回す
+export const tgtOf = (ops) => { const l = (ops || []).filter((o) => o.k === "do" && /^oact\|/.test(o.sl || "") && (o.oi || []).length); return { tgt: !!l.length, brk: l.some((o) => /\|shield$/.test(o.sl)) }; };
 // 攻撃を使う1周か
 export const isAtkLap = (ops) => (ops || []).some((o) => o.k === "atk");
 

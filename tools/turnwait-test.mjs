@@ -110,9 +110,9 @@ ok(actGate({ kind: "use", req: true }).go && actGate({ kind: "charge", req: true
 ok(!mainAckTag({ t: "act" }, false, () => "x").aq, "相手のターン中（S・トリガーで送る効果など）は付けない（相手の画面で処理中として待たれる）");
 ok(!mainAckTag({ t: "act", aq: "a1" }, true, () => "x").aq && !mainAckTag({ t: "turn" }, true, () => "x").aq, "番号付き・効果以外には付けない");
 has(/const useAny = \(id, skipAlt, battle\) => \{\s*if \(actHold\("use"\)\) return;/, "召喚・唱える・「使う」へのドラッグを止める");
-has(/const attack = \(id, target, tidx\) => \{\s*if \(actHold\("atk"\)\) return;/, "攻撃（ドラッグ・CPU）を止める");
+has(/const attack_ = \(id, target, tidx\) => \{\s*if \(actHold\("atk"\)\) return;/, "攻撃（ドラッグ・CPU）を止める");
 has(/const endTurn = \(\) => \{\s*if \(st\.turn > 0 && !st\.ended && actHold\("end"\)\) return;/, "ターン終了を止める");
-has(/const draw = \(n = 1\) => \{\s*if \(actHold\("draw"\)\) return;/, "ドローのボタンを止める");
+has(/const draw_ = \(n = 1\) => \{\s*if \(actHold\("draw"\)\) return;/, "ドローのボタンを止める");
 has(/const chargeNote = \(\) => \{\s*if \([^\n]*actHold\("charge"\)\) return true;/, "マナチャージを止める");
 ok((src.match(/if \(chargeNote\(\)\) return;/g) || []).length >= 2 && /from === "hand" && chargeNote\(\)\) return;/.test(src), "マナに置くボタン・ドラッグの両方で止める");
 has(/if \(actHold\("use"\)\) return; \/\/ 担当 turnwait\s*done\(\);\s*o\.run\(\);/, "手札以外から使うボタンも止める");
