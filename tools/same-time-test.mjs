@@ -14,7 +14,7 @@ const id = (P, n) => ((l) => (l.find((c) => P.z().battle.includes(c.id)) || l[0]
 const MG = "百発人形マグナム", CIP = "The 淡口ラー漢 極", OA = "アクア・サーファー／ボイル・チャージャー";
 const pk = (from, n = 1) => [{ k: "pick", from, n, upTo: false, may: false, to: "battle", f: {}, cond: "点検" }];
 const eff = (P, steps, src = P.z().battle[0]) => P.S().queue([P.S().mkEff(src, "点検", steps, "point")]);
-const YES = /^(攻撃を受ける|攻撃を通す|確認した|宣言する|決定(?!（0)|する$)/;
+const YES = /^(攻撃を受ける|攻撃を通す|確認した|宣言する|決定(?!（0)|使う（[1-9]|する$)/;
 // go のあと、x（出すカード）の出た時か見はりが動き始める所まで進め、その時の待機（選ぶ画面）を調べる
 const scene = async (name, o) => {
   if (ONLY && !name.includes(ONLY)) return;
@@ -31,7 +31,7 @@ const scene = async (name, o) => {
     if (f && st && f.name !== "点検" && !(st.k === "modes" && st.face) && st.k !== "strig") { first = f.name; break; }
     const cs = P.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand"));
     if (f && f.name === "点検" && st && st.k === "pick" && cs.length) { P.S().fxDo(cs.filter((c) => !o.pick || o.pick.includes(P.st().cards[c].n)).slice(0, st.n)); continue; }
-    for (const Q of [A, B]) if (!Q.click(YES) && o.want) { const b = Q.w.document.querySelectorAll("button").find((y) => !y.disabled && y.textContent.includes(o.want) && !/一覧|ログ/.test(y.textContent)); if (b) b.click(); }
+    for (const Q of [A, B]) if (!Q.click(YES) && o.want) { const b = Q.w.document.querySelectorAll("button").find((y) => !y.disabled && y.textContent.includes(o.want) && !/一覧|ログ/.test(y.textContent)) || Q.w.document.querySelectorAll("[data-opt]").find((y) => (y.props || {})["aria-pressed"] !== true && y.textContent.includes(o.want)); if (b) b.click(); }
   }
   const got = JSON.stringify(menu ? menu : { first });
   if (o.menu) ok(menu && o.menu.every((n) => menu.can.includes(n)) && menu.can.length === o.menu.length, `${name}：順番を選べる`, got);

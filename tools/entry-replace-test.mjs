@@ -29,7 +29,7 @@ const put = (P, o) => {
 };
 const id = (P, n) => ((l) => (l.find((c) => P.z().battle.includes(c.id)) || l[0] || {}).id)(Object.values(P.st().cards).filter((c) => c.n === n && Object.values(P.z()).some((q) => q.includes(c.id))));
 const zone = (P, i) => Object.keys(P.z()).find((z) => P.z()[z].includes(i)) || "なし";
-const YES = /^(攻撃を受ける|攻撃を通す|確認した|わかった|宣言する|召喚する|使う$|する$|この順|今の並び|重ねる|進化する|決定(?!（0))/;
+const YES = /^(攻撃を受ける|攻撃を通す|確認した|わかった|宣言する|召喚する|使う$|使う（[1-9]|する$|この順|今の並び|重ねる|進化する|決定(?!（0))/;
 // want：選んでほしいカードの名前・ボタンのことば
 const bot = async (sec, want = [], X) => {
   let q = 0;
@@ -38,7 +38,7 @@ const bot = async (sec, want = [], X) => {
     for (const P of [A, B]) {
       const cs = P.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand"));
       const st = P.step(), hit = cs.filter((c) => c === X || want.includes((P.st().cards[c] || {}).n));
-      const wb = want.map((w) => P.w.document.querySelectorAll("button").find((b) => !b.disabled && b.textContent.includes(w) && !/一覧|ログ|山札\d|墓地\d/.test(b.textContent))).find(Boolean);
+      const wb = want.map((w) => P.w.document.querySelectorAll("button").find((b) => !b.disabled && b.textContent.includes(w) && !/一覧|ログ|山札\d|墓地\d/.test(b.textContent)) || P.w.document.querySelectorAll("[data-opt]").find((b) => (b.props || {})["aria-pressed"] !== true && b.textContent.includes(w))).find(Boolean);
       if (V > 1) console.log("  ", P.k, JSON.stringify(st || null).slice(0, 120), "|", P.bs().slice(0, 160), "|", cs.length);
       const f = P.fx(); if (f && f.src === X && st && (st.face || st.k === "self" || st.k === "evo")) SKIP.add(f.key); // 面・進化元を選ぶだけの手順は「出た時」ではない
       if (X != null && P.logOf(X)) continue; // 出た時が働いた：それ以上は進めない
