@@ -89,8 +89,13 @@ export async function scene(o, V = 0) {
     if (++idle[P.k] < (o.patience || 6)) return true; // 画面が落ち着くのを少し待つ（相手の答えを待つ時も）
     idle[P.k] = 0;
     if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
+    if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
     if (press(P, /^(攻撃を受ける|この順で|今の並びで|攻撃を通す|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|ブロックしない|宣言しない|出さない|唱えない)/)) return true;
+    if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
+    if (!st && P.st().atk && press(P, /^攻撃を終える$/)) return true;
+    if (st && st.k === "gstrike" && press(P, /^対象がいない$/)) return true;
     if (press(P, DEC)) return true;
+    if (st && st.k === "draw" && st.n > 1 && !st.may && press(P, /まとめて引く/)) return true;
     if (press(P, /^使う$/)) return true;
     if (cs.length && !(cs[0].n.startsWith("シールド") && (!st || st.k !== "pick"))) { say(P, `先頭 ${cs[0].n}`); cs[0].e.click(); await T.run(0.3); press(P, DEC); return true; }
     if (!(st && st.k === "modes") && press(P, /^(する|はい|このまま|払う|支払|マナを|召喚|唱える|使う)/)) return true;

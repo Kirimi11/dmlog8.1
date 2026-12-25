@@ -58,6 +58,7 @@ export function s6Per(text) {
   else if ((m = t.match(/^(.*?)の種族(?:ひとつ|1つ|一つ)$/))) (unit = "race"), (t = m[1]);
   else if ((m = t.match(/^(.*?)(\d+)(?:枚|体|つ|匹)$/))) (n = +m[2]), (t = m[1]);
   else return null;
+  if (unit === "n" && /コストが異なる/.test(t)) (unit = "cost"), (t = t.replace(/、?コストが異なる、?/, "")); // Q&A 45925：「コストが異なる自分のクリーチャー1体につき」（ストーム・ハイパーXX）。前は「自分」という種族を探して0になり、出てすぐパワー0で破壊されていた
   let side = null;
   let zone = null;
   let other = false;
@@ -108,6 +109,7 @@ export function s6Count(per, view, src) {
   }
   if (per.unit === "civ") return new Set(items.flatMap((x) => civsC(x.c))).size;
   if (per.unit === "race") return new Set(items.flatMap((x) => (x.c && x.c.r) || [])).size;
+  if (per.unit === "cost") return Math.floor(new Set(items.map((x) => String((x.c && x.c.k) ?? "").normalize("NFKC"))).size / (per.n || 1));
   return Math.floor(items.length / (per.n || 1));
 }
 
