@@ -482,7 +482,7 @@ export function s1Hits(prev, n, ctx) {
   const moved = (from, to) => (prev.z[from] || []).filter((id) => (n.z[to] || []).includes(id) && !(prev.z[to] || []).includes(id));
   const into = (to) => (n.z[to] || []).filter((id) => !(prev.z[to] || []).includes(id));
   const outOf = (from) => (prev.z[from] || []).filter((id) => !(n.z[from] || []).includes(id));
-  const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false);
+  const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false && !((n.cards[id].seal || []).length && isCr(n.cards[id].c)));
   const drawn = moved("deck", "hand");
   const disc = moved("hand", "grave");
   const manaIn = into("mana");

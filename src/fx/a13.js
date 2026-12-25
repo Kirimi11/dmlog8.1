@@ -151,13 +151,7 @@ export function fxa13Run(x, api) {
       if (id == null) return [];
       const n = Math.max(1, Math.min(10, x.n || 1));
       if (!s0.z.deck.length) return api.flash("山札がないので封印を付けられません", 3000), [];
-      api.change(`効果：${nm(s0, id)}に封印を${n}つ付ける`, (s) => {
-        for (let k = 0; k < n && s.z.deck.length; k++) {
-          const top = s.z.deck.shift();
-          s.cards[top] = { ...s.cards[top], up: false };
-          s.cards[id] = { ...s.cards[id], seal: [...(s.cards[id].seal || []), top] };
-        }
-      });
+      api.change(`効果：${nm(s0, id)}に封印を${n}つ付ける`, (s) => api.sealPut(s, id, n));
       return [];
     }
     case "a13movSelf": {

@@ -18,7 +18,7 @@ globalThis.__srcPatch = (f, s) => (/DuelBoard\.jsx$/.test(f) ? s.replace("data-t
 const ZONES = { deck: 20, hand: 0, shield: 5, mana: 0 };
 const norm = (s) => String(s || "").normalize("NFKC").replace(/\s/g, "");
 export function setBoard(T, P, o) {
-  const hyId = [];
+  const hyId = [], seals = [];
   P.S().change("点検：盤面を決める", (s) => {
     const e = T.P.S[P.k].e, db = e.cardsNow();
     s.cards = {}; for (const z of Object.keys(s.z)) s.z[z] = []; if (!s.turn) s.turn = 1; // 後攻の1ターン目前（turn 0）だと、パワー0の破壊などが動かない
@@ -27,11 +27,15 @@ export function setBoard(T, P, o) {
       const id = "t" + ++uid, c = e.findCard(db, x.n); if (!c) throw new Error("カードがない：" + x.n);
       s.cards[id] = { id, n: c.n, c, up: x.up != null ? !!x.up : !["deck", "shield"].includes(z), tap: !!x.tap, under: (x.under || []).map((u) => mk(u, "battle")), ...(z === "battle" ? { bt: x.sick ? s.turn : 0 } : {}), ...(x.st || {}) };
       const hp = hyperPair(c); if (hp) { s.cards[id].hp = hp; s.cards[id].c = x.hy ? hp.on : hp.off; s.cards[id].hy = 2; hyId.push([id, x.hy ? 1 : 0]); } // hy: 2＝盤面を決める間はZラッシュを働かせない
-      if (x.seal) s.cards[id].seal = x.seal.map((u) => { const i = mk(u, "battle"); s.cards[i].up = false; return i; });
+      if (x.seal && !/クリーチャー/.test(c.t || "")) s.cards[id].seal = x.seal.map((u) => { const i = mk(u, "battle"); s.cards[i].up = false; return i; }); else if (x.seal) seals.push([id, x.seal]);
       return id;
     };
     for (const [z, v] of Object.entries({ ...ZONES, ...o })) if (s.z[z]) for (const n of Array.isArray(v) ? v : Array.from({ length: v }, () => F)) s.z[z].push(mk(n, z));
   });
+  // 封印は後から付ける（いっしょに置くと、置いたコマンドで外れてしまう）
+  const mk2 = (P0, s, n) => { const e = T.P.S[P0.k].e, id = "t" + ++uid, c = e.findCard(e.cardsNow(), n); if (!c) throw new Error("カードがない：" + n); s.cards[id] = { id, n: c.n, c, up: false, tap: false, under: [] }; return id; };
+  const seal = () => seals.length && P.S().change("点検：封印を付ける", (s) => seals.forEach(([id, l]) => s.cards[id] && (s.cards[id] = { ...s.cards[id], seal: l.map((n) => mk2(P, s, n)) })));
+  (T.after = T.after || []).push(seal);
   if (hyId.length) P.S().change("点検：ハイパーモード", (s) => hyId.forEach(([id, on]) => (s.cards[id] = { ...s.cards[id], hy: on })));
 }
 const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|ドロー|\?|×|閉じる|自動|手札|墓地|マナ|山札|記録|投了|ループ|チャット)/;
@@ -42,7 +46,7 @@ export async function scene(o, V = 0) {
   if (!(await T.start())) return { ng: "始まらない" };
   const { A, B } = T;
   setBoard(T, A, o.A || {}); setBoard(T, B, o.B || {});
-  for (let q = 0, w = 0; q < 6 && w < 60; w++) { await T.run(0.5); q++; for (const P of [A, B]) if (P.fx()) { P.S().setF(null); q = 0; } } for (const P of [A, B]) { const S = P.S(); S.onceRef.current.clear(); S.oppFreeRef.current = S.oppFreeCrRef.current = -1; S.oppEntRef.current = null; S.oppPaidRef.current = []; S.change("点検：出た数を0に", (s) => { s.entCnt = s.entElm = null; }); } await T.run(1); // 置いた時に誘発した物は消す
+  for (let q = 0, w = 0; q < 6 && w < 60; w++) { await T.run(0.5); q++; for (const P of [A, B]) if (P.fx()) { P.S().setF(null); q = 0; } } for (const P of [A, B]) { const S = P.S(); S.onceRef.current.clear(); S.oppFreeRef.current = S.oppFreeCrRef.current = -1; S.oppEntRef.current = null; S.oppPaidRef.current = []; (T.after || []).splice(0).forEach((f) => f()); S.change("点検：出た数を0に", (s) => { s.entCnt = s.entElm = null; }); } await T.run(1); // 置いた時に誘発した物は消す
   if (o.pre) { o.pre(T); await T.run(2); }
   const base = { a: new Set(A.bs().split("|")), b: new Set(B.bs().split("|")) };
   for (const P of [A, B]) base[P.k + "d"] = new Set(P.w.document.querySelectorAll("div").filter((e) => e.props.onClick && !e.closest("[data-zone]")).map((e) => { const im = e.querySelector("img"); return (im && im.getAttribute("alt")) || e.textContent.trim(); }));

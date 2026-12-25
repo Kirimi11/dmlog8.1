@@ -60,7 +60,7 @@ export function oppLegalC(x, snap, oppCard, isCreature, matchFilter, list = fals
     const ok = tf && (!c || ((!/クリーチャー/.test((x && x.f && x.f.type) || "") || isCreature(c)) && (!x || !x.f || x.f.loose || (matchFilter(x.f, c) && linkFitHD(x.f, c, !!o.gl, matchFilter)))));
     return { tap: !!o.tap, ok };
   });
-  qa6UndCands(x, (snap && snap.battle) || [], oppCard, (c) => !x.f || x.f.loose || matchFilter(x.f, c, "battle")).forEach(() => r.push({ tap: false, ok: true })); // 12-25：下のカード
+  qa6UndCands({ ...x, zone: "battle" } /* 12-26：前は zone がなく、下のカードだけの時に「選べない」になっていた */, (snap && snap.battle) || [], oppCard, (c) => !x.f || x.f.loose || matchFilter(x.f, c, "battle")).forEach(() => r.push({ tap: false, ok: true })); // 12-25：下のカード
   return list ? r : r.filter((o) => o.ok).length;
 }
 

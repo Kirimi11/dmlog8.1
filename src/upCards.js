@@ -7,6 +7,13 @@ export function upsOf(s, b) {
   if (!c || !c.c || c.n === "零龍" || sealed(s, b)) return [];
   return (c.under || []).filter((u) => s.cards[u] && s.cards[u].c && s.cards[u].up !== false);
 }
+// 封印そのもの：特性のない、コスト0のカード（Q&A 45574・42660・41189）。「カードを選ぶ・カードをすべて」で、付いているカードとは別に1枚ずつ動かせる。種族・文明・種類を求める条件には合わない（41115）
+export const sealHost = (s, id) => (s.z.battle || []).find((b) => ((s.cards[b] && s.cards[b].seal) || []).includes(id));
+const SEAL_F = new Set(["max", "notType", "noEvo", "notCiv", "other", "dyn", "dynMax", "loose"]);
+export const sealOk = (f) => Object.keys(f || {}).every((k) => f[k] == null || f[k] === false || SEAL_F.has(k));
+export const sealsOf = (s, b) => ((s.cards[b] && s.cards[b].seal) || []).filter((u) => s.cards[u]);
+// 封印を付いているカードから取り除く（このあと place で動かす）
+export const sealOff = (s, ids) => (s.z.battle || []).forEach((b) => { const c = s.cards[b], l = (c && c.seal) || []; if (!l.some((u) => ids.includes(u))) return; s.cards[b] = { ...c, seal: l.filter((u) => !ids.includes(u)), ...(c.cor ? { cor: c.cor.filter((_, i) => !ids.includes(l[i])) } : {}) }; });
 export function upPool(s, cantLeave = () => "", skip = null) {
   return s.z.battle.flatMap((b) => {
     const c = s.cards[b];
@@ -29,11 +36,12 @@ export function cardLv(x) {
   return !/クリーチャー/.test(f.type || "") && (CL_TO.has(x.to) || x.to === "none") && /カード$/.test(noPar(x.cond));
 }
 // バトルゾーンのカードの並び（ids）に、それぞれの下のカードを続けて入れる
-export const withUps = (s, ids) => ids.flatMap((b) => [b, ...upsOf(s, b)]);
+export const withUps = (s, ids) => ids.flatMap((b) => [b, ...upsOf(s, b), ...sealsOf(s, b)]);
 // 「カードをすべて」：条件に合う一番上のカード（tops）と、条件に合う下のカード
-export const allUps = (s, tops, fit) => s.z.battle.flatMap((b) => [...(tops.includes(b) ? [b] : []), ...upsOf(s, b).filter(fit)]);
+export const allUps = (s, tops, fit, f) => s.z.battle.flatMap((b) => [...(tops.includes(b) ? [b] : []), ...upsOf(s, b).filter(fit), ...(f && sealOk(f) ? sealsOf(s, b) : [])]);
 // 選んだカードを place で動かす前に：同じクリーチャーの上と下を選んでいたら先に切り離す（全部選んだら、そのクリーチャーごと動かす）。返り値の順に place(…, { top1: true })。返り値の whole：そのまま（top1 なしで）動かすクリーチャー
 export function splitSel(s, ids) {
+  sealOff(s, ids);
   const set = new Set(ids), un = (b) => (s.cards[b] && s.cards[b].under) || [], whole = (b) => un(b).every((u) => set.has(u));
   const out = ids.filter((id) => { const h = upHost(s, id); return h == null || !set.has(h) || !whole(h); });
   out.whole = new Set(s.z.battle.filter((b) => set.has(b) && un(b).length && whole(b)));
@@ -62,7 +70,7 @@ export function topOff(s, b) {
   return next;
 }
 // 再構築で残っただけのカード（前は離れたクリーチャーの下にあった）は「出た」ではない
-export const cameIn = (prev, n, id) => !prev.z.battle.includes(id) && !prev.z.battle.some((h) => !n.z.battle.includes(h) && ((prev.cards[h] && prev.cards[h].under) || []).includes(id));
+export const cameIn = (prev, n, id) => !(((n.cards[id] && n.cards[id].seal) || []).length && !n.cards[id].kndn && /クリーチャー/.test((n.cards[id].c && n.cards[id].c.t) || "")) /* 封印されて出たクリーチャーは無視される */ && !prev.z.battle.includes(id) && !prev.z.battle.some((h) => !n.z.battle.includes(h) && ((prev.cards[h] && prev.cards[h].under) || []).includes(id));
 // 選んだカードを同時に破壊する。下のカードはその1枚だけ、一番上のカードを選んだら残った中で一番上のカードがバトルゾーンに残る（再構築：49439）。
 // 置き換えたあとのイベントなので、ほかの「かわりに」は使わない。kill(s, id)：1枚を墓地に置く
 export function killUp(s, ids, kill) {

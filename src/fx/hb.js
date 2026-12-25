@@ -108,7 +108,7 @@ export const tmpBmaxHB = (tmp, id) => (tmp || []).filter((t) => t && t.id === id
 // ---------- 手順の実行 ----------
 // 封印の付いている自分のカードを選んで外す（1枚だけなら聞かない）
 export function unsealAnyHB(x, api) {
-  const s0 = api.s0;
+  const s0 = api.sAll || api.s0;
   const cand = s0.z.battle.filter((id) => s0.cards[id] && (s0.cards[id].seal || []).length);
   if (!cand.length) return [];
   const rest = x.n > 1 ? [{ ...x, n: x.n - 1 }] : [];
