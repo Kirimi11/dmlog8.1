@@ -6383,6 +6383,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const pj = s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && /(?:^|\n)自分の進化フェニックス・クリーチャーを召喚する時、バトルゾーンにあるクリーチャーのかわりに自分の墓地にあるクリーチャーの上に重ねつつ出してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
     return pj ? { ...info, froms: [...zs, "grave"] } : info;
   };
+  // まとめて出すカードに、進化元を聞くもの（進化元にできるカードがある NEO・進化）か、進化元がなくて出せない進化クリーチャーがあるか（onlyCan：進化元があるものだけ見る）
+  const evoAskAny = (s0, ids, onlyCan) => ids.some((id) => {
+    const inf = evoInfo(s0.cards[id].c);
+    return !!inf && ((!onlyCan && !inf.opt) || evoPoolOf(s0, id, inf, evoHostFor(id, s0)).some((y) => !ids.includes(y) && evoMatch(inf, s0.cards[y].c)));
+  });
   const evoAsk = (e, always) => {
     const s0 = live.current;
     const info = e.kind === "use" || e.kind === "usecost" ? poppoInfo(evoInfo(s0.cards[e.id].c), s0.cards[e.id].c, s0) : evoInfo(s0.cards[e.id].c);
@@ -14100,17 +14105,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if ((x.n || 1) > 1) {
           const hs = deck.map((d, i) => (okY(d) ? i : -1)).filter((i) => i >= 0).slice(0, x.n);
           const open = hs.length === x.n ? deck.slice(0, hs[hs.length - 1] + 1) : deck.slice();
-          const puts = hs.map((i) => deck[i]).filter((d) => !(/進化/.test(s0.cards[d].c.t || "") && !/NEO/.test(s0.cards[d].c.t || "")));
+          const hits = hs.map((i) => deck[i]), eAll = evoAskAny(s0, hits, true); // 12-25：進化元にできるカードがあれば、見ているカードに置いてから進化元を選んで出す（1体のヨビニオンと同じ）
+          const puts = eAll ? [] : hits.filter((d) => !(/進化/.test(s0.cards[d].c.t || "") && !/NEO/.test(s0.cards[d].c.t || "")));
           if (nioNeed(puts).length) return [{ ...x, nioIds: puts }]; // 12-25
-          change(`効果：山札の上から${open.length}枚を表向きにした${puts.length ? `。${puts.map((d) => `《${s0.cards[d].n}》`).join("")}を出す` : "（出せるクリーチャーがなかった）"}`, (s) => {
+          change(`効果：山札の上から${open.length}枚を表向きにした${eAll ? "" : puts.length ? `。${puts.map((d) => `《${s0.cards[d].n}》`).join("")}を出す` : "（出せるクリーチャーがなかった）"}`, (s) => {
             markReveal(s, open, s0.cards[x.src] && s0.cards[x.src].n);
             puts.forEach((d) => place(s, d, "battle"));
-            { const y0 = puts.find((d) => s.z.battle.includes(d)); s.yobi = { src: x.src, id: y0 == null ? null : y0 }; } // 12-25：実際に出たものだけ（公式Q&A 47465）
+            { const y0 = puts.find((d) => s.z.battle.includes(d)); s.yobi = { src: x.src, id: eAll ? hits[0] : y0 == null ? null : y0 }; } // 12-25：実際に出たものだけ（公式Q&A 47465）
             s.lookFrom = "deck";
             s.lookUp = true;
             open.filter((d) => !puts.includes(d)).forEach((d) => place(s, d, "look"));
           });
           if (puts.length && fxRef.current) fxRef.current = { ...fxRef.current, moved: puts };
+          if (eAll && fxRef.current) fxRef.current = { ...fxRef.current, insY: [{ k: "pick", from: "look", to: "battle", n: hits.length, upTo: false, may: false, f: {}, only: hits, allGo: true, src: x.src, cond: "ヨビニオンで出すクリーチャー" }] };
           return puts.map((d) => effFor(d, "creature")).filter(Boolean);
         }
         const hit = deck.findIndex(okY);
@@ -14331,6 +14338,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (fxRef.current && x.rnd) fxRef.current = { ...fxRef.current, moved: [] };
           return [];
         }
+        // 12-25：すべて出すうちに進化・NEOクリーチャーがあれば、1枚ずつ進化元を選んで出す（前は進化元を聞かず、進化クリーチャーも重ねずに出ていた）
+        if (x.to === "battle" && !x.rnd && evoAskAny(s0, ids)) return [{ ...x, k: "pick", n: ids.length, upTo: false, may: false, f: {}, only: ids, allGo: true, onlyMoved: undefined, cond: x.cond || "出すクリーチャー" }];
         if (x.to === "battle" && !x.rnd && nioNeed(ids).length) return [{ ...x, nioIds: ids }]; // 12-25
         if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // 場の能力で与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
         const srcA = fxRef.current && fxRef.current.src; // 担当 reveal
@@ -16268,9 +16277,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const cur = fxRef.current;
     recAns(cur, "next", { ins, skip, n: (effs || []).filter(Boolean).length }); // 12-25
     const steps = cur.steps.slice();
+    if (cur.insY) (ins = [...ins, ...cur.insY]), (fxRef.current = { ...fxRef.current, insY: null }); // 12-25：「する」を押して進めた時も、進化元を選んで出す手順は残りを山札の下に置く前に入れる
     steps.splice(cur.i + 1, 0, ...ins);
     if (skip) steps[cur.i] = { ...steps[cur.i], skipped: true };
-    advance({ ...cur, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...flatEffs([...effs, ...evoPendTake()].filter(Boolean))] }, skip); // 担当 drache2：この手順で誘発したシンカパワー
+    advance({ ...cur, insY: null, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...flatEffs([...effs, ...evoPendTake()].filter(Boolean))] }, skip); // 担当 drache2：この手順で誘発したシンカパワー
   };
   // 担当 atkpool：「先に宣言しますか？」で「処理する」を押した時。革命チェンジ・侵略で攻撃中のクリーチャーが入れ替わり、
   // 出た時の効果などが待機していれば、攻撃する時の効果の残りも待機に戻して、どれから処理するか選べるようにする（src/strigOrder.js）
@@ -16729,6 +16739,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     { const rs = runStep({ ...x, may: false, n: cnt || x.n }).filter(Boolean); fxNext(rs.filter(isStepObj).map((y) => (y.src != null ? y : { ...y, src: x.src })), false, rs.filter((y) => !isStepObj(y))); } // 担当 tsweep：手順は次に入れる
   };
   fxDoRef.current = fxDo;
+  const allGoRef = useRef("");
   // 12-25：選んでいる途中・待機中に、メテオバーンなどのクリーチャーが離れたら、その場で片づける（選べないまま残さない）
   useEffect(() => {
     const f = fxRef.current;
@@ -16738,6 +16749,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const x = f.steps && f.steps[f.i], mb = underPick(x) ? mbState(s0, f) : null;
     if (dead.length) change(`《${[...new Set(dead.map((e) => e.name))].join("》《")}》：バトルゾーンを離れたので、下のカードを使う能力は使えない`, () => {});
     if (mb) return void advance(f1);
+    // 12-25：「すべて出す」は選ぶものがないので、そのまま出す（進化元だけ選ぶ）
+    if (x && x.k === "pick" && x.allGo && !f1.evoDone && !f1.mAll && allGoRef.current !== `${f.key}:${f.i}`) { allGoRef.current = `${f.key}:${f.i}`; return void fxDoRef.current(x.only.filter((id) => (s0.z[x.from] || []).includes(id)), undefined, f1); }
     if (!dead.length) return;
     if (!f.steps.length && !f1.wait.length && !f.settle) nextWait([]);
     else setF(f1);

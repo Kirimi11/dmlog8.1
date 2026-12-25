@@ -6,7 +6,7 @@ const ME = process.argv[1], PART = process.env.PART;
 const J = "アビスラブ＝ジャシン帝", G = "アビスガルド＝ジャシン帝", SF = "愛銀河マーキュリー・スターフォージ", F = "A・ザラシー", K = "一王二命三眼槍の封", CS = "CRY-S-MAX ジャオウガ", GR = "鬼黒皇グレイテスト・ジャオウガ";
 let ng = 0;
 const ok = (c, m, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}${c ? "" : "　" + x}`); };
-const SC = ["cpu", "leave", "back", "over", "wait", "none"];
+const SC = ["cpu", "leave", "back", "over", "wait", "none", "vortex", "all", "yobi"];
 if (!PART) {
   const run = process.env.UNIT ? [] : Promise.all(SC.map((p) => new Promise((r) => { const q = spawn(process.execPath, [ME], { env: { ...process.env, PART: p } }); let o = ""; q.stdout.on("data", (x) => (o += x)); q.stderr.on("data", (x) => (o += x)); q.on("close", (code) => r({ code, o })); })));
   const { findCard } = await import("./cpu-cards.mjs");
@@ -72,6 +72,33 @@ if (PART === "cpu") {
   await put([D1, D2, F]);
   for (let i = 0; i < 4 && A.S().evoNow; i++) { A.S().evoPick([A.z().grave[0]]); await T.run(1.5); }
   ok(A.names("hand").join() === D2 && A.names("battle").includes(D1) && A.names("battle").filter((n) => n === F).length === 2, "まとめて出す：進化元が足りない1枚だけ手札に残り、ほかは出る", `手札 ${A.names("hand")}／場 ${A.names("battle")} ${labs(A, 0).slice(-300)}`);
+} else if (["vortex", "all", "yobi"].includes(PART)) { // 効果で出す時も、墓地に重ねるか選べる
+  const V = "炎氷渦と鎮魂禍の決断", D1 = "死神術士デスマーチ", U = "邪形 ウミ＝アリミ", nm = (i) => A.st().cards[i].n, evo = async (n) => { const g = [...A.z().battle, ...A.z().grave].find((i) => nm(i) === n); A.S().evoPick(g != null ? [g] : []); await T.run(1.5); };
+  const run = async (steps) => { const S = A.S(), x = A.z().battle[0]; S.queue([S.mkEff(x, "点検", steps.map((y) => ({ ...y, src: x })), "creature")]); await T.run(2); };
+  B.set({ battle: [F], hand: 3 });
+  if (PART === "vortex") { // ユーザーの報告：自分の番に《炎氷渦と鎮魂禍の決断》（パーフェクト・ヴォルテックス）で墓地から出した時
+    A.set({ hand: [V, F], grave: [J, J, G, U], mana: 7, deck: 10, battle: [] }); await T.run(2);
+    A.S().useCard(A.z().hand[0], "grave", "spell", { cost: 0, label: "点検" }); await T.run(1.5);
+    const plus = () => [...A.w.document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "＋")[2];
+    plus().click(); await T.run(0.4); plus().click(); await T.run(0.4); A.click(/^決定/); await T.run(1);
+    for (const src of [G, U]) { const j = A.z().grave.find((i) => nm(i) === J); A.S().fxDo([j]); await T.run(1.5); ok(A.S().evoNow, "決断から出す：進化元を選ぶ画面が出る"); if (A.S().evoNow) await evo(src); ok(under(A, j).join() === src, `決断から出す：墓地の《${src}》に重なる`, labs(A, 0).slice(-300)); }
+  } else if (PART === "all") {
+    A.set({ battle: [F], hand: 1, grave: [F, F, U], deck: 10 }); await T.run(1);
+    await run([{ k: "all", from: "grave", to: "battle", f: { type: "クリーチャー" }, tap: false, may: false }]);
+    ok(!A.S().evoNow && A.names("battle").length === 4 && !A.names("grave").length, "すべて出す：進化がなければ前と同じ", `場 ${A.names("battle")}`);
+    A.S().setF(null); A.set({ battle: [F, G], hand: 1, grave: [J, F, D1], deck: 10 }); await T.run(2);
+    await run([{ k: "all", from: "grave", to: "battle", f: { type: "クリーチャー" }, tap: false, may: false }]);
+    ok(A.S().evoNow, "すべて出す：ジャシン帝の進化元を聞く", JSON.stringify(A.fx() || 0).slice(0, 300)); await evo(G); await T.run(2);
+    const j = A.z().battle.find((i) => nm(i) === J);
+    ok(j && under(A, j).join() === G && A.names("battle").filter((n) => n === F).length === 2 && A.names("grave").join() === D1, "すべて出す：重ねて出し、ほかも出て、進化元のない進化クリーチャーは墓地に残る", `場 ${A.names("battle")}／墓地 ${A.names("grave")} ${labs(A, 0).slice(-300)}`);
+  } else {
+    A.set({ battle: ["魔誕の獅子デスライガー"], hand: 1, grave: [G], deck: [F, J, F, U, F] }); await T.run(2);
+    await run([{ k: "until", n: 2, may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: "このクリーチャーよりコストが小さいクリーチャー" }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true }]);
+    if (!A.S().evoNow) { A.click(/^(実行|する$|決定$)/); await T.run(2); }
+    ok(A.S().evoNow, "2体のヨビニオン：進化元を聞く", labs(A, 0).slice(-300) + JSON.stringify(A.fx() || 0).slice(0, 300) + `場 ${A.names("battle")}`); if (A.S().evoNow) await evo(G); await T.run(3);
+    const j = A.z().battle.find((i) => nm(i) === J);
+    ok(j && under(A, j).join() === G && A.names("battle").includes(F) && !A.z().look.length, "2体のヨビニオン：重ねて出し、もう1体も出て、残りは山札の下", `場 ${A.names("battle")}／見ている ${A.names("look")} ${labs(A, 0).slice(-400)}`);
+  }
 } else {
   A.set({ battle: [SF, F], hand: 3, deck: 14, shield: 3 }); B.set({ battle: [F, "予言者クルト"], hand: 3 }); await T.run(2);
   const x = A.z().battle[0], S = A.S();
