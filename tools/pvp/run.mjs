@@ -49,6 +49,7 @@ const bot = async (p) => {
   const seen = L.map((x) => x[1]).join("|"); p.same = seen === p.key ? p.same + 1 : 0; p.key = seen;
   // 12-25：まちがって開いた「カードを大きく見る」「シールドの状態」は、先に閉じる（開いたままだと、ずっと選べない）
   if (await p.g.evaluate(() => { const z = [...document.querySelectorAll("div")].filter((e) => /タップで閉じる$/.test(e.textContent) && getComputedStyle(e).position === "fixed").pop(), b = document.querySelector("[data-shieldview]") && [...document.querySelectorAll("[data-shieldview] button")].find((x) => x.innerText.trim() === "閉じる"); const t = z || b; if (t) t.click(); return !!t; })) { p.last = "見る画面を閉じる"; return; }
+  { const x = p.same > 3 && has(/^次へ$/); if (x) { await press(p, x[0]); p.last = x[1]; return; } } // 12-25：自分の効果が残っていると「攻撃を受ける」は進まない。先に効果を進める
   for (const r of ANS) { const x = has(r); if (x) { await press(p, x[0]); p.last = x[1]; return; } }
   if (p.same > 1 && (await p.g.evaluate(() => { const e = document.querySelector("[data-opttray] [data-opt]"); if (e) e.click(); return !!e; }))) { p.last = "効果を選ぶ"; return; } // 12-25：効果を選ぶ画面
   // 必ず選ぶ効果：処理の箱に並んだカードを左から1枚押す（決定は次の回）

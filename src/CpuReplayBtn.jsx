@@ -14,8 +14,10 @@ export default function CpuReplayBtn({ n = 0, style }) {
   };
   useEffect(() => {
     let alive = true;
-    load().then((l) => alive && setList(l)).catch(() => {});
-    return () => { alive = false; };
+    const go = () => load().then((l) => alive && setList(l)).catch(() => {});
+    go();
+    const ts = n ? [1500, 5000].map((ms) => setTimeout(go, ms)) : []; // 12-25：決着の直後は、まだ書き終わっていないことがある（ボタンが出ない・今の対戦が一覧にない）
+    return () => { alive = false; ts.forEach(clearTimeout); };
   }, [n]);
   if (!list.length) return null;
   const P = palette();
