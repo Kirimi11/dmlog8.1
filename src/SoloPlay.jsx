@@ -1203,10 +1203,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [loopList, setLoopList] = useState(false);
   // 12-25：効果をためるループ（src/loopStock.js）。stockPlan：どのクリーチャーにいくつ当てるか選ぶ画面、bulkAsk：まとめて使う数を聞く画面、
   // bulkRef：まとめて使っている途中 { key, name, items:[{ x, xn, n, all }], inUse, snaps, script }（bulkUI はその見せ方）、useRecRef：いま処理している効果で選んだ答え
-  const [stockPlan, setStockPlan] = useState(null);
-  const [bulkAsk, setBulkAsk] = useState(null);
-  const [bulkUI, setBulkUI] = useState(null);
-  const bulkRef = useRef(null), useRecRef = useRef({ list: [], at: "" }), candRef = useRef(null), bulkStepRef = useRef(null);
+  const [stockPlan, setStockPlan] = useState(null, NK);
+  const [bulkAsk, setBulkAsk] = useState(null, NK);
+  const [bulkUI, setBulkUI] = useState(null, NK);
+  const bulkRef = useRef(null, NK);
+  const useRecRef = useRef({ list: [], at: "" }, NK);
+  const candRef = useRef(null, NK);
+  const bulkStepRef = useRef(null, NK);
   const [seeView, setSeeView] = useState(null); // 効果で見たシールド（D4に敗北は許されない！など）：確認するまで見せる
   const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
