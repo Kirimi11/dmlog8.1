@@ -781,6 +781,7 @@ function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, styl
 }
 
 // 12-24：横画面のカメラ・角の丸みをよける左右の幅（縦の画面では 0 なので、今までどおり）
+const SAFE_T = "max(8px, var(--sa-top, env(safe-area-inset-top, 0px)))"; // ループの窓・帯の上の余白（カメラをよける）
 const SAFE_L = "max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", SAFE_R = "max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px))";
 // 盤面の左右の余白（12px）より広く空ける分の合計。カードの大きさの計算に使う
 const safeX = () => {
@@ -24285,7 +24286,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 効果で見たシールド：確認したら次の手順へ */}
       {/* 担当 loop：「ループ開始」したあと、1周したら押す */}
       {loopMarked && !loopHit && !(optOn && !optPeek) && (
-        <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", top: 6, zIndex: 43, whiteSpace: "nowrap", display: "flex", gap: 6, alignItems: "center", padding: "6px 8px", borderRadius: 20, background: P.card || "#fff", border: `2px solid ${P.accent}`, boxShadow: "0 3px 10px rgba(0,0,0,.2)", fontSize: 12 }}>
+        <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", top: SAFE_T, zIndex: 43, whiteSpace: "nowrap", display: "flex", gap: 6, alignItems: "center", padding: "6px 8px", borderRadius: 20, background: P.card || "#fff", border: `2px solid ${P.accent}`, boxShadow: "0 3px 10px rgba(0,0,0,.2)", fontSize: 12 }}>
           <span style={{ color: P.sub }}>ループの1周目</span>
           <button onClick={loopMarkEnd} style={sbtn(true, { padding: "5px 10px" })}>
             1周終わり
@@ -24297,11 +24298,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
       {/* 担当 loop2：待機中の効果がないときの「このループを行う」 */}
       {loopReady && !cpuMode && !fx && !loopHit && !loopAsk && (
-        <div style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: 6, zIndex: 43 }}>{loopDoRow()}</div>
+        <div style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: SAFE_T, zIndex: 43 }}>{loopDoRow()}</div>
       )}
       {/* 担当 loop2：「このループを行う」の回数 */}
       {loopAsk && loopDone && !stockPlan && !numPlan && !partPlan && (
-        <div data-loopask="1" style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: 8, zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
+        <div data-loopask="1" style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: SAFE_T, zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>このループを行う「{loopDone.name}」</div>
           <div style={{ color: P.sub, marginBottom: 6 }}>1周ごとに：{cycleText(loopDone)}。{oneOnly(loopDone) ? "相手の手札やシールドに触るので、1周ずつ回します" : "何回行いますか？（手順はくり返さずに、結果だけをまとめて行います）"}</div>
           {!oneOnly(loopDone) && stockAskBtn(loopDone, "done")}
@@ -24353,7 +24354,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {numPlan && <NumPlan N={numPlan} P={P} sbtn={sbtn} onSet={(v) => setNumPlan((n) => n && { ...n, v })} onGo={() => numPlanGo(numPlan, numPlan.v)} onClose={() => setNumPlan(null)} />}
       {dropAsk && !bulkUI && <DropAsk A={dropAsk} P={P} sbtn={sbtn} onGo={lpDropGo} onClose={() => setDropAsk(null)} />}
       {loopHit && !stockPlan && !numPlan && !partPlan && (
-        <div style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: 8, zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
+        <div style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: SAFE_T, zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
           {/* 担当 loop：見つけ方ごとの見出し（前の見つけ方＝2周、新しい見つけ方＝同じ盤面に1周で戻った、手で区切った1周） */}
           <div style={{ fontWeight: 700, marginBottom: 4 }}>
             {hitRnd && !loopHit.left ? `毎回同じにはならない1周です（${loopHit.k}手）` : loopHit.auto2 ? `「${loopHit.name}」を1周して、始めの盤面に戻りました` : loopHit.reg ? `登録した「${loopHit.reg.name}」と同じ動きです。ループにしますか？（${loopHit.k}手）` : loopHit.manual ? `ループとして宣言する（手で区切った1周・${loopHit.k}手）` : loopHit.auto1 ? `ループを見つけました（${loopHit.k}手で同じ盤面に戻りました）` : `ループを見つけました（${loopHit.k}手で同じ盤面に戻る操作を2回くり返しました）`}
