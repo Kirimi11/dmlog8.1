@@ -19866,7 +19866,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     F.up = new Map(Object.keys(st.cards).map((id) => [id, st.cards[id].up !== false]));
   });
   const flyLayer = flights.length ? (
-    <div style={{ position: "fixed", inset: 0, zIndex: 60, pointerEvents: "none" }}>
+    <div data-flylayer="1" style={{ position: "fixed", inset: 0, zIndex: 60, pointerEvents: "none", ...((trigAsk && !trigPeek && !cpuMode) || (cutin && duel && !cutin.ask) || zv ? { display: "none" } : {}) /* 12-25：画面いっぱいの画面の上には、飛ぶカードを重ねない */ }}>
       <style>{flights.map((f) => `[data-cid="${f.id}"]{visibility:hidden}`).join("")}</style>
       {flights.map((f) => (
         <Flight key={f.key} f={f} onDone={() => setFlights((a) => a.filter((x) => x.key !== f.key))} />
