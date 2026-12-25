@@ -625,7 +625,8 @@ export function s5Hits(prev, n, ctx) {
   const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false);
   const manaIn = into("mana");
   const manaOut = outOf("mana");
-  const destroyed = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && isCr(prev.cards[id].c));
+  const destroyedA = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && (isCr(prev.cards[id].c) || /タマシード/.test(String((prev.cards[id].c || {}).t || ""))));
+  const destroyed = destroyedA.filter((id) => isCr(prev.cards[id].c));
   const shG = outOf("shield").filter((id) => (n.z.grave || []).includes(id));
   const g2b = entered.filter((id) => (prev.z.grave || []).includes(id));
   const g2h = into("hand").filter((id) => (prev.z.grave || []).includes(id)); // 中途半端の点検 29
@@ -694,7 +695,7 @@ export function s5Hits(prev, n, ctx) {
           break;
         case "destroyed":
           if ((z === "grave" || z === "hand") && !((prev.z || {})[z] || []).includes(w)) break; // 全カード点検 gc：同時に墓地に置かれたもの（公式Q&A 34315）
-          destroyed.forEach((x) => {
+          (d.what && !/クリーチャー|カード|エレメント|タマシード/.test(d.what) ? destroyedA : destroyed).forEach((x) => { // Q&A 41067：「ドラゴンが破壊された時」のように種族だけなら、タマシード（ヴィオラの黒像）も
             if (d.other && x === w) return;
             const pc = prev.cards[x];
             if (d.notName && pc.n === d.notName) return;

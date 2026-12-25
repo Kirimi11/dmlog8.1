@@ -77,6 +77,7 @@ export async function scene(o, V = 0) {
       if (a[0] === "=") { if (i) break; a = a.slice(1); } // "=答え"：前の答えを全部使ってからでないと使わない
       if (/^~\d/.test(a)) { const n = +a.slice(1); if (i) break; if (n < 1) { q.splice(i, 1); return true; } q[i] = "~" + (n - 1); return true; } // "~5"：相手の画面が届くまで少し待つ（1で約0.2秒）
       if (a.startsWith("数:")) { const st = P.step(); if (!st || st.k !== "declare") { if (i) break; continue; } const el = doc(P).querySelectorAll("input").find((e) => e.props.inputMode === "numeric"); if (!el) return false; el.props.onChange({ target: { value: a.slice(2) } }); await T.run(0.2); q.splice(i, 1); say(P, `数字 ${a.slice(2)}`); press(P, /^(決定|OK|この数字|次へ|選ぶ|宣言)/); return true; } // 数字を選ぶ
+      if (/^＋\d$/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const el = doc(P).querySelectorAll("button").filter((e) => e.textContent.trim() === "＋")[+a.slice(1) - 1]; if (!el) return false; el.click(); say(P, a); await T.run(0.2); q.splice(i, 1); return true; } // 「2回選ぶ。同じものを選んでもよい」：上から何番目の＋か
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { if (press(P, new RegExp(a.slice(1, -1)))) { q.splice(i, 1); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }

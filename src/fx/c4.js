@@ -273,7 +273,10 @@ export function allyAtkC4(card) {
         if (buf) steps.push(...body(buf));
         buf = "";
       };
-      for (const sen of rest.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean)) {
+      // Q&A 41446：EVE-鬼MAX「自分のクリーチャーが相手を攻撃する時、相手のクリーチャーを1体選んでもよい。その2体をバトルさせる」（前は読めず、何も起きなかった）
+      const duo = /^相手のクリーチャーを1体選んでもよい。その2体をバトルさせる。?$/.test(rest);
+      if (duo) steps.push(...body("相手のクリーチャーを1体選んでもよい。その選んだクリーチャーとこのクリーチャーをバトルさせる。").map((x) => ({ ...x, atk: true })));
+      for (const sen of duo ? [] : rest.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean)) {
         if (/そのクリーチャー|^それ/.test(sen)) {
           if (/このクリーチャー/.test(sen) || !/^(?:このターン、)?そのクリーチャー/.test(sen)) {
             ok = false;

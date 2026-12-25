@@ -4139,10 +4139,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const s0 = live.current;
       // 担当 breakcast：ブレイクするシールドが決まった後（ブレイクの前の能力の解決中）に離れても、攻撃は続く（決まっていたシールドはブレイクする。公式Q&A 43802）
       const brkSet = !!(s0.atk && brkLockRef.current && brkLockRef.current.key === atkKeyOf(s0));
-      if (s0.atk && !brkSet && zoneOf(s0, s0.atk.id) !== "battle") {
+      // Q&A 41446：スター進化などで一番上が離れて、残ったのがタマシード（クリーチャーではない）なら、攻撃は中止
+      const seed = (id, o0) => o0 != null && o0 !== id && s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && !isCreature(s0.cards[id].c);
+      if (s0.atk && !brkSet && (zoneOf(s0, s0.atk.id) !== "battle" || seed(s0.atk.id, s0.atk.oid))) {
         const nm = s0.cards[s0.atk.id] ? s0.cards[s0.atk.id].n : "";
         // 担当 revswap：前は自分の能力で離れた時に革命チェンジを使わせていたが、攻撃を始めたクリーチャーがいなければ革命チェンジは失敗する（公式Q&A 49148・アゴクイのQ&A）
-        change(`攻撃の中断：《${nm}》がバトルゾーンを離れた`, (s) => {
+        change(zoneOf(s0, s0.atk.id) === "battle" ? `攻撃の中断：残った《${nm}》はクリーチャーではない` : `攻撃の中断：《${nm}》がバトルゾーンを離れた`, (s) => {
           s.atk = null;
         });
         flash(`《${nm}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
@@ -6791,7 +6793,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[x] = { ...xc, n: fcard.n, c: fcard, flipFrom: { n: xc.n, c: xc.c }, cross: id, tap: false, bt: s.turn };
       if (!s.z.battle.includes(x)) s.z.battle.push(x);
     }
-    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) || (!all && !!s.cards[id].tap && !!s.z.battle.includes(id)) /* Q&A 46505：「タップして出る」（相手のシャルロットなど）は、進化して出ても効く */, ...(cx0 != null && !isCreature(s.cards[id].c) ? { cross: cx0 } : {}) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
+    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) || (!all && !!s.cards[id].tap && !!s.z.battle.includes(id)) /* Q&A 46505：「タップして出る」（相手のシャルロットなど）は、進化して出ても効く */ || (!all && /NEO/.test(String(s.cards[id].c.t || "")) && s.z.battle.includes(id) && !!(vs && oppSnapRef.current && (oppSnapRef.current.ti || []).some((r) => r.k === "evosa"))) /* Q&A 40929：NEO進化で出したら進化クリーチャーとして出る（その子供、可憐につき） */, ...(cx0 != null && !isCreature(s.cards[id].c) ? { cross: cx0 } : {}) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
     if (cx0 != null && !isCreature(s.cards[id].c)) ev.forEach((x) => { if (s.cards[x] && s.cards[x].cross === cx0) s.cards[x] = { ...s.cards[x], cross: null }; }); // 合わせ：下のクロスギアのクロスは外す（並列 H と同じ）
     // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
@@ -11254,7 +11256,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const gone1 = idx && (a.cl || a.und) ? idx.filter((i) => !((srcList[i] || {}).un || []).length) : idx; // 下のカードが残るクリーチャーは、いなくなったと数えない
     if (noStayNow(live.current)) a.noStay = true; // 担当 leftover-b：鬼槍の一撃の鬼タイム（このターン、離れない効果を無視する）を相手の画面にも
     const msg = { t: "act", by, text, ...(live.current.atk ? { an: live.current.atkN || 1 } : {}), ...a, idx: idx || null, names: idx ? idx.map((i) => srcList[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null };
-    if (x.who === "me" && msg.names && fxRef.current && !x.keepSel /* 12-25：選んだカードを覚えたまま残りを戻す */) fxRef.current = { ...fxRef.current, oppSel: [...msg.names, ...(a.und || []).map((u) => u.n)].filter(Boolean) };
+    if (x.who === "me" && msg.names && fxRef.current && !x.keepSel /* 12-25：選んだカードを覚えたまま残りを戻す */) fxRef.current = { ...fxRef.current, oppSel: [...msg.names, ...(Array.isArray(a.und) ? a.und : []).map((u) => u.n)].filter(Boolean) };
     if (x.noEnt && msg.names) ignEntRef.current = { names: msg.names.filter(Boolean), at: Date.now() }; // 続き12：ジャストアイデア・ステートメント
     if (x.who === "all" && x.zone === "battle" && fxRef.current && oppSnap && Array.isArray(oppSnap.battle)) fxRef.current = { ...fxRef.current, oppSel: oppSnap.battle.filter((b) => b && b.n && oppCard(b.n) && (!x.tapf || (x.tapf === "tapped") === !!b.tap) && matchFilter(x.f || {}, oppCard(b.n), "battle")).map((b) => b.n) }; // 375：すべて動かした相手のクリーチャー（「こうして破壊したクリーチャー1体につき」） // 担当 常在2：選んだ相手のカード（続く「そのクリーチャーよりコストが小さい」用）
     { // 12-24 tsweep：カードの文が「相手は（〜を）好きな順序で山札の下に置く」なら、山札の下へ送る効果に ord の印（置かれる側が順番を選ぶ。ポップコーン7・ジョラゴン Joe・ジョリー Final など）
@@ -17113,7 +17115,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return fxNext();
       }
       if (bswapFight(fx.src, ids[0], fx.name || "")) return fxNext(); // 担当 abyssbattle：「バトルする時、かわりに〜」
-      { const r = effBattle(fx.src, ids[0], fx.name || "", x); if (r && fxRef.current) fxRef.current = { ...fxRef.current, fight: { me: r.me, oppLose: r.oppLose, meLose: r.meLose, oppCost: oppSnap && oppSnap.battle[ids[0]] && oppCard(oppSnap.battle[ids[0]].n) ? oppCard(oppSnap.battle[ids[0]].n).k : null } }; }
+      { const r = effBattle(x.atk && x.src != null ? x.src : fx.src /* Q&A 41446：EVE-鬼MAX：バトルするのは攻撃しているクリーチャー */, ids[0], fx.name || "", x); if (r && fxRef.current) fxRef.current = { ...fxRef.current, fight: { me: r.me, oppLose: r.oppLose, meLose: r.meLose, oppCost: oppSnap && oppSnap.battle[ids[0]] && oppCard(oppSnap.battle[ids[0]].n) ? oppCard(oppSnap.battle[ids[0]].n).k : null } }; }
       return fxNext();
     }
     if (x.k === "pick" && x.forOpp) {

@@ -905,7 +905,7 @@ export function fxc7Recv(m, api) {
   const s0 = api.s0;
   const by = m.by ? `相手の《${m.by}》` : "相手の効果";
   const zone = s0.z[m.zone] || [];
-  const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]).concat(m.zone === "battle" && m.und ? qa6UndIds(s0, m.und) : []); // 12-25：下のカード
+  const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && (!s0.cards[zone[i]] || s0.cards[zone[i]].n !== m.names[j]) ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]).concat(m.zone === "battle" && m.und ? qa6UndIds(s0, m.und) : []); // 12-25：下のカード
   const fl = (t) => api.flash(`${by}の効果：${t}`, 4000);
   switch (m.rop) {
     case "fadeckat": deckAtRecv(m, api, ids[0], by); return []; // 全カード点検 fa：終葬 5.S.D.
