@@ -2878,7 +2878,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if ((n.nextRed || []).length) {
       const nr = n.nextRed.filter((r) => r.t === n.turn);
       const came = n.z.battle.filter((id) => prev.z.hand.includes(id) && !prev.z.battle.includes(id) && n.cards[id].c && isCreature(n.cards[id].c));
-      const putIn = nr.some((r) => r.put) ? n.z.battle.filter((id) => !came.includes(id) && !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].up && n.cards[id].c && isCreature(n.cards[id].c)) : []; // 全カード点検 ga：「次に出た自分のクリーチャー」は手札以外から出たものも（カタパルト・チャージ）
+      const putIn = nr.some((r) => r.put) ? n.z.battle.filter((id) => !came.includes(id) && cameIn(prev, n, id) && n.cards[id] && n.cards[id].up && n.cards[id].c && isCreature(n.cards[id].c)) : []; // 全カード点検 ga：「次に出た自分のクリーチャー」は手札以外から出たものも（カタパルト・チャージ）
       [...came, ...putIn].forEach((id) => {
         const k = nr.findIndex((r) => r.kind !== "spell" && !r.all && (r.put || came.includes(id)) && matchFilter(r.f || {}, n.cards[id].c, "battle"));
         // 担当 c（7回目）：「そのクリーチャーが出た時、このターン、「スピードアタッカー」を与える」（スクランブル・チャージャー）
