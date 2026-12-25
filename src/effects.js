@@ -4044,6 +4044,7 @@ function parseBody0(text) {
     if (/^(?:そうした(?:ら|場合|なら)|そしたら)、/.test(s)) r.forEach((x) => (x.ifPrev = true));
     // 「それ以外なら」「そうしなければ」：直前の「してもよい」をしなかったときだけ
     if (/^(?:それ以外なら|そうしなければ|そうでなければ|そうしない場合|そうしないなら|そうしなかったら|そうしなかった場合|こうして[^、。]{1,12}なければ|それができなければ|(?:破壊|置け|捨てられ|戻せ|出せ)(?:でき)?ない場合|こうして[^、。]{1,14}ない場合)、?/.test(s)) r.forEach((x) => (x.elsePrev = true)); // 335：「破壊できない場合、」「置けない場合、」も
+    if (/^こうして[^、。]{0,12}出さな/.test(s)) r.forEach((x) => x.elsePrev && (x.noOut = true)); // 12-25：置き換えで出なかった時も「出さなければ」に当たる（公式Q&A 49237）
     { const lg = steps.length && steps[steps.length - 1].ig; if (lg && r.length && /^(?:(?:破壊|置け|捨てられ|戻せ|出せ)(?:でき)?ない場合|こうして[^、。]{1,14}ない場合)、/.test(s) && r.every((x) => x.elsePrev && !x.ig)) r.forEach((x) => (x.ig = lg)); } // 335：条件つきの直前に続く「できない場合」も同じ条件に（条件を満たさないときは何もしない）
     if (ctx.md) r.forEach((x) => x.k !== "md" && (x.mdg = true));
     ctx.lastOpp = r.length > 0 && r.every((x) => x.k === "opp" || x.k === "oact") ? true : r.length ? false : /^(?:その後、)?自分の(?:山札|手札|墓地|マナゾーン|シールド)を見/.test(s) ? false : ctx.lastOpp; // 担当 常在2：「自分の山札を見る」（手順なし）のあとの「その中から」は自分の効果
