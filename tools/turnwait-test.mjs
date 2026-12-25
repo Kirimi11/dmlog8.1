@@ -33,6 +33,10 @@ ok(sqBusy(null, [{ kind: "selfdisco" }]), "待機に入れたばかりの置換�
 ok(!sqBusy({ kind: "creature", steps: [{}], i: 0, wait: [{ kind: "creature" }] }, []), "「出た時」は待たない（アナザー・ワールドの出た時より呪文の続きが先：Q&A 49661）");
 ok(!sqBusy(null, []), "何もなければ返事をする");
 
+// 担当 orderwait（12-25）：7777777 の順番選び（s7do）・封印（seal）にも番号を付けて待つ／相手がつながっている間は15秒で「待たずに進める」を出さない
+ok(!!mainAckTag({ t: "s7do", costs: [1] }, true, mk).aq && !!turnAckTag({ t: "s7do" }, "end", mk).aq && !!mainAckTag({ t: "seal" }, true, mk).aq, "7777777 の順番選び・封印にも番号");
+ok(!mainAckTag({ t: "s7top" }, true, mk).aq && !mainAckTag({ t: "turn" }, true, mk).aq, "見せてもらうだけ・ターン終了には付けない");
+ok(!actGate({ kind: "end", opp: true, waited: 200000, live: true }).canSkip && actGate({ kind: "end", opp: true, waited: 300001, live: true }).canSkip && actGate({ kind: "end", opp: true, waited: 16000 }).canSkip, "つながっている間は5分、切れていれば15秒");
 // 返事待ち
 ok(!turnOppBusy({}, now), "返事待ちなし");
 ok(turnOppBusy({ a: now - 1000 }, now), "返事待ちあり");
@@ -81,7 +85,7 @@ has(/y\.k === "oppwait" && y\.sq === m\.sq\) fxNext\(\)/, "sqack で続きへ");
 has(/const w = sqWrap\(steps, i, \(\) => vsOact\((?:rqG \? \{ \.\.\.x, rq: rqG \} : )?x, f\.name \|\| ""\)\)/, "自動の手順で送る効果も待つ");
 has(/return fxNext\(sqW \? \[sqW\] : \[\]\)/, "選んで送る効果も待つ");
 has(/if \(m\.aq\) ackWhenCalm\(m\.aq\); \/\/ 担当 turnwait：ループ/, "ループで受けた効果の返事");
-has(/msg\.t !== "act" && msg\.t !== "loop"\) \|\| !\(?live\.current\.atk/, "攻撃中のループも待つ");
+has(/\(!ACK_T\.has\(msg\.t\) \|\| msg\.t === "req"\) \|\| !\(live\.current\.atk/, "攻撃中のループも待つ");
 has(/data-turnwaitbtn="1"/, "待っている間は「Nターン目へ」を出さない");
 has(/vs && st\.turn > 0 && !st\.ended && startWaiting\(\) \? \(/, "ターンのはじめの効果を待っている間は「ターン終了」を出さない");
 has(/if \(vs && startWaiting\(\) && live\.current\.turn > 0 && !live\.current\.ended\) return flash/, "ドロー前はターンを終えない");
@@ -130,7 +134,7 @@ has(/zoroBack \|\| \[\]\)\.length > 0\); \/\/ 担当 turnwait/, "ゾロ・ア・
 has(/\(drawRef\.current && myIdle\) \|\| \(vsTurn === "me" && !s0\.atk && myIdle && actOppBusy\(\)\)/, "CPUもドローを待つ・相手の処理を待つ");
 // ブロック後、バトルの前に「ブロックした時」「ブロックされた時」
 has(/vsSend\(\{ t: "blkq", q, blocked: nm \}\)/, "ブロックしたら相手に「ブロックされた時」を処理してもらう");
-has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| waitNow\(\) - at > TURN_ACK_MAX\)/, "自分の「ブロックした時」と相手の返事（blkqa）を待ってからバトル");
+has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| \(waitNow\(\) - at > TURN_ACK_MAX && !oppLive\(\)\)\)/, "自分の「ブロックした時」と相手の返事（blkqa）を待ってからバトル");
 has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,300}blkqaWatch\(m\.q\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
 has(/const blkqaWatch = [\s\S]{0,400}vsSend\(\{ t: "blkqa", q \}\)/, "blkqa は処理が落ち着いてから送る");
 has(/if \(m\.blocked && !bDone\) startFx\(wid0, "blocked"\)/, "「ブロックされた時」を二度処理しない");

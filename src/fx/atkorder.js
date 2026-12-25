@@ -13,7 +13,9 @@ export function oppAckBusy(pend, now = Date.now(), max = ATK_ACK_MAX) {
 // local：自分の画面で処理中の効果がある／opp：相手の返事待ち／cpu：CPUが動かす画面／waited：待ちはじめてからの時間
 // 相手が処理中なら、人がボタンを押しても自動では進めない（相手が手札を選ぶのに15秒以上かかることはよくある）。
 // canSkip：15秒たったら「待たずに進める」を別のボタンで出してよい
-export function atkGate({ local, opp, cpu, waited }) {
+// live：相手がいま画面を開いて選んでいる（通信がつながっている）ことが分かっている。その間は15秒では「待たずに進める」を出さない（5分たったら出す。担当 orderwait 12-25）
+export const forceMs = (live) => (live ? ATK_ACK_MAX : ATK_FORCE_MS);
+export function atkGate({ local, opp, cpu, waited, live }) {
   if (!local && !opp) return { go: true };
-  return { hold: true, canSkip: !local && !!opp && !cpu && waited > ATK_FORCE_MS, msg: local ? "「攻撃する時」の効果の処理が終わってから、攻撃を通します" : "相手が「攻撃する時」の効果を処理しています。終わったら自動で攻撃を通します" };
+  return { hold: true, canSkip: !local && !!opp && !cpu && waited > forceMs(live), msg: local ? "「攻撃する時」の効果の処理が終わってから、攻撃を通します" : "相手が「攻撃する時」の効果を処理しています。終わったら自動で攻撃を通します" };
 }

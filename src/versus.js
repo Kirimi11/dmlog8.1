@@ -112,14 +112,15 @@ export const vsSendMsg = (room, seat, msg, onRetry) => {
 };
 export const vsSendSnap = (room, seat, snap) => route({ op: "snap", room, seat, snap });
 export const vsRestart = (room, seat, o = {}) => route({ op: "restart", room, seat, ...o }); // 担当 cpureset：o＝{ first, redo }（CPUの部屋だけ）
-export async function vsPoll(room, seat, since) {
+// f：{ bz：自分がいま効果などを処理している（選んでいる）, w：相手の処理を待っている }。w の返事の live＝相手がいま処理している（担当 orderwait 12-25）
+export async function vsPoll(room, seat, since, f = {}) {
   if (isLocal(room)) {
     const r = lroom(room);
     const items = r.log.slice(since).map((m, j) => ({ ...clone(m), i: since + j }));
     const opp = r.snap[seat === "p1" ? "p2" : "p1"];
     return { items, next: since + items.length, opp: opp ? clone(opp) : null };
   }
-  const r = await fetch(`/api/room?room=${room}&seat=${seat}&since=${since}`, { cache: "no-store" });
+  const r = await fetch(`/api/room?room=${room}&seat=${seat}&since=${since}${f.bz ? "&bz=1" : ""}${f.w ? "&w=1" : ""}`, { cache: "no-store" });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
   return j;

@@ -5,6 +5,7 @@
 //   POST { op: "send", room, seat, msg }      → { ok }   メッセージ（攻撃・ターン終了など）を積む
 //   POST { op: "snap", room, seat, snap }     → { ok }   見えている盤面（最新の1つだけ持つ）
 //   POST { op: "restart", room, seat }        → { first }
+//   GET  に bz=1 を付ける：この席がいま効果などを処理している印（10秒で消える）／w=1：相手の印があるかを live で返す（待っている間だけ）
 //   GET  ?room=&seat=&since=                  → { items: [{ i, ...msg }], next, opp }  since 番目からのメッセージと相手の盤面
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -12,6 +13,8 @@ const TTL = 12 * 3600;
 
 // データ置き場がないとき（手元での開発・テスト）はメモリに置く。Vercel 上では使わない
 const mem = globalThis.__dmlogRooms || (globalThis.__dmlogRooms = new Map());
+const memEx = new Map(); // 期限（手元だけ）
+const memNow = () => (globalThis.__dmlogRoomNow ? globalThis.__dmlogRoomNow() : Date.now());
 function memRun([cmd, k, ...a]) {
   const v = mem.get(k);
   switch (cmd) {
@@ -46,9 +49,10 @@ function memRun([cmd, k, ...a]) {
     }
     case "SET":
       mem.set(k, a[0]);
+      if (a[1] === "EX") memEx.set(k, memNow() + +a[2] * 1000);
       return "OK";
     case "GET":
-      return v == null ? null : v;
+      return v == null || (memEx.has(k) && memNow() > memEx.get(k)) ? null : v;
     case "EXPIRE":
       return 1;
     default:
@@ -78,7 +82,7 @@ async function redis(cmds) {
   });
 }
 
-const keys = (room) => ({ seats: `dmvs:${room}:seats`, log: `dmvs:${room}:log`, snap: (seat) => `dmvs:${room}:snap:${seat}` });
+const keys = (room) => ({ seats: `dmvs:${room}:seats`, log: `dmvs:${room}:log`, snap: (seat) => `dmvs:${room}:snap:${seat}`, bz: (seat) => `dmvs:${room}:bz:${seat}` });
 const hash = (arr) => {
   const h = {};
   for (let i = 0; i < (arr || []).length; i += 2) h[arr[i]] = arr[i + 1];
@@ -96,11 +100,14 @@ export default async function handler(req, res) {
       const since = Math.max(0, parseInt(q.since || "0", 10) || 0);
       if (!okRoom(room) || !okSeat(seat)) return res.status(400).json({ error: "bad" });
       const k = keys(room);
-      const [items, opp] = await redis([
+      const other = seat === "p1" ? "p2" : "p1";
+      const [items, opp, ...ex] = await redis([
         ["LRANGE", k.log, String(since), "-1"],
-        ["GET", k.snap(seat === "p1" ? "p2" : "p1")],
+        ["GET", k.snap(other)],
+        ...(q.w ? [["GET", k.bz(other)]] : []),
+        ...(q.bz ? [["SET", k.bz(seat), "1", "EX", "10"]] : []),
       ]);
-      return res.status(200).json({ items: (items || []).map((s, j) => ({ ...JSON.parse(s), i: since + j })), next: since + (items || []).length, opp: opp ? JSON.parse(opp) : null });
+      return res.status(200).json({ items: (items || []).map((s, j) => ({ ...JSON.parse(s), i: since + j })), next: since + (items || []).length, opp: opp ? JSON.parse(opp) : null, ...(q.w && ex[0] ? { live: 1 } : {}) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "method" });
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};

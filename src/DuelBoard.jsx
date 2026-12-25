@@ -82,32 +82,62 @@ export const ChooseBar = ({ count, btns, style }) => (
   </div>
 );
 
+// マナの文明の印（12-25。本人が選んだ「帯」）：文明の色を1本につなぎ、中に枚数。いつも 光・水・闇・火・自然 の順。fit：帯に使える幅
+// [明るい色, まん中, 濃い色]
+const CIV_BAND = { 光: ["#f7e3a1", "#d9ae3f", "#94690f"], 水: ["#a9d8f7", "#4a9bdc", "#1b568f"], 闇: ["#cdb5ee", "#8a63c4", "#472a75"], 火: ["#f9b49f", "#dc5a40", "#8f2718"], 自然: ["#b3dfbc", "#4fa566", "#1d5a31"] };
+export const CivBand = ({ map, size = 18, fit = 110 }) => {
+  const K = Object.keys(CIV_BAND), L = Object.entries(map || {}).filter(([, n]) => n > 0).sort((a, b) => ((K.indexOf(a[0]) + 9) % 9) - ((K.indexOf(b[0]) + 9) % 9));
+  if (!L.length) return null;
+  const w = Math.min(Math.round(size * 1.5), Math.floor(fit / L.length));
+  return (
+    <span data-civband={L.length} style={{ display: "inline-flex", borderRadius: Math.round(size * 0.3), overflow: "hidden", verticalAlign: "middle", boxShadow: "0 0 0 1px rgba(255,255,255,.16), 0 1px 3px rgba(0,0,0,.4)" }}>
+      {L.map(([v, n], i) => {
+        const [a, m, d] = CIV_BAND[v] || ["#dfe2ea", "#9297a5", "#555a68"];
+        return <span key={v} title={`${v} ${n}枚`} aria-label={`${v}${n}枚`} style={{ width: w, height: size, lineHeight: `${size}px`, textAlign: "center", fontWeight: 700, fontVariantNumeric: "tabular-nums", letterSpacing: "-.02em", fontSize: Math.min(Math.round(size * 0.7), Math.floor(w * (n > 9 ? 0.72 : 1.1))), color: "#fff", textShadow: `0 1px 1px ${d}`, background: `linear-gradient(180deg, ${m}, ${d})`, boxShadow: `inset 0 1px 0 ${a}88${i ? ", inset 1px 0 0 rgba(0,0,0,.28)" : ""}` }}>{n}</span>;
+      })}
+    </span>
+  );
+};
+
+// 自分のクリーチャーを選ぶ時の「攻撃できる／攻撃できない＋理由」の字。m：{ t: 字, ok: 1＝できる・0＝できない }
+export const AtkMark = ({ m, s = 9.5 }) => <span data-atkmark={m.ok ? 1 : 0} style={{ padding: "0 5px", borderRadius: 7, background: m.ok ? "rgba(18,112,58,.96)" : "rgba(140,36,46,.96)", border: "1px solid rgba(255,255,255,.75)", color: "#fff", fontSize: s, fontWeight: 800, lineHeight: `${Math.round(s * 1.45)}px`, whiteSpace: "nowrap" }}>{m.t}</span>;
+
 // マナ・墓地・手札・山札などから選ぶ時の画面：暗い中に、選べるカードを大きく並べる（選べないカードは下に小さく）。選び方の決まりは処理パネルのまま
 const fitW = (n, W, H) => { for (let w = 132; w >= 72; w -= 4) if (Math.ceil(n / Math.max(1, Math.floor((W + 10) / (w + 10)))) * (Math.round(w * 1.4) + 14) <= H) return w; return 72; };
-export function ChooseTray({ items, top, bar, glow, bind, back, style }) {
+// side：左に出す中身（コストの軽減など）、headR：上の帯の右に出す中身、none：選べる物がない時の字
+export function ChooseTray({ items, top, bar, glow, bind, back, style, side = null, headR = null, tall = false /* 縦画面：side を上、headR を題の下に */, none = "選べるカードがありません" }) {
   const el = useRef(null), [sz, setSz] = useState([600, 220]);
   useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
   const A = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
-  const w = fitW(A.length || 1, W, sz[1] - (B.length ? 74 : 10)), wb = A.length ? 52 : fitW(B.length || 1, W, sz[1] - 40);
+  const w = fitW((A.length || 1) + Math.ceil(A.filter((x) => x.tap).length * 0.45), W, sz[1] - (B.length ? 74 : 10)), wb = A.length ? 52 : fitW(B.length || 1, W, sz[1] - 40);
   const one = (x, w) => (
-    <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
+    <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
+      <div data-tapped={x.tap ? 1 : undefined} style={x.tap ? { position: "absolute", left: Math.round(w * 0.2), top: 0, width: w, height: Math.round(w * 1.4), transform: "rotate(90deg)" } : undefined}>
       {x.face !== false && x.c ? <CardImage card={x.c} name={x.n} img={x.img} width={w} /> : back(w)}
       {(x.can || x.on) && <span style={{ position: "absolute", inset: 0, borderRadius: 5, pointerEvents: "none", ...glow[x.on ? "on" : "cand"] }} />}
+      </div>
       {x.on && x.ord > 0 && <b style={{ position: "absolute", left: "50%", top: "24%", marginLeft: -16, width: 32, height: 32, borderRadius: 16, background: "#ff6a3d", border: "2px solid #fff", boxSizing: "border-box", color: "#fff", fontSize: 17, lineHeight: "28px", textAlign: "center" }}>{x.ord}</b>}
-      {(x.tags || []).length > 0 && <span style={{ position: "absolute", left: 1, right: 1, bottom: 3, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>{x.tags.map((t) => <span key={t} style={{ padding: "0 5px", borderRadius: 7, background: "rgba(8,11,22,.88)", border: "1px solid #8d9bc4", color: "#fff", fontSize: w < 60 ? 8.5 : 10, fontWeight: 800, lineHeight: "14px", whiteSpace: "nowrap" }}>{t}</span>)}</span>}
+      {(x.tags || []).length > 0 && <span style={{ position: "absolute", left: 1, right: 1, bottom: x.tap ? Math.round(w * 0.2) + 2 : 3, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>{x.tags.map((t) => t.t ? <AtkMark key={t.t} m={t} s={w < 60 ? 8.5 : 10} /> : <span key={t} style={{ padding: "0 5px", borderRadius: 7, background: "rgba(8,11,22,.88)", border: "1px solid #8d9bc4", color: "#fff", fontSize: w < 60 ? 8.5 : 10, fontWeight: 800, lineHeight: "14px", whiteSpace: "nowrap" }}>{t}</span>)}</span>}
     </div>
   );
   return (
     <div data-tray="1" style={{ position: "absolute", top: 0, bottom: 0, zIndex: 10, display: "flex", flexDirection: "column", gap: 6, background: "rgba(6,9,20,.97)", boxShadow: "0 0 0 100vmax rgba(6,9,20,.97)", ...style }}>
-      <ChooseTop text={top} style={{ position: "relative" }} />
-      <div ref={el} data-trayscroll="1" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "6px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+      <div style={{ position: "relative", flexShrink: 0 }}>
+        <ChooseTop text={top} style={{ position: "relative", ...(headR && !tall ? { left: "auto", marginRight: 184, justifyContent: "flex-start", paddingLeft: 10 } : {}) }} />
+        {headR && <div style={tall ? { display: "flex", justifyContent: "center", marginTop: 6 } : { position: "absolute", right: 10, top: 2 }}>{headR}</div>}
+      </div>
+      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: tall ? "column" : "row" }}>
+      {side && <div data-trayside="1" style={{ ...(tall ? { maxHeight: "36%" } : { width: "min(38%, 320px)" }), flexShrink: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "4px 10px", boxSizing: "border-box" }}>{side}</div>}
+      <div ref={el} data-trayscroll="1" style={{ flex: 1, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "6px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
         <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", gap: 8 }}>
           {A.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>{A.map((x) => one(x, w))}</div>}
-          {B.length > 0 && <div style={{ textAlign: "center", color: "#b9c6ea", fontSize: 11 }}>{A.length ? "選べないカード" : "選べるカードがありません"}</div>}
+          {B.length > 0 && <div style={{ textAlign: "center", color: "#b9c6ea", fontSize: 11 }}>{A.length ? "選べないカード" : none}</div>}
+          {!items.length && <div style={{ textAlign: "center", color: "#b9c6ea", fontSize: 13 }}>{none}</div>}
           {B.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>{B.map((x) => one(x, wb))}</div>}
         </div>
       </div>
-      <ChooseBar {...bar} style={{ position: "relative", paddingBottom: 6 }} />
+      </div>
+      <ChooseBar {...bar} style={{ position: "relative", flexShrink: 0, paddingBottom: 6 }} />
     </div>
   );
 }

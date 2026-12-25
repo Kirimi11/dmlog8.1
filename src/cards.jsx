@@ -7,7 +7,7 @@ import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
-import { labOn } from "./cpuLock.js";
+import { labOn, deckOn } from "./cpuLock.js";
 import { FoldSection } from "./Fold.jsx";
 import { loadTier, importTier, sampleToDeck, TIER_EVENT } from "./tierSamples.js";
 import { markTwinVersions, placeTwinsAfter, twinHints, swapToTwin } from "./fx/kernel.js"; // 担当 kernel
@@ -1979,18 +1979,18 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [soloFor, setSoloFor] = useState(null); // 一人回しを開いているデッキの id
   const [teachFor, setTeachFor] = useState(null); // 「CPUへの動き方」を開いているデッキの id（実験機能を開いた端末だけ）
   const [roomEdit, setRoomEdit] = useState(null); // 対戦の待合画面から開いたデッキの編集（一人回し・対戦を閉じずに上に重ねる）
-  // 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ。src/tierSamples.js）。自分のデッキ（lists）とは別に置き、デッキ選びでは後ろに足す
-  const [tier, setTier] = useState(() => (labOn() ? loadTier() : { week: "", decks: [] }));
+  // 今週の Tier1〜2 のサンプル（デッキ機能を開いた端末ぜんぶ。src/tierSamples.js）。自分のデッキ（lists）とは別に置き、デッキ選びでは後ろに足す
+  const [tier, setTier] = useState(() => (deckOn() ? loadTier() : { week: "", decks: [] }));
   const [tierBusy, setTierBusy] = useState(false);
   const [tierOpen, setTierOpen] = useState(true);
   useEffect(() => {
-    const on = () => setTier(labOn() ? loadTier() : { week: "", decks: [] });
+    const on = () => setTier(deckOn() ? loadTier() : { week: "", decks: [] });
     window.addEventListener(TIER_EVENT, on);
     return () => window.removeEventListener(TIER_EVENT, on);
   }, []);
   const samples = tier.decks;
   // 外部（DUEL HUB の CS 結果）のサンプルは、自分のデッキの下ではなく「サンプルリスト」のタブで見る
-  const sampleTabOn = labOn() && (samples.length > 0 || !pickMode);
+  const sampleTabOn = deckOn() && (samples.length > 0 || !pickMode);
   const [listTab, setListTab] = useState("mine");
   const allLists = useMemo(() => (samples.length ? [...lists, ...samples] : lists), [lists, samples]);
   const isSample = (id) => samples.some((x) => x.id === id);
@@ -2406,7 +2406,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   );
 }
 
-// 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ）：自分のデッキの下に別のまとまりで出す。
+// 今週の Tier1〜2 のサンプル（デッキ機能を開いた端末ぜんぶ）：自分のデッキの下に別のまとまりで出す。
 // 直したいときは「自分のデッキとして保存」でコピーを作る（サンプル自体は毎週新しいリストに置きかわる）
 function TierSampleSection({ styles, tier, db, pickMode, mode, open, setOpen, busy, onPick, onCopy, onReload }) {
   const samples = tier.decks || [];

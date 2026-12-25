@@ -5,8 +5,9 @@ import SoloPlay from "../../src/SoloPlay.jsx";
 import { setCardTheme, setGameTheme } from "../../src/cards.jsx";
 const q = JSON.parse(new URLSearchParams(location.search).get("q") || "{}");
 // q.duel：「デュエル」配色（いまの標準）に近い色で写す
-const DK = { "#f4efe4": "#0b1226", "#fdfaf4": "#141d3a", "#d9cfb8": "#33416e", "#2b2620": "#eef2ff", "#8a7a5c": "#9fb0dc", "#b5432e": "#5b8cff" };
+const DK = { "#f4efe4": "#0b1226", "#fdfaf4": "#141d3a", "#d9cfb8": "#33416e", "#2b2620": "#eef2ff", "#ece3cf": "#202c50", "#8a7a5c": "#9fb0dc", "#b5432e": "#5b8cff" };
 if (q.duel) { setCardTheme((h) => DK[String(h).toLowerCase()] || h); setGameTheme(true); }
+if (q.pay) localStorage.setItem("dmlog_solo_opt", JSON.stringify({ payMana: true, simple: true })); // q.pay：マナを払う設定
 const load = async (f) => (await fetch(f)).json();
 const [cs, tx] = await Promise.all([load("/cards.json"), load("/cards-text.json")]);
 const list = Array.isArray(cs) ? cs : cs.list || Object.values(cs);
@@ -29,7 +30,8 @@ for (let i = 0; i < (q.me || 0); i++) {
   if (m >= 5) c.seal = [mk(null, 3), mk(null, 4)];
   if (m >= 6) { const s = mk("shield", 0); cards[s].exl = id; c.exl = [s]; }
 }
-for (let i = 0; i < 6; i++) mk("mana", i, { tap: i < 2 });
+for (const [n, tap, bt, ex] of q.bn || []) { rows.push({ n, q: 1, c: card(n) }); mk("battle", rows.length - 1, { tap: !!tap, bt: bt ?? 1, ...(ex || {}) }); } // q.bn：場に足すカード [名前, タップ, 出たターン, 足す印]
+for (let i = 0; i < (q.mana || 6); i++) mk("mana", i, { tap: i < (q.manaTap ?? 2) }); // q.mana：マナの枚数
 for (const n of q.hn || []) { rows.push({ n, q: 1, c: card(n) }); mk("hand", rows.length - 1); } // q.hn：手札の先頭に足すカードの名前
 for (let i = 0; i < (q.hand ?? 5); i++) mk("hand", i + (q.hs ?? 3));
 for (let i = 0; i < 5; i++) { const s = mk("shield", i); cards[s].sh0 = true; if (i >= 5 - (q.shup || 0)) cards[s].up = true; }
@@ -39,6 +41,7 @@ mk("grave", 2);
 for (let i = 0; i < (q.look || 0); i++) mk("look", i);
 for (const n of q.hyn || []) { rows.push({ n, q: 1, c: card(n) }); mk("hyper", rows.length - 1); }
 for (let i = 0; i < (q.hyper || 0); i++) { mk("hyper", i); mk("gr", i); }
+if (q.mono) z.mana.forEach((m) => (cards[m].c = { ...cards[m].c, c: [q.mono] })); // q.mono：自分のマナを1文明だけに
 const st = { cards, z, turn: 5, first: true, opp: 5, ended: false, win: 0, tmp, ...(q.cast ? { castT: { t: 5, n: q.cast }, castK: "5:me" } : {}), ...(q.draw ? { drawT: q.draw } : {}), ...(q.oppAtk ? { oppAtk: { vs: true, by: NM[4], target: "player", breaks: 1 } } : {}) };
 const vals = NM.map((n) => card(n));
 const opp = q.opp == null ? null : { turn: 4, deck: 22, hand: 4, grave: [NM[1]], mana: NM.slice(0, 6).map((n) => ({ n, tap: false })), shield: Array.from({ length: q.osh || 5 }, (_, i) => (i >= (q.osh || 5) - (q.shup || 0) ? NM[i] : null)), sb: Array(q.osh || 5).fill(0), sx: Array(q.osh || 5).fill(0), battle: Array.from({ length: q.opp }, (_, i) => { const m = q.omk || 0; const n = NM[(i + 4) % NM.length]; return { n, tap: !!q.tap && i % q.tap === q.tap - 1, p: 6000 + 500 * i, b: i % 3 === 0 ? 2 : 1, ...(m >= 1 ? { hy: 1 } : {}), ...(m >= 2 ? { u: 2, un: [NM[0], NM[1]] } : {}), ...(m >= 3 ? { sl: 2 } : {}), ...(m >= 4 ? { ex: 1 } : {}), ...(m >= 5 ? { nk: 1 } : {}) }; }) };

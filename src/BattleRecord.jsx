@@ -2562,10 +2562,10 @@ export default function BattleRecord() {
   };
   // 対戦を記録・更新した直後に、下に「記録しました」を少し出す（記録の一覧は下のほうにあって見えないことがあるので）
   const [savedNote, setSavedNote] = useState("");
-  // 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ）：起動時に public/tier-lists.json の週が新しければデッキ作成の「サンプル」に取り込む（src/tierSamples.js）
+  // 今週の Tier1〜2 のサンプル（デッキ機能を開いた端末ぜんぶ）：起動時と開いた時に public/tier-lists.json の週が新しければデッキ作成の「サンプル」に取り込む（src/tierSamples.js）
   const [tierNote, setTierNote] = useState("");
   useEffect(() => {
-    if (!labOk) return undefined;
+    if (!deckOk) return undefined;
     let alive = true;
     let timer = null;
     importTier().then((r) => {
@@ -2577,7 +2577,7 @@ export default function BattleRecord() {
       alive = false;
       if (timer) clearTimeout(timer);
     };
-  }, [labOk]);
+  }, [deckOk, labOk]);
   const savedTimer = useRef(null);
   const noteSaved = (t) => {
     setSavedNote(t);

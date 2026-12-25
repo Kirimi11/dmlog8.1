@@ -1,7 +1,7 @@
 // 担当 turnwait：ターンのはじめ・ターンの終わりの効果（自分の画面・相手の画面）がすべて解決するまで、
 // ドロー（ターンのはじめ）・ターンを渡す（ターンの終わり）・次のターンを始める（相手のターンの終わりの効果）を待つ。
 // 攻撃時の決まり（src/fx/atkorder.js）と同じ考え方：相手に送った効果（act）には番号 aq を付け、相手の処理が落ち着くと actack が返る。
-import { oppAckBusy, ATK_ACK_MAX, ATK_FORCE_MS } from "./atkorder.js";
+import { oppAckBusy, ATK_ACK_MAX, ATK_FORCE_MS, forceMs } from "./atkorder.js";
 
 export const TURN_ACK_MAX = ATK_ACK_MAX; // 返事が来ない（古い画面・通信切れ）ときは5分で待つのをやめる
 export const TURN_FORCE_MS = ATK_FORCE_MS; // 15秒たったら「待たずに進める」を出す（人が押したときだけ進む。CPUは出さない）
@@ -22,8 +22,10 @@ export function turnPhaseOf({ passAfter, startPh, osDone, oeWait }) {
 // 相手に送る効果に番号を付ける：{ msg, aq }（付けないときは aq なし）
 // 攻撃中にすでに番号（攻撃の aq）が付いたものは、そのまま
 // 「req」（相手に手で処理してもらう効果）も、相手が「処理した」を押すまで待つ。「loop」（ループでまとめて送る効果）も待つ
+// 担当 orderwait（12-25）：「s7do」（7777777：相手が戻す順番を選ぶ）・「seal」（封印）も、相手の画面で処理するものなので待つ。前は番号が付かず、相手が選んでいる間にターンを終えられた
+export const ACK_T = new Set(["act", "req", "loop", "s7do", "seal"]);
 export function turnAckTag(msg, phase, mkId) {
-  if (!msg || (msg.t !== "act" && msg.t !== "req" && msg.t !== "loop") || msg.aq || !phase) return { msg }; // loop：ループで相手にまとめて送る効果
+  if (!msg || !ACK_T.has(msg.t) || msg.aq || !phase) return { msg }; // loop：ループで相手にまとめて送る効果
   const aq = mkId();
   return { msg: { ...msg, aq }, aq };
 }
@@ -35,12 +37,12 @@ const AFTER = { start: "ドローします", end: "相手にターンを渡し�
 
 // 進めるか：{ go: true } か { hold: true, canSkip, msg }
 // local：自分の画面で処理中の効果／opp：相手の返事待ち（相手の画面で処理中）／cpu：CPUが動かす画面／waited：待ちはじめてからの時間
-export function turnGate({ phase, local, opp, cpu, waited }) {
+export function turnGate({ phase, local, opp, cpu, waited, live }) {
   if (!local && !opp) return { go: true };
   const lb = LABEL[phase] || "ターン";
   return {
     hold: true,
-    canSkip: !local && !!opp && !cpu && waited > TURN_FORCE_MS,
+    canSkip: !local && !!opp && !cpu && waited > forceMs(live),
     msg: local ? `「${lb}」の効果の処理が終わってから、${AFTER[phase] || "進めます"}` : `相手が効果を処理しています（${lb}の効果）。終わったら自動で${AFTER[phase] || "進めます"}`,
   };
 }
@@ -77,15 +79,15 @@ export function sqWaitNeed(steps, i) {
 // opp：相手の返事待ち（攻撃の答え・S・トリガー・送った効果・依頼）／cpu：CPUが動かす画面／waited：待ちはじめてからの時間
 const ACT_LABEL = { use: "カードを使って", atk: "攻撃して", end: "ターンを終了して", charge: "マナに置いて", draw: "ドローして" };
 export const ACT_REQ_HOLD = new Set(["atk", "end"]);
-export function actGate({ kind, local, req, opp, cpu, waited }) {
+export function actGate({ kind, local, req, opp, cpu, waited, live }) {
   const after = ACT_LABEL[kind] || "進めて";
   if (local) return { hold: true, canSkip: false, why: "local", msg: `効果の処理中です。処理が終わってから${after}ください` };
   if (req && ACT_REQ_HOLD.has(kind)) return { hold: true, canSkip: false, why: "req", msg: `相手からの依頼（手で処理）を「処理した」で終えてから${after}ください` };
-  if (opp) return { hold: true, canSkip: !cpu && waited > TURN_FORCE_MS, why: "opp", msg: `相手が効果を処理しています。終わってから${after}ください` };
+  if (opp) return { hold: true, canSkip: !cpu && waited > forceMs(live), why: "opp", msg: `相手が効果を処理しています。終わってから${after}ください` };
   return { go: true };
 }
 // 自分のターン中（攻撃中・ターンのはじめ/終わりの番号が付かなかったもの）に相手へ送る効果にも番号を付けて、相手の返事を待つ
-export const MAIN_ACK_T = new Set(["act", "loop", "req"]);
+export const MAIN_ACK_T = ACK_T;
 export function mainAckTag(msg, myTurn, mkId) {
   if (!myTurn || !msg || !MAIN_ACK_T.has(msg.t) || msg.aq) return { msg, aq: null };
   const aq = mkId();

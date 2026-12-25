@@ -57,3 +57,6 @@
 - CPU対戦のリプレイ（2026-12-24・src/cpuReplay.js・src/CpuReplay.jsx・CpuReplayBtn.jsx）：useKeep の入れ物に置いた keep.hist（操作の記録）と keep.pw（盤面→パワー）を読むだけで、対戦には何も書かない。盤面に新しい置き場を足した時は cpuReplay.js の ZN の最後に足す（途中に入れると前のリプレイがずれる）。テスト tools/cpu-replay-test.mjs
   リプレイの「これは変」（src/cpuOdd.js）：CPUの手を、その前の盤面ごと練習問題（tools/headless/scenes.json）と同じ形で端末に残し、「あとで答える」に質問を入れる。答えるまで何も覚えない。端末の外へは「書き出す」を押した時だけ。
   人との対戦のリプレイ（12-25）：相手の側は届いた盤面（vsSnapOf）と操作の文だけから書く（cpuReplay.js の SnapSide）。相手の手札・裏のシールド、自分の裏のシールドの中身は書かない。決着か3時間後まで一覧に出さない。テスト tools/vs-replay-test.mjs（SENT=1 REPO=前のソース で、送り合う内容を前の版と比べる）。
+- 相手の選択待ち（12-25）：待つ種類は turnwait.js の ACK_T。人との対戦は、選んでいる側が poll に bz=1（3秒に1回）、待つ側が w=1 → 返事の live。live の間は「待たずに進める」を5分まで出さず、自動でも進まない（oppLive・ackKeep・forceMs）。
+- 残りを戻す順番（rest）は、相手の確認中（rvm）に先に決められる：手順の ordOk に順番を入れ、確認が終わると見張りが戻す。CPUの側は前と同じ（oppwait）。
+- 2画面の点検の土台：tools/pvp/two.mjs（仮の時計・通信を切れる）。
