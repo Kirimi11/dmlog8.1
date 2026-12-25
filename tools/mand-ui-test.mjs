@@ -4,7 +4,7 @@ import { ROOT } from "./headless/hooks.mjs";
 import { readPub, load } from "./headless/match.mjs";
 const { makeWindow } = await import(new URL("../src/headless/dom.js", import.meta.url));
 const { makeClock, rng } = await import(new URL("../src/headless/sim.js", import.meta.url));
-const { effectsOf } = await import("../src/effects.js");
+const { effectsOf, matchFilter } = await import("../src/effects.js");
 const texts = JSON.parse(readPub("cards-text.json")), list = JSON.parse(readPub("cards.json")), by = new Map((Array.isArray(list) ? list : Object.values(list)).map((x) => [x.n, x]));
 const card = (n) => { const x = by.get(n); if (!x) throw new Error("カードがない：" + n); return { ...x, n, e: (texts[n] || [""])[0] }; };
 let ng = 0;
@@ -55,7 +55,7 @@ async function start(s, n, mode, put = {}, steps = null, kind = "end") {
 }
 const cnt = (s) => Object.fromEntries(Object.entries(s.api().live.current.z).map(([k, v]) => [k, v.length]));
 const pickN = async (s, k) => { for (let i = 0; i < k; i++) { const d = [...s.w.document.querySelectorAll("[data-pcand]")].filter((x) => x.style && x.style.cursor === "pointer")[i]; if (d) { d.click(); await run(60); } } };
-const dbg = (s) => { const f = s.api().fxRef.current; return ` ${btns(s).map((x) => x.t).filter((t) => t && !/ログ|一覧|ドロー/.test(t)).slice(0, 14).join("/")} ${f ? JSON.stringify(f.steps[f.i]).slice(0, 160) : "なし"} ${JSON.stringify(cnt(s))}`; };
+const dbg = (s) => { const f = s.api().fxRef.current; return ` ${btns(s).map((x) => x.t).filter((t) => t && !/ログ|一覧|ドロー/.test(t)).slice(0, 14).join("/")} ${f ? String(JSON.stringify(f.steps[f.i])).slice(0, 160) : "なし"} ${JSON.stringify(cnt(s))}`; };
 async function all(s, tag) {
   const D = "天災 デドダム", B = "ボルシャック・ドラゴン";
   for (const n of ["カンゴク入道", "邪鬼 コオニ-4"]) {
@@ -106,21 +106,68 @@ async function cards(s, tag) {
   await start(s, "兵繰凄の鎖 サイノ・ブサイ", "creature", { battle: ["天災 デドダム"] });
   ok(skipOf(s).length > 0, `${tag} サイノ・ブサイ：「2体まで」は断れる${dbg(s)}`);
 }
+
+// 「〜してもよい。そうしたら、このカードを出す（唱える・戻す）」：前の部分を決めたら、「する」を押さずに終わりまで進む。断ったら何も起きない
+const ALL = [...by.keys()].filter((n) => !n.includes("／"));
+const FOLLOW = [["Dr.富士山ッピング", "end", "hand", "battle"], ["ジョリー・ザ・ジョルネード", "oppend", "hand", "battle"], ["ステニャンコ", "start", "grave", "battle"], ["暗黒鎧 ザロスト", "start", "grave", "battle"], ["歓楽龍 ガルザ・ガルザ・ガルザ", "oppend", "grave", "battle"], ["蛇修羅コブラ", "start", "grave", "battle"], ["偽りの名 ドレッド・ブラッド", "start", "grave", "battle"], ["死神覇王 ブラックXENARCH", "end", "grave", "battle"], ["言祝ぎし神王のコンヤク", "end", "grave", "hand"], ["ジョルネード・グランドライン", "oppend", "hand", "grave"], ["マーチングベル シアン／ミーミル・ミュージカル", "creature", "battle", "battle"], ["絶望神サガ", "creature", "battle", "grave"]];
+const SCR = [];
+async function follow(s, tag, list = FOLLOW) {
+  for (const [n, mode, z0, z1] of list) for (const no of [false, true]) {
+    for (const q of SCR) { const b = find(q, /^確認した$/); if (b) { b.b.click(); await run(600); } } // 前のカードで表向きにした札の確認
+    const A = s.api(), c = card(n), e = effectsOf(c, mode), tg = `${tag} ${n}${no ? "（断る）" : ""}`;
+    const at = (e.steps || []).findIndex((x) => x.k === "self" && x.ifPrev);
+    if (at < 0) { ok(false, `${tg}：手順がない ${JSON.stringify(e.steps || []).slice(0, 200)}`); continue; }
+    if (A.fxRef.current) { A.fxStop(); await run(300); }
+    A.setF(null); A.clearUI(); let id;
+    A.change("確かめる盤面", (g) => {
+      for (const z of ["battle", "hand", "mana", "grave", "shield", "look"]) { g.z.deck.push(...g.z[z]); g.z[z] = []; }
+      const set = (z, k, tap = false) => { const i = g.z.deck.shift(); g.cards[i] = { ...g.cards[i], c: k, n: k.n, up: z !== "shield", tap, bt: 0 }; g.z[z].push(i); return i; };
+      id = set(z0, c);
+      for (let i = 0; i < 3; i++) set("shield", card("天災 デドダム"));
+      for (const x of e.steps) if (x.k === "pick" && x.from !== "shield") { const l = ALL.filter((m) => m !== n && /クリーチャー/.test(by.get(m).t) && !/進化|GR|サイキック|ドラグ/.test(by.get(m).t) && +by.get(m).k === (x.sumMin || (x.f || {}).min ? 5 : 3) && matchFilter({ ...x.f, other: undefined }, card(m), x.from)); if (!l.length) throw new Error(n + "：候補がない");  for (let i = 0; i < Math.max(2, Math.min(4, x.n || 1)); i++) set(x.from, { ...card(l[i % l.length]), e: "" }, /タップしている/.test(x.cond || "") || x.tapf === "tapped" || !!(x.f || {}).tapped); /* ほかの誘発が混ざらないよう、能力のないカードとして置く */ }
+      for (let i = 0; i < 5; i++) set("mana", card("デーモン・ハンド"));
+    });
+    await run(200);
+    A.queue([A.mkEff(id, n, e.steps.map((y) => ({ ...y, src: id })), mode)]); await run(900);
+    let did = 0;
+    for (let g = 0; g < 8; g++) {
+      const f = A.fxRef.current, x = f && f.steps[f.i];
+      if (!f || !f.steps.length || (f.src !== id && f.name !== n) || (x && f.i > at) || !x) break;
+      if (x.k === "self") { did++; break; }
+      if (no) { const b = skipOf(s)[0]; if (!b) break; b.b.click(); await run(900); break; }
+      if (x.k !== "pick") { const b = find(s, /^(はい|満たす|する)/); if (!b) break; b.b.click(); await run(600); continue; }
+      await pickN(s, x.sumMin ? Math.ceil(x.sumMin / 5) : x.n || 1);
+      const b = find(s, /^決定/); if (b) b.b.click(); await run(900);
+    }
+    const Z = A.live.current.z, now = Object.keys(Z).find((z) => Z[z].includes(id));
+    ok(!did && !find(s, /^する$/), `${tg}：「する」をもう一度聞かない${did ? dbg(s) : ""}`);
+    ok(now === (no ? z0 : z1), `${tg}：${no ? "何も起きない" : "そのまま続きまで進む"}（${z0}→${now}）${now === (no ? z0 : z1) ? "" : dbg(s)}`);
+  }
+  // 「そうした場合、〜が出るまで山札を表向きにする」も聞かずに始まる
+  await start(s, "スーパーハッカー サイバー・クーン", "creature", {}, effectsOf(card("スーパーハッカー サイバー・クーン"), "creature").steps.filter((x) => x.k === "until"));
+  ok(!find(s, /^する$/), `${tag} スーパーハッカー サイバー・クーン：山札を表向きにするかは聞かない`);
+  // 前の部分をしたかどうかがこちらで分からない時は、聞く
+  await start(s, "頼むぜ！カツドン", "destroy");
+  ok(!!find(s, /^する$/) && skipOf(s).length > 0, `${tag} 頼むぜ！カツドン：「もう1杯!!」と言ったかは聞く${dbg(s)}`);
+}
 const solo = await screen("solo");
 await run(3000);
 for (const rx of [/^(はじめる|始める|スタート|このまま始める|キープ)/]) { const g = find(solo, rx); if (g) { g.b.click(); await run(800); } }
 await all(solo, "一人回し");
 await cards(solo, "一人回し");
+await follow(solo, "一人回し");
 // 人との対戦（端末の中だけの部屋）：手番の人・待っている人のどちらの画面でも同じ
 const A1 = await screen("hA", "cpu:mand"); await run(3000);
 const B1 = await screen("hB", "cpu:mand"); await run(9000);
 for (let i = 0; i < 8; i++) for (const s of [A1, B1]) { const g = find(s, /^(対戦開始|先攻|キープ|はじめる)/); if (g) { g.b.click(); await run(1500); } }
 await run(25000);
 const me = [A1, B1].find((s) => s.api() && s.api().vsTurnRef.current === "me"), op = me === A1 ? B1 : A1;
+SCR.push(A1, B1);
 ok(!!me && !!me.api().vs, "対戦：始まる" + (me ? "" : dbg(A1)));
 if (me && me.api().vs) {
   await all(me, "対戦（自分の番）");
   await all(op, "対戦（相手の番）");
+  await follow(me, "対戦（自分の番）", FOLLOW.slice(0, 5)); await follow(op, "対戦（相手の番）", FOLLOW.slice(0, 5));
   // 相手のクリーチャーを選ぶ強制の効果
   op.api().change("置く", (g) => { while (g.z.battle.length < 2) { const i = g.z.deck.shift(); g.cards[i] = { ...g.cards[i], c: card("天災 デドダム"), n: "天災 デドダム", up: true }; g.z.battle.push(i); } }); await run(1500);
   const O = (o) => ({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", f: { type: "クリーチャー" }, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、破壊する", ...o });

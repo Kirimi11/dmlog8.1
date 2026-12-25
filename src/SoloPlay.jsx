@@ -155,7 +155,7 @@ import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
 import { vivaRepSteps, vivaCpuCand } from "./fx/viva.js"; // 担当 viva
-import { isMand, modesMin } from "./fx/mand.js"; // 担当 mand：強制の効果は「選ばない」「しない」を出さない
+import { isFollow, isMand, modesMin } from "./fx/mand.js"; // 担当 mand：強制の効果は「選ばない」「しない」を出さない
 import { eitherPlanC, ownInfoC, eitherMustC, oppLegalC, ncOkC } from "./fx/leftoverC.js"; // 担当 leftover-c
 import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRun, oniLoopCap, gachiWinBenefit } from "./fx/onikiri.js"; // 担当 onikiri // 担当 leftover-b
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
@@ -15186,6 +15186,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }, 400);
     void t;
+  });
+  // 担当 mand：「〜してもよい。そうしたら、このクリーチャーを出す」（Dr.富士山ッピングなど）：前の部分を決めたら、「する」を押さなくても続ける。
+  // 手で押した時と同じ fxDo を通すので、進化元を選ぶ画面・「出た時」・唱えた時の処理は同じ。1つの手順で1回だけ（進化元の画面を閉じた時は「する」が残る）
+  const followRef = useRef("", NK);
+  useLayoutEffect(() => {
+    const x = fx && fx.steps[fx.i];
+    if (!isFollow(x) || fx.hold || evo || altUse || trigAskRef.current || revealGate(x)) return;
+    const k = `${fx.key || fx.name}:${fx.i}`;
+    if (followRef.current === k || fxRef.current !== fx) return;
+    followRef.current = k;
+    fxDo();
   });
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {

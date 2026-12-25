@@ -36,11 +36,22 @@ function textFree(x, t) {
   }
   return x.k === "pick" && x.from === "look" && /1体バトルゾーンに出し、残りを好きな順序で山札の上に戻してもよい/.test(t);
 }
+// 「そうしたら、」の前の部分をしたかどうかが、こちらの画面では分からない（「〜」と言ってもよい・相手がしてもよい）：続きをするかは聞く
+function askPrev(steps, i) {
+  let j = i - 1;
+  while (j > 0 && steps[j] && steps[j].ifPrev) j--;
+  const p = steps[j];
+  return !!p && ((p.k === "note" && /言ってもよい/.test(p.text || "")) || (p.k === "oact" && p.who === "opp" && !!p.may));
+}
+// 「〜してもよい。そうしたら、このカードを出す（唱える・戻す）」の後ろの部分：前の部分をしたら、聞かずに続ける（進化元を選ぶ画面は出る）
+const FOLLOW_K = new Set(["self", "until", "cdefer"]); // このカードを動かす・「〜が出るまで」表向きにする・選んだ言葉で決まる続き
+export const isFollow = (x) => !!x && FOLLOW_K.has(x.k) && !!x.ifPrev && !x.may && !x.upTo && !x.free;
 export function mandMark(text, steps, up = "") {
   if (!Array.isArray(steps)) return steps;
   const t = up + N(text), sens = t.split(/(?<=。)|[▶►]/);
-  return steps.map((x) => {
+  return steps.map((x, i) => {
     if (!x || typeof x !== "object") return x;
+    if ((FOLLOW_K.has(x.k) || picky(x)) && x.ifPrev && !x.may && !x.upTo && askPrev(steps, i)) return { ...x, free: true };
     if (x.k === "modes" && Array.isArray(x.options)) {
       const y = { ...x, options: x.options.map((o) => (o && Array.isArray(o.steps) ? { ...o, steps: mandMark(o.text, o.steps, `${t}。`) } : o)) };
       return !x.may && !x.upTo && textFree(x, t) ? { ...y, free: true } : y;
