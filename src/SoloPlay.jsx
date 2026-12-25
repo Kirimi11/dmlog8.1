@@ -34,6 +34,7 @@ import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { selfHeld } from "./cpuQuiet.js";
 import { modePick, discWant, numPick, namePick, borrowVal } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
+import { N as CZN, czDeck, czNew, step as czStep, declare as czDeclare } from "./cpuCaesar.js"; // 担当 cpureal：シーザー
 import { GY, gyDeck, gyPlan, gyReady, GY_ATK, gyCastle, gyOrder, gyNext, gyModes, gyFoe, gyFight, gyPut, gyBreak, gyMill, gyWant, gyHold } from "./cpuKit3.js"; // 担当 cpureal：逆転龍神ループ
 import { introOf, introReady, DIGS, introHold, introNext, introGet, introWant, introPut, JAS, EM } from "./cpuIntro.js"; // 担当 cpureal：ループの導入
 import { evoPick } from "./cpuEvo.js"; // 担当 cpureal：進化元の選び方
@@ -16116,6 +16117,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const noTrigNext = (f) => !!f && Array.isArray(f.steps) && f.steps.slice(f.i + 1, f.i + 3).some((y) => y && y.k === "note" && /S・トリガー.{0,3}使えない/.test(y.text || ""));
   // ブレイク（brk）・シールドから手札に加えた（sb：S・バック）カードの宣言。いくつかのブレイクが続いたら、まとめて1つの画面で選ぶ
   // 宣言したものは「宣言したS・トリガー」として、ほかの待機中の効果より先に使う（使って出た・唱えた結果の誘発は、ふつうに待機に入る）
+  const canAttack0 = canAttack;
+  const czRef = useRef(null); // 担当 cpureal：シーザーの覚え（宣言する S・トリガーを選ぶ）
   const setTrigAsk = (v) => {
     trigAskRef.current = v;
     setTrigAsk0(v);
@@ -16137,6 +16140,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!st1.length && !gs1.length && !sb1.length) return;
     // CPU：S・トリガー・G・ストライクはすべて使う。S・バックは使える時だけ（使うカードは効果の画面で選ぶ）
     if (cpuMode) {
+      if (st1.length && czRef.current) { const l = czDeclare(czRef.current, s0, st1, oppSnapRef.current); st1.splice(0, st1.length, ...l); } // 担当 cpureal：シーザーは使うものを選ぶ
       if (st1.length) change(`S・トリガーを宣言：${st1.map((id) => `《${s0.cards[id].n}》`).join("")}`, () => {});
       return trigQueue([...declEffs(st1), ...gs1.map((id) => ({ ...gsEff(id), decl: true })), ...sb1.map((id) => ({ ...sbEff(id), decl: true }))]);
     }
@@ -16571,6 +16575,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const gyWake = (id) => !sickOf(id) || plHaste(id);
     const gySt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n), sh = s0.z.shield; return { hand: nm(s0.z.hand), grave: nm(s0.z.grave), battle: nm(s0.z.battle), mana: nm(s0.z.mana), up: nm(sh.filter((id) => s0.cards[id].up)), down: sh.filter((id) => !s0.cards[id].up).length, deck: s0.z.deck.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, left: ((fx && fx.wait) || []).filter((b) => b.name === GY.hwm).length, hibW: ((fx && fx.wait) || []).filter((b) => b.name === GY.hib).length, canAtk: s0.z.battle.some((id) => s0.cards[id].n === GY.hwm && gyCan(id) && gyWake(id)), sick: s0.z.battle.some((id) => s0.cards[id].n === GY.hwm && gyCan(id) && !gyWake(id)), fin: s0.z.battle.some((id) => gyCan(id) && gyWake(id)) || !!s0.atk, blk: ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.sl && !x.nc && !x.tap && cardTags(oppCard(x.n) || {}).blocker).length, foes: ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.sl && !x.nc).length, stall: !!(r.gy && r.gy.same > 6), prep: !!(r.gy && r.gy.prep) }; };
     const gyOn = () => !!(gyD && r.gy && r.gy.turn === s0.turn && vsTurn === "me" && r.gy.acts < 1500);
+    const czD = (() => { if (!cpuFlags().cz) return false; if (r.czD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return false; r.czD = czDeck(l.map((x) => x && x.n)); if (r.czD) r.cz = czNew(); } czRef.current = r.czD ? r.cz : null; return r.czD; })();
+    const canAttack = (id) => canAttack0(id) && !(czD && s0.cards[id].n === CZN.E && s0.z.deck.length <= (((oppSnap && Array.isArray(oppSnap.shield) && oppSnap.shield.length) || 0) > 2 ? 3 : 1)); // 担当 cpureal：覚醒は攻撃する時かならず山札を1枚使う。山札切れになる攻撃はしない
     const kitOn = () => kitOld() || kit2On() || (gyOn() && !!fx);
     // 担当 cpureal：ループの導入を最初から目指す（cpuIntro.js。「改善の提案」で入れた時）
     const intro = (() => { if (!cpuFlags().intro) return null; if (r.introD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; r.introD = introOf(l.map((x) => x && x.n)); } return r.introD; })();
@@ -16591,7 +16597,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (r.tk && now - r.tk > 5000) { const d = now - r.tk; if (r.since) r.since += d; if (r.fxAt) r.fxAt += d; } // 画面が止まっていた・閉じていた間は、止まりの見張りに数えない（続きから始めたとたんに、CPUが処理中の効果を中止していた。12-25）
     r.tk = now;
     // 担当 sousei：創世竜ループの最中は手早く（1周に20回ほど押すので、ふだんの間だと1ターンが何分もかかる）。ふだんの対戦は 700ms ごとなので、間に1回足す
-    const kitFast = kitOn();
+    const kitFast = kitOn() || !!(czD && fx && r.cz.tn > 8 && r.cz.tk === `${s0.turn}${vsTurn}`); // シーザー：同じ番に9手より多く続く時だけ手早く
     // 12-25：ループの最中は、間を40ミリ秒にして続けて押す（前は、ふだんの700ミリ秒の区切りに当たるたびに1回ずつ待ち直していて、決める番が2分をこえていた）
     const pause = (ms) => (r.wait = now + (kitFast ? Math.min(ms, cpuFast ? 60 : 30) : cpuFast ? Math.min(ms, 150) : ms));
     if (kitFast && !cpuFast && !(r.kitT > now - 1000 && r.kitT <= now)) r.kitT = now /* 時刻で持つ：続きから開いた時に止まらない */, setTimeout(() => { r.kitT = 0; try { if (cpuTickRef.current) cpuTickRef.current(); } catch { /* ignore */ } }, 40, ["-"]);
@@ -16732,6 +16738,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 進化元を選ぶ：条件に合うカードを選んでから「進化して出す」。選べなければ重ねずに出す・やめる
       if (press(/^進化して出す$/)) return;
       let c1 = document.querySelector('[data-evocand="1"]');
+      if (c1 && czD) { // 担当 cpureal：シーザーは、体数が減らないようにタマシードの上にだけ重ねる
+        const w = [...document.querySelectorAll('[data-evocand="1"]')].find((d) => s0.cards[d.dataset.evoid] && !isCreature(s0.cards[d.dataset.evoid].c));
+        if (!w && press(/^重ねずに出す.*$/)) return;
+        if (w) return void (w.click(), pause(400));
+      }
       // 担当 cpureal：どれに重ねるか・重ねずに出すか（cpuEvo.js）
       if (c1 && (cpuFlags().evo || (intro && s0.cards[evo.id] && s0.cards[evo.id].n === intro.key)) && evo.info && !evo.info.hidden && !evo.info.many && s0.cards[evo.id]) {
         const bs = boardStats(s0), me = s0.cards[evo.id], pn = (c) => +String((c && c.p) || 0).replace(/[^0-9]/g, "") || 0;
@@ -16838,6 +16849,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       d.click();
       return pause(200), true;
     };
+    // 担当 cpureal：シーザー（cpuCaesar.js）。盤面をまねて先まで試し、選ぶ所を決める（処理は本物のまま）
+    if (czD && !pay && !evo && !vsWait && czStep(r.cz, { eatk: () => s0.z.battle.filter((id) => s0.cards[id].n === CZN.E && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id))).length, tk: `${s0.turn}${vsTurn}`, s: s0, fx, ax: fx && fx.steps && fx.steps[fx.i], me: vsTurn === "me", busy: !!s0.atk || !!s0.oppAtk || !opt.auto || !!s0.ended, opp: oppSnap, text: (n) => { const c = oppCard(n); return c ? [c, ...(c.b || [])].map((f) => String((f && f.e) || "")).join("\n") : ""; }, btns, press, els: (q) => [...document.querySelectorAll(q)].filter((d) => d.offsetParent !== null), setFx, fxResolve, fxStop, useAny, pause, playable: (id) => { const fr = s0.z.mana.filter((m) => !s0.cards[m].tap); const md = isSpell(s0.cards[id].c) ? "spell" : "creature"; let k = costOf(s0.cards[id].c); try { const reds = redsFor(id, md), on = {}; reds.forEach((q) => q.type === "toggle" && (on[q.key] = 1)); k = payInfo({ id, mode: md, reds, on, sel: [], manual: 0 }).cost; } catch (e) {} return k <= fr.length && civsOf(s0.cards[id].c).every((v) => fr.some((m) => mCivs(s0, m).includes(v))); } })) return;
+    // 担当 cpureal：「いずれかのマナゾーンから1枚選び、山札の上に置く」（コラプス・ウェーブ）で、自分のマナを戻していた：相手にマナがあれば、自分のは選ばずに相手のを選ぶ
+    { const ax = fx && fx.steps && fx.steps[fx.i], nx = ax && fx.steps[fx.i + 1]; if (ax && ax.k === "pick" && ax.from === "mana" && ax.may && ax.to !== "battle" && nx && nx.k === "oact" && nx.elsePrev && nx.zone === "mana" && nx.to === ax.to && !(fx.sel || []).length && oppSnap && (Array.isArray(oppSnap.mana) ? oppSnap.mana.length : +oppSnap.mana || 0) > 0 && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(300); }
     if (gyOn() && fx && !pay && !evo && !s0.oppAtk && !vsWait && gyFx()) return;
     // 効果の処理
     // 複数の効果が待機：覚えた順番（先に処理しがちなカード）で選ぶ
