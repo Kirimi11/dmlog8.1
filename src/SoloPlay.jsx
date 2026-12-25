@@ -61,6 +61,7 @@ import CpuChat, { CpuChatDot, AskModeSwitch } from "./CpuChat.jsx";
 import CpuAiPanel from "./CpuAi.jsx"; // 担当 cpurl
 import { AutoMarks, UseTag } from "./PlayMarks.jsx";
 import { MarkChips, MarkList, oppMarks } from "./BattleMarks.jsx";
+import FieldPop from "./FieldPop.jsx";
 import { mark, markBg, KW_ABBR } from "./markDefs.js"; // 12-24：印の色・名前・意味は全部ここから
 import { TurnLines, TurnPanel } from "./TurnCount.jsx";
 import { turnNeeds, tallyOf, castAdd, useAdd, castNow, usedOf } from "./turnCount.js"; // 12-25：このターンの回数
@@ -688,7 +689,7 @@ function WideCard({ card, width, ...rest }) {
 // 攻撃・ブロックの丸いボタン。12-24：混み合っている時（tight）は、押せる広さはそのままで、見える丸だけ小さくして角へ寄せる（カードの名前と絵を隠さない）
 const actBtn = (bg, tight) => ({ position: "absolute", right: tight ? -5 : -4, top: tight ? -9 : -6, zIndex: 4, width: tight ? 28 : 26, height: tight ? 28 : 26, lineHeight: 1, padding: 0, cursor: "pointer", touchAction: "manipulation", ...(tight ? { border: "none", background: "transparent", display: "flex", justifyContent: "flex-end", alignItems: "flex-start" } : { borderRadius: 13, border: "2px solid #fff", background: bg, color: "#fff", fontSize: 13, boxShadow: "0 1px 4px rgba(0,0,0,.35)" }) });
 const actDot = (bg) => ({ width: 19, height: 19, boxSizing: "border-box", borderRadius: 10, border: "1.5px solid #fff", background: bg, color: "#fff", fontSize: 10, lineHeight: "16px", textAlign: "center", boxShadow: "0 1px 3px rgba(0,0,0,.35)" });
-function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock, power, stat, glow, shArt /* 表向きのシールドを絵で */, chips = null /* 12-24：短い印の一覧（渡した時は、カードの上の字の印を出さない） */, tight }) {
+function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock, power, stat, glow, shArt /* 表向きのシールドを絵で */, chips = null /* 12-24：短い印の一覧（渡した時は、カードの上の字の印を出さない） */, tight, act = false /* 12-25：いま使える能力がある */ }) {
   // 横向きのカード（フィールド・フォートレスなど）は横長に置く（タップすると縦になる）
   const land = useLandscape(field ? card.c : null) && !!field && !back && card.up;
   const w = land ? Math.round(w0 * 1.4) : w0;
@@ -729,6 +730,7 @@ function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, styl
           <span style={{ position: "absolute", right: 2, top: 2, width: 18, height: 18, borderRadius: 9, background: "#e0533d", color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{mark}</span>
         </span>
       )}
+      {act && <span data-actmark={cid} style={{ position: "absolute", left: -5, top: -8, zIndex: 4, padding: "0 5px", borderRadius: 8, border: "1.5px solid #fff", background: markBg("act"), color: "#fff", fontSize: 9.5, fontWeight: 800, lineHeight: "14px", whiteSpace: "nowrap", boxShadow: "0 1px 3px rgba(0,0,0,.35)", pointerEvents: "none" }}>能力</span>}
       {onAttack && (
         <button
           onPointerDown={(e) => e.stopPropagation()}
@@ -1145,6 +1147,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const flyRef = useRef({ st: null, zones: null, idx: null, rects: new Map(), zr: {}, up: new Map(), key: 0 }, NK);
   const [flights, setFlights] = useState([], NK); // 移動の演出中のカード
   const [sel, setSel] = useState(null); // 操作メニューを開いているカード id
+  const [fpop, setFpop] = useState(null, NK); // 12-25：場のカードを押した時の小さい窓（カード id）
   const [pile, setPile] = useState(null); // 一覧を開いているゾーン
   const deckPressRef = useRef({ t: null, long: false }, NK); // 山札：タップで1枚引く・長押しで一覧
   const [picked, setPicked] = useState([]); // 一覧で選んだカード
@@ -18423,6 +18426,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (held) return;
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
       if (!moved) {
+        setFpop(null);
         // 動かしはじめに、どこから動かしているか・攻撃できるクリーチャーかを決めておく（落とせる場所を光らせる用）
         from0 = zoneOf(st, id);
         atk0 = from0 === "battle" && isCreature(st.cards[id].c) && !st.cards[id].tap && canAttack(id);
@@ -18456,6 +18460,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (pickHi && pickHi.cands.has(id)) return pickHi.toggle(id);
         if (handCanBig && !handBig && zoneOf(st, id) === "hand") return setHandBig(true); // 12-25：小さい手札は、まず大きくする
         if (!cpuMode && zoneOf(st, id) === "shield") return setShView(["me", st.z.shield.indexOf(id)]); // 12-25：シールドは、まず状態を見る画面（動かす時はその中のボタンから）
+        if (duel && !fx && zoneOf(st, id) === "battle" && st.cards[id].up !== false && st.cards[id].c) return setFpop(fpop === id ? null : id); // 12-25：場のカードは、横の小さい窓から能力を使う
         return setSel(id);
       }
       const to = zoneAt(ev.clientX, ev.clientY);
@@ -18791,6 +18796,95 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const hasHyper = rows.some((x) => cardZone(x.c) === "hyper") || !!(st.z.hyper || []).length; // 担当 qa3：ゾロ・ア・スタートで置かれたカードも見えるように
   const hasGr = rows.some((x) => cardZone(x.c) === "gr");
 
+  // 12-25：場のカードから自分で使う能力（カードを押した時の窓と、くわしい操作の画面の両方から、同じ処理を呼ぶ）
+  const hyperGo = (id) => {
+    const c = st.cards[id], hp = c.hp;
+    if (hp.tap > 0) setHyPick({ id, n: hp.tap, sel: [] });
+    else change(`《${c.n}》のハイパーモードを解放${hp.manual ? `（コスト：${hp.manual}は手で処理）` : ""}`, (s) => hyperOn(s, id));
+  };
+  const stayGo = (id) => {
+    // ステイ・バースト：メインステップ中、タップして手札を1枚捨て、呪文側をバトルゾーンに置いたまま唱える
+    const c = st.cards[id], bl = blockedBy(faceOf(c.c, "spell"), "spell");
+    if (bl) return flash(`行動の制限：${bl}。呪文側は唱えられません`, 4000);
+    change(`ステイ・バースト：《${c.n}》をタップ`, (s) => (s.cards[id] = { ...s.cards[id], tap: true }));
+    queue([mkEff(id, c.n, [{ k: "pick", from: "hand", n: 1, may: false, to: "grave", f: {}, cond: "捨てるカード（ステイ・バースト）" }, { k: "self", to: "cast", spellSide: true, stay: true, sb: true, src: id }], "stay")]);
+  };
+  const crossGo = (id) => queue([mkEff(id, st.cards[id].n, [{ k: "crossto", src: id, pay: true }], "cross")]);
+  const dynamoGo = (id) => queue([mkEff(id, st.cards[id].n, [{ k: "dynamo", src: id }], "dynamo")]);
+  const ritGo = (id) => {
+    const e = ritEff(id);
+    if (e) queue([e]);
+  };
+  const gigaGo = (id, h) => {
+    const c = st.cards[id], gk = `giga:${id}:${c.entK || 0}`;
+    change(`《${c.n}》の能力：超次元ゾーンから呪文を唱える（このターンはもう使えない）`, (s2) => { s2.zsOnce = { ...(s2.zsOnce || {}), [gk]: s2.turn }; });
+    useCard(h, "grave", "spell", { label: "超次元ゾーンから", fromZone: true, zp: true });
+  };
+  // 押した時の窓に並べる能力。{ k, cost, l 名前, d 何をするか, ng いま使えない理由（使える時は無し）, go }。条件は、くわしい操作の画面のボタンと同じ
+  const fieldActs = (id) => {
+    const x = st.cards[id], c = x && x.c;
+    if (!c || x.up === false) return [];
+    const L = [], cre = isCreature(c), opp = vs && vsTurn === "opp", txt = String(c.e || "").normalize("NFKC");
+    const free = st.z.mana.filter((m) => !st.cards[m].tap), need = (n) => (opt.payMana && free.length < n ? `マナが足りません（あと${n - free.length}枚）` : "");
+    const busy = sIg(x) ? "能力が働かなくなっています" : fx ? "効果の処理が終わると使えます" : opp ? "自分のターンに使えます" : st.atk || st.oppAtk ? "攻撃が終わると使えます" : "";
+    const tapd = x.tap ? "タップしているので使えません" : "";
+    const add = (k, cost, l, d, ng, go) => L.push({ k, cost: String(cost), l, d, ng: busy || ng || "", go });
+    if (x.hp) {
+      const n = x.hp.tap || 0, m = st.z.battle.filter((b) => b !== id && st.cards[b].up && !st.cards[b].tap && isCreature(st.cards[b].c)).length;
+      add("hyper", n ? `${n}体` : "0", "ハイパー化", `${n ? `ほかのクリーチャーを${n}体タップ。` : x.hp.manual ? `コスト：${x.hp.manual}。` : ""}パワー${x.hp.power}になる`, x.hy ? "いまハイパーモード中です" : m < n ? "タップできるほかのクリーチャーが足りません" : "", () => hyperGo(id));
+    }
+    if (cre && hasKwLine(c, "ステイ・バースト")) {
+      const bl = blockedBy(faceOf(c, "spell"), "spell");
+      add("stay", "手札1", "ステイ・バースト", "タップして手札を1枚捨て、呪文側を唱える", tapd || (!st.z.hand.length ? "捨てる手札がありません" : bl ? `呪文を唱えられません（${bl}）` : ""), () => stayGo(id));
+    }
+    const rn = rinneOf(c), lu = lunaOf(c);
+    if (rn) {
+      const bl = blockedBy(faceOf(c, "spell"), "spell");
+      add("rinne", rn.cost, "輪廻∞", "場に置いたまま、呪文側を唱える", (bl && `呪文を唱えられません（${bl}）`) || need(rn.cost), () => rinneCast(id));
+    }
+    if (lu) add("luna", lu.cost, "ルナティック進化", `《${lu.to}》に進化する`, (lu.up && blockedBy(lu.up, "creature") && "召喚できません") || need(lu.cost) || (opt.payMana && !lunaPayable(lu, st.z.mana.map((m) => ({ tap: st.cards[m].tap, civs: civsOf(st.cards[m].c) }))) ? `${lu.civs.join("と")}のマナが足りません` : ""), () => lunaEvo(id));
+    const sick = cre && !x.tap && sickOf(id) ? "出たターンなので使えません" : "";
+    const tt = cre && ttAbility(c);
+    if (tt) add("tt", tt.mana || "タップ", "TT能力", String(tt.text || "").slice(0, 60) || "攻撃するかわりにタップして使う", tapd || sick || (free.length < (tt.mana || 0) ? `マナが足りません（あと${tt.mana - free.length}枚）` : ""), () => useTT(id));
+    if (cre) ttGrants(st, id).forEach((g) => add(`tt${g.src}`, "タップ", "TT能力", `《${g.oppN || st.cards[g.src].n}》の能力を使う`, tapd || sick, () => useTT(id, g.src)));
+    const mb = meteorCanP1(c), fb = atkAbleFB(c);
+    if (mb || fb) add("meteor", mb ? "下1枚" : "0", mb ? "メテオバーン" : "攻撃できる時の能力", mb ? "下のカードを1枚墓地に置いて使う" : "攻撃しないで使える", meteorCan(st, id) ? "" : mb && !fb && !(x.under || []).length ? "下にカードがありません" : "いま攻撃できるクリーチャーがいません", () => useMeteor(id));
+    if (cre && hasKwLine(c, "ダイナモ")) {
+      const any = st.z.battle.some((b) => b !== id && isCreature(st.cards[b].c) && hasKwLine(st.cards[b].c, "ダイナモ"));
+      L.push({ k: "dynamo", cost: "タップ", l: "ダイナモ", d: "ほかのダイナモ1体に、パワーと能力を加える", ng: (sIg(x) && busy) || tapd || (fx ? "効果の処理が終わると使えます" : !any ? "ほかのダイナモがいません" : opp && !st.oppAtk ? "バトルが始まる時に使えます" : ""), go: () => dynamoGo(id) });
+    }
+    if (/クロスギア|ドラグハート・ウエポン/.test(c.t || "")) {
+      const w = /ドラグハート/.test(c.t || ""), ts = st.z.battle.filter((b) => b !== id && isCreature(st.cards[b].c)), ps = w ? [] : ts.map((t) => crossPay(st, id, t));
+      const low = ps.length ? ps.reduce((a, b) => ((b.free ? 0 : b.cost) < (a.free ? 0 : a.cost) ? b : a)) : null;
+      add("cross", w ? 0 : low ? (low.free ? 0 : low.cost) : c.k || 0, w ? "装備する" : "クロス", x.cross != null && st.cards[x.cross] ? `いまは《${st.cards[x.cross].n}》。付け替える` : "付けるクリーチャーを選ぶ", !ts.length ? "付けるクリーチャーがいません" : ps.length && !ps.some((p) => p.ids) ? "マナが足りません" : "", () => crossGo(id));
+    }
+    if (/零龍星雲/.test(c.t || "") && st.z.battle.some((b) => st.cards[b].zm)) add("rit", 0, "零無にリンク（儀）", "《零無》にリンクする", "", () => ritGo(id));
+    // 山札の上から：見てよいカードの時だけ名前を出す（元のボタンと同じ条件）
+    const top = st.z.deck[0], tc = top && st.cards[top] && st.cards[top].c, sp = tc && isSpell(tc) && !isCreature(tc);
+    const topGo = (alt) => () => useCard(top, sp ? "grave" : "battle", sp ? "spell" : "creature", alt), kd = tc && (sp ? "唱える" : /タマシード/.test(tc.t || "") && !isCreature(tc) ? "使う" : "召喚する");
+    const tcost = tc ? (sp && faceOf(tc, "spell") ? faceOf(tc, "spell").k : tc.k) || 0 : 0;
+    if (/G・G・G\s*[:：]\s*自分の手札が1枚以下なら、自分の山札の上から1枚目を見てもよい。自分のターン中、攻撃する前ならいつでも/.test(txt)) {
+      const no = st.z.hand.length > 1 ? "手札が1枚以下の時に使えます" : !tc ? "山札がありません" : (st.atkN || 0) > 0 ? "攻撃する前だけ使えます" : "";
+      add("ggg", no || busy ? "？" : tcost, "G・G・G", no || busy ? "" : `山札の上の《${st.cards[top].n}》を${kd}`, no, topGo({ label: "G・G・G（山札の上から）", fromZone: true, zp: true }));
+    } else {
+      const dt = deckTopPlayP1(c);
+      if (dt && (dt.plays || []).length) {
+        const lim = !tc ? "山札がありません" : dt.maxHand != null && st.z.hand.length > dt.maxHand ? `手札が${dt.maxHand}枚以下の時に使えます` : dt.preAtk && (st.atkN || 0) > 0 ? "攻撃する前だけ使えます" : "";
+        const p = !lim && !busy && dt.plays.find((y) => (y.how === "use" || isCreature(tc)) && (() => { try { return matchFilter(parseFilter(y.w), tc, "deck"); } catch { return false; } })());
+        add("top", p ? (p.free ? 0 : tcost) : "？", "山札の上から使う", p ? `《${st.cards[top].n}》を${kd}` : "", lim || (p ? "" : dt.look ? `いま上は《${tc ? st.cards[top].n : ""}》なので使えません` : "いまの山札の上のカードは使えません"), topGo(p && p.free ? { label: "山札の上から", fromZone: true, cost: 0, free: true } : { label: "山札の上から", fromZone: true, zp: true }));
+      }
+    }
+    if (/(?:^|\n)自分のターン中、呪文を1枚、自分の超次元ゾーンから唱えてもよい/.test(txt)) {
+      const hs = (st.z.hyper || []).filter((h) => st.cards[h] && st.cards[h].c && isSpell(st.cards[h].c) && !isCreature(st.cards[h].c)), used = (st.zsOnce || {})[`giga:${id}:${x.entK || 0}`] === st.turn;
+      if (!hs.length || used) add("giga", "0", "超次元ゾーンから唱える", "", used ? "このターンはもう使いました" : "超次元ゾーンに呪文がありません", () => {});
+      else hs.forEach((h) => add(`giga${h}`, st.cards[h].c.k || 0, `《${st.cards[h].n}》`, "超次元ゾーンから唱える", need(st.cards[h].c.k || 0), () => gigaGo(id, h)));
+    }
+    return L;
+  };
+  const fpId = duel && !multi && !fx && !pay && !stackFor && !st.ended && fpop && st.z.battle.includes(fpop) && st.cards[fpop].c ? fpop : null;
+  useEffect(() => { if (fpop && !fpId) setFpop(null); }, [fpop, fpId]);
+  // いま使える能力があるカードの印（自分の番で、何も処理していない時だけ）
+  const actReady = (id) => duel && !multi && !pickHi && !fx && !st.atk && !st.oppAtk && !st.ended && (!vs || vsTurn !== "opp") && fieldActs(id).some((a) => !a.ng);
   const selCard = sel && st.cards[sel];
   const selFrom = sel && (zoneOf(st, sel) || (parentOf(st, sel) ? "under" : null));
   const selHidden = selCard && !selCard.up && (selFrom === "shield" || selFrom === "deck" || selFrom === "gr" || selFrom === "look");
@@ -19335,7 +19429,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <div style={{ display: "flex", gap: BZ_GAP, flexWrap: "wrap", justifyContent: "center", alignItems: "center", rowGap: BZ_ROW, ...(fit.rows > 1 ? { width: fit.max + 1, maxWidth: "100%", margin: "0 auto" } : {}) }}>
           {ids.map((id) => [
             <div key={id} style={{ position: "relative" }}>
-              <PlayCard field card={st.cards[id]} w={bw} power stat={statFor(id)} chips={chipsFor(id, tight)} tight={tight} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id && !(drag.tg && arrowOn(drag))} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, sickOf(id) && !plHaste(id) ? "creature" : "player") : null} onBlock={canBlock(id) ? () => block(id) : null} glow={hiOf(id, "battle") || (duel && !pickHi && canAttack(id) ? "can" : undefined)} />
+              <PlayCard field act={actReady(id)} card={st.cards[id]} w={bw} power stat={statFor(id)} chips={chipsFor(id, tight)} tight={tight} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id && !(drag.tg && arrowOn(drag))} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, sickOf(id) && !plHaste(id) ? "creature" : "player") : null} onBlock={canBlock(id) ? () => block(id) : null} glow={hiOf(id, "battle") || (fpId === id ? "on" : null) || (duel && !pickHi && canAttack(id) ? "can" : undefined)} />
               {chipsFor(id, tight) ? null : bzTags(id)}
               {czDark && pickHi && !pickHi.blk && pickHi.cands.has(id) && atkInfo(id).length > 0 && <span style={{ position: "absolute", left: -4, right: -4, top: -6, zIndex: 5, display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "center", pointerEvents: "none" }}>{atkInfo(id).map((m) => <AtkMark key={m.t} m={m} s={8.5} />)}</span>}
             </div>,
@@ -23287,6 +23381,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </Sheet>
       )}
 
+      {/* 12-25：場のカードを押した時の小さい窓（能力をその場で使う） */}
+      {fpId && (() => {
+        const id = fpId, x = st.cards[id], c = x.c;
+        const plain = [
+          ...(canBlock(id) ? [{ k: "blk", l: "🛡 ブロック", w: markBg("blk"), go: () => block(id) }] : []),
+          ...(canAttack(id) && (!vs || vsTurn !== "opp") ? [{ k: "atkp", l: "⚔ プレイヤー", w: markBg("atk"), go: () => attack(id, "player") }, { k: "atkc", l: "⚔ クリーチャー", w: markBg("atk"), go: () => attack(id, "creature") }] : []),
+          { k: "tap", l: x.tap ? "アンタップ" : "タップ", go: () => toggleTap(id) },
+          { k: "zoom", l: "詳細", go: () => onZoom({ c, n: x.n, img: x.art }) },
+          { k: "more", l: "動かす・ほか", go: () => setSel(id) },
+        ];
+        return (
+          <FieldPop
+            key={id} id={id} name={x.n} tall={!yoko} cost={c.k != null ? c.k : null} acts={fieldActs(id)} plain={plain} onClose={() => setFpop(null)}
+            sub={[c.t, (c.c || []).join("/"), (c.r || []).length ? [].concat(c.r).join("/") : "", c.p ? `パワー${(statFor(id) || {}).power || c.p}` : ""].filter(Boolean).join("　")}
+            text={[c, ...(c.b || [])].map((f, i) => [i && f.n ? `〔${f.n}〕` : "", cleanText(f.e || "").trim()]).filter((y) => y[1]).map((y) => y.filter(Boolean).join("\n")).join("\n")}
+          />
+        );
+      })()}
       {/* カードの操作 */}
       {hyPick && st.cards[hyPick.id] && (
         <Sheet peek P={P} onClose={() => setHyPick(null)}>
@@ -23411,13 +23523,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {selFrom === "battle" && selCard.hp && (
                   <button
                     onClick={() => {
-                      if (selCard.hy) {
-                        change(`《${selCard.n}》のハイパーモードを終える`, (s) => hyperOff(s, sel));
-                        return setSel(null);
-                      }
-                      const hp = selCard.hp;
-                      if (hp.tap > 0) setHyPick({ id: sel, n: hp.tap, sel: [] });
-                      else change(`《${selCard.n}》のハイパーモードを解放${hp.manual ? `（コスト：${hp.manual}は手で処理）` : ""}`, (s) => hyperOn(s, sel));
+                      if (selCard.hy) change(`《${selCard.n}》のハイパーモードを終える`, (s) => hyperOff(s, sel));
+                      else hyperGo(sel);
                       setSel(null);
                     }}
                     style={sbtn(!!selCard.hy)}
@@ -23448,10 +23555,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {selFrom === "battle" && /零龍星雲/.test(selCard.c.t || "") && st.z.battle.some((id) => st.cards[id].zm) && (
                   <button
                     onClick={() => {
-                      const g = sel;
+                      ritGo(sel);
                       setSel(null);
-                      const e = ritEff(g);
-                      if (e) queue([e]);
                     }}
                     style={sbtn(false)}
                   >
@@ -23528,7 +23633,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {selFrom === "battle" && /クロスギア|ドラグハート・ウエポン/.test(selCard.c.t || "") && st.z.battle.some((x) => x !== sel && isCreature(st.cards[x].c)) && (
                   <button
                     onClick={() => {
-                      queue([mkEff(sel, selCard.n, [{ k: "crossto", src: sel, pay: true }], "cross")]);
+                      crossGo(sel);
                       setSel(null);
                     }}
                     style={sbtn(false)}
@@ -23570,7 +23675,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 })()}
                 {selFrom === "battle" && selCard.up !== false && !sIg(selCard) && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && /(?:^|\n)自分のターン中、呪文を1枚、自分の超次元ゾーンから唱えてもよい/.test(String(selCard.c.e || "").normalize("NFKC")) && (st.zsOnce || {})[`giga:${sel}:${selCard.entK || 0}`] !== st.turn /* 担当 tsweep（12-24）：「呪文を1枚」はそのターンに1枚まで（クリーチャー1体ごと） */ && (st.z.hyper || []).filter((h) => st.cards[h] && st.cards[h].c && isSpell(st.cards[h].c) && !isCreature(st.cards[h].c)).map((h) => (
                   // 中途半端の点検 29：《円貫する演官 ギーガ》超次元ゾーンの呪文を唱える（コストは支払う）
-                  <button key={`gg${h}`} onClick={() => { const gk = `giga:${sel}:${selCard.entK || 0}`; setSel(null); change(`《${selCard.n}》の能力：超次元ゾーンから呪文を唱える（このターンはもう使えない）`, (s2) => { s2.zsOnce = { ...(s2.zsOnce || {}), [gk]: s2.turn }; }); useCard(h, "grave", "spell", { label: "超次元ゾーンから", fromZone: true, zp: true }); }} style={sbtn(true)}>
+                  <button key={`gg${h}`} onClick={() => { gigaGo(sel, h); setSel(null); }} style={sbtn(true)}>
                     超次元ゾーンの《{st.cards[h].n}》を唱える（コストを支払う）
                   </button>
                 ))}
@@ -23601,12 +23706,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && hasKwLine(selCard.c, "ステイ・バースト") && st.z.hand.length > 0 && !st.oppAtk && !st.atk && !(vs && vsTurn === "opp") && (
                   <button
                     onClick={() => {
-                      // ステイ・バースト：メインステップ中、タップして手札を1枚捨て、呪文側をバトルゾーンに置いたまま唱える
-                      const id = sel;
-                      const bl = blockedBy(faceOf(selCard.c, "spell"), "spell");
-                      if (bl) return flash(`行動の制限：${bl}。呪文側は唱えられません`, 4000);
-                      change(`ステイ・バースト：《${selCard.n}》をタップ`, (s) => (s.cards[id] = { ...s.cards[id], tap: true }));
-                      queue([mkEff(id, selCard.n, [{ k: "pick", from: "hand", n: 1, may: false, to: "grave", f: {}, cond: "捨てるカード（ステイ・バースト）" }, { k: "self", to: "cast", spellSide: true, stay: true, sb: true, src: id }], "stay")]);
+                      stayGo(sel);
                       setSel(null);
                     }}
                     style={sbtn(false)}
@@ -23639,7 +23739,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <button
                     onClick={() => {
                       // ダイナモ：バトルが始まる時か攻撃できる時に、タップして、パワーと能力を他のダイナモ1体に加える
-                      queue([mkEff(sel, selCard.n, [{ k: "dynamo", src: sel }], "dynamo")]);
+                      dynamoGo(sel);
                       setSel(null);
                     }}
                     style={sbtn(false)}
