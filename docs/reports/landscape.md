@@ -59,6 +59,9 @@
 - 判定は atkAble（canAttack から場面の条件だけを外した物。canAttack もこれを使う）。理由の字は atkInfo。
 - 同じ印：盤面で自分のクリーチャーを選ぶ時、手で重ねる先、ハイパー化、2体を重ねる、処理パネルの一覧、クロス・装備・オーラの付け先。点検は tools/atkmark-test.mjs。
 
+### マナの文明の印（12-25）
+- 色の丸の中に枚数（DuelBoard の CivPips）。前は直径6〜8の丸と9.5の字。今は自分21・相手19（横の相手は16、幅400未満は15〜18）。順番はいつも光・水・闇・火・自然。闇は紫、水は明るい青、白いふち。自分・相手・縦・横・シンプルでない表示の全部。点検は tools/civpips-test.mjs。
+
 ## 公開で束ねる時の注意（枝 claude/cpu-resume とぶつかる所。18ab2ba の時点で8か所、どれも小さい）
 - src/SoloPlay.jsx：import 2行・SoloPlay の引数（onLeave と keepBoot の両方を残す）・dockH/footH（footH0 の名前を残し、NK を付ける）。
 - この枝で足した useState（guide・oppMark・bzRoom・landSz）には、続きからで保存しない印 NK を付ける。

@@ -82,6 +82,17 @@ export const ChooseBar = ({ count, btns, style }) => (
   </div>
 );
 
+// マナの文明の印（12-25）：文明の色の丸の中に枚数。いつも 光・水・闇・火・自然 の順。小さくても見分けられるように、闇は紫・水は明るい青にして白いふちを付ける
+const PIP = { 光: ["#ffd21f", "#2b1d00"], 水: ["#1689f0"], 闇: ["#6a2fa3"], 火: ["#e2331d"], 自然: ["#1f9a3d"] };
+export const CivPips = ({ map, size = 18 }) => {
+  const K = Object.keys(PIP), L = Object.entries(map || {}).filter(([, n]) => n > 0).sort((a, b) => ((K.indexOf(a[0]) + 9) % 9) - ((K.indexOf(b[0]) + 9) % 9));
+  return L.length > 0 && (
+    <span data-civpips={L.length} style={{ display: "inline-flex", flexWrap: "wrap", gap: 2, justifyContent: "center", alignItems: "center" }}>
+      {L.map(([v, n]) => { const [bg, fg = "#fff"] = PIP[v] || ["#7d7f88"]; return <b key={v} title={`${v} ${n}枚`} aria-label={`${v}${n}枚`} style={{ width: size, height: size, borderRadius: size / 2, boxSizing: "border-box", border: "1.5px solid #fff", boxShadow: "0 0 0 1px rgba(0,0,0,.45)", background: bg, color: fg, fontSize: Math.round(size * (n > 9 ? 0.52 : 0.68)), lineHeight: `${size - 3}px`, textAlign: "center", fontWeight: 800, fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>{n}</b>; })}
+    </span>
+  );
+};
+
 // 自分のクリーチャーを選ぶ時の「攻撃できる／攻撃できない＋理由」の字。m：{ t: 字, ok: 1＝できる・0＝できない }
 export const AtkMark = ({ m, s = 9.5 }) => <span data-atkmark={m.ok ? 1 : 0} style={{ padding: "0 5px", borderRadius: 7, background: m.ok ? "rgba(18,112,58,.96)" : "rgba(140,36,46,.96)", border: "1px solid rgba(255,255,255,.75)", color: "#fff", fontSize: s, fontWeight: 800, lineHeight: `${Math.round(s * 1.45)}px`, whiteSpace: "nowrap" }}>{m.t}</span>;
 
