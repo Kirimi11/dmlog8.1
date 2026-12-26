@@ -3401,6 +3401,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const f = fxRef.current, src = new Set([...(f ? [f, ...(f.wait || [])] : []), ...pendRef.current].map((e) => e && e.src).filter((x) => x != null));
       const l = prev.z.battle.filter((b) => src.has(b) && !n.z.battle.includes(b));
       if (l.length) { const bs = boardStats(prev); l.forEach((b) => (lkiRef.current[b] = { pw: (bs[b] || {}).power, cards: 1 + (prev.cards[b].under || []).length })); }
+      prev.z.battle.filter((b) => !n.z.battle.includes(b)).forEach((b) => (prev.cards[b].under || []).forEach((u) => { if (src.has(u)) lkiRef.current[u] = { pw: (boardStats(prev)[b] || {}).power, cards: 1 + (prev.cards[b].under || []).length }; })); // Q&A 45790：下になっていたカードの能力は、離れる直前の、重なったクリーチャーのパワーを見る
     }
     // 続き14：相手の《Q.Q.QX.》「相手は自身の山札の横向きのカードを手札に加えた時、ゲームに負ける」（対戦相手の場にいる間だけ）
     if (vs && opt.auto && n.z.hand.some((id) => n.cards[id] && n.cards[id].sw && prev.z.deck.includes(id))) {
@@ -4822,7 +4823,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const need = a.steps.filter((y) => y.k === "pick" && y.from).map((y) => ({ from: y.from, n: y.n || 1, up: !!y.upOnly }));
       // 払う前の枚数を覚えて、選び終わったら本当に払えたか（必要な枚数が動いたか）を確かめる
       // 担当 qa8：表向きのシールドを選ぶ支払い（サッヴァーク・カクメイジン）は、束の下のカードがシールドに残る・裏返すだけで、ゾーンの数が減らないので、束の中の枚数と表向きの数で数える
-      const zn = (s1, y) => qa8PayCount(s1, y.from, y.up);
+      const zn = (s1, y) => (y.from === "under" ? ((s1.cards[a.w] || {}).under || []).length /* Q&A 36179：下のカードで払う（メテオバーン。前は払っても残らなかった） */ : qa8PayCount(s1, y.from, y.up));
       const askS = /相手に選ばせ$/.test(String(a.e.cost || "")); // Q&A 45570：選ばせれば残る（ブレイクされなくてもよい。ブレイクは a.steps に入っている）
       loseFnRef.current[k0] = () => (st.base = need.map((y) => zn(live.current, y)));
       loseFnRef.current[k1] = () => {
@@ -4943,7 +4944,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const lg = ce.match(/(?:^|\n)\s*(?:G・)?L・ゲート\s*[:：]\s*([^\n（(]+)/);
       if (lg && to(id) === "grave" && n.swOut !== id) {
         const f = parseFilter(lg[1].trim().replace(/、/g, "または"));
-        effs.push(mkEff(id, n.cards[id].n, [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "hand", f: { ...f, other: true }, cond: `L・ゲート：${lg[1].trim()}を墓地から手札に戻す（そうしたら、これを山札の一番下へ）`, src: id }, { k: "self", to: "deck", bottom: true, ifPrev: true, auto: true, src: id }, ...normal()], "escape"));
+        effs.push(mkEff(id, n.cards[id].n, [{ k: "pick", from: "grave", n: /好きな数/.test(ce) ? 99 : /両方1体ずつ/.test(ce) ? 2 : 1 /* 書いてある数だけ（前は好きな数を戻せていた） */, upTo: true, may: true, to: "hand", f: { ...f, other: true }, only: n.z.grave.filter((g) => !left.includes(g)) /* Q&A 37621：同時に破壊されたカードは戻せない */, cond: `L・ゲート：${lg[1].trim()}を墓地から手札に戻す（そうしたら、これを山札の一番下へ）`, src: id }, { k: "self", to: "deck", bottom: true, ifPrev: true, auto: true, src: id }, ...normal()], "escape"));
         return;
       }
       // 続き7：《デビルベッカムXXX》「破壊される時、「ごペンなさい」と言ってもよい。相手がそれに対して「はい」と応えた場合、とどまる」（相手の答えを人が選ぶ）
@@ -5066,7 +5067,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!wc || !wc.up || !wc.c || sIg(wc)) return;
       destroyWatchersB3(wc.c).forEach((d, i) => {
         if (d.opp) return;
-        const hits = left.filter((x) => to(x) === "grave" && isCreature(n.cards[x].c) && (left.includes(w) ? x === w && !d.other : true) /* 12-25：603.5c */);
+        const hits = left.filter((x) => to(x) === "grave" && isCreature(n.cards[x].c) && (left.includes(w) || (prev.cards[w] && prev.cards[w].aura != null && left.includes(prev.cards[w].aura)) ? (x === w || (prev.cards[w] && prev.cards[w].aura === x)) && !d.other : true) /* 12-25：603.5c。Q&A 32917：オーラは、付けていたクリーチャーの分だけ */);
         if (!hits.length) return;
         if (d.once) {
           const key = `b3d:${w}:${i}:${n.turn}:${vsTurn === "opp" ? "o" : "m"}`;
@@ -5523,7 +5524,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           });
         });
       });
-    const list = effs.filter(Boolean);
+    // Q&A 34916・36512：いっしょに出す時も1体ずつ出るので、後から出たクリーチャーは、先に出た分の「自分の（他の）クリーチャーが出た時」では誘発しない
+    const lateW = (e) => { const t = e.kind === "entero" && e.steps && e.steps.length ? e.steps[0].that : null; if (t == null || t === e.src) return false; const w = entered.indexOf(e.src), h = entered.indexOf(t); return h >= 0 && w > h; };
+    const list = effs.filter((e) => e && !lateW(e));
     if (!list.length) return;
     const first = !pendRef.current.length;
     pendRef.current.push(...list);
@@ -6041,6 +6044,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     return null;
+  };
+  // Q&A 36704・36700：「自分のドラゴンとコマンドすべてに「エターナル・Ω」を与える」（「戦慄」の頂 ベートーベン・黄金龍 鬼丸「王牙」）。いっしょに離れるクリーチャーにも働くので、動かす前の盤面でも見る
+  const etOmega = (s, id, to) => {
+    const c = s.cards[id];
+    if (to === "hand" || !c || !c.c || c.up === false || sIg(c) || !isCreature(c.c)) return null;
+    const g = [...new Set([...s.z.battle, ...live.current.z.battle])].some((b) => {
+      const w = live.current.cards[b] && live.current.z.battle.includes(b) ? live.current.cards[b] : s.cards[b];
+      if (!w || !w.c || w.up === false || sIg(w)) return false;
+      const m = String(w.c.e || "").normalize("NFKC").match(/(?:^|\n)\s*自分の([^\n。]+?)すべてに「エターナル・Ω」を与える/);
+      return !!m && m[1].split("と").some((r) => (c.c.r || []).some((x) => String(x).includes(r)));
+    });
+    return g ? { to: "hand", may: false, text: "エターナル・Ω" } : null;
   };
   // 12-26：バトルゾーンを離れる時の、置き場所の「かわりに〜してもよい」（自分の分）。使うかを、動かす前に選ぶ
   const s4DestMays = (s, id, to) => {
@@ -6811,7 +6826,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 「破壊される時、墓地に置くかわりに手札に戻す」などの置き場所の置換（置き換わったので「破壊された時」は誘発しない）
     if (from === "battle" && to !== "battle" && !o.noRedir) {
-      const lr0 = leaveRedirect(s.cards[id].c, to), r = (lr0 && lr0.may && o.rpUse && !o.rpUse.lr ? null : lr0) || (to !== "hand" && retHandA13(s, id) ? { to: "hand", may: false, text: "一時的な置換" } : null); // 担当 a（13回目）：「次の自分のターンのはじめまで、離れる時、かわりに手札に戻す」（アクア・ウタッテミタ）
+      const lr0 = leaveRedirect(s.cards[id].c, to) || etOmega(s, id, to), r = (lr0 && lr0.may && o.rpUse && !o.rpUse.lr ? null : lr0) || (to !== "hand" && retHandA13(s, id) ? { to: "hand", may: false, text: "一時的な置換" } : null); // 担当 a（13回目）：「次の自分のターンのはじめまで、離れる時、かわりに手札に戻す」（アクア・ウタッテミタ）
       if (r) {
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は${to === "grave" ? "墓地" : ZN[to] || to}に置くかわりに${ZN[r.to] || r.to}へ（置換効果${r.may ? "・使用" : ""}）`];
         { const th = thenA15(s.cards[id].c, r.text); if (th) s.a15Q = [...(s.a15Q || []), { w: id, n: s.cards[id].n, steps: th.steps }]; } // 担当 a15：「そうしたら〜」の続き
@@ -7425,7 +7440,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ).concat(
         // 常在2：「相手の呪文の効果またはクリーチャーの能力によって、自分の手札が捨てられた時、カードを2枚まで、自分の墓地から手札に戻してもよい」（墓守の鐘ベルリン）
         opp === true && h2OppOk(null) && ids.some((id) => s0.z.grave.includes(id))
-          ? s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !sIg(s0.cards[b]) && /相手の呪文の効果またはクリーチャーの能力によって、自分の手札が捨てられた時、カードを2枚まで、自分の墓地から手札に戻してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))).map((b) => mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: 2, upTo: true, may: true, to: "hand", f: {}, cond: "墓地から手札に戻すカード" }], "discard"))
+          ? s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !sIg(s0.cards[b]) && /相手の呪文の効果またはクリーチャーの能力によって、自分の手札が捨てられた時、カードを2枚まで、自分の墓地から手札に戻してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))).flatMap((b) => ids.map(() => mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: 2, upTo: true, may: true, to: "hand", f: {}, cond: "墓地から手札に戻すカード" }], "discard"))) /* Q&A 34342：捨てた1枚ごとに働く */
           : [],
       ));
   };
@@ -7569,6 +7584,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const a = altCosts(s0.cards[id].c).find((y) => WHEN[kind] && WHEN[kind].test(y.when));
             if (a) return altFeasible({ id, a }, s0) ? mkEff(id, s0.cards[id].n, [{ k: "altuse", a, src: id, may: true }], kind) : null;
           }
+          // Q&A 44097：待機中に別の能力で裏返っても、書いてある面（龍解後⇒《〜》）に裏返す
+          if (e && z === "battle" && /ドラグハート/.test(s0.cards[id].c.t || "") && e.steps.some((x) => x.k === "flipself" && !x.name)) { const nm = flipName(s0.cards[id].c, "up"); if (nm) return { ...e, steps: e.steps.map((x) => (x.k === "flipself" && !x.name ? { ...x, name: nm } : x)) }; }
           return e;
         })
     );
@@ -16421,7 +16438,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "flipself": {
         // 覚醒・龍解：このクリーチャー（ドラグハート）を裏返す
         const fc = s0.cards[x.src];
-        const nm = fc && (x.name || flipName(fc.c, "up")); // x.name：「《X》の方に裏返す」（担当b 5回目）
+        const nm = fc && (x.name || flipName(fc.c, "up"));
+        if (x.name && fc && fc.n === x.name && /ドラグハート/.test((fc.c && fc.c.t) || "")) return []; // もうその面になっている
+        // x.name：「《X》の方に裏返す」（担当b 5回目）
         const face = fc && nm ? faceByNameFC(fc.c, nm) : null; // 全カード点検 fc：両方の面がクリーチャー（フィールド）のカード
         const other = face || (nm ? oppCard(nm) : null);
         if (!fc || zoneOf(s0, x.src) !== "battle") return [];
