@@ -49,6 +49,7 @@ import { openReport } from "./report/source.js"; // 不具合の報告
 import { MedalSection } from "./ideas/Medals.jsx"; // 案32
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
+import { swipeX } from "./ideas/swipe.js"; // 案33
 import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js"; // 田園補完計画の週間使用率を、毎週自動で足す
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } from "./gemini.js";
 import { rangeStat, RangeTabs } from "./ideas/StatRange.jsx"; // 案26
@@ -2668,6 +2669,7 @@ export default function BattleRecord() {
     d.setDate(1);
     return d;
   });
+  const calSwipe = useRef(swipeX((d) => setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() + d, 1)))); // 案33
   const [selectedDate, setSelectedDate] = useState(null);
   const [matchupSort, setMatchupSort] = useState("n"); // 案13
   const [pieWeekOffset, setPieWeekOffset] = useState(0);
@@ -8267,7 +8269,7 @@ export default function BattleRecord() {
             </div>
           )}
 
-          <div style={styles.calendarGrid}>
+          <div style={styles.calendarGrid} {...calSwipe.current}>
             {["日", "月", "火", "水", "木", "金", "土"].map((w) => (
               <div key={w} style={styles.calendarWeekday}>
                 {w}
