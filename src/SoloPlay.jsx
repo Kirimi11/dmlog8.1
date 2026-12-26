@@ -10299,7 +10299,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const st1 = r && r.steps.length ? oppEnterSteps(r.steps, nm, cost) : [];
         if (st1.length) effs.push(mkEff(w, wc.n, st1.map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true }));
         // Q&A 38722：「自分のターン中にドラゴンが出た時」（バトライ閣・ヤヌス）は、自分のターンに相手が出したものでも誘発する
-        if (oc && !sIg(wc) && (!vs || vsTurn !== "opp") && /自分のターン中に(?!自分|相手)[^、。]*が(?:バトルゾーンに)?出た時/.test(String(wc.c.e || ""))) enterWatchers(wc.c).forEach((d) => d.myTurn && String(wc.c.e).includes(`自分のターン中に${d.what}が`) && matchFilter(d.f, oc, "battle") && effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true })));
+        if (oc && !sIg(wc) && (!vs || vsTurn !== "opp") /* 古い回答 36168（ヤヌスは相手のでは覚醒しない）は、新しい 38722 に合わせて使わない */ && /自分のターン中に(?!自分|相手)[^、。]*が(?:バトルゾーンに)?出た時/.test(String(wc.c.e || ""))) enterWatchers(wc.c).forEach((d) => d.myTurn && String(wc.c.e).includes(`自分のターン中に${d.what}が`) && matchFilter(d.f, oc, "battle") && effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true })));
       });
     });
     // 448：堅珠ノ正裁Z：相手のマナゾーンの枚数よりコストが大きいクリーチャーが出たら、山札の一番下へ
