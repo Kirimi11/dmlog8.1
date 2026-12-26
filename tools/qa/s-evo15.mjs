@@ -45,6 +45,7 @@ export default [
   { q: 38007, t: "玄渦がいても、墓地に置かれたサイキックは超次元ゾーンに戻る", A: { battle: ["封鎖の誓い 玄渦"] }, B: { battle: [NAU] }, go: ["kill 切札一家"], end: (a, b, x) => !has(b.g, "切札一家") && x.B.z().hyper.length === 1, v: 1 },
   { q: 38049, t: "TOKKO-BOON!：攻撃しなければ、そのまま残る", A: { hand: ["TOKKO-BOON!"], gr: [TS, TS] }, go: ["spell TOKKO", "end", "wait 3"], end: (a) => has(a.b, TS), v: 1 },
   { q: 31908, t: "オーラの付いたGRクリーチャーが進化しても、オーラは付いたまま", A: { battle: [TS, "極幻空 ザハ・エルハ"], hand: ["デュエにゃん皇帝"] }, go: [auB("ザハ・エルハ", TS), "put デュエにゃん"], a: ["進:TS-10"], end: (a, b, x) => { const P = x.A, o = P.st().cards[idOf(P, "ザハ・エルハ")]; return !!o && (o.aura === idOf(P, "デュエにゃん")); }, v: 1 },
+  { q: 40607, t: "ジョラゴン・ビッグ1でバーンメアの能力：GR召喚した2体ともスピードアタッカー", A: { battle: ["ジョット・ガン・ジョラゴン"], hand: ["バーンメア・ザ・シルバー／オラオラ・スラッシュ"], gr: [TS, TS] }, go: ["atk ジョット・ガン", "wait 2"], a: ["バーンメア", YES], end: (a, b, x) => { const P = x.A, l = P.st().z.battle.filter((i) => P.st().cards[i].n === TS); return l.length === 2 && l.every((i) => P.S().canAttack(i)); }, v: 1 },
   { q: 37735, t: "リンクしたゴッドは1体：自分のクリーチャーすべて+8000は1回だけ足す（合力）", A: { battle: [HE, ME2], hand: ["インビンシブル・パワー"] }, go: [(x) => lk(x, "A", HE, ME2), "wait 1", (x) => { x.p0 = pwOf(x, "A", "ヘヴィ"); }, "spell インビンシブル・パワー", "wait 1"], end: (a, b, x) => pwOf(x, "A", "ヘヴィ") - x.p0 === 8000, v: 1 },
   { q: 37735, t: "リンクしたゴッドは1体：「すべて+3000」が場にあっても1回だけ（合力）", A: { battle: [HE, ME2, "コアラ大佐の虹勲章"] }, go: [(x) => lk(x, "A", HE, ME2), "wait 1"], end: (a, b, x) => pwOf(x, "A", "ヘヴィ") === 15000, v: 1 },
 ];
