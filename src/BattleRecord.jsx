@@ -50,6 +50,7 @@ import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードの�
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
 import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js"; // 田園補完計画の週間使用率を、毎週自動で足す
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } from "./gemini.js";
+import { rangeStat, RangeTabs } from "./ideas/StatRange.jsx"; // 案26
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 
@@ -5815,6 +5816,9 @@ export default function BattleRecord() {
     };
   }, [matches, filtered, filter, sel]);
 
+  const [statRange, setStatRange] = useState("all"); // 案26
+  const homeStat = useMemo(() => rangeStat(stats.overall, matches, statRange), [stats.overall, matches, statRange]);
+
   // deck-type win rate regardless of who piloted it: combines matches where I
   // played the deck with matches where the opponent played it (inverted)
   const deckRateWeekRange = useMemo(() => {
@@ -9257,36 +9261,37 @@ export default function BattleRecord() {
       {screen === "home" && (
       <>
       <section style={styles.statCard}>
+        {stats.overall.total > 30 && <RangeTabs value={statRange} onChange={setStatRange} styles={styles} />}
         {GAME_THEME ? (
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <WinRing rate={stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate : null} />
+            <WinRing rate={homeStat.win + homeStat.lose > 0 ? homeStat.rate : null} />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 11, color: "#9aa6c7", letterSpacing: "0.1em" }}>総合成績</div>
               <div style={{ fontFamily: GAME.num, fontWeight: 700, fontSize: 26, lineHeight: 1.15, color: "#eef1fa", marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
-                {stats.overall.win}
+                {homeStat.win}
                 <span style={{ fontSize: 13, color: "#9aa6c7", margin: "0 6px 0 2px" }}>勝</span>
-                {stats.overall.lose}
+                {homeStat.lose}
                 <span style={{ fontSize: 13, color: "#9aa6c7", marginLeft: 2 }}>敗</span>
-                {stats.overall.draw ? (
+                {homeStat.draw ? (
                   <>
-                    <span style={{ marginLeft: 6 }}>{stats.overall.draw}</span>
+                    <span style={{ marginLeft: 6 }}>{homeStat.draw}</span>
                     <span style={{ fontSize: 13, color: "#9aa6c7", marginLeft: 2 }}>分</span>
                   </>
                 ) : null}
               </div>
-              <div style={{ fontSize: 12, color: "#c6cde3", marginTop: 4 }}>全{stats.overall.total}戦</div>
-              <TurnSplitLine turn={stats.overall.turn} color="#c6cde3" />
+              <div style={{ fontSize: 12, color: "#c6cde3", marginTop: 4 }}>全{homeStat.total}戦</div>
+              <TurnSplitLine turn={homeStat.turn} color="#c6cde3" />
             </div>
           </div>
         ) : (
         <>
         <div style={styles.rateBlock}>
           {/* 引き分けは勝率に入れない。勝ち・負けが0のときは「—」 */}
-          <span style={styles.rateNumber}>{stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate.toFixed(1) : "—"}</span>
-          {stats.overall.win + stats.overall.lose > 0 && <span style={styles.ratePercent}>%</span>}
+          <span style={styles.rateNumber}>{homeStat.win + homeStat.lose > 0 ? homeStat.rate.toFixed(1) : "—"}</span>
+          {homeStat.win + homeStat.lose > 0 && <span style={styles.ratePercent}>%</span>}
         </div>
-        <div style={styles.rateLabel}>総合勝率（{stats.overall.win}勝{stats.overall.lose}敗{stats.overall.draw ? `${stats.overall.draw}分` : ""}・全{stats.overall.total}戦）</div>
-        <div style={{ textAlign: "center" }}><TurnSplitLine turn={stats.overall.turn} color={th("#8a7a5c")} /></div>
+        <div style={styles.rateLabel}>総合勝率（{homeStat.win}勝{homeStat.lose}敗{homeStat.draw ? `${homeStat.draw}分` : ""}・全{homeStat.total}戦）</div>
+        <div style={{ textAlign: "center" }}><TurnSplitLine turn={homeStat.turn} color={th("#8a7a5c")} /></div>
         </>
         )}
 
