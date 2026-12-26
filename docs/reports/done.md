@@ -2,10 +2,14 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
-## 攻撃まわりの宣言・選ぶ画面・盤面の広さ（12-26・枝 claude/attack-window＝main ecfae4b3 の上・公開前）
+## release-1226b：昼の分をまとめて公開（12-26・本番。戻す版 ecfae4b）
+- 攻撃の宣言と画面（attack-window）、組み方を教える・デッキ一覧（teach-build）、攻撃の流れとコストの直し（qa-sweep-3 b96269f1 まで）。合わせた後に、CPUが数字・種族の新しい画面を押せず止まるのを直した。確かめと残り：release-1226b.md
+- **画面のボタンの字や形を変えたら**、SoloPlay のCPUの自動操作（press の字・data-*）も合わせる。wip/release-tools/cpusw.mjs で、CPUが止まらないかを手順の種類ごとに見られる
+
+## 攻撃まわりの宣言・選ぶ画面・盤面の広さ（12-26・枝 claude/attack-window・release-1226b で本番）
 - 攻撃する時・受ける時に使う物をまとめて宣言 → 順番 → 処理（strigOrder.js・SoloPlay の openDc/dcDecide_/atkdecl、場面 s-dcl1）。盤面の広さを固定。公式マットは1つの一覧・自分の画像は何枚でも（playmat.js・MatSettings.jsx）。数字と種族は画面のボタン（NumPad.jsx）。選んだモードなどを相手に見せる（pickTell.js・PickShow）。昔の選ぶ画面17か所を今の形に（ownSel・cardTray・optOne）。画面を点けたまま（wake.js）。window.confirm はアプリの中の窓（askBox.jsx。試験は window.__dmAsk）
 - バトルの前の確認は batQs/batAsk（場面 s-bat1）。ターンの終わりの選択中に読み直しても番を渡す（VS_RESUME の pa）。くわしくは共有の reports/attack-window.md
-## CPUに組み方を教える・チャット2つの整理・空のデッキ・CPUの候補・消したデッキを戻す・固定（12-26・枝 claude/teach-build＝release-1226a の上・未公開）
+## CPUに組み方を教える・チャット2つの整理・空のデッキ・CPUの候補・消したデッキを戻す・固定（12-26・枝 claude/teach-build・release-1226b で本番）
 - 「CPUと構築する」のチャットで組み方を教えられる（buildTeach・buildTeachUse・buildTalk、覚えたことの画面、引き継ぎに入る）。チャット2つと振り返りは同じ形（ChatKit.jsx）。新しい空のデッキは保存しない。CPUの使用デッキに「《X》《Y》型」（記録からの予測）を出さない。テスト teach-build。「最近消したデッキ」（30日・元に戻す）とデッキの「上に固定」（deckKeep.js）。レポート teach-build.md
 
 ## release-1226a：朝の分をまとめて公開（12-26・本番。戻す版 a5ac370）

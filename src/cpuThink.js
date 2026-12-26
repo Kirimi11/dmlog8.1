@@ -10,6 +10,8 @@
 // 手を選ぶ時は、教えを絶対の決まりにせず「寄せる点」にして、先読みの勝率と足して比べる（TEACH_W）。
 import { attrMatch, TAG_LABEL, condLabel } from "./cpuPolicy.js";
 
+// 「マナを伸ばし（てから）」→「マナを伸ばす」。返事の文に使う
+const dictForm = (w) => (/(?:[ばやらかとお]|出|倒|残|減|回|探)し$/.test(w) ? w.replace(/し$/, "す") : /し$/.test(w) ? w.replace(/し$/, "する") : /(?:そろ|揃|使|払)っ$/.test(w) ? w.replace(/っ$/, "う") : /っ$/.test(w) ? w.replace(/っ$/, "る") : /い$/.test(w) ? w.replace(/い$/, "く") : /ん$/.test(w) ? w.replace(/ん$/, "む") : w + "る");
 export const HARD = /絶対|必ず|何があっても|どんな時も|禁止/;
 export const TEACH_W = 0.1; // 寄せる点 1 が、試し打ちの勝率いくつ分か（いちばん強い教え 2 で 20%：先読みがはっきり反対の時だけ教えと違う手にする）
 
@@ -432,7 +434,7 @@ export function readLocal(D, cards, conds) {
     const ready = after[1] + "てから";
     const c = cond.length ? cond : /盤面|並べ|そろえ|揃え|数/.test(after[1]) ? [{ k: "ready", op: ">=", v: 3 }] : [{ k: "board", op: ">=", v: 2 }];
     out.push({ ...base, cond: c, lean, when: ready, say: `${ready}攻める` });
-    out.push({ ...base, cond: [], not: c.slice(0, 1).concat(not).slice(0, 1), lean: [{ a: "atk", v: -1.2 }], when: "そろうまで", say: `${after[1]}るまでは攻めずに待つ`.replace(/([てっ])るまで/, "るまで").replace("作っるまで", "作るまで") });
+    out.push({ ...base, cond: [], not: c.slice(0, 1).concat(not).slice(0, 1), lean: [{ a: "atk", v: -1.2 }], when: "そろうまで", say: `${dictForm(after[1])}まで攻めずに待つ` });
     return out;
   }
   // 言われた場面を盤面から見分けられない：弱めに寄せて、そのことを返事で言う
