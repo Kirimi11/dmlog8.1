@@ -19138,12 +19138,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const all = [...held, [x.from, ids]];
           fxRef.current = { ...fxRef.current, heldK: more ? all : null };
           if (more) return fxNext([], false);
-          const zz = (z) => all.filter(([w]) => w === z).flatMap(([, l]) => l), hd = zz("hand");
-          if (all.some(([, l]) => l.length)) change(`効果：残りの${[["shield", "シールド"], ["hand", "手札"], ["battle", "クリーチャー"]].filter(([w]) => zz(w).length).map(([w, n]) => `${n}${zz(w).length}枚`).join("・")}をまとめて墓地へ`, (s) => {
+          const shSt = live.current.z.battle.some((b) => { const c = live.current.cards[b]; return c && c.up && c.c && !sIg(c) && /自分のシールドは、?手札以外のゾーンに置かれない/.test(cleanText(c.c.e || "")); }); // 緑知銀 ジェンバン：applyAct と同じく、シールドはとどまる
+          const zz = (z) => (z === "shield" && shSt ? [] : all.filter(([w]) => w === z).flatMap(([, l]) => l)), hd = zz("hand");
+          if (["shield", "hand", "battle"].some((w) => zz(w).length)) change(`効果：残りの${[["shield", "シールド"], ["hand", "手札"], ["battle", "クリーチャー"]].filter(([w]) => zz(w).length).map(([w, n]) => `${n}${zz(w).length}枚`).join("・")}をまとめて墓地へ`, (s) => {
             if (simByNow() && zz("shield").length) s.simSh = { t: s.turn, by: simByNow(), ids: zz("shield"), pend: 1 }; // Q&A 45910：クリーチャーから先に動かしても、いっしょに置かれるシールドを選べる
-            ["battle", "shield", "hand"].forEach((w) => zz(w).forEach((id) => s.z[w].includes(id) && place(s, id, "grave")));
+            ["battle", "shield", "hand"].forEach((w) => zz(w).forEach((id) => s.z[w].includes(id) && place(s, id, "grave", w === "hand" ? { h2opp: true } : undefined))); // h2opp：相手の効果で捨てる時の「かわりに出す」（Q&A 46609）も、ここで選べるように
           });
-          return fxNext([], false, hd.length && opt.auto ? discardTrig(hd) : []);
+          if (hd.length) discByRef.current = { ids: hd.slice(), by: `相手の《${fx.name || "カード"}》` };
+          return fxNext([], false, hd.length && opt.auto ? discardTrig(hd, true) : []);
         }
       }
       applyAct(ids, x.from, x, `相手の《${fx.name || "カード"}》`);
