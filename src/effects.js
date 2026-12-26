@@ -3143,7 +3143,7 @@ function parseSentenceCore(s0, ctx) {
     const om = s.match(/^自分の他の(.*?)(?:1体)?の、/);
     if (cm || om || /^(?:その|それ)/.test(s)) {
       const cond = cm ? cm[1] : om ? om[1] : "";
-      return [{ k: "borrow", ref: om ? "battle" : "prev", may: /てもよい/.test(s), f: cond ? parseFilter(cond) : {}, cond }];
+      return [{ k: "borrow", ref: om ? "battle" : "prev", may: /てもよい/.test(s), f: cond ? parseFilter(cond) : {}, cond, ...(om && !/1つ/.test(s) ? { all: true } : {}) }];
     }
   }
   if (/^Jトルネード(?:して|する)(?:もよい)?。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, may: /てもよい/.test(s), to: "hand", f: parseFilter("ジョーカーズ"), cond: "自分の他のジョーカーズ（Jトルネード）", other: true }];
@@ -4838,6 +4838,7 @@ export function matchCond(f, c, zone) {
       const g = f.wc && f.wc[w];
       if (g && ((g.min != null && !(k >= g.min)) || (g.max != null && !(k <= g.max)))) return false;
       if (w === "クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || ""));
+      if (w === "無色クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || "")) && !cv.some((v) => v !== "無色"); // Q&A 36769：アタック・チャンス：無色クリーチャー（前は一度も使えなかった）
       if (w === "進化クリーチャー") return /進化/.test(c.t || "");
       if (/^進化./.test(w)) return /進化/.test(c.t || "") && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w.slice(2)))); // 全カード点検 fb：「進化コマンド」（SSS級侵略 カリスマゾーン）
       if (w === "カード") return true;
@@ -5623,7 +5624,7 @@ function atkSpecial13(body) {
   if (/^自分の山札の上から1枚目を表向きにする。それがビートジョッキーまたはドラゴンで、攻撃しているクリーチャーのコスト以下なら、出す。それ以外なら山札の下に置く。?$/.test(body)) // 龍星装者 “B-我”ライザ
     return [S.look, A({ k: "pick", from: "look", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { any: [{ word: "ビートジョッキー" }, { word: "ドラゴン" }], dyn: { key: "max", cnt: ["srcCost"] } }, cond: "ビートジョッキーかドラゴン（攻撃しているクリーチャーのコスト以下）" }), { k: "rest", to: "deck", bottom: true, shuffle: false, elsePrev: true }];
   if (/^自分の山札の(?:上から)?1枚目を表向きにする。それが攻撃しているクリーチャーと同じコストの、クリーチャーまたはタマシードなら出す。そうでなければ、手札に加える。?$/.test(body)) // 暴竜爵の爪
-    return [S.look, A({ k: "pick", from: "look", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }], dyn: { key: "eq", cnt: ["srcCost"] } }, cond: "クリーチャーかタマシード（攻撃しているクリーチャーと同じコスト）" }), { k: "rest", to: "hand", bottom: false, shuffle: false, elsePrev: true }];
+    return [S.look, A({ k: "pick", from: "look", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }], dyn: { key: "eq", cnt: ["atkCost"] } }, cond: "クリーチャーかタマシード（攻撃しているクリーチャーと同じコスト）" }), { k: "rest", to: "hand", bottom: false, shuffle: false, elsePrev: true }];
   if (/^自分の山札の上から1枚目を墓地に置く。そのカードが、攻撃している自分のハンターよりコストが小さい、進化ではないハンター・クリーチャーであれば、バトルゾーンに出してもよい。?$/.test(body)) // 熱血ボス！バルス・カイザー
     return [{ k: "top", n: 1, up: false, tap: false, to: "grave", may: false }, A({ k: "pick", from: "grave", n: 1, upTo: true, may: true, to: "battle", tap: false, onlyMoved: true, f: { noEvo: true, type: "クリーチャー", word: "ハンター", dyn: { key: "max", cnt: ["srcCost"], add: -1 } }, cond: "進化ではないハンター・クリーチャー（攻撃しているハンターよりコストが小さい・いま墓地に置いたカード）" })];
   if (/^攻撃クリーチャー以外の、自分の水のクリーチャー1体を破壊してもよい。そうした場合、自分の山札の上から、そのクリーチャーよりコストが2大きい水の進化でないクリーチャーをバトルゾーンに出す。その後、山札をシャッフルする。?$/.test(body)) // エンペラー・キリエ
@@ -5994,7 +5995,7 @@ export function breakOpts(kws, power, ctx = {}) {
   o.push(...s3BreakOpts(kws, ctx)); // 担当 s3：H・バラエティ・ドラゴン・ワールド・ブレイカー
   if (!o.length) o.push({ k: "", n: 1 });
   const seen = new Set();
-  return o.sort((a, b) => b.n - a.n).filter((x) => !seen.has(x.n) && seen.add(x.n));
+  return o.sort((a, b) => b.n - a.n || /^マスター/.test(b.k) - /^マスター/.test(a.k) /* Q&A 41470：同じ数なら、もらったマスター・W・ブレイカーのほうを使う */).filter((x) => !seen.has(x.n) && seen.add(x.n));
 }
 
 // ---- ハイパー化／ハイパーモード ----

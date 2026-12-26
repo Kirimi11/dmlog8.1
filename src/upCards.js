@@ -11,7 +11,9 @@ export function upsOf(s, b) {
 export const sealHost = (s, id) => (s.z.battle || []).find((b) => ((s.cards[b] && s.cards[b].seal) || []).includes(id));
 const SEAL_F = new Set(["max", "notType", "noEvo", "notCiv", "other", "dyn", "dynMax", "loose"]);
 export const sealOk = (f) => Object.keys(f || {}).every((k) => f[k] == null || f[k] === false || SEAL_F.has(k));
-export const sealsOf = (s, b) => ((s.cards[b] && s.cards[b].seal) || []).filter((u) => s.cards[u]);
+// 《FORBIDDEN STAR 〜世界最後の日〜》があると、自分の封印はほかの効果では動かせない（Q&A 37899・37900）
+const fsHold = (s) => s.z.battle.some((b) => { const c = s.cards[b]; return c && c.up !== false && c.c && /最終禁断フィールド/.test(c.c.t || ""); });
+export const sealsOf = (s, b) => (fsHold(s) ? [] : ((s.cards[b] && s.cards[b].seal) || []).filter((u) => s.cards[u]));
 // 封印を付いているカードから取り除く（このあと place で動かす）
 export const sealOff = (s, ids) => (s.z.battle || []).forEach((b) => { const c = s.cards[b], l = (c && c.seal) || []; if (!l.some((u) => ids.includes(u))) return; s.cards[b] = { ...c, seal: l.filter((u) => !ids.includes(u)), ...(c.cor ? { cor: c.cor.filter((_, i) => !ids.includes(l[i])) } : {}) }; });
 export function upPool(s, cantLeave = () => "", skip = null) {

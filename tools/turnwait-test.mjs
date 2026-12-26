@@ -136,7 +136,7 @@ has(/\(drawRef\.current && myIdle\) \|\| \(vsTurn === "me" && !s0\.atk && myIdle
 // ブロック後、バトルの前に「ブロックした時」「ブロックされた時」
 has(/vsSend\(\{ t: "blkq", q, blocked: nm \}\)/, "ブロックしたら相手に「ブロックされた時」を処理してもらう");
 has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| \(waitNow\(\) - at > TURN_ACK_MAX && !oppLive\(\)\)\)/, "自分の「ブロックした時」と相手の返事（blkqa）を待ってからバトル");
-has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,300}blkqaWatch\(m\.q\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
+has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,900}blkqaWatch\(m\.q\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
 has(/const blkqaWatch = [\s\S]{0,400}vsSend\(\{ t: "blkqa", q \}\)/, "blkqa は処理が落ち着いてから送る");
 has(/if \(m\.blocked && !bDone\) startFx\(wid0, "blocked"\)/, "「ブロックされた時」を二度処理しない");
 

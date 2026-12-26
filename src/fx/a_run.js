@@ -285,8 +285,9 @@ export function fxaRun(x, api) {
     }
     case "plIgn": {
       // 常在2：「このターン、（自分の（他の）X）クリーチャーが相手プレイヤーを攻撃できない効果を無視する」（ダイヤモンド・カッター／ソードなど）。SoloPlay の igOfS・plHaste が plIg を見る
+      const sc = api.live().cards[x.src], ab = !!(sc && sc.c && [sc.c, ...(sc.c.b || [])].some((f) => /自分のクリーチャーの、?攻撃できない能力はすべて無効/.test(String((f && f.e) || "")))); // Q&A 36944：「攻撃できない能力」だけを無効にする（相手の効果で攻撃できないのは、そのまま）
       api.change(`効果：${x.text}`, (s) => {
-        s.plIg = [...(s.plIg || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {}, other: x.other ? x.src : null, sick: !!x.sick, ...(x.movedOnly ? { ids: ((api.cur && api.cur.moved) || []).slice() } : {}) /* 続き8：選んだクリーチャーだけ（ミラクル・ポータル） */ }];
+        s.plIg = [...(s.plIg || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {}, other: x.other ? x.src : null, sick: !!x.sick, ...(x.movedOnly ? { ids: ((api.cur && api.cur.moved) || []).slice() } : { ids: s.z.battle.slice() } /* Q&A 37292：後から出たクリーチャーには効かない */) /* 続き8：選んだクリーチャーだけ（ミラクル・ポータル） */, ...(ab ? { ab: 1 } : {}) }];
       });
       return [];
     }
