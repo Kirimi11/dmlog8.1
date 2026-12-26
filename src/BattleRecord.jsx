@@ -54,6 +54,7 @@ import { rangeStat, RangeTabs } from "./ideas/StatRange.jsx"; // 案26
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { profileStats, byMet, MetNote } from "./ideas/profileRecord.jsx"; // 案28
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
+import { HardSection } from "./ideas/HardDecks.jsx"; // 案30
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
 // This shim backs the same get/set/delete/list interface with localStorage so the
@@ -9412,6 +9413,8 @@ export default function BattleRecord() {
             )}
           </div>
       )}
+      {filter === "all" && <HardSection matches={matches} styles={styles} icon={Swords} open={!!folds.hard} onToggle={() => toggleFold("hard")} hintColor={thA()} colors={{ sub: th("#8a7a5c"), line: th("#ece5d2"), bad: rCol("lose") }} />}
+
       {/* Tournament win-rate trend chart */}
       {tournamentTrend.length > 0 && filter === "all" && (
         <FoldSection styles={styles} icon={Trophy} title="大会別 勝率の推移" hint={(() => { const t = tournamentTrend[tournamentTrend.length - 1]; return `最近：${t.fullName} ${t.rate}%`; })()} hintColor={thA()} open={!!folds.trend} onToggle={() => toggleFold("trend")}>
