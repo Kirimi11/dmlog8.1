@@ -20098,7 +20098,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         trace("name", i >= 0 ? ax.options[i].text : "", {});
         if (i >= 0) return setFx({ ...fx, sel: [i] }), pause(400);
       }
-      if (cpuFlags().fxsel && ax && ax.k === "modes" && !(ax.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].op === "declName") && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
+      if (ax && ax.k === "modes" && (cpuFlags().fxsel || (ax.n > 1 && !ax.rep) /* 12-26：「2つ選ぶ」で1つしか選べず止まっていた */) && !(ax.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].op === "declName") && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
         r.modeK = `${fx.key}:${fx.i}`;
         const sel = modePick(ax.options, ax.n || 1, !!ax.rep, modeQ());
         trace("modes", fx.name || "", { pick: sel.join(",") });
