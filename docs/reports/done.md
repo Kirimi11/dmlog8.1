@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 寝ている間の改善の案（12-27・枝 claude/ideas-1227・未公開。残す番号の返事待ち）
+- 作った案38個。1つの案＝1つのコミット（題に「案N」）で、いらない番号は git revert で1つだけ消せる。新しい物は src/ideas/、本体には短い呼び出しだけ。計算のテスト tools/ideas-test.mjs（消した案の分は飛ばす）。一覧と、文だけの案10個は共有の reports/ideas-1227.md。
+- 案の import は1行ずつ離して置いた（続けて並べると、1つだけ消す時にぶつかる）。番号を選んでもらったら、残りを消してから main に合わせる。
+
 ## release-1226c：夕方の分をまとめて公開（12-26・本番。戻す版 e452c78b）
 - 相手の手札・かかっている効果の札・ループのボタン・マナチャージ1回・臨時で動かす・もう一戦・相手のターンのまとめ・観戦（opp-hand）、好きな場面から（start-from-scene）、マットの位置と大きさ（mat-adjust）、よくある質問と組み合わせの直し（qa-sweep-5 2d771b04・qa-trigger-replace 2d88fd38・qa-fuse-evo 4260342・combo 94d735ef・qa-battle-seal fbd9c99）。合わせた後の直しと残り：release-1226c.md
 - **対戦の間だけ覚える useRef を足したら matchClear にも足す**（もう一戦で前の対戦の分が残る）。枝を合わせる時の道具：wip/release-tools の tok.py（語の単位の3つ合わせ）・jm.py（done.json）・qa.sh（場面を組ごとに）・pw.mjs（パワーを足すカードの数字）・scene.mjs（場面から決着まで）・z.mjs（重なり）
