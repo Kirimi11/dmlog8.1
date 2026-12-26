@@ -24,6 +24,6 @@ export function watchView(st, o) {
   return {
     s, N, dn: String(o.dn || "").slice(0, 40), f: o.first ? 1 : 0, me: o.me ? 1 : 0, t: st.turn || 0, g: o.g || 0, ph: o.ph || "lobby", log: o.log || [],
     ...(o.ds || f ? { d: { s: o.ds || "fx", ...(f && f.name && !hid.has(f.src) ? { n: f.name } : {}), ...(o.more ? { q: o.more } : {}) } } : {}),
-    ...(o.res ? { r: { win: o.res.win ? 1 : 0, reason: o.res.reason || "" } } : {}),
+    ...(o.res ? { r: { win: o.res.win ? 1 : 0, reason: o.res.reason || "", ...(o.res.draw ? { draw: 1 } : {}) } } : {}),
   };
 }

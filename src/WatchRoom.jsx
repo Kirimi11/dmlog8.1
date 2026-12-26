@@ -125,9 +125,9 @@ function Board({ st, log, mv, P, db, still, onLeave }) {
   const ctx = (k) => ({ P, me: nm.a, foe: nm.b, names: V[k] ? V[k].N : [], card, mv: new Set((mv[k] || []).map((id) => `${k}:${id}`)), W, sh: !land && size[1] < 760, ...(land ? { bw: Math.max(40, Math.floor((size[1] / 2 - 134) / 1.4)) } : {}), hw: !land && size[1] >= 760 ? 50 : 38 /* 手札を見るのが目的なので、リプレイより大きく */, zoom: setZoom, effs, effGo: setEffAt, who, pile: (side, key) => setPile({ side, k: key }) });
   const up = flip ? "a" : "b", lo = flip ? "b" : "a";
   const half = (k, low) => <Half ctx={ctx(k)} side={k} s={V[k] && V[k].s} act={turn === k} name={nm[k]} low={low} />;
-  const end = (st.a && st.a.r) || (st.b && st.b.r ? { win: !st.b.r.win, reason: st.b.r.reason } : null), live = (st.a && st.a.ph === "game") || (st.b && st.b.ph === "game");
+  const end = (st.a && st.a.r) || (st.b && st.b.r ? { ...st.b.r, win: !st.b.r.win } : null), live = (st.a && st.a.ph === "game") || (st.b && st.b.ph === "game");
   const doing = ["a", "b"].map((k) => { const d = V[k] && V[k].d; if (!d || !live) return null; const t = d.n ? `《${d.n}》の効果を処理しています` : D0[d.s] || ""; return t ? { k, t: `${nm[k]}：${t}${d.q ? `（あと${d.q}つ待っています）` : ""}` } : null; }).filter(Boolean);
-  const top = end ? `${(end.win ? nm.a : nm.b)}の勝ち${REASON[end.reason] ? `（${REASON[end.reason].replace(/^相手の/, "")}）` : ""}` : !live ? "次の対戦を待っています" : turn ? `${nm[turn]}の${V[turn].t}ターン目` : "";
+  const top = end ? `${end.draw ? "両方負け" : `${end.win ? nm.a : nm.b}の勝ち`}${REASON[end.reason] ? `（${REASON[end.reason].replace(/^相手の/, "")}）` : ""}` : !live ? "次の対戦を待っています" : turn ? `${nm[turn]}の${V[turn].t}ターン目` : "";
   const box = useRef(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [log.length]);
   const lines = log.filter((x) => !MIRROR.test(x.l));

@@ -8228,13 +8228,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const matchClear = () => {
     const put = (v, ...r) => r.forEach((x) => (x.current = typeof v === "function" ? v() : v));
     put(() => new Set(), onceRef, awlSeenRef, s4NoRef, s4PlacedRef, s7Seen, sumMissRef, justSumRef, noEnterRef, nonGodWinRef, winBlockRef, cutTookRef, castNgRef, noExecRef, grantRef, brkUpRef, mustDoneRef, demoTurnsRef);
-    put(() => ({}), s1Mem, s5Mem, tapUntapOnce, tapUntapHist, lkiRef, declSeenRef, allyOnceRef, tpzD, loseFnRef, odPaidRef, viaRef, sstDeclRef, sstOkRef, sstAsRef, feRef, dblOnceRef, cOnceRef, unlinkRef, gsNRef, grantNoRef, nioDecRef, nioAnsRef, sqPendRef);
-    put(() => [], pendRef, evoPendRef, h2HoldRef, oniNgRef, autoPendRef, nioLaterRef, afterAtkRef, oppPaidRef, preZRef, atkEndWaitRef);
+    put(() => ({}), rplOutRef, s1Mem, s5Mem, tapUntapOnce, tapUntapHist, lkiRef, declSeenRef, allyOnceRef, tpzD, loseFnRef, odPaidRef, viaRef, sstDeclRef, sstOkRef, sstAsRef, feRef, dblOnceRef, cOnceRef, unlinkRef, gsNRef, grantNoRef, nioDecRef, nioAnsRef, sqPendRef);
+    put(() => [], mugPendRef, pendRef, evoPendRef, h2HoldRef, oniNgRef, autoPendRef, nioLaterRef, afterAtkRef, oppPaidRef, preZRef, atkEndWaitRef);
     put(() => ({ k: "", n: 0 }), bwinNRef, oppGraveNRef, oppAtkNRef, oppDestNRef, oppSumNRef, oppLeftRef, oppCrEntD, oppDiscCntRef);
-    put(null, fxRef, lateGoRef, queueRef, preAtkRef, zAltRef, magHoldRef, magPaidRef, nhReplRef, vsWaitRef, oppAnRef, oniRef, oppByRef, h3WhoRef, oppDesRef, oppUtRef, oppEntRef, ignEntRef, zoroOrdRef, nioRef, nioProbeRef, atkShRef, discByRef, lsQRef, shPkRef, waitEndRef, kiriRef, grRef, batLRef, batFoeRef, blkDoneRef, brkLockRef, brkPreRef, sqNextRef, eyePendRef, eyeByRef, hkUsedRef, sumRef, dblArmRef, dblFCRef, faDblRef, lastCastRef, strigSplitRef, dkSavedRef, vsWinPendRef);
+    put(null, stuckRef, fxRef, lateGoRef, queueRef, preAtkRef, zAltRef, magHoldRef, magPaidRef, nhReplRef, vsWaitRef, oppAnRef, oniRef, oppByRef, h3WhoRef, oppDesRef, oppUtRef, oppEntRef, ignEntRef, zoroOrdRef, nioRef, nioProbeRef, atkShRef, discByRef, lsQRef, shPkRef, waitEndRef, kiriRef, grRef, batLRef, batFoeRef, blkDoneRef, brkLockRef, brkPreRef, sqNextRef, eyePendRef, eyeByRef, hkUsedRef, sumRef, dblArmRef, dblFCRef, faDblRef, lastCastRef, strigSplitRef, dkSavedRef, vsWinPendRef);
     put("", oppDestRef, myBwinRef, tiFirstRef, mustAtkRef, kiriEndK, chanceAtkRef, akzD, nergalRef, atkBxRef, fbDoneRef, jkOnceRef, fgraceRef, brFirstD, btFirstRef, twinNoteRef, lastCastAtRef, spfNoteRef, allGoRef);
     put(false, busyRef, oppFxRef, nioDrawRef, dk0Ref, nchRef, skipRestRef, osWaitRef, osDoneRef, zabiSkipRef, useAtkWaitRef);
-    put(0, passAtRef, trigWaitAtRef, actWaitAtRef, bzAtRef, lateRef, batNRef);
+    put(0, choiceRef, passAtRef, trigWaitAtRef, actWaitAtRef, bzAtRef, lateRef, batNRef);
     put(-1, oppFreeRef, oppFreeCrRef);
     clearInterval(trigWaitRef.current);
     trigWaitRef.current = null;
@@ -8244,6 +8244,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     gsDoneRef.current = { k: "", ids: [] };
     uaSeenRef.current = { k: null, ids: [] };
     declGrpRef.current = { k: "", dg: 0 };
+    mctSeenRef.current = { k: null, ids: [] };
+    setStuckTel(null);
     frRef.current = { turn: -1, game: null };
     bcRef.current = { t: -1, charged: false, atk: new Set() };
     batHoldRef.current = { k: null, keys: null };
@@ -11492,6 +11494,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const sceneKick = useRef(false);
   const sceneIn = () => {
     const { st: s, once } = buildSide(scene.side, rows, !!scene.first, !!scene.mine, { find: (n) => findCard(cardsNow(), n), cardZone, hyperPair, backFace, startPlace, shuffle });
+    mgFill(s); // 合体後のカードは、超次元ゾーンの枚数に数えない置き場へ
     live.current = s;
     onceRef.current = new Set(once);
     autoRef.current = !!(scene.mine && scene.begin);
@@ -28573,7 +28576,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const last = vs && !vsReady ? roomRec[roomRec.length - 1] : null;
         return (
           <div data-scene={last ? "end" : "wait"} style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, color: P.text, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 24, boxSizing: "border-box", textAlign: "center" }}>
-            {last ? <b style={{ fontSize: 22 }}>{last.win ? "勝ち" : "負け"}（{last.turn}ターン目）</b> : <b style={{ fontSize: 17 }}>{vsErr || "盤面を並べています…"}</b>}
+            {last ? <b style={{ fontSize: 22 }}>{last.draw ? "両方負け" : last.win ? "勝ち" : "負け"}（{last.turn}ターン目）</b> : <b style={{ fontSize: 17 }}>{vsErr || "盤面を並べています…"}</b>}
             {scene.name && <div style={{ fontSize: 13.5, color: P.sub }}>{scene.name}</div>}
             <div style={{ width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", gap: 10 }}>
               {last && <button onClick={() => setVsReady(true)} style={sbtn(true, { minHeight: 50, fontSize: 16, justifyContent: "center" })}>同じ盤面からもう一度</button>}
