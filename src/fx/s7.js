@@ -427,7 +427,7 @@ function parseOne(s) {
     return [x ? { k: "onlyatk", tx: x } : { k: "manual", cat: "atkperm" }];
   }
   // ---- 可能ならブロックする・ブロックされる ----
-  if (/^このクリーチャーは、?可能(?:なら|であれば)ブロックする$/.test(s)) return [{ k: "mustblk", who: "self" }];
+  if (/^(?:相手のクリーチャーが攻撃する時、)?このクリーチャーは、?可能(?:なら|であれば)ブロックする$/.test(s)) return [{ k: "mustblk", who: "self" }];
   if (/^(?:バトルゾーンにある)?相手のクリーチャーは(?:すべて)?、?(?:「ブロッカー」を得、)?可能(?:なら|であれば)ブロックする$/.test(s)) return [{ k: "mustblk", who: "opp" }];
   if ((m = s.match(/^自分の(.{1,20}?)は(?:すべて)?、?可能(?:なら|であれば)ブロックされる$/))) {
     const x = fl(m[1]);
