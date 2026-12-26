@@ -3,6 +3,7 @@ import { F } from "./lib.mjs"; import { lk } from "./h-fuse.mjs";
 const X = (n, x) => Array(n).fill(x), has = (l, n, k = 1) => l.filter((x) => x.includes(n)).length >= k;
 const J = "解体人形ジェニー", BC = "凶戦士ブレイズ・クロー", KH = "デーモン・ハンド";
 const ended = (x) => !!x.A.st().ended;
+const LG = [F, "A・ザラシー", "お宝猫ニャンジロー", J, "“VCL” メガヒット", "メテオレイジ・リザード", "激竜王", "ラトリエ・ロブション"];
 const JG = "ジョット・ガン・ジョラゴン", HL = "「復活」の鬼 ヨミノ晴明R", GK = "爆殺!! 覇悪怒楽苦", AH = "アクア・ハルカス", JO = "ジョリー・ザ・ジョルネード", BM = "真邪連結 バウ・M・ロマイオン", HD = "冥界を統べる新月のハーデス", DC = "氷結龍 ダイヤモンド・クレバス", BR = "シャーマン・ブロッコリー", DM = "DARK MATERIAL COMPLEX", AL = "電脳の女王 アリス／不埒な再侵入", TK = "テック団の波壊Go！";
 export default [
   { q: 39396, t: "可能なら攻撃する：攻撃するまでターンを終われない", A: { battle: [BC] }, B: {}, go: ["end", "end", "end"], end: (a, b, x) => !ended(x) && b.s.length === 5 },
@@ -21,4 +22,6 @@ export default [
   { q: 43336, t: "ダイヤモンド・クレバスとヨミノ晴明：場の進化元は相手が選び、墓地とマナは自分が選ぶ", A: { hand: [DC], battle: [BR, "雪精 エリカッチュ"], grave: [BR] }, B: { battle: [HL] }, go: ["sum " + DC], a: [BR], b: [], end: () => true, v: 1 },
   { q: 45546, t: "波壊Go：COMPLEX の下のツインパクトは、戻さないことも選べる", A: { hand: [TK] }, B: { battle: [{ n: DM, under: [AL] }, AL] }, go: ["spell テック団"], a: ["効果 1"], end: (a, b) => b.b.length === 1 && b.h.length === 1, v: 1 },
   { q: 443243, t: "クリーチャーを1体選ぶ効果（どちらでも）も、相手のヨミノ晴明が選ぶ", A: { battle: [J], hand: ["裏斬隠 メッサー・シュミット"] }, B: { battle: [HL, F] }, go: ["put メッサー"], a: ["効果 1"], b: ["効果 1"], end: (a, b, x) => /解体人形ジェニー》を選んだ/.test(x.A.st().log ? JSON.stringify(x.A.st().log) : "解体人形ジェニー》を選んだ"), v: 1 },
+  { q: 34822, t: "転生プログラム：山札にクリーチャーがいなければ、山札が切れて負ける", A: { hand: ["転生プログラム"] }, B: { battle: [J], deck: X(4, KH) }, go: ["spell 転生"], a: ["相:" + J], end: (a, b, x) => b.g.length === 5 },
+  { q: 31610, t: "ラトリエ・ロブション：使うなら、コストの違うクリーチャーを全部出す", A: { battle: ["ラトリエ・ロブション"], grave: [...LG, "コッコ・ルピア"], deck: 20 }, B: {}, go: ["end"], a: ["/^する$/", LG.join("+")], end: (a) => a.b.length === 9 && a.g.length === 3 },
 ];
