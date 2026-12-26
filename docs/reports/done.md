@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 自分のマットの画像の位置と大きさ（12-26・枝 claude/mat-adjust・公開前）
+- 画像を足した直後と、一覧の「位置と大きさ」で開く（MatAdjust.jsx）。1本指・2本指・つまみ、縦と横の画面は別々、決めていない方は自動。絵は対戦と同じ matDraw（playmat.js）。保存は端末の dmlog_mat_adj（画像の割合 x・y と大きさ z）、枠の形は最後の対戦の dmlog_mat_zone。SoloPlay は触っていない
+
 ## release-1226b：昼の分をまとめて公開（12-26・本番。戻す版 ecfae4b）
 - 攻撃の宣言と画面（attack-window）、組み方を教える・デッキ一覧（teach-build）、攻撃の流れとコストの直し（qa-sweep-3 b96269f1 まで）。合わせた後に、CPUが数字・種族の新しい画面を押せず止まるのを直した。確かめと残り：release-1226b.md
 - **画面のボタンの字や形を変えたら**、SoloPlay のCPUの自動操作（press の字・data-*）も合わせる。wip/release-tools/cpusw.mjs で、CPUが止まらないかを手順の種類ごとに見られる
