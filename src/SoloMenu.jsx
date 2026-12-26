@@ -12,7 +12,7 @@ export const MenuSec = ({ P, title, children, gap = false }) => (
 export const MenuGrid = ({ children, min = 104 }) => <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: 7 }}>{children}</div>;
 export const tileStyle = (P, on) => ({ position: "relative", minHeight: 46, padding: "5px 6px", boxSizing: "border-box", borderRadius: 10, border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.tray : P.card, color: P.text, fontSize: 12.5, fontWeight: 700, lineHeight: 1.25, fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, cursor: "pointer" });
 export const MenuTile = ({ P, icon = null, label, sub, on, onClick, id }) => (
-  <button data-menu={id} onClick={onClick} style={tileStyle(P, on)}>
+  <button data-menu={id} onClick={onClick} style={{ ...tileStyle(P, on), ...(String(label).length <= 8 ? { whiteSpace: "nowrap", padding: "5px 2px", gap: icon ? 4 : 0 } : {}) }}>
     {icon}
     <span>{label}{sub != null && sub !== "" && <span style={{ marginLeft: 4, color: P.sub, fontWeight: 400 }}>{sub}</span>}</span>
   </button>
