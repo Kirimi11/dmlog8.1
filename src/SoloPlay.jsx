@@ -5700,10 +5700,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return myId;
   };
   // 担当 s7：自分の場の「闇以外のクリーチャーは、バトルゾーンに出す時タップして置く」（自分のクリーチャーにも効く）
-  const s7TapOwn = (s, id) => {
-    const c = s.cards[id] && s.cards[id].c;
-    if (!c || !isCreature(c)) return false;
-    if (s7Rules(c).some((r) => r.k === "tapin" && r.who === "self" && !r.lbl)) return true;
+  const s7TapOwn = (s, id, from) => {
+    const c0 = s.cards[id] && s.cards[id].c;
+    if (!c0 || !isCreature(c0)) return false;
+    const mz = from === "mana" ? mCivs(s, id) : from === "use" ? s.cards[id].mzC : null; // Q&A 40649：元あったゾーンの状態（《Re：コートニー》のマナゾーンの文明）を見る
+    const c = mz && mz.length ? { ...c0, c: [...new Set([...bzCivs(c0), ...mz])], b: undefined } : c0;
+    if (s7Rules(c0).some((r) => r.k === "tapin" && r.who === "self" && !r.lbl)) return true;
     const hit = s.z.battle.find((b) => b !== id && s7Live(s.cards[b]) && s7Rules(s.cards[b].c).some((r) => r.k === "tapin" && !r.lbl && ((r.who === "all" && !bzCivs(c).includes(r.notCiv) && (!r.x || s7Fits(r.x, c))) || (r.who === "team" && s7Fits(r.x, c))))); // 担当 常在2：team（自分の「KW」を持つクリーチャーはタップして置かれる）
     if (hit != null) s.exlMsg = [...(s.exlMsg || []), `《${s.cards[hit].n}》の効果で、《${s.cards[id].n}》はタップして出る`];
     return hit != null;
@@ -6528,11 +6530,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const par = from ? null : parentOf(s, id);
     if (from) s.z[from] = s.z[from].filter((x) => x !== id);
     else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
+    if (to === "use") { const mz = from === "mana" ? mCivs(s, id) : null; if (mz || s.cards[id].mzC) s.cards[id] = { ...s.cards[id], mzC: mz || undefined }; } // Q&A 40649：マナゾーンにあった時の文明（出る時の状態定義効果が見る）
     // 効果の途中で一瞬でも山札が0枚になったら、山札が0枚になったとみなす（104.2b）。山札の中での移動・見ているだけのときは除く
     if (to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !deckN(s)) s.deck0 = (s.deck0 || 0) + 1;
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
     if (from === "battle" && to !== "battle") s.lkTap = { ...(s.lkTap || {}), [id]: !!s.cards[id].tap }; // 担当 qa7：離れる直前にタップしていたか（「これがタップされていれば」）
-    const c = { ...s.cards[id], tap: (to === "battle" && from !== "battle" && isCreature(s.cards[id].c || {}) && untapIn(s)) ? false : !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id))) || (to === "mana" && from !== "mana" && !o.untap && ((!o.faceDown /* Q&A 44592・44593：裏向きで置くカードは無色なので、表が多色でもアンタップ */ && civsOf(s.cards[id].c._cvOrg || s.cards[id].c /* Q&A 39973：イメン＝ボアロなどで文明が増えていても、もとが単色ならアンタップ */).length > 1 && !multiManaUntap(s)) || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
+    const c = { ...s.cards[id], tap: (to === "battle" && from !== "battle" && isCreature(s.cards[id].c || {}) && untapIn(s)) ? false : !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id, from))) || (to === "mana" && from !== "mana" && !o.untap && ((!o.faceDown /* Q&A 44592・44593：裏向きで置くカードは無色なので、表が多色でもアンタップ */ && civsOf(s.cards[id].c._cvOrg || s.cards[id].c /* Q&A 39973：イメン＝ボアロなどで文明が増えていても、もとが単色ならアンタップ */).length > 1 && !multiManaUntap(s)) || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
     // 担当 d（6回目）：どこから出たか（「自分の手札から出た時」：handOnly。使うゾーンを通ったら、その前のゾーン）
     if (to === "use" && from !== "use") c.uFrom = from;
     if (to === "battle" && from !== "battle") c.ent = from === "use" ? c.uFrom : from;
@@ -12367,7 +12370,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const shown = k >= 0 ? s0.z.deck.slice(0, k + 1) : s0.z.deck.slice();
     const tg = k >= 0 ? s0.cards[s0.z.deck[k]] : null;
     change(`《${cd.n}》の能力：山札の上から${shown.length}枚を表向き（${shown.map((d) => `《${s0.cards[d].n}》`).join("")}）${tg ? `・このターンの終わりまで《${tg.n}》になる` : "・クリーチャーが出なかった"}。表向きにしたカードは墓地へ`, (s) => {
-      if (tg && s.z.battle.includes(id)) { const c = s.cards[id]; s.cards[id] = { ...c, n: tg.n, c: tg.c, cp: { n: c.cp ? c.cp.n : c.n, c: c.cp ? c.cp.c : c.c, until: "turn" } }; }
+      if (tg && s.z.battle.includes(id)) { const c = s.cards[id]; s.cards[id] = { ...c, n: tg.n, c: tg.c, cp: { n: c.cp ? c.cp.n : c.n, c: c.cp ? c.cp.c : c.c, until: "turn" } }; if (((boardStats(s)[id] || {}).power || 0) <= 0) place(s, id, "grave"); } // Q&A 40869：表向きのカードを墓地に置く前に、パワー0で破壊される（イゾリストヴァル）
       shown.forEach((d) => place(s, d, "grave"));
     });
     return true;

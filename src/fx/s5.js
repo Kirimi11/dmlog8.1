@@ -627,7 +627,7 @@ export function s5Hits(prev, n, ctx) {
   const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false);
   const manaIn = into("mana");
   const manaOut = outOf("mana");
-  const destroyedA = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && (isCr(prev.cards[id].c) || /タマシード/.test(String((prev.cards[id].c || {}).t || ""))));
+  const destroyedA = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && (isCr(prev.cards[id].c) || !/呪文/.test(String((prev.cards[id].c || {}).t || "")))); // Q&A 41120：種族だけなら、オーラなど（Code：1059）も
   const destroyed = destroyedA.filter((id) => isCr(prev.cards[id].c));
   const shG = outOf("shield").filter((id) => (n.z.grave || []).includes(id));
   const g2b = entered.filter((id) => (prev.z.grave || []).includes(id));
