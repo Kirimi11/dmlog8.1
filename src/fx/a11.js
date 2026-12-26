@@ -139,11 +139,14 @@ export function extra_a11(s0) {
 }
 
 // ---------- 数える ----------
+// Q&A 48921：《V頂神話 カツムゲン》「これを山札で表向きにしている間、これのパワーを∞にする」（山札から相手に見せている間）
+export const deckInfPow = (s0, id) => !!(s0.cards[id] && s0.cards[id].c) && ["look", "deck"].some((z) => (s0.z[z] || []).includes(id)) && /これを山札で表向きにしている間、これのパワーを∞にする/.test(String(s0.cards[id].c.e || "").normalize("NFKC"));
 export function perA11(p, s0, cur) {
   if (p.a11 === "downMana") return (s0.z.mana || []).filter((id) => s0.cards[id] && s0.cards[id].up === false).length;
   if (p.a11 === "movedPow") {
     const id = ((cur && cur.moved) || []).find((x) => s0.cards[x]);
     if (id == null) return 0;
+    if (deckInfPow(s0, id)) return 1e9; // Q&A 48921
     return parseInt(String((s0.cards[id].c && s0.cards[id].c.p) || "0").replace(/[^\d]/g, ""), 10) || 0;
   }
   return 0;

@@ -41,6 +41,7 @@ export default function CpuResume(props) {
       const boot = revive(sv);
       const known = (props.deckChoices || []).some((d) => d.id === sv.info.deckId);
       if (known && props.onPickDeck && props.deckId !== sv.info.deckId) props.onPickDeck(sv.info.deckId);
+      if (props.onTitle) props.onTitle(sv.info.deckName || "デッキ");
       setOn({ boot, rows, info: sv.info });
     } catch (e) {
       console.error("resume", e);
@@ -49,11 +50,12 @@ export default function CpuResume(props) {
     setBusy(false);
   };
   // 続きから始めた対戦は、その時のデッキのまま（あとで直したデッキに入れかわらない）。待合画面でデッキを選び直したら、いつもどおり
+  if (props.scene) return <SoloPlay {...props} />; // 決めた盤面から始める（SceneHost.jsx）：途中の対戦は、始める前に聞いてある
   let p = props;
   if (on && !on.off) {
-    const back = () => setOn((o) => (o ? { ...o, off: true } : o));
-    p = { ...props, rows: on.rows, deckId: on.info.deckId, deckName: on.info.deckName, deckVer: on.info.deckVer, keepBoot: on.boot, onPickDeck: props.onPickDeck && ((id) => (back(), props.onPickDeck(id))), onEditDeck: props.onEditDeck && ((id) => (back(), props.onEditDeck(id))) };
-  } else if (on) p = { ...props, keepBoot: on.boot };
+    const back = () => (props.onTitle && props.onTitle(""), 0) || setOn((o) => (o ? { ...o, off: true } : o));
+    p = { ...props, rows: on.rows, deckId: on.info.deckId, deckName: on.info.deckName, deckVer: on.info.deckVer, keepBoot: on.boot, scene: on.info.scene || null, onPickDeck: props.onPickDeck && ((id) => (back(), props.onPickDeck(id))), onEditDeck: props.onEditDeck && ((id) => (back(), props.onEditDeck(id))) };
+  } else if (on) p = { ...props, keepBoot: on.boot, scene: on.info.scene || null };
   if (on) return <Guard key="keep" onBad={() => bad("前の対戦の続きを開けませんでした。新しく始めてください。")}><SoloPlay {...p} /></Guard>;
   if (sv === null && !note) return <SoloPlay {...props} />;
   const P = palette();
@@ -74,7 +76,7 @@ export default function CpuResume(props) {
             <div style={{ fontSize: 14, lineHeight: 1.7, textAlign: "center" }}>{note}</div>
           ) : (
             <>
-              <b style={{ fontSize: 18, textAlign: "center" }}>途中の対戦があります</b>
+              <b style={{ fontSize: 18, textAlign: "center" }}>途中の{i.scene ? "練習" : "対戦"}があります</b>
               <div style={{ background: P.card, border: `1px solid ${P.line}`, borderRadius: 12, padding: "14px 16px", fontSize: 13.5, lineHeight: 1.8 }}>
                 <div>あなた：<b>{i.deckName || "デッキ"}</b></div>
                 {job && <div>CPU：<b>{job}</b></div>}

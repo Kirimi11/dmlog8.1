@@ -106,13 +106,16 @@ export function cWrap(body, nextGid) {
 // → { player: 相手プレイヤーを攻撃できない, creature: クリーチャーを攻撃できない }（どちらも false なら null）
 // ctx.dT：このターンにエレメントが破壊されたか（true / false。わからなければ undefined）
 export function atkBan(card, ctx = {}) {
+  if (ctx.ignP && !ctx.ign) { const r = atkBan(card, { ...ctx, ignP: false }); return r && r.creature ? { ...r, player: false } : null; } // Q&A 35022
   if (!card || !card.e || ctx.ign) return null; // ign：「攻撃できない能力を無効にする」（担当 s2）
+  // Q&A 35806・36153：「〜した後でしか、攻撃できない」「〜があれば、相手プレイヤーを攻撃できる」（奇跡の予言者ラッキー・クルト）は、「〜していなければ（なければ）攻撃できない」と同じ
+  if (/後でしか、?このクリーチャーは|このクリーチャーは、?バトルゾーンに[^。]*があれば、?相手プレイヤーを攻撃できる/.test(card.e)) card = { ...card, e: String(card.e).replace(/バトルゾーンに出した後でしか、?/g, "バトルゾーンに出していなければ、").replace(/バトルに勝った後でしか、?/g, "バトルに勝っていなければ、").replace(/このクリーチャーは、?(バトルゾーンに[^。、]*)があれば、?相手プレイヤーを攻撃できる/g, "$1がなければ、このクリーチャーは相手プレイヤーを攻撃できない") };
   const t = String(card.e).normalize("NFKC").replace(/\([^()]*\)|（[^（）]*）/g, "");
   const ls = t.split("\n").map((l) => l.replace(/^\s*[■●]\s*/, "").trim());
   // 「このターンにエレメントが破壊されていなければ、このクリーチャーは攻撃できない」（マタン＝マルピア）：わかるときだけ止める
   if (ls.some((l) => /^このターンに(?:エレメント|クリーチャー)が破壊されていなければ、このクリーチャーは攻撃できない。?$/.test(l)) && ctx.dT === false) return { player: true, creature: true };
   // 「〜なら攻撃できる」などの例外がある、条件つきのものは扱わない
-  if (ls.some((l) => /攻撃できる|攻撃してもよい|攻撃することができる/.test(l) && !/アンタップしている|タップされていない|クリーチャーを攻撃できる。?$/.test(l))) return null;
+  if (ls.some((l) => /攻撃できる|攻撃してもよい|攻撃することができる/.test(l) && !/アンタップしている|タップされていない|クリーチャー(?:だけ)?を攻撃できる。?$/.test(l))) return null;
   let player = false;
   let creature = false;
   for (const l of ls) {

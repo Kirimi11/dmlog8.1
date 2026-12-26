@@ -56,5 +56,5 @@ ok(/const s5OppAtkInfo[\s\S]{0,500}n: \(oppAtkNRef\.current && oppAtkNRef\.curre
 ok(/革命\\d\\s\*\[−\\-―ー\]相手のクリーチャーが攻撃する時、自分のシールドが\(\\d\+\)つ以下なら/.test(src) && /\(rv && st\.z\.shield\.length <= \+rv\[1\]\) \|\| hv \? \{\} :/.test(src), "vsSnapOf の lu：ビッグビッグはシールドが2つ以下の間だけ攻撃先を引きつける");
 ok(/s\.oppAtk\.blocked != null && ev\.includes\(s\.oppAtk\.blocked\)\) s\.oppAtk = \{ \.\.\.s\.oppAtk, blocked: id \}/.test(src), "stackEvo：ブロックした・攻撃されたクリーチャーが進化したら、進化したクリーチャーに付けかえる");
 ok((src.match(/fa\.steps \? \{ steps: fa\.steps \} : effectsOf/g) || []).length === 2, "firstAtkP1 の steps をそのまま使う（自分の攻撃・相手の攻撃）");
-ok(/このクリーチャーがリンクして\(\?:いる時\|いれば\)、相手のクリーチャーは[^\n]*isLinked\(st, id\)/.test(src), "vsSnapOf の lu：龍神ヘヴィはリンクしている間だけ攻撃先を引きつける");
+ok(/const hv = [^\n]*isLinked\(st, id\)/.test(src), "vsSnapOf の lu：龍神ヘヴィはリンクしている間だけ攻撃先を引きつける");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

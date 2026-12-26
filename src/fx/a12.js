@@ -87,7 +87,7 @@ export function extra_a12(s0) {
 
   // 「色災」の頂 カラーレス・レインボー（天上天下輪廻天頂）
   if (/^カードを各文明1枚ずつ、自分の墓地から選ぶ$/.test(s)) return [{ k: "pick", from: "grave", n: 5, upTo: true, may: false, to: "sel", difCiv: true, f: {}, cond: "各文明のカード（文明ごとに1枚ずつ）" }];
-  if (/^自分のシールドを好きな数選び、表向きにする$/.test(s)) return [{ k: "pick", from: "shield", n: 99, upTo: true, may: false, downOnly: true, to: "flipup", f: {}, cond: "表向きにする自分のシールド（好きな数）" }]; // 続き14：超天使 ゴルドラン・ゴルギーニ（続く a12rainbow はシールドの分も）
+  if (/^自分のシールドを好きな数選び、表向きにする$/.test(s)) return [{ k: "pick", from: "shield", n: 99, upTo: true, may: false, to: "flipup" /* Q&A 45439：もう表向きのシールドも選べる */, f: {}, cond: "表向きにする自分のシールド（好きな数）" }]; // 続き14：超天使 ゴルドラン・ゴルギーニ（続く a12rainbow はシールドの分も）
   if (/^その中からクリーチャーをすべて出し、残りを手札に加える$/.test(s)) return [{ k: "fxa", op: "a12rainbow", text: "その中からクリーチャーをすべて出し、残りを手札に加える" }];
 
   return null;

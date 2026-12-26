@@ -21,7 +21,7 @@ if (process.env.SHARD == null || process.env.SHARD === "0") {
   ok(slaysBy(["自然・光スレイヤー"], { c: ["光"] }, (c) => c.c, () => false) && !slaysBy(["自然・光スレイヤー"], { c: ["闇"] }, (c) => c.c, () => false), "文明スレイヤー");
   const w0 = [{ key: 1 }, { key: 2, decl: 1 }], w = [...fightHold(w0), { key: 3 }, { key: 4, ab: true }, { key: 5, ab: true, abw: true }, { key: 6, kind: "atkend" }], base = (e) => (e.decl ? 3 : 0), o = w.slice().sort((a, b) => fightPri(b, base(b)) - fightPri(a, base(a))).map((e) => e.key);
   ok(o.join() === "3,5,4,6,2,1", "順番：バトルの結果 → バトルの後 → 攻撃の終わり → 前から待っていた物（701.13e）", o); ok(fightFree(fightHold(w0)).every((e) => !e.pb), "バトルの処理が終わったら、元の順番に戻す");
-  const m = { bonus: 3000, win: true, immune: false, keep: false, inf: false, foeSafe: false, foeLossSafe: false, selfDie: true }; ok(j(bmOpen(bmPack(m))) === j(m) && bmPack({ bonus: 0 }) === null, "相手に送る形"); ok(!batWord("バトルゾーンに出す") && batWord("すべてのバトルに勝つ"), "バトルの字");
+  const m = { bonus: 3000, win: true, immune: false, keep: false, inf: false, foeSafe: false, foeLossSafe: false, selfDie: true, mul: 1 }; ok(j(bmOpen(bmPack(m))) === j(m) && bmPack({ bonus: 0 }) === null, "相手に送る形"); ok(!batWord("バトルゾーンに出す") && batWord("すべてのバトルに勝つ"), "バトルの字");
   ok(batBusy({ key: 9, steps: [{}], wait: [{ key: 3 }] }, [], new Set([9])) && !batBusy({ key: 9, steps: [{}], wait: [{ key: 3, ab: true }] }, [], new Set([9])), "返事は、バトルの結果の誘発が終わってから。「バトルの後」どうしは待ち合わない");
 }
 const yes = (foe) => async ({ P, st, f, T, A, B }) => {

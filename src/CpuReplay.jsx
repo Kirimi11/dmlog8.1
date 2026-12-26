@@ -4,18 +4,24 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { askBox } from "./askBox.jsx";
 import { createPortal } from "react-dom";
 import { palette, useCards, findCard, CardImage, CardZoom } from "./cards.jsx";
-import { loadReplay, openReplay, favReplay, dropReplay, cardOf, thinkText, MAX_KEEP, MAX_FAV } from "./cpuReplay.js";
+import { loadReplay, openReplay, favReplay, dropReplay, cardOf, thinkText, effOpen, MAX_KEEP, MAX_FAV } from "./cpuReplay.js";
+import { plEffects } from "./plEff.js";
+import { EffTags, EffDetail } from "./EffTags.jsx";
+import { sceneFromReplay, seenNames, deckFit, turnsPoints } from "./startScene.js";
+import { askStart, openScene } from "./sceneGo.js";
+import DeckPick, { Bottom } from "./DeckPick.jsx";
+import { labOn } from "./cpuLock.js";
 import { loadOdd, canOdd, markOdd, unmarkOdd, exportOdd } from "./cpuOdd.js";
 
-const REASON = { direct: "とどめ", deckout: "山札切れ", bothdeck: "お互いの山札が同時になくなった", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
+export const REASON = { direct: "とどめ", deckout: "山札切れ", bothdeck: "お互いの山札が同時になくなった", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
 const day = (at) => { const d = new Date(at), p = (x) => String(x).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const foe = (m) => (m.vs ? "相手" : "CPU");
 const SPEED = [1300, 400]; // 1手を見せる長さ（ふつう・早送り）
 const HOT = "#f0a020";
-const btnOf = (P, on, o) => ({ minHeight: 44, padding: "0 12px", borderRadius: 10, fontSize: 13, fontWeight: 800, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, ...o });
+export const btnOf = (P, on, o) => ({ minHeight: 44, padding: "0 12px", borderRadius: 10, fontSize: 13, fontWeight: 800, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, ...o });
 const safe = "env(safe-area-inset-";
 
-export default function CpuReplay({ list, onList, onClose }) {
+export default function CpuReplay({ list, onList, onClose, start = null /* 開いた時に見せる手 { id, i } */ }) {
   const P = palette();
   const { db } = useCards(true);
   const [on, setOn] = useState(null); // 見ている対戦 { m, R }
@@ -24,6 +30,7 @@ export default function CpuReplay({ list, onList, onClose }) {
   const [odd, setOdd] = useState([]); // 「これは変」にした手
   const [oddView, setOddView] = useState(false);
   useEffect(() => { let alive = true; loadOdd().then((l) => alive && setOdd(l)); return () => { alive = false; }; }, []);
+  useEffect(() => { const m = start && list.find((x) => x.id === start.id); if (m) open(m, start.i); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const back = () => (on ? setOn(null) : oddView ? setOddView(false) : onClose());
   const open = async (m, i = 0) => {
     setBusy(m.id);
@@ -46,7 +53,7 @@ export default function CpuReplay({ list, onList, onClose }) {
   };
   const rows = [...list].sort((a, b) => (b.fav || 0) - (a.fav || 0) || b.at - a.at);
   return createPortal(
-    <div data-replay="screen" style={{ position: "fixed", inset: 0, zIndex: 320 /* 対戦の画面（300）より上 */, fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif", background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: `calc(${safe}top, 0px) calc(${safe}right, 0px) calc(${safe}bottom, 0px) calc(${safe}left, 0px)` }}>
+    <div data-replay="screen" style={{ position: "fixed", inset: 0, zIndex: 320 /* 対戦の画面（300）より上 */, fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif", background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: `${safe}top, 0px) ${safe}right, 0px) ${safe}bottom, 0px) ${safe}left, 0px)` }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", flexShrink: 0 }}>
         <button onClick={back} style={btnOf(P)}>{on ? "一覧" : "もどる"}</button>
         <b style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: on ? 12.5 : 17, lineHeight: 1.35, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{on ? `${on.m.me || "あなた"} 対 ${on.m.cpu || foe(on.m)}` : oddView ? "これは変にした手" : "リプレイ"}</b>
@@ -66,7 +73,7 @@ export default function CpuReplay({ list, onList, onClose }) {
                 <button data-replay="row" onClick={() => open(m)} disabled={!!busy} style={{ flex: 1, minWidth: 0, textAlign: "left", padding: "10px 12px", border: "none", background: "transparent", color: P.text, fontFamily: "inherit", cursor: "pointer", opacity: busy && busy !== m.id ? 0.5 : 1 }}>
                   <span style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 12, color: P.sub }}>
                     <b style={{ fontSize: 14, whiteSpace: "nowrap", flexShrink: 0, color: m.end && m.end.win ? P.accent : P.text }}>{m.end ? (m.end.draw ? "両方負け" : m.end.win ? "勝ち" : "負け") : "途中まで"}</b>
-                    <span>{m.vs ? "人との対戦・" : "CPU対戦・"}{day(m.at)}・{(m.end && m.end.turn) || m.turn}ターン目{m.end && REASON[m.end.reason] ? `・${REASON[m.end.reason]}` : ""}</span>
+                    <span>{m.prac ? "練習・" : m.vs ? "人との対戦・" : "CPU対戦・"}{day(m.at)}・{(m.end && m.end.turn) || m.turn}ターン目{m.end && REASON[m.end.reason] ? `・${REASON[m.end.reason]}` : ""}</span>
                   </span>
                   <span style={{ display: "block", fontSize: 13, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.me || "あなた"}</span>
                   <span style={{ display: "block", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><span style={{ color: P.sub }}>対 </span>{m.cpu || foe(m)}</span>
@@ -164,11 +171,27 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
   const draft = useRef(null); // 「これは変」の書きかけ { i, note }
   goRef.current = (d) => go(i + d);
   useEffect(() => { const f = (e) => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range") return; if (e.key === "ArrowRight") goRef.current(1); else if (e.key === "ArrowLeft") goRef.current(-1); }; window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, []);
+  const [effAt, setEffAt] = useState(null); // 12-26：押した「かかっている効果」の札
+  const effs = useMemo(() => { const x = steps[i]; return plEffects(effOpen(x.a && x.a.e), effOpen(x.b && x.b.e)); }, [steps, i]);
   const turns = useMemo(() => steps.map((x, j) => (x.ts ? j : -1)).filter((j) => j >= 0), [steps]);
+  const pts = useMemo(() => turnsPoints(R), [R]); // 分かれ目
+  const [ptsOn, setPtsOn] = useState(false);
+  const [need, setNeed] = useState(null); // デッキを選ぶ { me, cpu, k, got }
+  const [from, setFrom] = useState(""); // 始められない理由
+  // この手から、CPUと対戦する（startScene.js）
+  const play = async (got = {}) => {
+    setRun(0);
+    const x = sceneFromReplay(R, m, i, got);
+    if (!x) return setFrom("ここより前に、始められる場面がありません");
+    if (x.need) return setNeed({ ...x.need, k: x.k, got });
+    const t = steps[x.k], w = x.sc.who === "me" ? "あなた" : "CPU", n = x.sc[x.sc.who].turn + (x.sc.begin ? 1 : 0);
+    const l = [`${w}の${n}ターン目${x.sc.begin ? "の始め" : ""}から始めます。`, x.k < i ? `効果や攻撃の途中なので、${i - x.k}手前の「${String(t.l || "始まり").slice(0, 40)}」のあとからです。` : "", "山札の並びは、新しく混ぜます。", x.sc.guess ? "相手の手札など、見えていなかった所は予想です。" : ""].filter(Boolean);
+    if (await askStart(`この場面からCPUと対戦しますか？\n${l.join("\n")}`)) openScene(x.sc);
+  };
   const s = steps[i], mv = new Set(s.mv), cpu = s.who === "cpu";
   const card = (n) => findCard(db, n);
   const land = size[0] > size[1], W = land ? size[0] * 0.62 : size[0];
-  const ctx = { P, foe: foe(m), names, card, mv, W, sh: !land && size[1] < 760, zoom: setZoom, pile: (side, k) => setPile({ side, k }) };
+  const ctx = { P, foe: foe(m), names, card, mv, W, sh: !land && size[1] < 760, zoom: setZoom, effs, effGo: setEffAt, pile: (side, k) => setPile({ side, k }) };
   const say = [...s.say.map((x) => ({ h: x.replace(/^CPU(?:：|の)/, ""), l: [] })), ...thinkText(s.th).filter((x) => !(x.h.startsWith("狙いを決めた") && s.say.some((y) => /狙い/.test(y))))];
   const text = (
     <div data-replay="text" style={{ flex: land ? 1 : "0 0 25%", minHeight: 0, overflowY: "auto", padding: "8px 12px", borderTop: land ? "none" : `1px solid ${P.line}`, background: P.card }}>
@@ -178,6 +201,13 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
         <span style={{ marginLeft: "auto" }}>{i + 1}／{max + 1}</span>
       </div>
       <div style={{ fontSize: 15, lineHeight: 1.55, marginTop: 4 }}>{s.l}</div>
+      {(labOn() || pts.length > 0) && (
+        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+          {labOn() && !(i === max && m.end) && <button data-replay="play" onClick={() => play()} style={btnOf(P)}>ここからCPUと対戦</button>}
+          {pts.length > 0 && <button data-replay="points" onClick={() => (setRun(0), setPtsOn(true))} style={btnOf(P)}>分かれ目（{pts.length}）</button>}
+        </div>
+      )}
+      {from && <div role="alert" style={{ fontSize: 12, color: P.accent, marginTop: 4 }}>{from}</div>}
       {say.length > 0 && (
         <div data-replay="think" style={{ marginTop: 8, paddingTop: 6, borderTop: `1px dashed ${P.line}` }}>
           <div style={{ fontSize: 11.5, color: P.sub, fontWeight: 700 }}>この手の前にCPUが考えたこと</div>
@@ -224,6 +254,29 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
   return (
     <>
       {land ? <div style={{ flex: 1, minHeight: 0, display: "flex" }}>{board}<div style={{ width: "38%", display: "flex", flexDirection: "column", minHeight: 0, borderLeft: `1px solid ${P.line}` }}>{text}{ctl}</div></div> : <>{board}{text}{ctl}</>}
+      {effAt && (
+        <div onClick={() => setEffAt(null)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "72%", overflowY: "auto", background: P.bg, borderRadius: "16px 16px 0 0", padding: `12px 14px calc(${safe}bottom, 0px) + 16px)`, boxSizing: "border-box" }}>
+            <EffDetail rows={effs} at={effAt} cardOf={card} onZoom={(x) => setZoom({ n: x.n })} onAll={() => setEffAt(true)} P={P} sbtn={(o, x) => btnOf(P, o, x)} />
+            <button onClick={() => setEffAt(null)} style={{ ...btnOf(P), marginTop: 10 }}>閉じる</button>
+          </div>
+        </div>
+      )}
+      {ptsOn && (
+        <Bottom P={P} title="勝率の見込みが大きく動いた手" onClose={() => setPtsOn(false)}>
+          <div style={{ fontSize: 12.5, color: P.sub, lineHeight: 1.6, marginBottom: 8 }}>数字は、対戦中のCPUが見込んだ「CPUが勝つ割合」です。</div>
+          {pts.map((x) => (
+            <button key={x.i} data-replay="point" onClick={() => { go(x.i); setPtsOn(false); }} style={{ display: "block", width: "100%", minHeight: 58, padding: "8px 12px", marginBottom: 8, borderRadius: 12, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
+              <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}><span style={{ fontSize: 12.5, color: P.sub }}>CPUの{x.t}ターン目</span><b style={{ marginLeft: "auto", fontSize: 16, color: x.to > x.from ? "#3f8f55" : P.accent }}>{x.from}%→{x.to}%</b></span>
+              <span style={{ display: "block", fontSize: 13.5, marginTop: 2 }}>{x.pick || steps[x.i].l}</span>
+            </button>
+          ))}
+        </Bottom>
+      )}
+      {need && (() => {
+        const w = need.me ? "me" : "cpu", seen = seenNames(R, m, w === "me" ? steps.length - 1 : need.k, w);
+        return <DeckPick key={w} P={P} db={db} title={w === "me" ? "あなたのデッキ" : "相手のデッキ"} note={w === "me" ? "このリプレイには、あなたのデッキが残っていません。使ったデッキを選んでください。" : "相手のデッキは残っていません。近いデッキを選ぶと、見えていなかった所をそこから入れます。"} fit={(c) => deckFit(c, seen)} onClose={() => setNeed(null)} onPick={(d) => { const got = { ...need.got, [w]: { id: d.id, name: d.name, cards: d.cards } }; setNeed(null); play(got); }} />;
+      })()}
       {pile && <Pile ctx={ctx} s={pile.side === "a" ? s.a : s.b} k={pile.k} side={pile.side} onClose={() => setPile(null)} />}
       {zoom && <CardZoom card={card(zoom.n)} name={zoom.n} img={zoom.art || undefined} onClose={() => setZoom(null)} />}
     </>
@@ -243,10 +296,10 @@ function Card({ ctx, s, side, id, w, bz }) {
     </button>
   );
 }
-function Half({ ctx, side, s, act, name, low }) {
+export function Half({ ctx, side, s, act, name, low }) {
   const { P, W } = ctx;
   if (!s) return <div style={{ flex: 1 }} />;
-  const n = s.z.battle.length, w = Math.max(38, Math.min(ctx.sh ? 44 : W < 420 ? 58 : 70, Math.floor((W - 24) / Math.max(4, Math.min(7, n))) - 6)), hw = 34;
+  const n = s.z.battle.length, w = Math.max(38, Math.min(ctx.bw || 99, ctx.sh ? 44 : W < 420 ? 58 : 70, Math.floor((W - 24) / Math.max(4, Math.min(7, n))) - 6)), hw = ctx.hw || 34;
   const chip = (k) => {
     const l = s.z[k], hot = l.some((id) => ctx.mv.has(`${side}:${id}`)), free = k === "mana" ? l.filter((id) => !cardOf(s, id, ctx.names).tap).length : 0;
     return (
@@ -284,14 +337,15 @@ function Half({ ctx, side, s, act, name, low }) {
       </div>
     </div>
   );
-  return <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{low ? <>{bz}{hand}{head}</> : <>{head}{hand}{bz}</>}</div>;
+  const es = side === "a" ? "me" : "opp", eff = ctx.effs.some((r) => r.side === es) && <EffTags rows={ctx.effs} side={es} mode="row" w={W - 16} still who={ctx.who} onOpen={ctx.effGo} style={{ position: "relative", flexShrink: 0, margin: "2px 8px" }} />; // 12-26：かかっている効果
+  return <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{low ? <>{eff}{bz}{hand}{head}</> : <>{head}{hand}{bz}{eff}</>}</div>;
 }
-function Pile({ ctx, s, side, k, onClose }) {
+export function Pile({ ctx, s, side, k, onClose }) {
   const { P } = ctx;
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "72%", overflowY: "auto", background: P.bg, borderRadius: "16px 16px 0 0", padding: `12px 12px calc(${safe}bottom, 0px) + 16px)`, boxSizing: "border-box" }}>
-        <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}><b style={{ flex: 1, fontSize: 15 }}>{side === "a" ? "あなた" : ctx.foe}の{PN[k]}（{s.z[k].length}）</b><button onClick={onClose} style={btnOf(P)}>閉じる</button></div>
+        <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}><b style={{ flex: 1, fontSize: 15 }}>{side === "a" ? ctx.me || "あなた" : ctx.foe}の{PN[k]}（{s.z[k].length}）</b><button onClick={onClose} style={btnOf(P)}>閉じる</button></div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{s.z[k].map((id) => <Card key={id} ctx={ctx} s={s} side={side} id={id} w={62} />)}</div>
       </div>
     </div>

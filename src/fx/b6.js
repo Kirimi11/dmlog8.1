@@ -160,6 +160,7 @@ export function extra_b6(s0, ctx) {
     return [
       { k: "fxb6", op: "restExcept", text: "表向きにした呪文以外のカードを山札に加えてシャッフルする" },
       { k: "pick", from: "look", n: +m[1], upTo: true, may: false, to: "cast", bottom: false, tap: false, f: { type: "呪文" }, onlyMoved: true, cond: "表向きにした呪文（コストを支払わずに唱える）" },
+      { k: "fxb6", op: "backTop", text: "唱えられなかった呪文を、めくった順に山札の上へ戻す" }, // Q&A 37117
     ];
   // 「AC−（ブロックされなかった時、）このクリーチャーよりパワーの小さいクリーチャーを1体、バトルゾーンから持ち主の手札に戻してもよい」（シンカイドウザン）
   if (/^このクリーチャーよりパワーの小さいクリーチャーを1体、バトルゾーンから持ち主の手札に戻してもよい。?$/.test(s))
@@ -197,6 +198,17 @@ export function fxb6Run(x, api) {
         const ns = api.selNames ? api.selNames([name]) : [name], has = (api.oppSnap.battle || []).some((b) => b && (ns.includes(b.n) || (b.gn || []).some((g) => ns.includes(g))));
         if (has) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "hand", f: { type: "クリーチャー" }, nameIn: api.selNames ? api.selNames([name]) : [name], tapf: null, cond: `《${name}》`, text: `《${name}》と同じ名前のクリーチャーをすべて、持ち主の手札に戻す` });
       } else if (!api.vs) api.flash(`相手の《${name}》も、すべて持ち主の手札に戻ります`, 3000);
+      return [];
+    }
+    case "backTop": {
+      const rest = [...s0.z.look];
+      if (!rest.length) return [];
+      const od = moved.filter((id) => rest.includes(id)), l = [...od, ...rest.filter((id) => !od.includes(id))];
+      api.change(`効果：唱えられなかった${l.length}枚を山札の上へ戻す`, (s) => {
+        s.z.look = [];
+        l.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));
+        s.z.deck = [...l, ...s.z.deck];
+      });
       return [];
     }
     case "restExcept": {

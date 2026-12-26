@@ -123,24 +123,23 @@ all("button").find((b) => /メニュー/.test(b.textContent + b.getAttribute("ar
 const tile = all('[data-menu="cpudeck"]')[0]; ok("メニュー：押すまでは名前が出ない", !!tile && !txt().includes(n1)); tile.click(); await run(0.5);
 ok("メニュー：押すと名前が出る", txt().includes("CPUのデッキ：" + n1));
 click(/^閉じる/); await run(0.5);
-const resign = async () => { all("button").find((b) => /メニュー/.test(b.textContent + b.getAttribute("aria-label"))).click(); await run(0.5); if (!click(/^投了/)) return false; return run(20, () => !!btn(/^次の対戦をはじめる/)); };
+const resign = async () => { all("button").find((b) => /メニュー/.test(b.textContent + b.getAttribute("aria-label"))).click(); await run(0.5); if (!click(/^投了/)) return false; return run(20, () => !!btn(/^CPUだけ別のランダムなデッキにする/)); };
 let endSeen = false; spy = (t) => { if (t.includes("CPUのデッキ：" + n1) && /待合画面に戻ります/.test(t)) endSeen = true; };
-const room = () => !!btn(/^次の対戦をはじめる/);
+const room = () => !!btn(/^CPUだけ別のランダムなデッキにする/);
 const fin = (await play(30, room)) || (await resign()) || (await run(20, room)); // 人のかわりは簡単な動きしかしないので、少し進めたら投了する
 await wait(); await wait(); spy = null;
 ok("終わったら、結果にデッキ名が出る", fin && endSeen && txt().includes(`対 ${n1}`) && all("input").some((x) => (x.value || x.getAttribute("value")) === "CPU：" + n1) , `${fin} ${endSeen} ${txt().slice(0, 500)}`);
 ok("リプレイに本当のデッキ名が残る", store.get("index").some((x) => x.end && x.cpu === n1), JSON.stringify(store.get("index")));
-ok("次は、またランダムが選ばれている", all('[role="radio"]').find((x) => /またランダム/.test(x.textContent)).getAttribute("aria-checked") === "true" && /お楽しみ/.test(txt()));
-// 2戦目：さっきと同じ
-click(/^さっきと同じ/); await run(0.5); ok("さっきと同じ：名前が出る", txt().includes("さっきと同じ：" + n1));
-ok("さっきと同じデッキで始まる", (await start(/^次の対戦をはじめる/)) && lsJob().tier === t1 && name() === n1);
+ok("次は「もう一戦」（同じデッキ）と、別のランダムなデッキを選べる", !!btn(/^もう一戦$/) && !!btn(/^CPUだけ別のランダムなデッキにする/) && txt().includes("さっきと同じ：" + n1));
+// 2戦目：同じデッキ
+ok("さっきと同じデッキで始まる", (await start(/^もう一戦$/)) && lsJob().tier === t1 && name() === n1);
 A.w.confirm = A.w.__dmAsk = () => true;
 ok("投了しても、結果に進む", await resign(), txt().slice(-300));
 // 3戦目：ランダムに戻る。前のデッキ以外の名前・カードは、始まるまで出ない（乱数を決めて、必ず違うデッキにする）
 leaks.clear(); looks = 0; const old = new Set([n1, "【サンプル】", ...tier.decks.find((x) => x.id === t1).cards.flatMap((x) => [x.n, ...x.n.split("／")])]);
 A.rnd = A.rnd || Math.random; const keepRnd = A.rnd; { const i = tier.decks.findIndex((x) => x.id === t1); A.rnd = () => (i < 4 ? 0.999 : 0); }
 spy = (t) => { if (inGame()) return; looks++; for (const n of secret) if (!old.has(n) && ![...old].some((o) => o.includes(n)) && t.includes(n)) leaks.add(n + "：" + t.slice(Math.max(0, t.indexOf(n) - 60), t.indexOf(n) + 60)); };
-click(/^次の対戦をはじめる/); await run(0.3);
+click(/^CPUだけ別のランダムなデッキにする/); await run(0.3);
 if (btn(/^お互いのデッキリスト/) && !inGame()) { click(/^お互いのデッキリスト/); await run(1); }
 A.rnd = keepRnd; const s3 = await run(60, inGame); spy = null;
 ok(`3戦目：またランダム（違うデッキ）・始まるまで出ない（${looks}回見た）`, s3 && lsJob().tier !== t1 && looks > 3 && !leaks.size && cpuCards().some((n) => !old.has(n)), `${s3} ${lsJob().tier} ${[...leaks].slice(0, 4).join("|")}`);

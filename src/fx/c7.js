@@ -554,7 +554,7 @@ export function fxc7Run(x, api) {
       vcharonDo(s0, api, "効果");
       return [];
     case "atkwatch": // 323：このターンの間、クリーチャーが攻撃するたびに使う（SoloPlay の attack）
-      api.change(`効果：${x.text}`, (s) => (s.atkW = [...(s.atkW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, kind: x.kind, ...(x.f ? { f: x.f } : {}), steps: x.steps || [], name: x.srcName || "効果" }]));
+      api.change(`効果：${x.text}`, (s) => (s.atkW = [...(s.atkW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, kind: x.kind, ...(x.f ? { f: x.f } : {}), steps: x.steps || [], name: x.srcName || "効果", src: x.src != null ? x.src : null }]));
       return [];
     case "deswatch": // 322：このターンの間、相手のクリーチャーが破壊されるたびに手順を使う（SoloPlay の oppLossFx）
       api.change(`効果：${x.text}`, (s) => (s.desW = [...(s.desW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, steps: x.steps || [], name: x.srcName || "効果" }]));
@@ -954,6 +954,7 @@ export function fxc7Recv(m, api) {
       const g = s0.z.grave.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);
       if (g == null) return fl(`墓地に《${m.nm}》がありませんでした`);
       api.change(`${by}の効果：唱えなかった《${m.nm}》を墓地から手札に加える`, (s) => api.place(s, g, "hand"));
+      if (api.shHand) api.shHand([g]); // Q&A 34401：シールドから手札に加えるので「S・トリガー」を使える
       return [];
     }
     case "manaput": { // 全カード点検 fa：相手がマナゾーンから唱えた自分のツインパクトを、エレメント側で出す（ミノガミ＆オウ禍武斗）
