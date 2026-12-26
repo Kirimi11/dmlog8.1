@@ -14,7 +14,7 @@ import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
 import { pre_handes2, normH2Mad } from "./fx/handes2.js"; // 担当 handes2
 import { jagaistBody, jagaistWhat, jagaistExact, jagaistMekRest, jagaistBoja } from "./fx/jagaist.js"; // 担当 jagaist
-import { abyssRushMark } from "./fx/bswap.js"; // 担当 abyssbattle
+import { insteadN, abyssRushMark } from "./fx/bswap.js"; // 担当 abyssbattle
 import { fixAM } from "./fx/askmemo.js"; // 担当 askmemo：条件を聞く・覚えておくだけの置きかえ
 import { pre_viva } from "./fx/viva.js";
 import { pre_zeron } from "./fx/zeron.js"; // 担当 leftover-b
@@ -4411,6 +4411,7 @@ const optTx = (r) => {
   ((r && r.steps) || []).forEach((y) => y && y.k === "modes" && (y.options || []).forEach((o) => { if (/【ANYGRAVE2】/.test(o.text || "")) o.text = "いずれかの墓地からカードを2枚選び、持ち主の山札の下に好きな順序で置く。"; }));
   return r;
 };
+const insN = (r) => (r && Array.isArray(r.steps) ? { ...r, steps: insteadN(r.steps), ...(Array.isArray(r.abil) ? { abil: r.abil.map((a) => (a && a.steps ? { ...a, steps: insteadN(a.steps) } : a)) } : {}) } : r); // よくある質問 36160
 export function effectsOf(card, mode) {
   if (!card) return null;
   trigC();
@@ -4420,9 +4421,9 @@ export function effectsOf(card, mode) {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     // Q&A 45117：「それが超化獣であれば、〜。その後、〜」：超化獣でなければ「その後」もしない（ハイパー・キャストオフ）
     const hy = (r) => { const i = ((r && r.steps) || []).findIndex((y) => y.k === "hyperon" && y.ig != null); return i < 0 ? r : { ...r, steps: r.steps.map((y, j) => (j > i && y.ig == null && y.fighter ? { ...y, ig: r.steps[i].ig } : y)) }; };
-    return face && face.e ? hy(optTx(parseFace(face.e, "spell"))) : null;
+    return face && face.e ? insN(hy(optTx(parseFace(face.e, "spell")))) : null;
   }
-  const r = card.e ? shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature"))) : null; // 全カード点検 fa：ランダムに選ぶ
+  const r = card.e ? insN(shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature")))) : null; // 全カード点検 fa：ランダムに選ぶ
   return r && /(?:^|\n)\s*(?:地獄)?返霊\s*\d/.test(String(card.e).normalize("NFKC")) ? gateHR(r) : r;
 }
 // 返霊：墓地のカードを山札に戻さなければ、HR能力は1文目だけでなく全部使わない（Q&A 36043：終末の覇王アザファウスト。前は戻さなくても自分のシールドをブレイクしていた）
@@ -5392,7 +5393,7 @@ export function trigZone(card, kind) {
   if (r.steps.some((x) => x.k === "if" && x.c && x.c.b7 && x.c.b7.zone === "hand" && x.c.b7.k === "entName")) return "hand"; // 続き12：ジョリー・ザ・ジョルネード // 続き12：手札または墓地から出る（幽幻人形キヨ＆ヨン＆シー）
   if ((kind === "end" || kind === "oppend") && /リベンジ・チャンス\s*[:：−\-―]\s*各ターンの終わりに/.test(card.e || "") && r.steps.some((x) => x.k === "self" && x.to === "battle" && x.sum)) return "hand"; // 続き12：リベンジ・チャンスは手札で働く（地雷冥土The World Is Mine）
   if ((kind === "end" || kind === "oppend") && /呪文/.test((card && card.t) || "") && r.steps.some((x) => x.k === "self" && x.to === "cast")) return "hand"; // Q&A 46852・46517：「相手のターンの終わりに、〜この呪文をコストを支払わずに唱えてもよい」は手札で働く（真気楼と誠偽感の決断・ジョルネード・グランドラインなど。前は一度も聞かれなかった）
-  const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が(?:表向きで)?自分の(墓地|マナゾーン|超次元ゾーン|手札|シールドゾーン)にあ/);
+  const m = r.text.match(/^この(?:クリーチャー|カード|タマシード|呪文)が(?:表向きで)?自分の(墓地|マナゾーン|超次元ゾーン|手札|シールドゾーン)にあ/);
   return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand", シールドゾーン: "shield" }[m[1]] : outZoneGC(r.text) || "battle"; // 全カード点検 gc：「このクリーチャーを自分の墓地（手札・マナゾーン）から〜」はそのゾーンで働く
 }
 
