@@ -16,6 +16,8 @@ if (process.env.SHARD == null || process.env.SHARD === "0") {
   ];
   T.forEach(([n, a, b, w]) => ok(two(fightCalc(a, b)) === w, n, two(fightCalc(a, b))));
   ok(j(fightCalc(S(5, {}), S(0, {}), { zero: true }).a) === j({ win: false, lost: false, dies: false, sl: false, end: false }), "パワー0以下は、バトルの前に破壊");
+  { const r = fightCalc(S(1, {}), S(-3, {}, true), { zero: true }); ok(r.a.sl && r.b.dies, "35818：パワー0で先に破壊されても、スレイヤーはバトルの後に働く"); }
+  { const r = fightCalc(S(1, {}), S(-1, { immune: true }), { zero: true }); ok(!r.b.dies && r.b.lost && r.a.win, "40644：バトル中破壊されないなら、パワー0以下でも残る"); }
   ok(slaysBy(["自然・光スレイヤー"], { c: ["光"] }, (c) => c.c, () => false) && !slaysBy(["自然・光スレイヤー"], { c: ["闇"] }, (c) => c.c, () => false), "文明スレイヤー");
   const w0 = [{ key: 1 }, { key: 2, decl: 1 }], w = [...fightHold(w0), { key: 3 }, { key: 4, ab: true }, { key: 5, ab: true, abw: true }, { key: 6, kind: "atkend" }], base = (e) => (e.decl ? 3 : 0), o = w.slice().sort((a, b) => fightPri(b, base(b)) - fightPri(a, base(a))).map((e) => e.key);
   ok(o.join() === "3,5,4,6,2,1", "順番：バトルの結果 → バトルの後 → 攻撃の終わり → 前から待っていた物（701.13e）", o); ok(fightFree(fightHold(w0)).every((e) => !e.pb), "バトルの処理が終わったら、元の順番に戻す");
