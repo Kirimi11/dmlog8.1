@@ -1423,15 +1423,15 @@ export function matchFilter(f, c, zone) {
   if (f.costNot != null && kIn(f, f.costNot, f.costNot)) return false; // 続き9：そのコストではない（麒麟のコード シューゲイザー）
   if (f.rar && c.x !== f.rar) return false; // 全カード点検 gb：スーパーレア（スパイク・スピーゲル）
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
-  if (f.name && !faces.some((x) => (x.n || "").includes(f.name) || nameHas(x.n, f.name) /* 全カード点検 hb：タイピング＝タップ。Q&A 48124：ルビも見る */)) return false;
+  if (f.name && !faces.some((x) => (x.n || "").includes(f.name) || nameHas(x.n, f.name) /* 全カード点検 hb：タイピング＝タップ。Q&A 48124：ルビも見る */) && !(c._ln || []).some((n) => n.includes(f.name))) return false; // _ln：リンクしているゴッドの名前
   if (f.nameSide && !faces.some((x) => (x.n || "") === f.nameSide || String(x.n || "").split("／").includes(f.nameSide)) && !String(c._full || "").split("／").includes(f.nameSide)) return false; // Q&A 40965：言った名前（ツインパクトはどちらかの側）
-  if (f.nameSame) { const w = String(f.nameSame).split("／"); if (![...faces.map((x) => x.n), c._full].some((n) => String(n || "").split("／").some((y) => w.includes(y)))) return false; } // Q&A 46513：「同じ名前」は、名前がすべて同じものだけ
-  if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
+  if (f.nameSame) { const w = String(f.nameSame).split("／"); if (![...faces.map((x) => x.n), c._full, ...(c._ln || [])].some((n) => String(n || "").split("／").some((y) => w.includes(y)))) return false; } // Q&A 46513：「同じ名前」は、名前がすべて同じものだけ
+  if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq && !(c._ln || []).includes(f.nameEq)) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
   if (f.wordsAll && !f.wordsAll.every((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w))))) return false; // 303：「ハンターとエイリアンを種族に持つ」
   if (f.faEvoFrom && !evoFromFa(c, f.faEvoFrom)) return false; // 全カード点検 fa
   if (f.faUlt && !isUltFa(c)) return false; // 全カード点検 fa：究極進化クリーチャー
   if (f.rarity && String(c.x || "") !== f.rarity) return false; // 続き8：「VIC(ビクトリー)を持つ」（レアリティ。鬼姫ローリエ）
-  if (f.nameAny && !f.nameAny.some((w) => faces.some((x) => (x.n || "").includes(w)) || String(c._full || c.n || "").includes(w))) return false; // 296：名前に《A》または《B》とある
+  if (f.nameAny && !f.nameAny.some((w) => faces.some((x) => (x.n || "").includes(w)) || String(c._full || c.n || "").includes(w) || (c._ln || []).some((n) => n.includes(w)))) return false; // 296：名前に《A》または《B》とある
   if (f.notName && (faces.some((x) => (x.n || "") === f.notName) || c._full === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.notNameHas && (faces.some((x) => (x.n || "").includes(f.notNameHas)) || String(c._full || "").includes(f.notNameHas))) return false; // 335：名前に《X》とあるカード以外
@@ -6179,6 +6179,7 @@ export function restrictRules(text) {
   return out;
 }
 export function restrictHits(rule, card, kind, from, used) {
+  if (card && card._ln && rule && (rule.nameEq || rule.name)) return card._ln.some((n) => restrictHits(rule, { ...card, n, _ln: null }, kind, from, used)); // 39751：リンクしているゴッドは、どの名前でもある
   // kind: "spell" | "creature"（呪文を唱える／クリーチャーを出す）| "attack" | "block" | "put"（担当 常在2：ゾーン from からバトルゾーンに出す）
   if (!rule || !card) return false;
   if (rule.act === "put" || kind === "put") {

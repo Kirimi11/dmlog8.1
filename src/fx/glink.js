@@ -29,9 +29,12 @@ export function linkGrp(s, id) {
 // リンクしているゴッドは1体のクリーチャーとして扱う：コストは全部の合計（公式Q&A 40114・40115）。1枚ずつの「カード」を選ぶ時は、それぞれのコスト
 const kNum = (c) => parseInt(String((c && c.k) || "").replace(/[^\d]/g, ""), 10) || 0;
 export const linkCost = (s, id) => [...linkGrp(s, id)].reduce((a, g) => a + kNum(s.cards[g].c), 0);
-const creF = (f) => !!f && (/クリーチャー/.test(f.type || "") || !!f.anyF);
-export const linkC = (s, id, f, c, all) => (c && (all || creF(f)) && inBattle(s, id) && linkGrp(s, id).size > 1 ? { ...c, k: String(linkCost(s, id)) } : c);
-export const glSnapC = (o, c, f) => (c && o && o.gk != null && creF(f) ? { ...c, k: String(o.gk) } : c); // 相手の画面の写しから
+// cond：選ぶ物の言い方。「クリーチャー」「エレメント」を選ぶ時は1体として（コストは合計・特性は全部：42978・40117）、「カード」を選ぶ時は1枚ずつ（40033）
+const creF = (f, cond) => !!f && (/クリーチャー/.test(f.type || "") || !!f.anyF || /エレメント/.test(cond || ""));
+// リンクしているゴッドの特性をまとめる：種族・文明・名前（_ln）は全部、コストは合計
+const glMerge = (c, l, k) => ({ ...c, k: String(k), r: [...new Set([c, ...l].flatMap((x) => (x && x.r) || []))], c: [...new Set([c, ...l].flatMap((x) => (x && x.c) || []))].filter((v, _, a) => v !== "無色" || a.length === 1), _ln: [c, ...l].map((x) => x && x.n).filter(Boolean) });
+export const linkC = (s, id, f, c, all, cond) => (c && (all || creF(f, cond)) && inBattle(s, id) && linkGrp(s, id).size > 1 ? glMerge(c, [...linkGrp(s, id)].filter((g) => g !== id).map((g) => s.cards[g].c), linkCost(s, id)) : c);
+export const glSnapC = (o, c, f, cond, cardOf) => (c && o && o.gk != null && creF(f, cond) ? glMerge(c, (o.gn || []).map((n) => cardOf && cardOf(n)).filter(Boolean), o.gk) : c); // 相手の画面の写しから（gn＝リンクしているほかのカードの名前）
 
 export const isLinked = (s, id) => linkGrp(s, id).size > 1;
 
@@ -40,6 +43,7 @@ const glLine = (c) => txt(c).split("\n").map((x) => x.trim()).find((x) => /^(?:�
 export function linkMax(s, ids) {
   const ls = [...ids].map((g) => glLine(s.cards[g]));
   if (ls.some((l) => /上側|下側/.test(l))) return 4; // 神王（タイタス・オセロー・リア・マクベス）
+  if (ls.every((l) => /^G・リンク《[^》]+》の右横または《[^》]+》の左横/.test(l))) return 5; // 五元神（フレイム・アゴン、ダーク・インドラ など。となりどうしだけつながる：42632）
   if (ls.some((l) => /^(?:中央G・リンク|トライ・G・リンク)/.test(l) || /その間/.test(l))) return 3;
   return 2;
 }
@@ -72,20 +76,18 @@ export function glinkCands(s, id, gl, hasKw, ig) {
     return mid == null || mid === g;
   });
 }
-// 43482：まだバトルゾーンにいないゴッド ids のうち、出せば（ほかの候補をはさんでもよい）いまいるゴッドとリンクできるもの
-export function glinkEnter(s, ids, glOf, hasKw, ig) {
-  const ok = [];
-  let sim = s;
-  for (let more = true; more; ) {
-    more = false;
-    for (const id of ids) {
-      if (ok.includes(id) || !s.cards[id] || !s.cards[id].c) continue;
-      const t = { ...sim, cards: { ...sim.cards, [id]: { ...sim.cards[id], up: true, link: null } }, z: { ...sim.z, battle: [...sim.z.battle, id] } };
-      if (!glinkCands(t, id, glOf(s.cards[id].c), hasKw, ig).length) continue;
-      ok.push(id), (sim = t), (more = true);
-    }
-  }
-  return ok;
+// 43482：まだバトルゾーンにいないゴッド ids のうち、出せばいまいるゴッド（to があれば、そのゴッドのまとまり）と直接リンクできるもの
+// 中央G・リンクのゴッドがいる（または出る）なら、リンクを外してからつなげる（43480・43479・43475・43474）。間に別のゴッドをはさんではつなげない（42632）
+export function glinkEnter(s, ids, glOf, hasKw, ig, to) {
+  const near = to && to.length ? new Set(to.flatMap((g) => [...linkGrp(s, g)])) : null;
+  return ids.filter((id) => {
+    const c = s.cards[id];
+    if (!c || !c.c) return false;
+    const free = isCentral(c) || s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && isCentral(s.cards[b]) && !(ig && ig(s.cards[b]) && linkGrp(s, b).size < 2));
+    const cards = { ...s.cards, [id]: { ...c, up: true, link: null } };
+    if (free) s.z.battle.forEach((b) => cards[b] && cards[b].link != null && (cards[b] = { ...cards[b], link: null }));
+    return glinkCands({ ...s, cards, z: { ...s.z, battle: [...s.z.battle.filter((b) => b !== id), id] } }, id, glOf(c.c), hasKw, ig).some((g) => !near || near.has(g));
+  });
 }
 // 1回の出る時に2体以上にリンクできるか（トライ・G・リンク「またはその間」だけ）
 // 12-26：中央G・リンクも、左と右の両方にリンクして出せる（Q&A 43747・43753）
