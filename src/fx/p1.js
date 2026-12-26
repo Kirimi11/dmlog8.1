@@ -322,8 +322,8 @@ export function teamStaticP1(src, tgt, ctx = {}) {
   const races = (c) => [c, ...((c && c.b) || [])].flatMap((f) => (f && f.r) || []);
   for (const l of NL(src && src.e).split(/\n|。/)) {
     let m;
-    if ((m = l.match(/^自分の(.+?)のパワーを\+(\d+)する$/)) && !/クリーチャーすべて|他の|名前に/.test(m[1]) && ctx.fits && ctx.fits(m[1])) out.power += +m[2];
-    else if ((m = l.match(/^名前に《(.+?)》とある自分の他のクリーチャーすべてのパワーを[+＋](\d+)する$/)) && !ctx.self && String((tgt && tgt.n) || "").includes(m[1])) out.power += +m[2];
+    // 12-26 combo：ここにあった「自分の〜のパワーを+N する」は消した。buffsOf が見ていて2重に足されるうえ、「自分のターン中、このクリーチャーのパワーを+N」がほかのクリーチャーにも足されていた
+    if ((m = l.match(/^名前に《(.+?)》とある自分の他のクリーチャーすべてのパワーを[+＋](\d+)する$/)) && !ctx.self && String((tgt && tgt.n) || "").includes(m[1])) out.power += +m[2];
     else if ((m = l.match(/^自分のコスト(\d+)以下のクリーチャーすべてに「ブロッカー」を与え/)) && k <= +m[1]) out.kws.push("ブロッカー");
     else if (/^このクリーチャーと同じ種族を持つ自分のクリーチャーは「スレイヤー」を得る$/.test(l) && races(tgt).some((r) => races(src).includes(r))) out.kws.push("スレイヤー");
     else if ((m = l.match(/^バトルゾーンにある自分の、?タップされているクリーチャーのパワーは、攻撃していない時、[+＋](\d+)される$/)) && ctx.tapped && !ctx.attacking) out.power += +m[1];
