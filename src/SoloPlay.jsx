@@ -6357,12 +6357,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out.map((x) => ({ ...x, wn: s.cards[x.w].n, e: { may: true, text: "", cost: x.orMana ? "手札に戻すかマナゾーンに置く" : x.dest.to === "under" ? `《${s.cards[x.w].n}》の下に置く` : `${ZN[x.dest.to] || x.dest.to}${x.dest.bottom ? "の下" : ""}に置く` }, key: `rp:${x.w}`, steps: [], price: 0 }));
   };
   // 相手の答えを待ってから動かす（いっしょに離れる物は、1枚ずつ選んで、まとめて動かす）
-  const rpLeave = (L, yes = []) => {
+  const rpLeave = (L, yes = [], part = {}) => {
+    // 43453・43452：下にカードがあれば、一番上のカードと下のカードから、置く物を1枚ずつ選べる（残りは元の行き先へ）
+    const px = yes.find((x) => !part[x.id] && live.current.z.battle.includes(x.id) && (live.current.cards[x.id].under || []).length && (x.dest || {}).to === "mana" && (x.to === "grave" || x.to === "hand"));
+    if (px) {
+      const cs = [px.id, ...live.current.cards[px.id].under], nmC = (c) => `《${live.current.cards[c].n}》${c === px.id ? "（一番上）" : "（下のカード）"}`, tz = ZN[px.to] || px.to;
+      const ask = (sel) => {
+        const left = cs.filter((c) => !sel.includes(c)), all = !sel.length;
+        if (!left.length) return rpLeave(L, yes, { ...part, [px.id]: sel });
+        rpAsk({ by: px.by, names: [...(all ? ["すべてのカード"] : []), ...left.map(nmC)], x: { t: all ? `《${live.current.cards[px.id].n}》は重なっています。マナゾーンに置くカードを選んでください（残りは${tz}へ）` : `マナゾーン：${sel.map(nmC).join("")}。ほかにもマナゾーンに置きますか？（残りは${tz}へ）`, b: "マナゾーンに置く", raw: all ? 1 : 2 } }, (pick) => {
+          if (all && pick <= 0) return rpLeave(L, yes, { ...part, [px.id]: cs });
+          const c = left[all ? pick - 1 : pick];
+          return c == null ? rpLeave(L, yes, { ...part, [px.id]: sel }) : ask([...sel, c]);
+        });
+      };
+      return ask([]);
+    }
     const rest = L.filter((x) => !yes.includes(x) && live.current.z.battle.includes(x.id));
-    const go = () => { const G = L.filter((x) => live.current.z.battle.includes(x.id)); if (G.length) change(yes.length ? `相手の《${L[0].by}》の効果：${yes.map((x) => `《${live.current.cards[x.id].n}》`).join("")}` : `相手は《${L[0].by}》の効果を使わない`, (s) => G.forEach((x) => place(s, x.id, x.to, { ...x.o, rpUse: { ...(x.o.rpUse || {}), no: 1, oq: yes.includes(x) ? "y" : "n" } }))); };
+    const go = () => { const G = L.filter((x) => live.current.z.battle.includes(x.id)); if (G.length) change(yes.length ? `相手の《${L[0].by}》の効果：${yes.map((x) => `《${live.current.cards[x.id].n}》`).join("")}` : `相手は《${L[0].by}》の効果を使わない`, (s) => G.forEach((x) => {
+      const pt = part[x.id], un = s.cards[x.id].under || [];
+      let y = yes.includes(x);
+      if (y && pt && pt.length < un.length + 1) { // 一部だけマナゾーンへ：一番上のカードと行き先がちがう下のカードを、先に外して動かす
+        const top = pt.includes(x.id), mv = un.filter((u) => pt.includes(u) !== top);
+        s.cards[x.id] = { ...s.cards[x.id], under: un.filter((u) => !mv.includes(u)) };
+        mv.forEach((u) => { s.cards[u] = { ...s.cards[u], up: true, tap: false }; s.z[top ? x.to : "mana"].push(u); });
+        y = top;
+      }
+      place(s, x.id, x.to, { ...x.o, rpUse: { ...(x.o.rpUse || {}), no: 1, oq: y ? "y" : "n" } });
+    })); };
     if (!rest.length) return go();
     const nm = rest.map((x) => live.current.cards[x.id].n), d = rest[0].dest, z = `${ZN[d.to] || d.to}${d.bottom ? "の下" : ""}`;
-    rpAsk({ by: rest[0].by, names: nm, x: { t: `相手の${nm.map((n) => `《${n}》`).join("")}が離れます（${ZN[rest[0].to] || rest[0].to}へ）。《${rest[0].by}》の効果で、かわりに持ち主の${z}に置きますか？`, b: `${z}に置く`, ...(rest[0].to === "deck" ? { no: 1 } : {}) } }, (pick) => (rest[pick] ? rpLeave(L, [...yes, rest[pick]]) : go()));
+    rpAsk({ by: rest[0].by, names: nm, x: { t: `相手の${nm.map((n) => `《${n}》`).join("")}が離れます（${ZN[rest[0].to] || rest[0].to}へ）。《${rest[0].by}》の効果で、かわりに持ち主の${z}に置きますか？`, b: `${z}に置く`, ...(rest[0].to === "deck" ? { no: 1 } : {}) } }, (pick) => (rest[pick] ? rpLeave(L, [...yes, rest[pick]], part) : go()));
   };
   // 出るクリーチャーを数えない、いまのマナゾーンの枚数。マナ進化などで下に重ねるマナのカードも、出る時にはもうマナゾーンにない（公式Q&A 49082・40595）
   const manaNow = (s, id, from) => s.z.mana.length - (from === "mana" ? 1 : 0) - (s.evoMn && s.evoMn.id === id ? s.evoMn.n : 0);
@@ -30372,12 +30397,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
               {nioQ.names.map((n, i) => (
                 <button key={i} onClick={() => nioAnswer(nioQ, i)} style={sbtn(true, { minHeight: 44 })}>
-                  {nioQ.names.length > 1 ? `《${n}》を${(nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}` : (nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}
+                  {nioQ.x && nioQ.x.raw ? n : nioQ.names.length > 1 ? `《${n}》を${(nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}` : (nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}
                 </button>
               ))}
-              <button onClick={() => nioAnswer(nioQ, -1)} style={sbtn(false, { minHeight: 44 })}>
-                使わない
-              </button>
+              {(nioQ.x || {}).raw !== 1 && <button onClick={() => nioAnswer(nioQ, -1)} style={sbtn(false, { minHeight: 44 })}>
+                {(nioQ.x || {}).raw ? "これで決める" : "使わない"}
+              </button>}
             </div>
           </div>
         </div>
