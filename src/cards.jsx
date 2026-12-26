@@ -1742,8 +1742,8 @@ export function DeckImageButton({ list, title, style }) {
   );
 }
 
-export function DeckListView({ list, label, title }) {
-  const [open, setOpen] = useState(false);
+export function DeckListView({ list, label, title, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
   const { db } = useCards(open);
   const [copied, setCopied] = useState(false);
   const [mode, setMode] = useState("grid");

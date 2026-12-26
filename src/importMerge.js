@@ -6,6 +6,7 @@
 import { mergeAsk } from "./cpuAskLimit.js";
 import { mergeLater } from "./cpuLater.js";
 import { mergeLoops } from "./loopFind.js"; // 担当 loop2：保存したループ
+import { mergeBuildTeach } from "./build/buildTeach.js"; // CPUと構築する：組み方の教え
 import { mergeBuildLearn } from "./build/buildLearn.js"; // CPUと構築する：直しの記録
 
 const time = (x, ...ks) => {
@@ -445,6 +446,8 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
     }
     case "dmlog_build_learn": // CPUと構築する：直しの記録（セッションは両方、点の調整は大きいほう）
       return J(mergeBuildLearn(jp(cur, null), jp(inc, null)));
+    case "dmlog_build_teach": // CPUと構築する：組み方の教え（両方を残す。消した物は戻さない）
+      return J(mergeBuildTeach(jp(cur, null), jp(inc, null)));
     case "dmlog_build_owned": {
       // 持っているカード：多いほう
       const a = jp(cur, {});

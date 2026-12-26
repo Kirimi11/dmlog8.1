@@ -23,7 +23,7 @@ const SHARED_FIELDS = {
   card_keyword_defs: "cardKeywordDefs",
 };
 // 端末に置いているほかのデータ（BattleRecord.jsx の LOCAL_EXTRA_KEYS と同じ。足したらここにも）
-export const EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_build_learn", "dmlog_build_owned", "dmlog_cpu_first"];
+export const EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_build_learn", "dmlog_build_teach", "dmlog_build_owned", "dmlog_cpu_first"];
 const OTHER = ["boards_meta"];
 const BOARD_RE = new RegExp(`^(${[...Object.keys(BOARD_FIELDS), "carried_suggestions"].join("|")})(?:_(.+))?$`);
 

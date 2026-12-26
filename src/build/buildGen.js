@@ -294,19 +294,21 @@ export function buildPool(ax, ctx, env) {
     const pop = (ctx.pop.get(x.n) || 0) / popMax;
     let meta = 0;
     let metaWhy = "";
+    const metaBy = {}; // デッキごとの刺さり（組み方の教え「〜に刺さる」が使う）
     const c = ctx.find(x.n);
     if (c && envRows.length && classifyMeta(c).length) {
       envRows.forEach((e) => {
         const h = metaHits([{ n: x.n, q: 1, c }], e.rows).cards[x.n];
         if (h && h.hit) {
           meta += h.hit * e.w;
+          metaBy[e.name] = h.hit;
           if (!metaWhy || h.hit > 0.5) metaWhy = `${e.name}に刺さる（${h.why || ""}）`;
         }
       });
     }
     const land = landTurn(x.i, axisInfos, boost);
     const novel = co === 0 && !(ctx.freq.get(x.n) > 0) && syn >= 1.2;
-    out.push({ ...x, syn, cooc, pop, meta, land: land.t, landHow: land.how, novel, why0: why0 || metaWhy, metaWhy });
+    out.push({ ...x, syn, cooc, pop, meta, metaBy, land: land.t, landHow: land.how, novel, why0: why0 || metaWhy, metaWhy });
   });
   return out;
 }
