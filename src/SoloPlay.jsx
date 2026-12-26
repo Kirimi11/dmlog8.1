@@ -1121,7 +1121,7 @@ const sIg = (x) => {
 let IGN_PRE = null;
 let IGN_LEFT = new Set(); // いま離れた、能力を無視されていたクリーチャー（少しの間だけ）：「自分のカードが破壊された時」「このクリーチャーが選ばれた時」なども誘発しない
 const ignLeft = (id) => { const h = IGN_LEFT; if (!h.size) setTimeout(() => { if (IGN_LEFT === h) IGN_LEFT = new Set(); }, 5); h.add(id); };
-const IGN_TK = new Set(["oppenter", "entero", "leaveo", "destroyo", "s1", "s5", "oppfx", "oppuse", "manain", "bwin", "atkend", "attack", "block", "oppdestroy"]);
+const IGN_TK = new Set(["oppenter", "entero", "leaveo", "destroyo", "s1", "s5", "oppfx", "oppuse", "manain", "bwin", "atkend", "attack", "block", "oppdestroy", "castme", "untapw", "tapdraw", "draw", "shieldleave", "shieldput" /* 12-26 combo */]);
 const ignHold = () => {
   const set = ignNames(), rules = IGN_CACHE.rules;
   if (!set.size && !rules.length) return;
@@ -6395,6 +6395,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const viaSt = o.strig != null ? !!o.strig : viaRef.current[id] === "S・トリガー";
       const cip = cipStart(faceOf(s.cards[id].c, "creature").e, { p: viaSt && (vs ? vsTurn === "opp" : true) && (s.brokenMe || 0) >= 2, s: (viaSt && (sstDeclRef.current[id] ?? s.z.shield.filter((y) => y !== id).length === 0)) || sstAsRef.current[id] === s.turn, od: odPaidRef.current[id] || [] });
       const mayN = {}; // 12-25：「各ターンに一度、〜かわりに〜させてもよい」（《ア：ニーオ：マクア》）：同じ名前のN体目（1体につき1回）
+      if (!myTurn) casters.sort((p, q) => (p.mine ? 1 : 0) - (q.mine ? 1 : 0)); // 12-26 combo：置き換えが重なる時は、ターンのプレイヤーの物が先（609.8）
       for (const w of casters) {
         const mayK = `${w.n}#${(mayN[w.n] = (mayN[w.n] || 0) + 1)}`;
         const hit = entryMetas(w.c).find((m) => {

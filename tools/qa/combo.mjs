@@ -44,6 +44,10 @@ function ignScene(j, sx) {
   const m = 9, sh = Array(5).fill(BO), dk = Array(20).fill(BO);
   if (j.s === 1) return { A: { battle: [...G, BO, BO], hand: [DS, DO], grave: [DO], mana: Array(m).fill(BO), shield: sh, deck: dk }, B: { battle: [{ ...X, tap: 1 }, BO], mana: Array(7).fill(BO), hand: [BO, BO], grave: [BO], shield: sh, deck: dk }, go: ["put " + DO, "use " + DS, "use " + DO, "atk " + BO], max: 260, dcl: false };
   if (j.s === 2) return { A: { battle: [...G, BO], mana: Array(m).fill(BO), shield: sh, deck: dk, hand: 1 }, B: { battle: [X, BO], mana: Array(7).fill(BO), hand: [BO, BO], grave: [BO], shield: sh, deck: dk }, go: ["kill " + xn], max: 260, dcl: false };
+  // 4・5：X のそばで、引く・捨てる・マナに置く・シールドを動かす・墓地から戻す・ほかのクリーチャーの攻撃と破壊（4＝自分の X、5＝相手の X）。6・7：ターンの終わりと、次のターンのはじめ
+  const mv = (from, to, o = {}) => (x) => x.fx(x.A, [{ k: "pick", from, n: 1, may: false, to, f: {}, cond: "カード", ...o }]);
+  if (j.s === 4 || j.s === 5) return { A: { battle: [...G, ...(j.s === 4 ? [X] : []), BO, BO], hand: [DS, BO, BO], mana: Array(m).fill(BO), grave: [BO, BO], shield: sh, deck: dk }, B: { battle: [...(j.s === 5 ? [X] : []), BO, { n: BO, tap: 1 }], mana: Array(7).fill(BO), hand: [BO, BO], grave: [BO], shield: sh, deck: dk }, go: [(x) => x.fx(x.A, [{ k: "draw", n: 1 }]), mv("hand", "grave"), mv("hand", "mana"), mv("mana", "hand"), mv("shield", "hand"), mv("grave", "hand"), mv("hand", "shield"), "use " + DS, "atk " + BO, "kill " + BO], max: 420, dcl: false };
+  if (j.s === 6 || j.s === 7) return { A: { battle: [...G, ...(j.s === 6 ? [X] : []), BO], hand: [BO], mana: Array(m).fill(BO), grave: [BO], shield: sh, deck: dk }, B: { battle: [...(j.s === 7 ? [X] : []), BO], mana: Array(7).fill(BO), hand: [BO, BO], grave: [BO], shield: sh, deck: dk }, go: ["end", "wait 3", (x) => x.B.S().vsTurn !== "me" && x.B.S().nextTurn(), "wait 3"], max: 420, dcl: false };
   return { A: { battle: [...G, X, BO], hand: [DO, BO], mana: Array(m).fill(BO), grave: [BO], shield: sh, deck: dk }, B: { battle: [{ n: BO, tap: 1 }], mana: Array(7).fill(BO), hand: [BO, BO], shield: sh, deck: dk }, go: ["use " + DO, "atk " + xn, "tomana " + xn], max: 260, dcl: false };
 }
 const FILL = "予言者クルト";
@@ -131,7 +135,7 @@ async function run(sc, seed, pol, v) {
   if (res.stuck) { const w = res.log && res.log.length > (sc.max || 1e9) ? "長い" : "止まり"; bad.push(w + " " + res.stuck); TT.ok = false; }
   for (const e of res.errs || []) bad.push("例外 " + String(e).slice(0, 260)); if ((res.errs || []).length) TT.ok = false;
   const man = [...new Set([...fl, ...(res.a ? [...res.a.L, ...res.b.L] : [])].filter((t) => /手で処理|手動で処理|自動で処理できません|見つからない/.test(t)))]; for (const m of man) bad.push("手で処理 " + m.slice(0, 160));
-  if (sc.go.some((g) => /end/.test(g)) || C.over || (res.log && res.log.length > (sc.max || 1e9))) TT.ok = false;
+  if (sc.go.some((g) => typeof g === "string" && /end/.test(g)) || C.over || (res.log && res.log.length > (sc.max || 1e9))) TT.ok = false;
   return { bad: [...new Set(bad)], L, st, log: res.log, r: res };
 }
 // いつも「する」方を選ぶ人（pair の --yes）。答えない人には null
