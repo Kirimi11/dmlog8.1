@@ -10,7 +10,7 @@ export default [
   { q: 49539, t: "零災：3回のうち、1回ずつ解決する", A: { hand: ["切札縫合 零災"], deck: [F, J, CB, F, J, CB, F, J, CB, F, F] }, go: ["put 切札縫合"], a: Array.from({ length: 12 }, (_, i) => ["山札の上から3枚", F, J][i % 3]), end: (a) => a.h.length === 3 && a.m.length === 3 && a.g.length === 3, v: 1 },
   { q: 49419, t: "アシュノムカメイ：出す前に破壊されていたエレメントも出せる", A: { battle: ["魔具 ヴァイポイズ-4"], hand: ["羅明逆夢 アシュノムカメイ", DH] }, B: { battle: [J] }, go: ["b:kill 魔具", "put 羅明逆夢", "end"], a: ["no", YES, "魔具"], end: (a) => has(a.b, "魔具"), v: 1 },
   { q: 49017, t: "Disメイデン：自分がマナに置かれた時は、アンタップしない", A: { battle: ["Disメイデン"] }, go: ["b:tomana Dis"], end: (a) => has(a.m, "↷Dis"), v: 1 },
-  { q: 48944, t: "ミケランジェロ：表向きのカードを含むシールドの数（3）だけ引く", A: { hand: ["熱血美刃 ミケランジェロ"], shield: [{ n: F, up: 1 }, { n: J, up: 1 }] }, go: ["put 熱血美刃"], a: [YES, YES, YES, YES], end: (a) => a.h.length === 3 && a.s.length === 3, v: 1 },
+  { q: 48944, t: "ミケランジェロ：表向きのカードを含むシールドの数（3）だけ引く", A: { hand: ["熱血美刃 ミケランジェロ"], shield: [{ n: F, up: 1 }, { n: J, up: 1 }] }, go: ["put 熱血美刃"], a: [YES, "3枚まとめて"], end: (a) => a.h.length === 3 && a.s.length === 3, v: 1 },
   { q: 48475, t: "ヴェノム・ランブル（ハイパーモード）：タマシードもタップして出る", A: { battle: [{ n: "蝕眼のV ヴェノム・ランブル", hy: 1 }], mana: 2 }, B: { hand: ["アストラルの海幻"] }, go: ["end", "b:put アストラル"], end: (a, b) => has(b.b, "↷アストラル"), v: 1 },
   { q: 48142, t: "シュタイン：7r0yで手札に戻せる", A: { battle: ["沈黙の守護者、シュタイン"], hand: ["聖沌忍法 7r0y"] }, go: ["spell 聖沌忍法 7r0y"], a: ["シュタイン"], end: (a) => has(a.h, "シュタイン"), v: 1 },
   { q: 48142.1, t: "シュタイン：b4ckd00rではタップできない", A: { battle: ["沈黙の守護者、シュタイン"], hand: ["聖沌忍法 b4ckd00r"], deck: X(5, "聖沌忍法 7r0y") }, go: ["spell 聖沌忍法 b4ck"], a: ["シュタイン"], end: (a) => no(a.b, "↷") && a.d.length === 5, v: 1 },

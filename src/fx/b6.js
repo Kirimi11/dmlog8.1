@@ -195,8 +195,8 @@ export function fxb6Run(x, api) {
       const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].n === name && s0.cards[id].c && api.isCreature(s0.cards[id].c));
       if (mine.length) api.change(`効果：《${name}》と同じ名前の自分のクリーチャー${mine.length}体を手札に戻す`, (s) => mine.forEach((id) => api.place(s, id, "hand")));
       if (api.vs && api.oppSnap) {
-        const has = (api.oppSnap.battle || []).some((b) => b && b.n === name);
-        if (has) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "hand", f: { type: "クリーチャー", nameEq: name }, tapf: null, cond: `《${name}》`, text: `《${name}》と同じ名前のクリーチャーをすべて、持ち主の手札に戻す` });
+        const ns = api.selNames ? api.selNames([name]) : [name], has = (api.oppSnap.battle || []).some((b) => b && (ns.includes(b.n) || (b.gn || []).some((g) => ns.includes(g))));
+        if (has) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "hand", f: { type: "クリーチャー" }, nameIn: api.selNames ? api.selNames([name]) : [name], tapf: null, cond: `《${name}》`, text: `《${name}》と同じ名前のクリーチャーをすべて、持ち主の手札に戻す` });
       } else if (!api.vs) api.flash(`相手の《${name}》も、すべて持ち主の手札に戻ります`, 3000);
       return [];
     }

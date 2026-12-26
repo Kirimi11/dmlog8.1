@@ -46,7 +46,8 @@ export function qa6UndCands(x, list, oppCard, fit) {
     if (!Array.isArray(o.un) || o.sl || o.n === "零龍") return; // 封印・《零龍》の下は選べない（41575・41459）
     o.un.forEach((n, j) => {
       const c = n ? oppCard(n) : null;
-      if (c && (!fit || fit(c))) out.push({ key: `u:${i}:${j}`, i, j, n, c });
+      if (!n && !c && sealOk(x.f)) return void out.push({ key: `u:${i}:${j}`, i, j, n: "裏向きのカード", c: { n: "裏向きのカード", k: "0", c: [], r: [], t: "", e: "" }, dn: 1 }); // 40419：裏向きのカードは、表がクリーチャーでも特性のないカード
+      if (c && (!fit || [c, ...(c.b || [])] /* 47474・42057：下にあるWDフィールド・ツインパクトは、両側の特性を見る */.some((f) => fit(f)))) out.push({ key: `u:${i}:${j}`, i, j, n, c });
     });
   });
   return out;

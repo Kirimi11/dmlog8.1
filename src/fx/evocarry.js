@@ -18,7 +18,7 @@ export function evoCarry(prev, n) {
   }
   for (const [p, x, left] of out) {
     const own = (n.tmp || []).filter((t) => t && t.id === p), old = (prev.tmp || []).filter((t) => t && t.id === p);
-    const add = own.length ? own : left ? old : [];
+    const add = own.length ? own : left ? old.filter((t) => !(n.tmp || []).some((y) => y && y.id === x && y.text === t.text && y.ref === t.ref && y.srcName === t.srcName)) /* 41432：スター進化で残る時は、もう移してある（前は2つになった） */ : [];
     const stay = left && B.includes(p);
     if (add.length) n.tmp = [...(n.tmp || []).filter((t) => stay || !(t && t.id === p)), ...add.map((t) => ({ ...t, id: x }))];
     const pc = prev.cards[p] || {}, f = {};

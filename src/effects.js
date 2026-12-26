@@ -937,7 +937,7 @@ function cleanText0(e) {
   t = t.replace(/相手はバトルゾーンまたはマナゾーンにある自身の表向きのカードを合計(\d+)枚選び、墓地に置く。/g, "【OST:JURA$1】。"); // 334：ジュラ子・リューバー
   t = t.replace(/このクリーチャーと名前に《([^》]+)》とあるカード以外の自分のカードをすべて破壊する。こうして破壊したドラグハート、ドラゴンまたはドラグナー1枚につき、自分の超次元ゾーンからコスト(\d+)以下のドラグハートをバトルゾーンに出してもよい。/g, "【DEADEND:$1:$2】。"); // 335：龍覇龍 デッドマン＝THE END
   t = t.replace(/(自分の山札の上から\d+枚をすべてのプレイヤーに見せる。)(その中にドラゴンがあれば1体手札に加え、残りを好きな順序で自分の山札の一番下に戻す。)\d+枚ともドラゴンでない場合、(この呪文を唱えた後、墓地に置くかわりに自分の手札に戻す。)/g, "$1その中にドラゴンがなければ、$3$2"); // 335：ドラゴン・ラボ（見せた時に確かめる）
-  t = t.replace(/相手のクリーチャーを(\d+)体選ぶ。このターン、そのクリーチャーは、?可能(?:であれ|な)ば?ら?自分を攻撃する。/g, "相手のクリーチャーを$1体選び、このターン、そのクリーチャーは可能なら自分を攻撃する。").replace(/相手のクリーチャーを(\d+)体選んでもよい。このターン、そのクリーチャーは、?可能(?:であれ|な)ば?ら?自分の進化クリーチャーを攻撃する。/g, "相手のクリーチャーを$1体まで選び、このターン、そのクリーチャーは可能ならクリーチャーを攻撃する。"); // 338：原始龍覇 ジュラ＝デッドマン・ギガジョーカー
+  t = t.replace(/相手のクリーチャーを(\d+)体選ぶ。このターン、そのクリーチャーは、?可能(?:であれ|な)ば?ら?自分を攻撃する。/g, "相手のクリーチャーを$1体選び、このターン、そのクリーチャーは可能なら自分を攻撃する。").replace(/相手のクリーチャーを(\d+)体選んでもよい。このターン、そのクリーチャーは、?可能(?:であれ|な)ば?ら?自分の進化クリーチャーを攻撃する。/g, "相手のクリーチャーを$1体まで選び、このターン、そのクリーチャーは可能なら自分の進化クリーチャーを攻撃する。"); // 338：原始龍覇 ジュラ＝デッドマン・ギガジョーカー
   t = t.replace(/相手のクリーチャーを1体選ぶ。それと同じ名前を持つ相手のクリーチャーをすべて表向きにして、新しいシールドとして持ち主のシールドゾーンに置く。/g, "【HUMBOLT】。"); // 338：悪魔聖霊フンボルト
   t = t.replace(/このクリーチャーがバトルゾーンまたは墓地を離れた時、/g, "このクリーチャーがバトルゾーンを離れた時、"); // 337：凶鬼04号 ビビム（墓地を離れた時は SoloPlay の b3GraveLeave）
   t = t.replace(/(それがコスト\d+以上なら、[^。]+。)(コスト\d+以下なら、)/g, "$1それが$2"); // 335：天気君
@@ -3034,7 +3034,7 @@ function parseSentenceCore(s0, ctx) {
     if (/^【XGMOVE】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "sel", f: { type: "クリーチャー", other: true }, cond: "クロスギアをクロスし直す自分の他のクリーチャー" }, { k: "xgmove", ifPrev: true, text: "クロスしてあったクロスギアをすべて、そのクリーチャーにクロスする" }]; // 続き7：アイス・メデューサ
     if (/^ドラグハートとサイキック・クリーチャーを好きな数、裏返してもよい。?$/.test(s)) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "flipface", f: { any: [{ word: "ドラグハート" }, { type: "クリーチャー", word: "サイキック" }] }, cond: "裏返すドラグハート・サイキック・クリーチャー" }]; // 続き8：覚星龍界 剣聖ジゲン
     if (/^【LAASA】。?$/.test(s)) return [{ k: "grant", target: "all", f: { kw: "ホーリー・フィールド", type: "クリーチャー" }, until: "myend", text: "HF能力を持つ（次の自分のターンの終わりまで）", power: 0, kws: [], bplus: 0 }]; // 続き8：光源の使徒ラーサ（いまバトルゾーンにあるものに与える）
-    if ((q = s.match(/^自分の(他の)?([^、。]{1,20}?)を(\d+)体、自分の超GRの一番下に(?:好きな順序で)?置いてもよい。?$/))) { const f0 = parseFilter(q[2]); if (!f0.loose) return [{ k: "pick", from: "battle", n: +q[3], upTo: false, may: true, to: "deck", bottom: true, f: { ...f0, ...(q[1] ? { other: true } : {}) }, cond: `超GRの一番下に置く${q[2]}（${q[3]}体）` }]; } // 続き9：C.A.P. アアルカイト（GRクリーチャーは山札の下へ動かすと超GRの下へ行く）
+    if ((q = s.match(/^自分の(他の)?([^、。]{1,20}?)を(\d+)体、自分の超GRの一番下に(?:好きな順序で)?置いてもよい。?$/))) { const f0 = parseFilter(q[2]); if (!f0.loose) return [{ k: "pick", from: "battle", n: +q[3], upTo: false, may: true, to: "deck", bottom: true, f: { ...f0, ...(q[1] ? { other: true } : {}) }, grB: true, cond: `超GRの一番下に置く${q[2]}（${q[3]}体）` }]; } // 続き9：C.A.P. アアルカイト（GRクリーチャーは山札の下へ動かすと超GRの下へ行く）
     if (/^相手のタップしているクリーチャーすべてを、表向きのまま、新しい1つのシールドにまとめて持ち主のシールドゾーンに置く。?$/.test(s)) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "fxa", op: "tapCrStack", text: "自分のタップしているクリーチャーすべてを、表向きのまま新しい1つのシールドにまとめる" }], text: "相手の画面で相手が：自身のタップしているクリーチャーすべてを、表向きのまま新しい1つのシールドにまとめて置く" }]; // 続き9：Dの天牢 ジェイルハウスロック
     if ((q = s.match(/^自分の([^、。]{1,16}?)をバトルゾーンまたは手札から1体選び、このD2フィールドの下に重ねてもよい。?$/))) { const f0 = parseFilter(q[1]); if (!f0.loose) return [{ k: "pick", from: "battle", from2: "hand", n: 1, upTo: true, may: true, to: "under", bottom: false, tap: false, f: f0, cond: `このD2フィールドの下に重ねる${q[1]}（バトルゾーンか手札から1体）` }]; } // 続き9：Dの隠家 ザトー
     if ((q = s.match(/^(【DSW】)?各プレイヤーは、?バトルゾーンとシールドゾーンにある自身のカードをすべて、?山札に加えてシャッフルする。?$/))) { const z = { k: "fxa", op: "bsToDeck", text: "バトルゾーンとシールドゾーンにある自分のカードをすべて、山札に加えてシャッフルする" }; const ip = q[1] ? { ifPrev: true } : {}; return [...(q[1] ? [{ k: "dsw", may: true, text: "Dスイッチ：このD2フィールドを上下逆さまにする（ゲーム中で一度）" }] : []), { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [z], text: "相手の画面で相手が：バトルゾーンとシールドゾーンにある自身のカードをすべて、山札に加えてシャッフルする", ...ip }, { ...z, ...ip }]; } // 続き9：Dの隠家 ザトー（Dスイッチ）
@@ -3098,7 +3098,7 @@ function parseSentenceCore(s0, ctx) {
     if (/^次の自分のターンのはじめまで、相手のマナゾーンにあるすべてのカードのマナの数字を0にする。?$/.test(s)) return [{ k: "mzero", text: s.replace(/。$/, "") }]; // 続き6：悪魔世界ワルドバロム（SoloPlay：盤面の送りに mz0）
     if (/^次の自分のターンのはじめまで、相手はDスイッチを使えず、D2フィールドを展開できない。?$/.test(s)) return [{ k: "wstop", text: s.replace(/。$/, "") }]; // 続き6：ワールド・ストップ（SoloPlay：盤面の送りに wst）
     if (/^負けたクリーチャーのコストと同じ枚数まで、自分の山札の上からカードをマナゾーンに置いてもよい。?$/.test(s)) return [{ k: "top", n: 1, up: false, tap: false, to: "mana", may: true, upTo: true, loserCost: true }]; // 続き6：帝哲人（SoloPlay の bwinFx で n を負けたクリーチャーのコストに）
-    if (/^【PSYCHE】。?$/.test(s)) return [{ k: "look", n: 4, open: true }, { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "cast", f: { type: "呪文" }, cond: "相手が選んだ呪文（相手に選んでもらう）" }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }]; // 続き16：スペルサイケデリカ
+    if (/^【PSYCHE】。?$/.test(s)) return [{ k: "look", n: 4, open: true }, { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "cast", f: { type: "呪文" }, cond: "相手が選んだ呪文（相手に選んでもらう）" }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true, keepNg: true /* 32484：唱えられなかった呪文は「残り」ではないので、山札の上に戻る */ }]; // 続き16：スペルサイケデリカ
     if (/^【FDORON5】。?$/.test(s)) return [{ k: "modes", n: 1, text: "手札と墓地のカードをすべて山札の下に置くか選ぶ", options: [{ text: "置く（山札から好きなカードを5枚手札に加える）", steps: [{ k: "all", from: "hand", to: "deck", bottom: true, tap: false, may: false, f: {} }, { k: "all", from: "grave", to: "deck", bottom: true, tap: false, may: false, f: {} }, { k: "pick", from: "deck", n: 5, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: {}, cond: "好きなカード" }, { k: "shuffle" }] }, { text: "置かない", steps: [] }] }]; // 続き16：最終哲駆 ランスロッド（ファイナル・ドロン）
     if (/^【AOTW】。?$/.test(s)) { const own = (other) => [{ k: "all", from: "battle", to: "deck", bottom: false, may: false, f: other ? { other: true } : {}, cond: "カード" }, { k: "all", from: "hand", to: "deck", bottom: false, may: false, f: {}, cond: "カード" }, { k: "all", from: "grave", to: "deck", bottom: false, may: false, f: {}, cond: "カード" }, { k: "shuffle" }]; return [...own(true), { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own(false), f: {}, tapf: null, cond: "", text: "相手は、バトルゾーン・手札・墓地のカードをすべて山札に加えてシャッフルする" }]; } // 続き16：オール・オーバー・ザ・ワールド
     if ((q = s.match(/^【OPPH3:([^】]+)】。?$/))) { const st0 = parseBody(q[1] + "。"); const st = Array.isArray(st0) ? st0 : (st0 && st0.steps) || []; return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: st, f: {}, tapf: null, cond: "", text: `相手の画面で相手が：${q[1]}` }]; } // 続き6：相手の画面で相手が行う（相手から見た本文）
@@ -5424,7 +5424,9 @@ export function trigZone(card, kind) {
 // 進化の仕方：{ name, from: "battle"|"mana"|"grave"|"hand"|"shield", opt（NEO：重ねなくてもよい）, n（重ねる数）, many（1体以上いくつでも）, cond, alts:[フィルタ] }
 // S-MAX進化など進化元がいらないもの、山札・超GRから重ねるものは null（手で処理）
 export function evoInfo(card) {
-  return evoFix(evoInfo0(card), card, (c) => evoAlts(evoCondFC(c))); // 担当 evozone：条件の頭の「墓地にある」を外す・「3体まで」（src/fx/evozone.js）
+  const r = evoFix(evoInfo0(card), card, (c) => evoAlts(evoCondFC(c)));
+  return r && (r.alts || []).some((f) => f && f.word === "究極進化") ? { ...r, alts: r.alts.map((f) => (f && f.word === "究極進化" ? { type: "クリーチャー", faUlt: true } : f)) } : r; // 41562：究極進化MAX（究極進化クリーチャーから進化）
+  // 担当 evozone：条件の頭の「墓地にある」を外す・「3体まで」（src/fx/evozone.js）
 }
 function evoInfo0(card) {
   if (!card) return null;
@@ -5580,7 +5582,7 @@ export function enterWatchers(card) {
     // 「自分の（他の）〜が出た時」のほか、「このクリーチャーまたは自分の〜が出た時」「各ターン、はじめて自分の〜が出た時」
     // 「他のクリーチャーが出た時」（自分の、と書いていない）、「自分の〜が召喚によって出た時」も
     const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(自分のターン中(?:、|に、?))?(各ターンに[1一]度、|各ターン、?(?:はじめて|初めて)|各ターンはじめて|(?:はじめて|初めて))?(この(?:クリーチャー|タマシード)、?(?:または|か)、?)?(?:バトルゾーンに)?(名前に《[^》]+》とある)?(自分の、?)?(他の、?)?([^、。]*?)が(?:バトルゾーンに)?(召喚によって)?(?:バトルゾーンに)?出た時(?:または(?:[^、。]*?)時)?、(.*)$/);
-    if (!m) continue;
+    if (!m || /^[^:：、。]{0,4}無月の門/.test(l)) continue; // 無月の門は mugetsuInfo で処理する（41806：山札から出た時に「手で処理」が残っていた）
     const [, myTurn, once, self, nameC, mine, other, what0, sum, body] = m;
     const jw = jagaistWhat((nameC || "") + what0); // 担当 jagaist：「自分の山札からクリーチャーが出た時」
     const what = jw.what;

@@ -506,6 +506,7 @@ export function s1Hits(prev, n, ctx) {
   (prev.z.battle || []).forEach((w) => {
     const pu = (prev.cards[w] && prev.cards[w].under) || [];
     const nu = (n.cards[w] && n.cards[w].under) || [];
+    if (!(n.z.battle || []).includes(w)) return; // 46870：元ごと離れた時は「下を離れた」にならない
     pu.forEach((u) => !nu.includes(u) && !(n.z.battle || []).includes(u) && underOut.push({ w, u }));
   });
   const sealOut = [];
@@ -568,7 +569,7 @@ export function s1Hits(prev, n, ctx) {
             if (x !== w && d.selfOnly) return;
             if (x === w && d.other && !d.self) return;
             if (x !== w && entered.indexOf(w) > entered.indexOf(x)) return; // Q&A 34916・36512：1体ずつ出るので、後から出たクリーチャーは、先に出た分では誘発しない
-            if (x !== w && !fOk(d.f, n.cards[x].c)) return;
+            if (x !== w && !fOk(d.f, ctx && ctx.fitC && d.f && d.f.kw ? ctx.fitC(d.f, x, n) : n.cards[x].c)) return;
             if (x !== w && d.f && !Object.keys(d.f).length && /クリーチャー/.test(d.what || "") && !isCr(n.cards[x].c)) return;
             const from = zoneIn(prev, x);
             if (d.how === "召喚して" && from !== "use" && !n.cards[x].sumd) return; // 担当 tsweep（12-24）：手札から召喚したクリーチャーは use を通らないので、召喚の印 sumd で見る（前は「自分の〜を召喚した時」が働かなかった）

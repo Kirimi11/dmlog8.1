@@ -4,7 +4,7 @@ const J = "解体人形ジェニー", DR = "ボルシャック・ドラゴン", 
 const YES = "/^する$/", NEXT = ["end", "wait 2", (x) => x.B.S().nextTurn(), "wait 2"];
 export default [
   { q: 37399, t: "マナから効果で出すマナ進化は、マナの別のカードの上に", A: { mana: ["ダイヤモンド・クラック", OCH], battle: [OCH] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "mana", n: 1, to: "battle", f: { type: "クリーチャー" }, cond: "クリーチャー" }])], a: ["ダイヤモンド", "進:" + OCH], end: (a) => a.b.length === 2 && a.m.length === 0, v: 1 },
-  { q: 37397, t: "マナ進化：マナに進化元がなければ出せない", A: { mana: ["ダイヤモンド・クラック", F], battle: [OCH] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "mana", n: 1, to: "battle", f: { type: "クリーチャー" }, cond: "クリーチャー" }])], a: ["ダイヤモンド"], end: (a) => a.b.length === 1 && a.m.length === 2, v: 1 },
+  { q: 37397, t: "マナ進化：マナに進化元がなければ出せない", A: { mana: ["ダイヤモンド・クラック", F], battle: [OCH] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "mana", n: 1, may: true, to: "battle", f: { type: "クリーチャー" }, cond: "クリーチャー" }])], a: ["ダイヤモンド"], end: (a) => a.b.length === 1 && a.m.length === 2, v: 1 },
   { q: 37392, t: "デッキ進化：召喚酔いしない", A: { hand: ["機真装甲ヴァルドリル"], mana: ["ボルシャック・ドラゴン", DR, DR, DR], deck: [DR, ...X(19, F)] }, go: ["use ヴァルドリル", "atk ヴァルドリル"], end: (a, b) => b.s.length < 5 && a.d.length === 19, v: 1 },
   { q: 37388, t: "デッキ進化：山札の上がクリーチャーでなければ、手札へ戻る", A: { hand: ["機真装甲ヴァルドリル"], mana: [DR, DR, DR, DR], deck: [DH, ...X(19, F)] }, go: ["use ヴァルドリル"], end: (a) => has(a.h, "ヴァルドリル") && a.d.length === 20 && a.b.length === 0, v: 1 },
   { q: 37376, t: "母なる紋章で手札進化クリーチャーを出せる", A: { hand: ["母なる紋章", GACHI, AG], mana: ["レジェンダリー・デスペラード", F, F, F, F], battle: [AG] }, go: ["spell 母なる紋章"], a: ["水", AG, "デスペラード", "進:" + GACHI], end: (a) => has(a.b, "デスペラード"), v: 1 },
