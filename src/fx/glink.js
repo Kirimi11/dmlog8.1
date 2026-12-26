@@ -66,13 +66,15 @@ export function glinkCands(s, id, gl, hasKw, ig) {
     const all = new Set([...grp, ...mine]);
     if (linkMax(s, all) === 3 && !sideOk(s, all)) return false; // 真ん中のゴッドの同じ側には、2体つながらない
     if (all.size > linkMax(s, all)) return false;
+    if (/^(左|右)G・リンク/.test(hl) && [...mine].some((x) => x !== id && glLine(s.cards[x]).slice(0, 5) === hl.slice(0, 5))) return false; // 同じ側には1枚だけ
     // 中央G・リンクのゴッドがいるまとまりには、その中央のゴッドの横にリンクする（左右のゴッドどうしの外側にはつながない）
     const mid = [...grp].find((x) => /^中央G・リンク/.test(glLine(s.cards[x])));
     return mid == null || mid === g;
   });
 }
 // 1回の出る時に2体以上にリンクできるか（トライ・G・リンク「またはその間」だけ）
-export const multiLink = (s, id) => /^(?:トライ|中央)・?G・リンク|その間/.test(glLine(s.cards[id])); // 中央G・リンクは、左と右の両方（43753・49098）
+// 12-26：中央G・リンクも、左と右の両方にリンクして出せる（Q&A 43747・43753）
+export const multiLink = (s, id) => /^トライ・G・リンク|^中央G・リンク|その間/.test(glLine(s.cards[id]));
 
 // pre：リンクする前のまとまり（Set の配列）。afterId：リンクしたカード（s はリンクした後の盤面）
 export function glinkGroupFx(s, pre, afterId) {
