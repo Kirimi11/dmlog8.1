@@ -640,7 +640,7 @@ export function untapLimFC(text, b, oc) {
 // バトルの前に使う能力（SoloPlay の preBattle）。負けそうな時だけ（引き分けも負けとして扱う）
 // 《トッパ・ルピア》（名前に《NEX》とある自分のクリーチャーがバトルする時、このクリーチャーを破壊してもよい。そうした場合、アンタップし、バトルに勝たせる）→ { k:"nex", w }
 // 《「拳」の頂 デシブコ・グーチーパ》（自分のクリーチャーがバトルに負ける時、相手とジャンケンしてもよい。自分が勝ったら、そのバトルに勝つ）→ { k:"jk", w }
-export function preBattleFC(s0, id, lose, sIg) {
+export function preBattleFC(s0, id, lose, sIg, tapAsk = false) {
   const c = s0.cards[id];
   if (!c || !c.c || !s0.z.battle.includes(id)) return null;
   const has = (re, skip) => s0.z.battle.find((b) => b !== skip && s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && re.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
@@ -648,7 +648,7 @@ export function preBattleFC(s0, id, lose, sIg) {
     const jk = has(/自分のクリーチャーがバトルに負ける時、相手とジャンケンしてもよい。自分が勝ったら、そのクリーチャーはそのバトルに勝つ/, null);
     if (jk != null) return { k: "jk", w: jk };
   }
-  if (lose && String(c.n || "").includes("NEX")) {
+  if ((lose || tapAsk) && String(c.n || "").includes("NEX")) {
     const w = has(/名前に《NEX》とある自分のクリーチャーがバトルする時、このクリーチャーを破壊してもよい。そうした場合、そのクリーチャーをアンタップし、バトルに勝たせる/, id);
     if (w != null) return { k: "nex", w };
   }
