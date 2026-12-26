@@ -317,7 +317,7 @@ export function pfxStepsS1(pfx, body, mk) {
   const t = pfxLiftS1(pfx, body);
   if (!t) return null;
   const st = mk(t);
-  if (/^SV$/.test(String(pfx || "").normalize("NFKC").trim()) && /^コストを支払ったものとして召喚する。?$/.test(body)) return [{ k: "self", to: "battle" }]; // 表向きのシールドから（ギャラクシールドと同じ）
+  if (/^SV$/.test(String(pfx || "").normalize("NFKC").trim()) && /^コストを支払ったものとして召喚する。?$/.test(body)) return [{ k: "self", to: "battle", sum: true, paid: "as" }]; // 表向きのシールドから（ギャラクシールドと同じ）
   if (/^SV$/.test(String(pfx || "").normalize("NFKC").trim()) && st && st.length && !st.some((y) => y.k === "manual")) return st; // 続き15：サバイバー
   return st && st.length && st[0].k === "if" && st[0].c && !st.some((y) => y.k === "manual") ? st : null;
 }

@@ -307,7 +307,7 @@ export function fxc6Run(x, api) {
       if (x.what === "alldeck") {
         // Q&A 40458：《極幻空 ザハ・エルハ》がいれば、シールドは離れない
         const stay = s0.z.battle.some((b) => s0.cards[b].up !== false && /自分のシールドが、?シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる|(?:^|\n)\s*自分のシールドは、?手札以外のゾーンに置かれない/.test(String((s0.cards[b].c || {}).e || "").normalize("NFKC")));
-        const ids = ["battle", "hand", ...(stay ? [] : ["shield"]), "grave"].flatMap((z) => s0.z[z]);
+        const ids = ["battle", "hand", ...(stay ? [] : ["shield"]), "grave"].flatMap((z) => s0.z[z]).filter((id) => id !== (x.src != null ? x.src : api.src)); // Q&A 39786：唱えているこの呪文は、効果を解決した後で墓地に置く
         api.change(`効果：バトルゾーン・手札・シールドゾーン・墓地の自分のカード${ids.length}枚を山札に加えてシャッフルする`, (s) => {
           ids.forEach((id) => s.cards[id] && api.zoneOf(s, id) && api.place(s, id, "deck"));
           s.z.deck = sh(s.z.deck);
