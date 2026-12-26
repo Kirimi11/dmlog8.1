@@ -77,6 +77,8 @@ import { mark, markBg, KW_ABBR } from "./markDefs.js"; // 12-24：印の色・�
 import { TurnLines, TurnPanel } from "./TurnCount.jsx";
 import { turnNeeds, tallyOf, castAdd, useAdd, castNow, usedOf } from "./turnCount.js"; // 12-25：このターンの回数
 import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク解説 // 12-24：混み合ったカードの印
+import { pickLabel, pickOf, pickTell, pickSel, pickSay, PICK_TITLE } from "./pickTell.js";
+import { PickShow } from "./BattleFx.jsx";
 import { NumIn, NumDeclare, RacePick } from "./NumPad.jsx";
 import { usePlaymats, MATS, matLoad } from "./playmat.js"; // 選ぶ所は「デッキ」のタブ（src/MatSettings.jsx）
 import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldView, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
@@ -1200,7 +1202,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // CPU対戦の「続きから」（src/cpuKeep.js）：CPU対戦の画面（自分・CPU）だけ、状態とタイマーを控えながら動かす。人との対戦・一人回しは React とブラウザのものをそのまま使う
   const keep = useKeep((cpuStart && !vsAuto) || (cpuMode && (!cpuFast || (typeof window !== "undefined" && !!window.__dmlogKeepTest))), keepBoot, KEEP_VER, KEEP_NAMES);
   const { useState, useRef, useEffect, setTimeout, clearTimeout, setInterval, clearInterval } = keep.begin(); // eslint-disable-line no-shadow
-  const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
+  // 12-26：このターンに相手がそのカードで選んだ物（カードを大きく見る時・相手の場のカードを押した時に出す）
+  const pickNow = (n) => { const l = oppLog.length ? oppLog[oppLog.length - 1].t : 0; return n ? oppLog.filter((x) => x.t === l).map((x) => pickOf(x.l)).filter((x) => x && x.n === n).slice(-3) : []; };
+  const pickNote = (n) => pickNow(n).map((p) => `${PICK_TITLE[p.kind]}：${p.items.map((x) => pickSay(p, x) + (x.c > 1 ? `　×${x.c}` : "")).join("\n")}`).join("\n");
+  const onZoom = (o) => { const note = o && o.n && pickNote(o.n); onZoomRaw(o && ((o.c && o.c._orig) || note) ? { ...o, ...(o.c && o.c._orig ? { c: o.c._orig } : {}), ...(note ? { note: `相手がこのターンに${note}` } : {}) } : o); };
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   useEffect(() => warmCardImages(rows.map((x) => x.c)), [rows]); // 担当 imgfast：デッキのカード画像を先に読んでおく
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
@@ -1531,6 +1536,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const passAtRef = useRef(0); // 289：自分がターンを渡した時刻（相手のターン中に「このターンに出た」を見る）
   vsTurnRef.current = vsTurn;
   const [oppLog, setOppLog] = useState([]); // 相手の操作の記録 [{ i, l, at, t }]
+  const [oppPick, setOppPick] = useState(null, NK); // 12-26：相手が選んだモード・宣言（自動で消える） { n, kind, items, key }
   const [oppPlay, setOppPlay] = useState(null); // 相手が使ったカード（しばらく大きく出す） { n, key }
   const [oppMove, setOppMove] = useState(null); // 相手の公開されたカードの動き（しばらく出す） { items: [{ n, from, to }], key }
   const oppPrevRef = useRef(null);
@@ -2163,6 +2169,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 if (prev.length && !cpuMode) { const rp = fresh.map((x) => replOf(x.l, true)).filter(Boolean).pop(); if (rp) setReplN(rp); }
                 const dl = prev.length && !cpuMode && fresh.filter((x) => declOf(x.l)).pop();
                 if (dl) setOppDecl({ l: dl.l, key: Date.now() });
+                const pk = prev.length && !cpuMode && fresh.map((x) => pickOf(x.l)).filter(Boolean).pop(); // 12-26：相手が選んだモード・宣言した数字など
+                if (pk) { const v = { ...pk, key: Date.now() }; if (play) setTimeout(() => setOppPick(v), 1150, ["-"]); else setOppPick(v); } // 使ったカードを見せた後に出す
                 if (play && prev.length) setOppPlay({ n: play[2], how: (play[1] || "").replace(/：$/, ""), key: Date.now() });
                 return [...prev.filter((x) => x.i < lo), ...lg].filter((x) => x.i <= hi);
               });
@@ -2200,6 +2208,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const t = setTimeout(() => setReplN((x) => (x === replN ? null : x)), 4500);
     return () => clearTimeout(t);
   }, [replN]);
+  useEffect(() => {
+    if (!oppPick) return;
+    const t = setTimeout(() => setOppPick((x) => (x === oppPick ? null : x)), Math.min(7500, 3400 + 45 * oppPick.items.reduce((a, x) => a + String(x.t).length, 0)));
+    return () => clearTimeout(t);
+  }, [oppPick]);
   useEffect(() => {
     if (!oppPlay) return;
     const t = setTimeout(() => setOppPlay(null), 4000);
@@ -3657,7 +3670,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!cur || !v || (!many && numSize(v) !== 1)) return flash("0以上の数字を1つ入力してください（∞も選べます）");
     const raw = numSteps(cur.steps.slice(cur.i + 1));
     if (!cpuMode && raw.length) L.decls = [...(L.decls || []).slice(-40), { q: L.q, turn: live.current.turn, name: cur.name, src: cur.src, steps: raw }]; // 1周の中で使っていれば、ループの宣言の時にまとめて選べる
-    change(`宣言：数字「${v}」`, () => {});
+    change(pickLabel(cur.name, "数字", [{ t: v, c: 1 }]), () => {});
     setF({ ...cur, steps: numFill(cur.steps, cur.i, v), num: null, declNum: /^\d+$/.test(v) ? +v : v }); // 続き9：宣言した数字を覚える（a_run の declHandBattle）
     fxNext();
   };
@@ -17572,11 +17585,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     else nextWait(wait);
   };
   // ins: いまの効果に差し込む手順（選んだモードなど）、effs: 新しく誘発した効果
+  // 12-26：相手にも見えている名前か（場・墓地・マナ・超次元と、そのカードの文に書いてある名前）
+  const pubName = (f) => (n) => {
+    const s = live.current, o = oppSnapRef.current || {}, c = f && f.src != null && s.cards[f.src] && s.cards[f.src].c;
+    return n === (f && f.name) || ["battle", "grave", "mana", "hyper"].some((z) => (s.z[z] || []).some((i) => s.cards[i].n === n && s.cards[i].up !== false)) || [...(o.battle || []), ...(o.mana || []), ...(o.grave || [])].some((b) => b && (b.n || b) === n) || [c, ...((c && c.b) || [])].some((y) => y && String(y.e || "").includes(`《${n}》`));
+  };
   const fxNext = (ins = [], skip = false, effs = []) => macOp(() => (macNext(ins, skip)), () => fxNext_(ins, skip, effs)); // 12-25：1周の手順として覚える（loopMacro.js）
   const fxNext_ = (ins = [], skip = false, effs = []) => {
     const cur = fxRef.current;
     recAns(cur, "next", { ins, skip, n: (effs || []).filter(Boolean).length }); // 12-25
     const steps = cur.steps.slice();
+    if (!skip && steps[cur.i] && steps[cur.i].k === "modes") { const t = pickTell(cur.name, steps[cur.i], pickSel(steps[cur.i], cur.sel, ins), pubName(cur)); if (t) change(t, () => {}); } // 12-26：選んだモードを、相手にも見せる
     if (cur.insY) (ins = [...ins, ...cur.insY]), (fxRef.current = { ...fxRef.current, insY: null }); // 12-25：「する」を押して進めた時も、進化元を選んで出す手順は残りを山札の下に置く前に入れる
     steps.splice(cur.i + 1, 0, ...ins);
     if (skip) steps[cur.i] = { ...steps[cur.i], skipped: true };
@@ -21401,7 +21420,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const first = !effSeen.current.opp;
     effSeen.current.opp = i;
     const m = String(l.l).match(/^(?:.{0,14}：)?《([^》]+)》の(?:効果|能力)[：:]?\s*(.*)$/);
-    if (duel && !first && m && !/^相手の処理：/.test(l.l)) pushEff({ k: `o${i}`, n: `《${m[1]}》`, t: String(m[2]).replace(/相手/g, "あなた").slice(0, 90), opp: true });
+    const pk = pickOf(l.l);
+    if (duel && !first && pk) pushEff({ k: `o${i}`, n: `《${pk.n}》`, t: `${PICK_TITLE[pk.kind]}：${pk.items.map((x) => pickSay(pk, x) + (x.c > 1 ? `×${x.c}` : "")).join("・")}`.slice(0, 90), opp: true });
+    else if (duel && !first && m && !/^相手の処理：/.test(l.l)) pushEff({ k: `o${i}`, n: `《${m[1]}》`, t: String(m[2]).replace(/相手/g, "あなた").slice(0, 90), opp: true });
   }, [duel, oppLog]); // eslint-disable-line react-hooks/exhaustive-deps
   // 使ったカードを少しの間だけ大きく見せる（自分：いま足した操作の記録から、相手：oppPlay から）
   useEffect(() => {
@@ -24573,7 +24594,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   if (!w) return flash(`${x.what}を入力してください`);
                   const cur = fxRef.current;
                   const steps = cur.steps.flatMap((y, i) => (i > cur.i && y.k === "cdefer" ? parseDeferred(y.text, w).map((z) => ({ ...z, src: cur.src })) : [y]));
-                  change(`${x.what}を選ぶ：${w}`, () => {});
+                  change(pickLabel(cur.name, x.what, [{ t: w, c: 1 }]), () => {});
                   setF({ ...cur, steps, word: null });
                   fxNext();
                 };
@@ -24599,7 +24620,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 );
               } else if (x.k === "plsel") {
                 const choose = (who) => {
-                  change(`プレイヤーを選ぶ：${who === "me" ? "自分" : "相手"}`, () => {});
+                  change(pickLabel(fxRef.current.name, "プレイヤー", [{ t: who === "me" ? "自分" : "相手", c: 1 }]), () => {});
                   fxRef.current = { ...fxRef.current, pl: who };
                   fxNext();
                 };
@@ -25851,6 +25872,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         )}
       </div>}
 
+      {oppPick && !cmpOn && !cpuMode && <PickShow key={oppPick.key} p={oppPick} card={oppCard(oppPick.n)} vp={vp} onClose={() => setOppPick(null)} />}
       {duel && bigPlay && !cmpOn && <BigPlay key={bigPlay.k} card={bigPlay.c} name={bigPlay.n} img={bigPlay.img} how={bigPlay.how} opp={bigPlay.opp} h={vp.h} />}
       {/* 指で動かしているカード */}
       {drag && drag.tg && arrowOn(drag) && <DuelArrow root={rootEl} from={`[data-zone="battle"] [data-cid="${drag.id}"]`} to={{ x: drag.x, y: drag.y }} />}
@@ -28191,6 +28213,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {oppMark.c.p && !oppMark.b.nc ? `　パワー${typeof oppMark.b.p === "number" ? oppMark.b.p : oppMark.c.p}` : ""}
               </div>
               <MarkList list={oppMk(oppMark.b)} P={P} />
+              {pickNote(oppMark.b.n) && <div data-picknote="1" style={{ marginTop: 8, padding: "6px 9px", borderRadius: 9, border: "1px solid #c99a2e", background: "#2c2410", color: "#fff", fontSize: 12.5, lineHeight: 1.5, whiteSpace: "pre-wrap" }}><b style={{ display: "block", fontSize: 11, color: "#ffd34d" }}>相手がこのターンに選んだ物</b>{pickNote(oppMark.b.n)}</div>}
               {(oppMark.b.rf || []).length > 0 && <RecvList list={oppMark.b.rf.map((x) => ({ ...x, o: x.o ? 0 : 1 }))} onName={(n) => { const q = oppCard(n); if (q) onZoom({ c: q, n }); }} style={{ marginTop: 8 }} />}
             </div>
           </div>

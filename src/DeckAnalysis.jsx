@@ -393,7 +393,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}
       </div>
-      {zoom && <CardZoom card={zoom.c} name={zoom.n} img={zoom.img || (zoom.c ? copyArt(zoom.c, zoom, 0) : undefined)} onClose={() => setZoom(null)} />}
+      {zoom && <CardZoom card={zoom.c} name={zoom.n} img={zoom.img || (zoom.c ? copyArt(zoom.c, zoom, 0) : undefined)} note={zoom.note} onClose={() => setZoom(null)} />}
     </div>
   );
 }

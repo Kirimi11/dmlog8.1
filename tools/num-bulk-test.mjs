@@ -37,7 +37,7 @@ if (!only || only === "2") {
   const atk = S().abilParts(id("battle", Q)).find((p) => JSON.stringify(p).includes('"declare"')); console.log("  攻撃する時の能力", !!atk);
   S().queue([ef(), { ...ef(), cnt: 1200, lp: true }]); await T.run(1); A.click(/^この効果を処理する/); await T.run(0.6); ok(press("[data-numask]"), "ループでためた分があれば「数字をまとめて宣言する」が出る"); await T.run(0.3);
   press('[data-numset="all"]'); await T.run(0.2); press("[data-numgo]"); await T.run(4); ok(at(INF) && at(DD) && sp("夢幻の無") && sp(FA), "0〜999と∞の全部に効く"); ok(n(Q) === 200, "使った1001回分だけ減る", String(n(Q)));
-  ok(K.logB().some((l) => /数字「0〜999・∞」を宣言しました/.test(l)) && K.logA().includes("宣言：数字「0〜999・∞」"), "お互いのログに1行で出る", K.logB().slice(-3)); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+  ok(K.logB().some((l) => /数字「0〜999・∞」を宣言しました/.test(l)) && K.logA().some((l) => /【数字】0〜999・∞$/.test(l)), "お互いのログに1行で出る", K.logB().slice(-3)); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
 // ── 3. 機術士ディール：同じコストの相手をまとめて手札へ／「本日のラッキーナンバー！」：召喚と呪文 ──
 if (!only || only === "3") {
