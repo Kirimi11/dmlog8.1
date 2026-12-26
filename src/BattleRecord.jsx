@@ -7129,8 +7129,8 @@ export default function BattleRecord() {
                     <div style={{ fontSize: 11.5, color: th("#8a7a5c"), marginBottom: 4 }}>前に使った合言葉</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       {vsPasses.map((x) => (
-                        <span key={x} style={{ display: "inline-flex", alignItems: "center", borderRadius: 16, border: `1px solid ${deckVsPass.trim() === x ? th("#b5432e") : th("#d8cfb8")}`, background: deckVsPass.trim() === x ? th("#f8e9e3") : "transparent" }}>
-                          <button onClick={() => setDeckVsPass(x)} style={{ padding: "5px 4px 5px 12px", border: "none", background: "transparent", color: th("#5a4e38"), fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}>
+                        <span key={x} style={{ display: "inline-flex", alignItems: "center", borderRadius: 16, border: `1px solid ${deckVsPass.trim() === x ? th("#b5432e") : th("#d8cfb8")}`, background: deckVsPass.trim() === x ? th("#b5432e") : "transparent" }}>
+                          <button onClick={() => setDeckVsPass(x)} style={{ padding: "5px 4px 5px 12px", border: "none", background: "transparent", color: deckVsPass.trim() === x ? "#fff" : th("#5a4e38"), fontWeight: deckVsPass.trim() === x ? 700 : 400, minHeight: 34, fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}>
                             {x}
                           </button>
                           <button
@@ -7144,7 +7144,7 @@ export default function BattleRecord() {
                                 // ignore
                               }
                             }}
-                            style={{ display: "flex", padding: "5px 8px 5px 2px", border: "none", background: "transparent", color: th("#a89c80"), cursor: "pointer" }}
+                            style={{ display: "flex", padding: "5px 8px 5px 2px", border: "none", background: "transparent", color: deckVsPass.trim() === x ? "#fff" : th("#a89c80"), cursor: "pointer" }}
                           >
                             <X size={13} />
                           </button>
