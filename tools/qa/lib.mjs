@@ -70,7 +70,7 @@ export async function scene(o, V = 0) {
   const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$/.test(b.textContent.trim())));
   const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())); // 決定は後ろ（重なった画面）から
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
-  const DEC = /^(決定(?!（0)|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|出す$)/;
+  const DEC = /^(決定(?!（0)|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|これで使う|.{2,40}[てで](?:唱える|出す)$|出す$)/;
   const act = async (P) => {
     { // 12-26：宣言の画面：答えの列の先頭4つにある "/侵略する/"・"/革命チェンジ/"・"/唱える/"・"/召喚する/" などを、まとめて宣言する。宣言した物は、順番を選ぶ画面で同じ字の所へ来たら使う（"宣:種類:名前"）
       const ta = P.S().trigAskRef && P.S().trigAskRef.current, d = ta && ta.dc;
@@ -107,7 +107,9 @@ export async function scene(o, V = 0) {
       if (a.startsWith("数:")) { const st = P.step(); if (!st || st.k !== "declare") { if (i) break; continue; } const el = doc(P).querySelectorAll("input").find((e) => e.props["data-num"] === "declare"); if (!el) return false; el.props.onChange({ target: { value: a.slice(2) } }); await T.run(0.2); q.splice(i, 1); say(P, `数字 ${a.slice(2)}`); press(P, /^(決定|OK|この数字|次へ|選ぶ|宣言)/); return true; } // 数字を選ぶ
       if (/^＋\d$/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const el = doc(P).querySelectorAll("button").filter((e) => e.textContent.trim() === "＋")[+a.slice(1) - 1]; if (!el) return false; el.click(); say(P, a); await T.run(0.2); q.splice(i, 1); return true; } // 「2回選ぶ。同じものを選んでもよい」：上から何番目の＋か
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
-      if (/^\/.*\/$/.test(a)) { if (press(P, new RegExp(a.slice(1, -1)))) { q.splice(i, 1); return true; } continue; }
+      if (/^\/.*\/$/.test(a)) { const re = new RegExp(a.slice(1, -1)); if (press(P, re)) { q.splice(i, 1); return true; }
+        const alias = /この能力を使う|唱える（コスト/.test(a), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]"), oe = os.length && (st || P.S().altPick) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
+        if (oe) { say(P, `［${oe.textContent.trim().slice(0, 40)}］`); oe.click(); q.splice(i, 1); await T.run(0.3); press(P, DEC); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
       const rv = a.startsWith("進:"); if (rv) a = a.slice(2); // "進:名"：重なって出た「進化元を選ぶ画面」の方から選ぶ（同じ名前が下の画面にもある時）
       const want = a.split("+"), used = new Set(), got = want.map((w) => { const cl = rv ? cs.filter((c) => !c.e.dataset.pcand).reverse() : cs, c = (w.startsWith("＝") && cl.find((x) => !used.has(x) && norm(x.n) === norm(w.slice(1)))) || cl.find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
