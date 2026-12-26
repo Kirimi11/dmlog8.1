@@ -698,7 +698,9 @@ const ASK_FC = [
   // 輝跡の大地
   [/^このようにして出したのがクリーチャーなら$/, (m, s0, e) => mvFC(s0, e).some((x) => e.isCreature(s0.cards[x].c))],
   // 「ぼくだって!決闘者なんだ」
-  [/^それと同じコストを持つ他のカードが自分のマナゾーンになければ$/, (m, s0, e) => { const x = mvFC(s0, e)[0]; if (x == null) return null; const k = e.costOf(s0.cards[x].c); return !s0.z.mana.some((y) => y !== x && s0.cards[y] && s0.cards[y].c && e.costOf(s0.cards[y].c) === k); }],
+  [/^それと同じコストを持つ他のカードが自分のマナゾーンになければ$/, (m, s0, e) => { const x = mvFC(s0, e)[0]; if (x == null) return null; const ks = (c) => [...new Set([c, ...(/ツインパクト/.test(c.t || "") || (c.b || []).some((f) => /呪文/.test(f.t || "")) && !/呪文/.test(c.t || "") ? c.b || [] : [])].map((f) => (f === c ? e.costOf(c) : parseInt(f.k, 10))).filter((v) => v != null && !Number.isNaN(v)))]; // Q&A 39755：ツインパクトは、好きな方のコストだけを見る（ちがうコストにできるなら、置ける）
+    const o = s0.z.mana.filter((y) => y !== x && s0.cards[y] && s0.cards[y].c).map((y) => ks(s0.cards[y].c));
+    return ks(s0.cards[x].c).some((k) => o.every((l) => l.some((v) => v !== k))); }],
   // 龍聖大河・L・デストラーデ
   [/^自分のシールドの数が相手より少ない場合$/, (m, s0, e) => { const n = e.os ? (Array.isArray(e.os.shield) ? e.os.shield.length : +e.os.shield || 0) : s0.opp; return n == null ? null : s0.z.shield.length < n; }],
 ];
