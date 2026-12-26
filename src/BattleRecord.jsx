@@ -9,6 +9,7 @@ import { byDay, DayHead } from "./ideas/DayHead.jsx"; // 案2
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
 import { quickPick, QuickPickBar } from "./ideas/QuickPick.jsx"; // 案3
+import { BulkFix } from "./ideas/BulkFix.jsx"; // 案44
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
 import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.js"; // 週間使用率の予想（先週のグラフを土台に、毎週の差から学ぶ）
 import { recentFirst } from "./ideas/recentNames.js"; // 案5
@@ -11016,7 +11017,22 @@ export default function BattleRecord() {
             記録
             {filterValue ? `（${filterValue}）` : ""}
           </span>
-          <span style={styles.logCount}>{searchedMatches.length}件</span>
+          <span style={{ ...styles.logCount, marginLeft: 8 }}>{searchedMatches.length}件</span>
+          {matches.length > 0 && (
+            <BulkFix
+              data={{ matches, points: tournamentPoints, photos: tournamentPhotos }}
+              board={activeBoardId}
+              names={{ myDeck: suggestMyDeckNames, opponentDeck: suggestOpponentDeckNames, tournament: suggestTournamentNames }}
+              canon={canonicalDeckName}
+              onSave={(r) => {
+                persist(r.matches);
+                if (r.points !== tournamentPoints) persistPoints(r.points);
+                if (r.photos !== tournamentPhotos) persistPhotos(r.photos);
+              }}
+              styles={styles}
+              colors={{ text: th("#2b2620"), sub: th("#8a7a5c"), line: th("#ece5d2") }}
+            />
+          )}
         </div>
         <QuickPickBar q={quick} setQ={setQuick} matches={matches} styles={styles} />
 
