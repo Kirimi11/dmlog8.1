@@ -11337,7 +11337,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     late(() => queueRef.current && queueRef.current([mkEff(null, "目玉坊ちゃんズの効果", [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameEq: by }, tapf: null, cond: `攻撃した《${by}》`, text: `攻撃した《${by}》を、攻撃の後に破壊する` }], "eyekill")]));
   };
   const lastActRef = useRef({ t: 0, v: null }); // 最後に送った効果の時刻と、その時の相手の盤面の番号
-  const vsSend = (msg) => (eyeAfter(msg), msg && msg.t === "act" && oppSnapRef.current && (lastActRef.current = { t: Date.now(), v: oppSnapRef.current.v }), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  // 12-26：自分のターン中に送る効果に、「ほかにも待機中の自分の効果がある」印（pw）を付ける。相手は、それで誘発した自分の効果を、こちらの効果が全部終わってから始める（101.4）
+  const pwTag = (msg) => (msg && msg.t === "act" && vsTurnRef.current === "me" && fxRef.current && (fxRef.current.wait || []).some((w) => !w.cut) ? { ...msg, pw: 1 } : msg);
+  const vsSend = (msg0) => vsSend0(pwTag(msg0));
+  const vsSend0 = (msg) => (eyeAfter(msg), msg && msg.t === "act" && oppSnapRef.current && (lastActRef.current = { t: Date.now(), v: oppSnapRef.current.v }), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
@@ -12160,7 +12163,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         h3WhoRef.current = null; // 担当 hunt3
       }
       if (m.aq) ackWhenCalm(m.aq); // 担当 atkorder：相手の「攻撃する時」の効果を処理し終えたら知らせる（相手はそれまでブレイク・バトルに進まない）
-      if (m.sq && !m.ef) actSqAtRef.current = waitNow();
+      if ((m.sq || m.pw) && !m.ef) actSqAtRef.current = waitNow();
       if (m.sq) sqAckWhenCalm(m.sq, sqBase, !!m.ef); // ef：効果によるバトルは、こちらの勝った時・負けた時・破壊された時も終わってから
       // 担当 turnwait：相手の呪文の続きは、この効果（と置換の効果）が終わってから
     } else if (m.t === "tpq") {
