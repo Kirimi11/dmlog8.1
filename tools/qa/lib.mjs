@@ -109,7 +109,7 @@ export async function scene(o, V = 0) {
       if (/^＋\d$/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const el = doc(P).querySelectorAll("button").filter((e) => e.textContent.trim() === "＋")[+a.slice(1) - 1]; if (!el) return false; el.click(); say(P, a); await T.run(0.2); q.splice(i, 1); return true; } // 「2回選ぶ。同じものを選んでもよい」：上から何番目の＋か
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { const re = new RegExp(a.slice(1, -1).replace(/（マナ$/, "$")); if (press(P, re)) { q.splice(i, 1); return true; }
-        const alias = /この能力を使う|唱える（コスト/.test(a), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]"), oe = os.length && (st || P.S().altPick) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
+        const alias = /この能力を使う|唱える（コスト/.test(a) || (!!st && ["ocast", "sback", "borrow"].includes(st.k) && ["唱える", "使う", "する"].some((x) => re.test(x))), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]"), oe = os.length && (st || P.S().altPick) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
         if (oe) { say(P, `［${oe.textContent.trim().slice(0, 40)}］`); oe.click(); q.splice(i, 1); await T.run(0.3); press(P, DEC); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
       const rv = a.startsWith("進:"); if (rv) a = a.slice(2); // "進:名"：重なって出た「進化元を選ぶ画面」の方から選ぶ（同じ名前が下の画面にもある時）
