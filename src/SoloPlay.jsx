@@ -92,7 +92,7 @@ import { turnNeeds, tallyOf, castAdd, useAdd, castNow, usedOf } from "./turnCoun
 import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク解説 // 12-24：混み合ったカードの印
 import { pickLabel, pickOf, pickTell, pickSel, pickSay, PICK_TITLE } from "./pickTell.js";
 import { PickShow } from "./BattleFx.jsx";
-import { askBox } from "./askBox.jsx";
+import { askBox, askTap } from "./askBox.jsx";
 import { useWake } from "./wake.js";
 import { NumIn, NumDeclare, RacePick } from "./NumPad.jsx";
 import { usePlaymats, MATS, matLoad } from "./playmat.js"; // 選ぶ所は「デッキ」のタブ（src/MatSettings.jsx）
@@ -15262,7 +15262,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (mode === "spell" && vs && opt.auto && rpA.ig === undefined) {
       const g = oppNoSpell(id);
       if (g && !(g.w === "mb" && alt && alt.noCounter)) return void rpAsk({ by: g.n, names: [live.current.cards[id].n], x: { t: `相手が《${live.current.cards[id].n}》を唱えます。《${g.n}》の効果で、${g.t}`, b: g.b, ...(g.w !== "jk" && g.k < 5 ? { no: 1 } : {}) } }, (pick) => {
-        if (pick < 0) change(`相手は《${g.n}》の効果を使わない`, () => {});
+        if (pick < 0 && g.w !== "jk" /* 手札に使えるカードがあったことになるので、書かない */) change(`相手は《${g.n}》の効果を使わない`, () => {});
         doUse(id, to, mode, mana, { ...(alt || {}), rpA: { ...rpA, ig: pick >= 0 } });
       });
     }
@@ -19702,7 +19702,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const E = emptyRef.current;
     emptyRef.current = null;
     const x = fx && fx.steps && fx.steps[fx.i];
-    if (!E || !x || cpuMode || fxRef.current !== fx || E.key !== `${fx.key}:${fx.i}` || emptyDone.current.has(E.key) || fx.hold || fx.all || evo || altUse || trigAskRef.current || actWait) return;
+    if (!E || !x || cpuMode || fxRef.current !== fx || E.key !== `${fx.key}:${fx.i}` || emptyDone.current.has(E.key) || batHold.current || fx.hold || fx.all || evo || altUse || trigAskRef.current || actWait) return;
     if (E.wait) { // 相手の盤面を見る物は、少しおいて（相手の画面の動きが届いてから）もう一度確かめる。その間、窓は隠しておく（emptyHide）
       const W = emptyWait.current;
       if (W.key !== E.key) (W.key = E.key), (W.at = Date.now()), setTimeout(() => setEmptyTick((n) => n + 1), E.wait + 20, ["-"]);
@@ -24595,7 +24595,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 12-26：「使わない」を続けて押した時に、次に出た別の質問や、下から現れたボタン（ターン終了など）まで押してしまわないようにする。
   // 同じ組の次の1体には、すぐ押せる（ダブルタップの2回目だけ捨てる）。人が押した時だけ見る
   const guardRef = useRef({ at: 0, sk: "", q: "", until: 0, far: false });
-  const guardQ = fx ? (fx.steps && fx.steps.length ? `${fx.key}:${fx.i}` : `w${(fx.wait || []).length}`) : "-", guardL = fx && fx.steps && !fx.steps.length && fx.wait.length ? waitCur() : null, guardSk = guardL ? `l${stockKey(guardL)}` : serL.length > 1 && serRef.current ? `s${serRef.current.items[0].k}` : "";
+  const guardQ = fx ? (fx.steps && fx.steps.length ? `${fx.key}:${fx.i}` : `w${(fx.wait || []).length}`) + (nioQ ? nioQ.k : "") : nioQ ? nioQ.k : "-" /* 12-27：相手からの問い合わせも、別の質問 */, guardL = fx && fx.steps && !fx.steps.length && fx.wait.length ? waitCur() : null, guardSk = guardL ? `l${stockKey(guardL)}` : serL.length > 1 && serRef.current ? `s${serRef.current.items[0].k}` : "";
   useLayoutEffect(() => {
     const G = guardRef.current, t = Date.now();
     if (G.q === guardQ) return;
@@ -24607,7 +24607,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const G = guardRef.current, t = Date.now();
     if (t < G.until) { if (G.far) G.until = t + GUARD.other; return e.stopPropagation(), e.preventDefault(); } // まだ続けて押している間は、のばす
     const b = e.target && e.target.closest ? e.target.closest("button") : null;
-    if (b && fx && fx.steps && NO_BTN.test(String(b.textContent || "").trim())) (G.at = t), (G.sk = guardSk), (G.far = !(guardL || serL.some((x) => x.st === "wait"))), (G.until = t + (G.far ? GUARD.other : GUARD.near));
+    if (b && ((fx && fx.steps) || nioQ) && NO_BTN.test(String(b.textContent || "").trim())) askTap(), (G.at = t), (G.sk = guardSk), (G.far = !(guardL || serL.some((x) => x.st === "wait"))), (G.until = t + (G.far ? GUARD.other : GUARD.near));
   };
   // 12-25：マットは自分側だけ。人どうしの対戦では、相手が見せているマットを向こう側に（src/playmat.js）
   const mats = usePlaymats({ root: rootEl, list: MATS, id: opt.mat, img: matImg, vs, off: cpuMode, showOpp: opt.matOpp !== false, oppMt: oppSnap && oppSnap.mt, foot: footH, veil: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil}))` });
