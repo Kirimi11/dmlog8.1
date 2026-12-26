@@ -31,7 +31,7 @@ export function forceHD(text, steps) {
 // 前は自分で選んでいた → 相手の画面で選んでもらう（faAsk。一人回しでは自分で選ぶ）
 export const askCostHD = (cost, steps) =>
   /相手に選ばせ$/.test(String(cost || "")) && steps.some((y) => y.k === "pick" && y.from === "shield")
-    ? steps.flatMap((y) => (y.k === "pick" && y.from === "shield" ? [{ k: "fxc7", op: "faAsk", from: "shield", f: {}, text: "ブレイクするシールドを1つ選ぶ", src: y.src }, { ...y, faAns: true, cond: "相手が選んだシールド（ブレイクする）" }] : [y]))
+    ? steps.flatMap((y) => (y.k === "pick" && y.from === "shield" ? [{ k: "fxc7", op: "faAsk", from: "shield", f: {}, text: "ブレイクするシールドを1つ選ぶ", src: y.src }, { ...y, brk: true, faAns: true, cond: "相手が選んだシールド（ブレイクする）" }] : [y]))
     : steps;
 // 相手が「選んだ答えを知らせるだけ」の依頼（faAsk）：盤面は変わらないので、自分の効果が相手待ち（oppwait）で止まっている間でも先に答える。
 // （前は待機に入れたままで、相手の効果で離れる時に、お互いに相手を待って止まるおそれがあった）

@@ -1,0 +1,21 @@
+// 複雑な処理：置き換え（6）
+import { F } from "./lib.mjs";
+const X = (n, x) => Array(n).fill(x), has = (l, n, k = 1) => l.filter((x) => x.includes(n)).length === k, no = (l, n) => has(l, n, 0);
+const J = "解体人形ジェニー", DR = "ボルシャック・ドラゴン", DH = "デーモン・ハンド", SURF = "アクア・サーファー", AP = "アカシック・パラレル", DEC = "/宣言する/";
+const kill = (P, n = 9) => (x) => x.fx(x[P], [{ k: "pick", from: "battle", n, upTo: true, may: false, to: "grave", f: {} }]);
+export default [
+  { q: 42930, t: "ヴィルジャベリン：いっしょに捨てられる手札も、アビスベルの「2枚捨てる」に選べる", A: { hand: ["偽槍縫合 ヴィルジャベリン"] }, B: { battle: ["アビスベル＝ジャシン帝"], hand: 2, mana: 1 }, go: ["put ヴィルジャベリン"], b: ["かわりに"], end: (a, b) => has(b.b, "アビスベル") && b.h.length === 0, v: 1 },
+  { q: 42527, t: "セガーレととこしえ：どちらを適用するかは持ち主が決め、片方だけ", A: { grave: ["暗黒鎧 ザロスト"], mana: 2 }, B: { battle: ["ベイB セガーレ", "とこしえの超人"] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: {} }])], a: ["ザロスト"], b: ["とこしえ"], end: (a, b) => has(a.m, "ザロスト") && b.b.length === 2, v: 1 },
+  { q: 42523, t: "リリアング：パワー0でも、エスケープをくり返してS・バックを待機できる", A: { battle: ["ナゾの光・リリアング"], shield: [J, F], hand: ["秩序の意志"] }, B: { battle: [J] }, go: [(x) => x.fx(x.A, [{ k: "grant", target: "all", f: {}, until: "turn", power: -9000, kws: [], bplus: 0, text: "-9000" }])], a: ["効果 1", J, "/S・バック使わない/", DEC, "秩序", "効果 1"], end: (a, b) => a.s.length === 0 && no(a.b, "リリアング") && has(a.g, "秩序") && b.b[0].includes("封"), v: 1 },
+  { q: 42379, t: "クランヴィア：自分を出した呪文も下に置ける", A: { hand: ["灰燼と天門の儀式"], grave: ["不夜城艦 クランヴィア"], deck: X(6, F) }, B: {}, go: ["spell 灰燼"], a: ["クランヴィア", "/^する$|下に置く/"], end: (a) => a.b.some((s) => s.includes("クランヴィア") && s.includes("灰燼")), v: 1 },
+  { q: 41990, t: "ジャシン：場以外ではクリーチャーなので、ドラゴ大王で墓地へ", A: { hand: ["深淵の支配者 ジャシン"] }, B: { battle: ["龍世界 ドラゴ大王"] }, go: ["put ジャシン"], end: (a) => a.b.length === 0 && has(a.g, "ジャシン"), v: 1 },
+  { q: 41291, t: "サイバー・I・チョイス：使うのは召喚なので、ラガンザークで墓地に行かない", A: { hand: ["サイバー・I・チョイス", SURF] }, B: { battle: ["ガル・ラガンザーク"] }, go: ["sum サイバー"], a: ["アクア・サーファー", "ラガン"], end: (a) => has(a.b, "サイバー") && has(a.b, SURF), v: 1 },
+  { q: 41281, t: "双極∞：チャージャーが先なので、クロウラーはマナへ", A: { hand: ["天上天下双極∞"], deck: ["ハリケーン・クロウラー／ブレイン・チャージャー", ...X(6, F)] }, B: {}, go: ["spell 天上"], a: ["ハリケーン"], end: (a) => has(a.m, "ハリケーン") && a.b.length === 0, v: 1 },
+  { q: 41144, t: "雷光とチェンジザ：シールドのブレイクとS・トリガーの後に、捨てた呪文を唱える", A: { battle: [DR] }, B: { battle: ["「雷光の聖騎士」", "龍装艦 チェンジザ／六奇怪の四 〜土を割る逆瀧〜"], hand: ["エナジー・ライト"], shield: [DH, F, F] }, go: ["atk ボルシャック"], a: ["シールド0+シールド1"], b: ["/捨てて防ぐ/", "エナジー"], end: (a, b) => b.s.length <= 2 && has(b.g, "エナジー"), v: 1 },
+  { q: 41084, t: "サッヴァークStar：進化クリーチャーの下のタマシードは選べない", A: { battle: ["サッヴァーク ＜ギャラクシー.Star＞", { n: "至高の魂 アビスベル＝ジャシン帝", under: ["深淵の記念碑"] }, DR, "深淵の記念碑"], hand: [] }, B: { hand: [DH] }, go: ["b:spell デーモン"], b: ["ボルシャック"], end: (a) => no(a.b, DR), v: 1 },
+  { q: 40907, t: "アカシック・パラレル：無敵の咆哮になっていれば、破壊される時マナへ", A: { hand: [AP] }, B: { battle: ["無敵の咆哮"] }, go: ["put アカシック", kill("A", 1)], a: ["無敵", "無敵"], end: (a) => has(a.m, AP), v: 1 },
+  { q: 40898, t: "アカシック・パラレル：シールド・フォースの情報は引きつがない", A: { hand: [AP] }, B: { battle: ["不滅の精霊パーフェクト・ギャラクシー"] }, go: ["put アカシック", kill("A", 1)], a: ["不滅", "不滅"], end: (a) => has(a.g, AP), v: 1 },
+  { q: 40910, t: "オール・フォー・ワン：アカシックを2回使っても、最後に選んだクリーチャーになる", A: { battle: ["Dの機関 オール・フォー・ワン"], hand: [AP] }, B: { battle: ["無敵の咆哮", DR] }, go: ["put アカシック"], a: ["/^する$|使う|上下/", "ボルシャック", "無敵"], end: (a) => a.b.some((s) => s.includes("無敵")) && no(a.b, DR), v: 1 },
+  { q: 40824, t: "グレイトフル・ベン：パンドラ・シフトで超次元に置いても、1回使ったことになる", A: { battle: ["砕慄接続 グレイトフル・ベン"], mana: ["超次元の王家", "超次元の王家", SURF, DR, SURF, DR, SURF] }, B: {}, go: ["use 超次元の王家", "wait 1", (x) => { const S = x.A.S(), id = x.A.z().mana.find((m) => S.live.current.cards[m].n === "超次元の王家"); x.n2 = (S.zoneOpts(id, "mana") || []).filter((o) => !o.no).map((o) => o.title).join(); }], a: ["/グレイトフル・ベン/", "/パンドラ/"], end: (a, b, x) => { return has(a.m, "超次元の王家", 1) && !/召喚/.test(x.n2); }, v: 1 },
+  { q: 41171, t: "寄成ギョウ：HEAVEN・キッドの能力を使っても、HEAVEN・キッド自身は選べない", A: { hand: ["白騎士の精霊HEAVEN・キッド"], battle: [F] }, B: { battle: ["The邪悪 寄成ギョウ"] }, go: ["put HEAVEN"], b: ["HEAVEN", "/相手のクリーチャー/", F], end: (a) => has(a.b, "HEAVEN") && no(a.b, F), v: 1 },
+];

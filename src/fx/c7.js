@@ -954,6 +954,7 @@ export function fxc7Recv(m, api) {
       const g = s0.z.grave.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);
       if (g == null) return fl(`墓地に《${m.nm}》がありませんでした`);
       api.change(`${by}の効果：唱えなかった《${m.nm}》を墓地から手札に加える`, (s) => api.place(s, g, "hand"));
+      if (api.shHand) api.shHand([g]); // Q&A 34401：シールドから手札に加えるので「S・トリガー」を使える
       return [];
     }
     case "manaput": { // 全カード点検 fa：相手がマナゾーンから唱えた自分のツインパクトを、エレメント側で出す（ミノガミ＆オウ禍武斗）
