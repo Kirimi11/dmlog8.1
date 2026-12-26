@@ -20263,7 +20263,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         inp.dispatchEvent(new Event("input", { bubbles: true }));
         return pause(300);
       }
-      if (press(/^(宣言する|これにする)$/)) return;
+      if (press(/^(宣言|宣言する|これにする)$/)) return; // 12-26：数字のボタンの「宣言」
       // 「決定（1）」のように単位のないもの（相手のカードを選ぶ画面）も同じに扱う
       const dec = btns().find((y) => /^決定（\d+(枚|つ|体|回)?）/.test(y.t));
       const decAll = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && /^決定（\d+(枚|つ|体|回)?）/.test((b.innerText || "").replace(/\s+/g, "")));
@@ -20339,9 +20339,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cv = btns().filter((y) => /^(光|水|闇|火|自然)$/.test(y.t)).sort((a, b) => (oc[b.t] || 0) - (oc[a.t] || 0))[0];
         if (cv) return cv.b.click(), pause(500);
         if (ax.what === "種族" && !fx.word) {
-          const rb = btns().find((y) => y.b.style.padding === "4px 10px" && y.t && !/[（）]/.test(y.t));
-          if (rb) return rb.b.click(), pause(500);
-          setFx({ ...fx, word: "ドラゴン" });
+          const vis = (q) => [...document.querySelectorAll(q)].find((d) => d.offsetParent !== null); // 12-26：種族は並んだボタンで選ぶ（NumPad.jsx の RacePick）。近くになければ、文字の行を開いてから選ぶ
+          const rb = vis("[data-race]") || vis('[data-kana="タ"]:not([aria-pressed="true"])');
+          if (rb) return rb.click(), pause(500);
           return pause(300);
         }
       }
