@@ -1642,6 +1642,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nioFnsRef = useRef({}, NK); // 答えのあとに続きを進める関数（最新）
   const nioDrawRef = useRef(false); // 答えが来てから、まだ画面を描き直していない
   nioDrawRef.current = false;
+  const nioOffRef = useRef({}); // 【仮の提案1】「このターンは聞かない」を押した自分のカード（カード名 → ターンの印）。いらなければ nioOff で検索して消す
   const nioAnsRef = useRef({}); // 自分が最後に答えたもの（同じ問い合わせがもう一度来たら、同じ答えを返す）
   const [nioW, setNioW] = useState(null); // 待っている表示 { by, names }
   const [nioQ, setNioQ] = useState(null); // 相手からの問い合わせ { k, by, names }
@@ -7468,7 +7469,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     while (nioLaterRef.current.length && !nioRef.current) { const [f, a] = nioLaterRef.current.shift(); nioFnsRef.current[f](...a); }
   };
   // 聞かれた側（《ア：ニーオ：マクア》の持ち主）の答え
-  const nioAnswer = (q, pick) => {
+  const nioOffKey = () => `${live.current.turn}:${vsTurnRef.current}`; // 【仮の提案1】
+  const nioAnswer = (q, pick, off) => {
+    if (off) nioOffRef.current[q.by] = nioOffKey(); // 【仮の提案1】
     nioAnsRef.current = { k: q.k, pick };
     setNioQ(null);
     vsSend({ t: "nioa", k: q.k, pick });
@@ -12412,6 +12415,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "nioq") {
       // 12-25：相手がクリーチャーを出すところ。自分の《ア：ニーオ：マクア》を使うか（CPU は、いちばんコストの大きいものに使う）
       if (nioAnsRef.current.k === m.k) vsSend({ t: "nioa", k: m.k, pick: nioAnsRef.current.pick });
+      else if (nioOffRef.current[m.by] === nioOffKey()) nioAnswer(m, -1); // 【仮の提案1】
       else if (cpuMode && m.x) nioAnswer(m, m.x.no ? -1 : 0); // 12-26：「かわりに〜してもよい」
       else if (cpuMode) nioAnswer(m, nioCpuPick((m.names || []).map((n) => costOf(oppCard(n) || {}) || 0)));
       else setNioQ({ k: m.k, by: m.by, names: m.names || [], x: m.x });
@@ -29776,6 +29780,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <button onClick={() => nioAnswer(nioQ, -1)} style={sbtn(false, { minHeight: 44 })}>
                 使わない
               </button>
+              {/* 【仮の提案1】何度も聞かれるカードを、このターンだけ止める */}
+              {nioQ.x && (
+                <button data-niooff onClick={() => nioAnswer(nioQ, -1, true)} style={sbtn(false, { minHeight: 44, fontSize: 13 })}>
+                  使わない（このターンは、もう聞かない）
+                </button>
+              )}
             </div>
           </div>
         </div>
