@@ -21917,7 +21917,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const landHandW = Math.round(Math.min(104, Math.max(42, landSz.all * 0.135)));
   const landSide = yoko && (!!multi || (!optOn && !fxBig && !dockMin && dockH > 0)); // 効果を選ぶ画面を出している間は、処理パネルを隠して盤面を広く
   // 12-24：縦の小さめの画面で、場のカードがとても多い時だけ、手札とシールドを少し小さくしてバトルゾーンに高さを回す
-  const crowd = !wide && (vp.h < 900 || st.z.battle.length > 14) && (st.z.battle.length > 8 || (!!vs && !!oppSnap && oppSnap.battle.length > 7));
+  const crowd = !wide && !tate /* 12-26：縦の対戦の画面は広さを固定するので、手札の大きさも変えない */ && (vp.h < 900 || st.z.battle.length > 14) && (st.z.battle.length > 8 || (!!vs && !!oppSnap && oppSnap.battle.length > 7));
   // 12-25：縦画面の手札。重なって見えにくい枚数の時だけ、押すと大きく並ぶ（横と同じ操作）。tHandN：大きい時の1段の枚数
   const tHandW = Math.round(Math.min(92, Math.max(58, vp.h * 0.086)) * (crowd ? 0.82 : 1)), hN = st.z.hand.length;
   const tHandLap = tate && hN > 1 && (boardW - 20 - tHandW) / (hN - 1) < tHandW * 0.8, tHandN = hN <= 8 ? 4 : hN <= 10 ? 5 : hN <= 18 ? 6 : 7;
@@ -21969,7 +21969,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const cntHand = !cpuMode && st.turn > 0 && st.z.hand.some((h) => st.cards[h].c && turnNeeds(st.cards[h].c).length > 0); // 12-25：手札に「このターンに〜した数」を見るカードがある時だけ、回数のボタンを手札の横に出す（ほかの時はメニューから）
   const cntBtn = (extra) => (cpuMode || !st.turn ? null : <button data-cntbtn="1" className="dmHit" onClick={() => setCntOpen(true)} style={{ ...mini, fontSize: 10, padding: "0 7px", lineHeight: "15px", whiteSpace: "nowrap", ...extra }}>ターンの回数</button>);
   const oppRow = useRef(null); // 12-25：縦画面の、相手のカードの列
-  const tOppH = useRef(0, NK); // その高さ
+  // 12-26（ユーザー「お互いの盤面のサイズは最初の時点から固定にして」）：縦画面のバトルゾーンの高さは、対戦の始まりに1回だけ決めて、最後まで変えない
+  //   場の枚数・2段・手札の大小・知らせの行・ターンの交代では測り直さない。画面の大きさ・向き・下のボタンの高さが変わった時だけ決め直す
+  const [bzFix, setBzFix] = useState(null, NK), [, setBzTick] = useState(0, NK), bzTry = useRef({}); // { k, v }
+  const tFixK = `${vp.w}x${vp.h}:${vs && oppSnap ? 1 : 0}:${st.turn > 0 ? 1 : 0}`;
+  const tFix = tate && !!bzFix && bzFix.k === tFixK, tOpH = tFix && vs && oppSnap ? Math.round(bzFix.v * 0.42) : 0, tMeH = tFix ? bzFix.v - tOpH : 0;
   const handH = useRef(0, NK); // 小さい手札の高さ
   const oppBoard = (part = null) => { // part：横画面で、相手の盤面のうち1つだけを別の場所に出す（shield・hand・grave・mana・deck）
     const atkDrop = !!(drag && drag.atk);
@@ -22031,8 +22035,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const cards0 = o.battle.filter((b) => !(typeof b.au === "number" && o.battle[b.au]));
     const auN = o.battle.length - cards0.length;
     // 12-25：縦画面は、場に使える高さ（相手＋自分）を分けて、相手のカードも大きくする
-    const oN = cards0.length, mN = st.z.battle.length, tRoom = Math.round((bzRoom || 0) * (oN > 5 && mN <= 5 ? 0.5 : mN > 5 && oN <= 5 ? 0.33 : 0.42));
-    const oFit = yoko ? fitRows({ widths: (w) => cards0.map((b, i) => (b.tap ? Math.round(w * 1.4) : w) + (i < auN ? Math.max(22, Math.round(w * 0.5)) + 3 : 0)), base: Math.max(26, Math.min(shortH ? 84 : 118, Math.floor((landSz.oh - 10) / 1.4))), avail: landSz.w - 18, room: landSz.oh, pad: 8, strict: true }) : tate && bzRoom ? fitRows({ widths: (w) => cards0.map((b, i) => (b.tap ? Math.round(w * 1.4) : w) + (i < auN ? Math.max(22, Math.round(w * 0.5)) + 3 : 0)), base: Math.max(42, Math.min(84, Math.floor((tRoom - 10) / 1.4))), avail: fieldW - 26, room: tRoom, pad: 10 }) : null;
+    const oN = cards0.length, tRoom = tFix ? tOpH : Math.round((bzRoom || 0) * 0.42);
+    const oFit = yoko ? fitRows({ widths: (w) => cards0.map((b, i) => (b.tap ? Math.round(w * 1.4) : w) + (i < auN ? Math.max(22, Math.round(w * 0.5)) + 3 : 0)), base: Math.max(26, Math.min(shortH ? 84 : 118, Math.floor((landSz.oh - 10) / 1.4))), avail: landSz.w - 18, room: landSz.oh, pad: 8, strict: true }) : tate && bzRoom ? fitRows({ widths: (w) => cards0.map((b, i) => (b.tap ? Math.round(w * 1.4) : w) + (i < auN ? Math.max(22, Math.round(w * 0.5)) + 3 : 0)), base: Math.max(42, Math.min(84, Math.floor((tRoom - 10) / 1.4))), avail: fieldW - 26, room: tRoom, pad: 10, strict: tFix }) : null;
     const ow = oFit ? oFit.w : wide && shortH ? 32 : vp.h >= 780 || wide ? 42 : 38;
     const thinking = vsTurn === "opp";
     const inline = wide && shortH && !yoko;
@@ -22059,7 +22063,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
     // 12-24：横画面は上の帯のボタンの右に収まる幅で並べる（足りない時は絵を細く、字を省く）
     const shRoom = landSz.cw - landSz.tw - 12, shN = Math.max(1, o.shield.length);
-    if (tate && oFit) tOppH.current = oN ? bzH(oFit.w, oFit.rows, 10) : 26;
     const tShR = fieldW - 62 - (thinking ? 116 : 0) - (vsWait || oppBusyUI ? 130 : 0); // 縦画面で、相手のシールドを並べられる幅
     const osw = tate ? Math.max(12, Math.min(tShort ? 17 : 26, Math.floor((tShR - (tShR >= shN * 17 + 78 ? 78 : 24)) / shN) - 3)) : yoko ? Math.max(7, Math.min(landTop >= 44 ? 26 : 22, Math.floor((shRoom - 22) / shN) - 3)) : 20, shLab = tate ? tShR >= shN * (osw + 3) + 76 : !yoko || shRoom >= shN * (osw + 3) + 74;
     const shields = (
@@ -22104,7 +22107,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (part && duel && (part === "grave" || part === "mana")) return <div style={{ position: "relative", display: "grid", flex: "0 1 44px", minHeight: part === "mana" ? 48 : 28, ...(part === "mana" ? { flex: "none" } : {}) }}>{part === "grave" ? graveChip : manaChip}<ZonePulse k={puls[part === "grave" ? "og" : "om"]} col={part === "grave" ? "#a35bff" : "#ff9a3d"} /></div>;
     if (part) return part === "shield" ? <div data-zone="opp" data-oppsh="1" style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end", flexWrap: "nowrap", minWidth: 0, ...(duel && drag && drag.tg && drag.tg.pl ? { borderRadius: 8, background: over ? "rgba(255,211,77,.45)" : "rgba(255,211,77,.18)", boxShadow: `0 0 0 ${over ? 3 : 2}px #ffd34d, 0 0 14px rgba(255,211,77,.8)` } : {}) }}>{shields}</div> : { mana: manaChip, grave: graveChip, hand: handChip, deck: deckChip }[part];
     return (
-      <div ref={oppEl} data-zone="opp" style={yoko ? { ...box, padding: "3px 6px", flex: `${o.battle.length ? (o.battle.length > 8 ? 1.3 : 1) : 0.45} 1 0`, minHeight: 0, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" } : box}>
+      <div ref={oppEl} data-zone="opp" style={yoko ? { ...box, padding: "3px 6px", flex: "1 1 0" /* 12-26：場の枚数で広さを変えない（真ん中の線を動かさない） */, minHeight: 0, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" } : box}>
         {duel && <SideRing k={puls.oall} />}
         {duel && !cpuMode && o.shield.length === 0 && vsPhase === "game" && !vsResult && ((st.atk && st.atk.target === "player") || (vsWait && vsWait.fin) || (drag && drag.tg && drag.tg.pl && over)) && <FinishMark />}
         {yoko && (vsWait || oppBusyUI) && <div style={{ position: "absolute", left: "50%", top: 3, transform: "translateX(-50%)", zIndex: 5 }}>{status}</div>}
@@ -22138,7 +22141,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             {shields}
           </div>
         )}
-        <div ref={oppRow} style={tate ? { display: "flex", gap: BZ_GAP, rowGap: BZ_ROW, alignItems: "center", justifyContent: "center", flexWrap: "wrap", boxSizing: "border-box", marginTop: 4, padding: `5px ${oFit && oFit.rows > 1 ? Math.max(4, Math.floor((fieldW - 19 - oFit.max) / 2) - 1) : 4}px`, minHeight: oN && oFit ? bzH(oFit.w, oFit.rows, 10) : 26, borderRadius: 10, background: `rgba(${OPP_TINT},.07)` } : yoko ? { display: "flex", gap: 6, rowGap: 6, alignItems: "center", justifyContent: "center", flexWrap: "wrap", ...(oFit.rows > 1 ? { width: oFit.max + 1, maxWidth: "100%" } : {}) } : { display: "flex", gap: 5, marginTop: 4, minHeight: Math.round(ow * 1.4) + 4, alignItems: "center", justifyContent: "center", flexWrap: "wrap", padding: `3px ${oppPad}px`, borderRadius: 10, background: `rgba(${OPP_TINT},.07)` }}>
+        <div ref={oppRow} style={tate ? { display: "flex", gap: BZ_GAP, rowGap: BZ_ROW, alignItems: "center", justifyContent: "center", flexWrap: "wrap", boxSizing: "border-box", marginTop: 4, padding: `5px ${oFit && oFit.rows > 1 ? Math.max(4, Math.floor((fieldW - 19 - oFit.max) / 2) - 1) : 4}px`, ...(tFix ? { height: tOpH } : { minHeight: oN && oFit ? bzH(oFit.w, oFit.rows, 10) : 26 }), borderRadius: 10, background: `rgba(${OPP_TINT},.07)` } : yoko ? { display: "flex", gap: 6, rowGap: 6, alignItems: "center", justifyContent: "center", flexWrap: "wrap", ...(oFit.rows > 1 ? { width: oFit.max + 1, maxWidth: "100%" } : {}) } : { display: "flex", gap: 5, marginTop: 4, minHeight: Math.round(ow * 1.4) + 4, alignItems: "center", justifyContent: "center", flexWrap: "wrap", padding: `3px ${oppPad}px`, borderRadius: 10, background: `rgba(${OPP_TINT},.07)` }}>
           {o.battle.map((b, i) => {
             const c = oppCard(b.n);
             const tgt = atkDrop;
@@ -22243,6 +22246,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const cs = getComputedStyle(root), foot = parseFloat(cs.paddingBottom) || 0;
     const rest = root.offsetHeight - el.offsetHeight - (tate && oppRow.current ? oppRow.current.offsetHeight : 0) - foot + footH + 8; // ほかの部品の高さの合計
     const v = Math.round((H - rest) / 4) * 4;
+    if (tate) {
+      if (tFix) return;
+      const v1 = v - Math.max(0, 65 - footH), was = bzTry.current; // 下のボタンの列は、自分の番に少し高くなる（65）ので、その分を先に空けておく
+      if (v1 > 60 && was.k === tFixK && was.v === v1 && Date.now() - was.at > 200) return void (setBzRoom(v1), setBzFix({ k: tFixK, v: v1 }));
+      if (was.k !== tFixK || was.v !== v1) bzTry.current = { k: tFixK, v: v1, at: Date.now() };
+      const t = setTimeout(() => setBzTick((n) => n + 1), 220); // 部品の高さが落ち着いてから決める
+      return () => clearTimeout(t);
+    }
     if (v !== bzRoom && (bzRoom == null || Math.abs(v - bzRoom) >= 8)) setBzRoom(v);
   });
   const myBattle = () => {
@@ -22250,15 +22261,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const zmId = st.z.battle.find((id) => st.cards[id].zm);
     const rits = zmId != null ? st.z.battle.filter((id) => st.cards[id].up && /零龍星雲/.test((st.cards[id].c && st.cards[id].c.t) || "")) : [];
     const ids = st.z.battle.filter((id) => !rits.includes(id) && !auraHidden.has(id));
-    const avail = yoko ? landSz.w - 16 : fieldW - 16, room = tate && bzRoom ? bzRoom - (vs && oppSnap ? tOppH.current : 0) : bzRoom;
+    const avail = yoko ? landSz.w - 16 : fieldW - 16, room = tFix ? tMeH : bzRoom;
     const base = yoko ? Math.max(26, Math.min(shortH ? 92 : 130, Math.floor((landSz.h - 10) / 1.4))) : wide ? (shortH ? 44 : Math.round(Math.min(96, Math.max(56, vp.h * 0.1)))) : tate && room ? Math.max(52, Math.min(104, Math.floor((room - tPad) / 1.4))) : Math.round(Math.min(84, Math.max(52, vp.h * 0.078)));
     // 12-24：1列で大きく置けない時は、小さくせずに2段に分ける（並べ方の決まりは battleRows.js）
     const widths = (w) => ids.map((id) => { const c = st.cards[id], land = c.up && c.c && /フィールド|フォートレス|零龍星雲/.test(c.c.t || ""); return (!!c.tap !== land ? Math.round(w * 1.4) : w) + (auraList(id).length ? auraW(w) + 2 : 0) + (id === zmId && rits.length ? Math.round(w * 0.9) + 8 : 0); });
-    const fit = fitRows(yoko ? { widths, base, avail, room: landSz.h, pad: 10, strict: true } : { widths, base, avail, room, ...(tate ? { pad: tPad } : {}) });
+    const fit = fitRows(yoko ? { widths, base, avail, room: landSz.h, pad: 10, strict: true } : { widths, base, avail, room, ...(tate ? { pad: tPad, strict: tFix } : {}) });
     const bw = fit.w, tight = fit.rows > 1 || bw < 50;
     const ritW = Math.round(bw * 0.45);
     return (
-      <div ref={bzEl} data-zone="battle" data-rows={fit.rows} style={{ position: "relative", flex: yoko ? `${ids.length > 8 ? 1.5 : 1.2} 1 0` : 1, minHeight: yoko ? 0 : tate ? bzH(bw, fit.rows, tPad) : Math.round(bw * 1.4) + 26, borderRadius: 8, padding: yoko ? "3px 6px" : tate ? (tShort ? "14px 6px 6px" : "16px 6px 8px") : "17px 6px 7px", background: GM ? `radial-gradient(circle at 50% 55%, transparent 0 46px, rgba(${ME_TINT},.16) 47px 49px, transparent 50px), rgba(${ME_TINT},.05)` : `rgba(${ME_TINT},.04)`, border: ids.length ? `1px solid rgba(${ME_TINT},.18)` : `1.5px dashed rgba(${ME_TINT},.22)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
+      <div ref={bzEl} data-zone="battle" data-rows={fit.rows} style={{ position: "relative", flex: yoko ? "1.2 1 0" : tFix ? "none" : 1, ...(tFix ? { height: tMeH, boxSizing: "border-box" } : {}), minHeight: yoko || tFix ? 0 : tate ? bzH(bw, fit.rows, tPad) : Math.round(bw * 1.4) + 26, borderRadius: 8, padding: yoko ? "3px 6px" : tate ? (tShort ? "14px 6px 6px" : "16px 6px 8px") : "17px 6px 7px", background: GM ? `radial-gradient(circle at 50% 55%, transparent 0 46px, rgba(${ME_TINT},.16) 47px 49px, transparent 50px), rgba(${ME_TINT},.05)` : `rgba(${ME_TINT},.04)`, border: ids.length ? `1px solid rgba(${ME_TINT},.18)` : `1.5px dashed rgba(${ME_TINT},.22)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
         {duel && <SideRing k={puls.all} />}
         {!yoko && <span style={{ position: "absolute", left: 10, top: 2, fontSize: 10, color: P.sub, pointerEvents: "none" }}>バトルゾーン {ids.length}</span>}
         <div style={{ display: "flex", gap: BZ_GAP, flexWrap: "wrap", justifyContent: "center", alignItems: "center", rowGap: BZ_ROW, ...(fit.rows > 1 ? { width: fit.max + 1, maxWidth: "100%", margin: "0 auto" } : {}) }}>
@@ -22298,7 +22309,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 12-24：マナ・山（墓地・山札・超次元・超GR）・使っているカードの部品。縦は1行に並べ、横は左右の列に分けて置く
   const manaBox = () => (
-      <div data-zone="mana" onClick={() => openList("mana")} style={{ position: "relative", flexShrink: 0, width: yoko ? "100%" : tate ? (vp.w < 400 ? 106 : 122) : 78, minHeight: 46, boxSizing: "border-box", borderRadius: yoko ? 10 : 8, padding: yoko || tate ? "5px 4px 6px" : "5px 0", textAlign: "center", cursor: "pointer", background: P.card, border: `1px solid ${P.line}`, ...(yoko || tate ? { backgroundImage: "linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 55%)" } : { borderBottom: `3px solid ${P.accent}` }), transition: "box-shadow .15s", ...zoneGlow("mana", pickZone("mana")) }}>
+      <div data-zone="mana" onClick={() => openList("mana")} style={{ position: "relative", flexShrink: 0, width: yoko ? "100%" : tate ? (vp.w < 400 ? 106 : 122) : 78, minHeight: tate ? 66 /* 文明の帯が出た時の高さ。マナが0枚でも同じにする */ : 46, boxSizing: "border-box", borderRadius: yoko ? 10 : 8, padding: yoko || tate ? "5px 4px 6px" : "5px 0", textAlign: "center", cursor: "pointer", background: P.card, border: `1px solid ${P.line}`, ...(yoko || tate ? { backgroundImage: "linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 55%)" } : { borderBottom: `3px solid ${P.accent}` }), transition: "box-shadow .15s", ...zoneGlow("mana", pickZone("mana")) }}>
         {yoko || tate ? (
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", padding: "0 3px 3px", marginBottom: 4, borderBottom: `1px solid ${P.line}`, fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>
             <span style={{ fontSize: 10, color: P.sub, letterSpacing: ".08em" }}>マナ</span>
@@ -22431,7 +22442,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         )}
         </div>
       </div>
-      {msg && !yoko && <div style={{ fontSize: 12, color: P.accent, marginTop: 4, ...(opt.simple && wide ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : {}) }}>{msg}</div>}
+      {msg && !yoko && <div style={{ fontSize: 12, color: P.accent, marginTop: 4, ...(tate ? { position: "absolute", left: 8, right: 8, top: "100%", zIndex: 6, marginTop: 2, padding: "3px 10px", borderRadius: 9, background: P.card, border: `1px solid ${P.accent}`, pointerEvents: "none" } : {}), ...(opt.simple && wide ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : {}) }}>{msg}</div>}
     </>
   );
   // 横画面の処理パネル・複数選択：中央の右側（右の列の左）。たたんだ時は上の帯の下に細く
@@ -22718,7 +22729,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       <style>{boardCss}</style>
       {flyLayer}
       {/* 上：ターンと履歴・設定 */}
-      {!(opt.simple && wide) && <div ref={topEl} style={tate && czDark ? { opacity: 0.28 } : undefined}>{topBar()}</div>}
+      {!(opt.simple && wide) && <div ref={topEl} style={tate ? { position: "relative", ...(czDark ? { opacity: 0.28 } : {}) } : undefined}>{topBar()}</div>}
 
       {/* 対戦中：相手の見えている盤面（上に数のバー、その下に相手のシールドとバトルゾーン）。シンプル表示では下の盤面の中に出す */}
       {vs && !opt.simple && (
