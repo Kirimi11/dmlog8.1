@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target,
+import { ClipboardPaste, Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target,
   Users,
 } from "lucide-react";
 import { UNLOCKS } from "./unlockList.js";
@@ -15,6 +15,7 @@ import { isFrPass, useFriend, frRoomClear } from "./friend/client.js";
 import WatchBtn from "./WatchBtn.jsx"; // 12-26：人との対戦の観戦
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
+import { mergeNew } from "./memoImportMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
@@ -30,6 +31,7 @@ const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSel
 // CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
 const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.jsx"))); // パスワードを変える（持ち主だけ）
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
+const MemoImportLazy = React.lazy(() => importRetry(() => import("./MemoImport.jsx"))); // 12-27：メモの大会記録をまとめて入れる
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
 import { dropDead, trashRemoved, revive, mergeTrash, TRASH_KEY, saveTrash } from "./deckKeep.js"; // 最近消したデッキ
@@ -1671,7 +1673,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first", "dmlog_entry_names", "dmlog_memo_names", "dmlog_rank_skip"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -3539,11 +3541,13 @@ export default function BattleRecord() {
     setMatches(next);
     try {
       await window.storage.set(keyFor(STORAGE_KEY, activeBoardId), JSON.stringify(next), false);
+      return true;
     } catch {
       setMatches(prev);
       setError(
         "保存に失敗しました。端末の保存容量が上限に達している可能性があります。不要な写真を削除するか、データを書き出してから空き容量を確保してください。"
       );
+      return false;
     }
   };
 
@@ -3594,11 +3598,13 @@ export default function BattleRecord() {
     setTournamentPoints(next);
     try {
       await window.storage.set(keyFor(POINTS_KEY, activeBoardId), JSON.stringify(next), false);
+      return true;
     } catch {
       setTournamentPoints(prev);
       setError(
         "ポイントの保存に失敗しました。端末の保存容量が上限に達している可能性があります。不要な写真を削除するか、データを書き出してから空き容量を確保してください。"
       );
+      return false;
     }
   };
 
@@ -5450,6 +5456,28 @@ export default function BattleRecord() {
     const l = entries.filter((x) => x.result === "lose").length;
     const d = entries.length - w - l;
     noteSaved(`${entries.length}戦を記録しました（${w}勝${l}敗${d ? `${d}分` : ""}）`);
+  };
+
+  // 12-27：メモからまとめて入れる（画面は MemoImport.jsx）。保存と、まとめて元に戻す
+  const [memoOpen, setMemoOpen] = useState(false);
+  const saveMemoImport = async ({ entries, points: pts }) => {
+    if (!(await persist(mergeNew(entries, matches)))) return null;
+    const had = new Set(deckProfiles.map((p) => (p.deckType || "").trim()));
+    const decks = [...new Set(entries.map((x) => x.opponentDeck).filter((n) => n && !had.has(n)))];
+    const u = { ids: entries.map((x) => x.id), decks, pts: null };
+    if (pts && (await persistPoints(pts))) u.pts = pts.filter((p) => !tournamentPoints.includes(p)).map((p) => ({ id: p.id, old: tournamentPoints.find((q) => q.id === p.id) || null }));
+    ensureDeckProfilesExist(decks);
+    return u;
+  };
+  const undoMemoImport = async (u) => {
+    const ids = new Set(u.ids), rest = matches.filter((m) => !ids.has(m.id));
+    if (!(await persist(rest))) return false;
+    if (u.pts) await persistPoints(tournamentPoints.flatMap((p) => { const x = u.pts.find((q) => q.id === p.id); return !x ? [p] : x.old ? [x.old] : []; }));
+    // 図鑑に自動で足した、まだ何も書いていないデッキも外す
+    const used = new Set(rest.map((m) => m.opponentDeck)), mine = new Set(u.decks || []);
+    const keep = deckProfiles.filter((p) => !(mine.has(p.deckType) && !used.has(p.deckType) && !p.finish && !p.icon && !p.category && !p.link && !(p.photos || []).length && !(p.aliases || []).length));
+    if (keep.length !== deckProfiles.length) persistProfiles(keep);
+    return true;
   };
 
   const handleImageUpload = async (e) => {
@@ -11130,6 +11158,26 @@ export default function BattleRecord() {
         </div>
       )}
 
+      {memoOpen && (
+        <React.Suspense fallback={null}>
+          <MemoImportLazy
+            onClose={() => setMemoOpen(false)}
+            styles={styles}
+            th={th}
+            matches={matches}
+            profiles={deckProfiles}
+            carried={carriedSuggestions}
+            points={tournamentPoints}
+            calcPoints={calcTournamentPoints}
+            geminiKey={geminiApiKey}
+            boardId={activeBoardId}
+            onSave={saveMemoImport}
+            onUndo={undoMemoImport}
+            onPoints={persistPoints}
+            links={links}
+          />
+        </React.Suspense>
+      )}
       {/* Add form modal */}
       {showForm && (
         <div style={styles.modalOverlay} onClick={closeForm}>
@@ -11158,6 +11206,12 @@ export default function BattleRecord() {
                   大会をまとめて
                 </button>
               </div>
+            )}
+            {!editingId && (
+              <button onClick={() => { setShowForm(false); setMemoOpen(true); }} style={{ ...styles.photoUploadBtn, width: "100%", boxSizing: "border-box", minHeight: 44, margin: "0 0 12px", fontFamily: "inherit" }}>
+                <ClipboardPaste size={16} />
+                メモの文を貼って、まとめて入れる
+              </button>
             )}
 
             {!editingId && !batchMode && (
