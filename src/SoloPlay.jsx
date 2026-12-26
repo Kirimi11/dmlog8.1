@@ -12509,7 +12509,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       eyeByRef.current = m.target === "player" ? m.by : null;
       eyeTrigRef.current = null;
       eyePendRef.current = m.target === "player" && eyeKillOn() ? m.by : null; // 464：目玉坊ちゃんズ（ブロックされた時は、まだ破壊しない）
-      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (markAtkdHC(s, m.target), s.oppAtk = { vs: true, ...(dcOn() ? { decl: 1 } : {}), by: m.by, ...(atkTgtGone(s, m) ? { tgone: 1 } : {}), ...(m.ubq ? { ubq: 1 } : {}), ...(m.sl2 ? { sl2: 1 } : {}), ...(m.bg ? { bg: 1 } : {}), ...(m.ai != null ? { ai: m.ai } : {}), ...(m.an ? { an: m.an } : {}), target: m.target, tname: m.tname, ...(Array.isArray(m.tc) ? { tc: m.tc.slice(0, 60) } : {}), breaks: m.breaks, ...(Number.isFinite(+m.pb) && m.pb != null ? { pb: +m.pb } : {}), ...(m.mz ? { mz: 1 } : {}), nw: !!m.nw, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ...(m.dr ? { dr: 1 } : {}), ...(m.sw ? { sw: m.sw } : {}), ...(m.p0 != null ? { p0: +m.p0 } : {}), ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, pre: !!m.pre /* 担当 breakcast */, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null, loseTo: ["mana", "deckbottom", "tap", "mek8", "handmay"].includes(m.loseTo) || /^mill:\d{1,2}$/.test(String(m.loseTo || "")) ? m.loseTo : null /* 担当 常在2・529：アジャリ */, mill: m.mill > 0 && m.mill < 99 ? +m.mill : 0, nobrk: m.nobrk ? 1 : 0, mrs: m.mrs ? 1 : 0, ...(m.bsl ? { bsl: 1 } : {}), ...(m.nbbo ? { nbbo: 1 } : {}) /* 12-26：この3つは送られていたのに、受け取る側で捨てていた（ミラクルスター・ブラック・スレイヤー・アムシオン） */, sto: !!m.sto, nbat: m.nbat || 0 /* 525 */, nrd: m.nrd ? 1 : 0 /* 557 */, ...(m.bsm ? { bsm: 1 } : {}), ...(Number.isFinite(+m.bmax) && m.bmax != null ? { bmax: +m.bmax } : {}), ...(Number.isInteger(m.fb) && m.fb >= 0 ? { fb: m.fb } : {}) /* 577 */, ...(m.nstb ? { nstb: 1 } : {}) /* 571：送られていたのに受け取っていなかった（ブロックの制限・S・トリガー禁止） */ }));
+      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (markAtkdHC(s, m.target), s.oppAtk = { vs: true, ...(dcOn() ? { decl: 1 } : {}), by: m.by, ...(atkTgtGone(s, m) ? { tgone: 1 } : {}), ...(m.ubq ? { ubq: 1 } : {}), ...(m.sl2 ? { sl2: 1 } : {}), ...(m.bg ? { bg: 1 } : {}), ...(m.ai != null ? { ai: m.ai } : {}), ...(m.an ? { an: m.an } : {}), target: m.target, tname: m.tname, ...(Array.isArray(m.tc) ? { tc: m.tc.slice(0, 60) } : {}), breaks: m.breaks, ...(Number.isFinite(+m.pb) && m.pb != null ? { pb: +m.pb } : {}), ...(m.mz ? { mz: 1 } : {}), nw: !!m.nw, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ...(m.dr ? { dr: 1 } : {}), ...(m.sw ? { sw: m.sw } : {}), ...(m.p0 != null ? { p0: +m.p0 } : {}), ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, pre: !!m.pre /* 担当 breakcast */, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null, loseTo: ["mana", "deckbottom", "tap", "mek8", "mek8h", "handmay"].includes(m.loseTo) || /^mill:\d{1,2}$/.test(String(m.loseTo || "")) ? m.loseTo : null /* 担当 常在2・529：アジャリ */, mill: m.mill > 0 && m.mill < 99 ? +m.mill : 0, nobrk: m.nobrk ? 1 : 0, mrs: m.mrs ? 1 : 0, ...(m.bsl ? { bsl: 1 } : {}), ...(m.nbbo ? { nbbo: 1 } : {}) /* 12-26：この3つは送られていたのに、受け取る側で捨てていた（ミラクルスター・ブラック・スレイヤー・アムシオン） */, sto: !!m.sto, nbat: m.nbat || 0 /* 525 */, nrd: m.nrd ? 1 : 0 /* 557 */, ...(m.bsm ? { bsm: 1 } : {}), ...(Number.isFinite(+m.bmax) && m.bmax != null ? { bmax: +m.bmax } : {}), ...(Number.isInteger(m.fb) && m.fb >= 0 ? { fb: m.fb } : {}) /* 577 */, ...(m.nstb ? { nstb: 1 } : {}) /* 571：送られていたのに受け取っていなかった（ブロックの制限・S・トリガー禁止） */ }));
       oppAtkTrig();
       if (fgraceRef.current && fgraceRef.current === `${live.current.turn}:${whoseT() || "me"}`) { // 続き6：邪竜 フレイム＝グレイス
         const st0 = parseBody("自分のアンタップしているクリーチャーを1体選んで破壊する。");
@@ -12612,7 +12612,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.q) (batFoeRef.current = { q: m.q, i: m.mi, n: m.mine, gone: m.mi < 0 }), fightMark(wid, m.q); // 12-25
         const keptSl = !!(m.atkDies && m.atkSl && wid && oppStayOf(live.current, wid));
         if (keptSl) change(`バトル：相手の《${m.mine}》のスレイヤー：《${live.current.cards[wid].n}》は相手のカードの効果では離れないので、破壊されない`, () => {});
-        else if (m.atkDies && wid && m.atkTo === "mek8" && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊されるかわりにとどまる（相手の《${m.mine}》がジャイアント・メクレイド8）`, () => {}); // 続き17：振舞の超人
+        else if (m.atkDies && wid && /^mek8/.test(m.atkTo || "") && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は、相手が《${m.mine}》の「かわりに」を使うか選ぶまでとどまる`, () => {}); // 続き17：振舞の超人
         else if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}${m.atkSl ? "・スレイヤー" : ""}）`, (s) => (/^mill:/.test(String(m.atkTo || "")) ? s.z.deck.slice(0, +String(m.atkTo).slice(5)).forEach((d) => place(s, d, "grave")) /* 529：アジャリ */ : m.atkTo === "handmay" ? place(s, wid, handMayGo(s.cards[wid].c) ? "hand" : "grave", handMayGo(s.cards[wid].c) ? {} : { bl: true }) /* 続き6：パラディーンS */ : m.atkTo === "tap" ? (s.cards[wid] = { ...s.cards[wid], tap: true }) : m.atkTo ? place(s, wid, m.atkTo === "mana" ? "mana" : "deck", { bottom: m.atkTo === "deckbottom", force: true }) : place(s, wid, "grave", m.atkSl ? { oppEff: true } : { bl: true }))); // 担当 常在2：atkTo＝相手の「破壊されるかわりに〜」
         // Q&A 49035：相打ちで同時に離れたら、「相手の墓地に置かれた時」はどちらも誘発しない（相手の盤面が先に届いて、もう待機に入っていることがある）
         if (m.atkDies && wid && !live.current.z.battle.includes(wid)) {
@@ -13788,7 +13788,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (gashi) return place(s, myId, "mana", { force: true }), void (s.oppAtk = false); // 常在2：剛勇傀儡ガシガシ
       const lt = myDies && myLoss && a.loseTo; // 担当 常在2：攻撃してきた相手のクリーチャー（はさ目姉など）の「破壊されるかわりに〜」
       if (myDies && s.z.battle.includes(myId) && /^mill:/.test(String(lt || ""))) s.z.deck.slice(0, +String(lt).slice(5)).forEach((d) => place(s, d, "grave")); // 529：アジャリ（破壊されず、かわりに山札の上から墓地へ）
-      else if (myDies && s.z.battle.includes(myId) && lt === "mek8") s.exlMsg = [...(s.exlMsg || []), `《${s.cards[myId].n}》は破壊されるかわりにとどまる（相手の《${a.by}》がジャイアント・メクレイド8）`]; // 続き17：振舞の超人
+      else if (myDies && s.z.battle.includes(myId) && /^mek8/.test(lt || "")) s.exlMsg = [...(s.exlMsg || []), `《${s.cards[myId].n}》は、相手が《${a.by}》の「かわりに」を使うか選ぶまでとどまる`]; // 続き17：振舞の超人
       else if (myDies && s.z.battle.includes(myId) && lt === "handmay") place(s, myId, handMayGo(s.cards[myId].c) ? "hand" : "grave", handMayGo(s.cards[myId].c) ? {} : { bl: true }); // 続き6：相手の《無敵巨兵パラディーンS》
       else if (myDies && s.z.battle.includes(myId)) lt === "tap" ? (s.cards[myId] = { ...s.cards[myId], tap: true }) : lt ? place(s, myId, lt === "mana" ? "mana" : "deck", { bottom: lt === "deckbottom", force: true }) : place(s, myId, "grave", myLoss ? { bl: true } : {});
       s.tmp = (s.tmp || []).filter((t) => !t.btEnd); // 続き16：「バトルの終わりまで」（ワンダーチューン・MOTORS）
@@ -13811,8 +13811,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const atkTo0 = atkDies && atkLoss && !sIg(s0.cards[myId]) ? battleLoseTo(s0.cards[myId].c) : null; // 担当 常在2：はさ目姉など（負けた相手のクリーチャーの行き先）
     const atkTo = gashi ? "mana" : atkTo0;
     if (gashi) atkDies = true;
-    if (atkTo === "mek8" && s0.z.battle.includes(myId)) setTimeout(() => queueRef.current && queueRef.current([mkEff(myId, s0.cards[myId].n, mek8St(myId, a.by, a.ai), "battle")]), 50); // 続き17：振舞の超人（バトルに勝った：ジャイアント・メクレイド8）
-    return { myDies, atkDies, ...(milled ? {} : { aw: fr.b.win ? 1 : 0, al: fr.b.lost ? 1 : 0, dw: fr.a.win ? 1 : 0 }), ...(milled ? { aw: 0, al: 0, dw: 0 } : {}), ...(fr.b.end && !fr.b.sl ? { atkEnd: 1 } : {}), ...(opt.auto && (myEnd || mySlay) ? { dsl: 1 } : {}), q: bq, mi: live.current.z.battle.indexOf(myId), ...(myDies && myLoss && a.loseTo === "mek8" ? { mek8: 1 } : {}), ...(atkSl ? { atkSl: 1 } : {}), ...(slayTwo(myId, s0) ? { sl2: 1 } : {}), ...(atkLoss && !am.keep && slaysBy(mine, atkCard, bzCivs, godC) ? { asl2: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), bd: Number.isFinite(apX - mpX) ? apX - mpX : apX > mpX ? 1e9 : null, /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
+    if (/^mek8/.test(atkTo || "") && s0.z.battle.includes(myId)) setTimeout(() => queueRef.current && queueRef.current([mkEff(myId, s0.cards[myId].n, mek8St(myId, a.by, a.ai), "battle")]), 50); // 続き17：振舞の超人（バトルに勝った：ジャイアント・メクレイド8）
+    return { myDies, atkDies, ...(milled ? {} : { aw: fr.b.win ? 1 : 0, al: fr.b.lost ? 1 : 0, dw: fr.a.win ? 1 : 0 }), ...(milled ? { aw: 0, al: 0, dw: 0 } : {}), ...(fr.b.end && !fr.b.sl ? { atkEnd: 1 } : {}), ...(opt.auto && (myEnd || mySlay) ? { dsl: 1 } : {}), q: bq, mi: live.current.z.battle.indexOf(myId), ...(myDies && myLoss && /^mek8/.test(a.loseTo || "") ? { mek8: 1 } : {}), ...(atkSl ? { atkSl: 1 } : {}), ...(slayTwo(myId, s0) ? { sl2: 1 } : {}), ...(atkLoss && !am.keep && slaysBy(mine, atkCard, bzCivs, godC) ? { asl2: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), bd: Number.isFinite(apX - mpX) ? apX - mpX : apX > mpX ? 1e9 : null, /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
   vsBattleRef.current = vsBattle; // 担当 turnwait
   // ---------- 12-25：効果によるバトル（701.13e。公式Q&A 36442・49150・49151：ふつうのバトルと同じく、勝った時・負けた時・スレイヤーなどが働く） ----------
@@ -13852,7 +13852,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const batLoseGo = (s, id, lt, by) => {
     if (!s.z.battle.includes(id)) return;
     if (/^mill:/.test(String(lt || ""))) s.z.deck.slice(0, +String(lt).slice(5)).forEach((d) => place(s, d, "grave"));
-    else if (lt === "mek8") s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は破壊されるかわりにとどまる（《${by}》のジャイアント・メクレイド8）`];
+    else if (/^mek8/.test(lt || "")) s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は、《${by}》の「かわりに」を使うか選ぶまでとどまる`];
     else if (lt === "handmay") place(s, id, handMayGo(s.cards[id].c) ? "hand" : "grave", handMayGo(s.cards[id].c) ? {} : { bl: true });
     else if (lt === "tap") s.cards[id] = { ...s.cards[id], tap: true };
     else if (lt) place(s, id, lt === "mana" ? "mana" : "deck", { bottom: lt === "deckbottom", force: true });
@@ -13861,7 +13861,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 振舞の超人「破壊される時、かわりに…してもよい」：対戦では、メクレイドをするか、そのまま破壊するかを聞く（ln・li：負けた相手のクリーチャー）
   const mek8St = (id, ln, li) => {
     const l = [{ k: "look", n: 3 }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { max: 8, word: "ジャイアント", face: true }, cond: "コスト8以下のジャイアント", rpl: 1 }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }].map((y) => ({ ...y, src: id }));
-    return vs && ln ? [{ k: "modes", src: id, n: 1, must: true, text: `バトルに勝ちました。《${ln}》を破壊するかわりに、ジャイアント・メクレイド8をしますか？`, options: [{ text: "ジャイアント・メクレイド8をする", steps: l }, { text: `しない（《${ln}》を破壊する）`, steps: [{ k: "fxa", op: "mek8no", src: id, name: ln, i: li, text: `バトルに負けた《${ln}》を破壊する` }] }] }] : l;
+    const no = (to, t) => ({ text: t, steps: [{ k: "fxa", op: "mek8no", src: id, name: ln, i: li, ...(to ? { to } : {}), text: `バトルに負けた《${ln}》を${to ? "手札に戻す" : "破壊する"}` }] });
+    if (battleLoseTo(live.current.cards[id].c) === "mek8h") return vs && ln ? [{ k: "modes", src: id, n: 1, must: true, text: `バトルに勝ちました。《${ln}》を墓地に置くかわりに、持ち主の手札に戻しますか？`, options: [no("", `戻さない（《${ln}》を破壊する）`), no("hand", "手札に戻す")] }] : [];
+    return vs && ln ? [{ k: "modes", src: id, n: 1, must: true, text: `バトルに勝ちました。《${ln}》を破壊するかわりに、ジャイアント・メクレイド8をしますか？`, options: [{ text: "ジャイアント・メクレイド8をする", steps: l }, no("", `しない（《${ln}》を破壊する）`)] }] : l;
   };
   const mek8Fx = (id, ln, li) => queueRef.current && queueRef.current([mkEff(id, live.current.cards[id].n, mek8St(id, ln, li), "battle")]);
   // 効果によるバトルのあと、自分のクリーチャー id の誘発。r：{ win, lost, sl（バトルの後に破壊）, end }、fn・fc：相手のカード、own：自分のクリーチャーどうし
@@ -13901,7 +13903,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     btFirstRef.current = `${s0.turn}:${whoseT() || "me"}`;
     if (kris) (A.p = krisCostP1(c0.c)), (B.p = krisCostP1(oc));
     const r = fightCalc(A, B, { zero: !!(A.m.foe || qa5CardMinus(oc)) }), pt = (S) => (S.m.inf ? "∞" : S.p), d = A.p - B.p;
-    const myTo = r.a.dies && oc && !o.ig ? battleLoseTo(oc) : null, opTo = r.b.dies && !sIg(c0) ? battleLoseTo(c0.c) : null, milled = /^mill:/.test(`${myTo || opTo || ""}`), oDie = r.b.dies && opTo !== "mek8" && opTo !== "tap" && !milled;
+    const myTo = r.a.dies && oc && !o.ig ? battleLoseTo(oc) : null, opTo = r.b.dies && !sIg(c0) ? battleLoseTo(c0.c) : null, milled = /^mill:/.test(`${myTo || opTo || ""}`), oDie = r.b.dies && !/^mek8/.test(opTo || "") && opTo !== "tap" && !milled;
     const q = fightMark(me), had = batPause(), b0 = sqKeys(fxRef.current, pendRef.current), needW = vs && opt.auto && (had || r.a.sl || r.a.end);
     if (needW) sqNextRef.current = q;
     batFoeRef.current = { q, i: oi, n: o.n, gone: oDie };
@@ -13909,7 +13911,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (r.a.dies) batLoseGo(s, me, myTo, on);
       s.tmp = (s.tmp || []).filter((t) => !t.btEnd);
     });
-    const ef = [{ i: oi, n: o.n, q, r: r.b, fn: myN, d: -d, ...(milled ? { ml: 1 } : {}), ...(myTo === "mek8" ? { mk: 1 } : {}), ...(r.a.win && !r.a.dies && !milled ? { fw: 1 } : {}) }];
+    const ef = [{ i: oi, n: o.n, q, r: r.b, fn: myN, d: -d, ...(milled ? { ml: 1 } : {}), ...(/^mek8/.test(myTo || "") ? { mk: 1 } : {}), ...(r.a.win && !r.a.dies && !milled ? { fw: 1 } : {}) }];
     const { tapAlso, fighter, noG, ...x1 } = x; // eslint-disable-line no-unused-vars
     if (r.b.dies && !/^(mill|mek8)/.test(opTo || "")) vsOact({ ...x1, k: "oact", who: "me", zone: "battle", n: 1, to: opTo === "tap" ? "tap" : opTo === "mana" ? "mana" : opTo === "deckbottom" ? "deck" : opTo === "handmay" && handMayGo(oc || {}) ? "hand" : "grave", ...(opTo === "deckbottom" ? { bottom: true } : {}), ...(opTo ? {} : { bl: true }), ef, text: `バトルに負けた《${on}》を${opTo === "tap" ? "タップ" : opTo === "mana" ? "マナゾーンへ" : opTo === "deckbottom" ? "山札の下へ" : opTo === "handmay" && handMayGo(oc || {}) ? "手札へ" : "破壊"}` }, by, [oi]);
     else vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "tmp", special: "efight", ef, text: `《${on}》とバトル` }, by, [oi]);
@@ -13920,7 +13922,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     late(() => {
       if (needW) queue([batWait(me, q)]);
       batAfter(me, r.a, o.n, oc, d, { milled });
-      if (opTo === "mek8") mek8Fx(me, on, oi);
+      if (/^mek8/.test(opTo || "")) mek8Fx(me, on, oi);
       if (r.b.win && !r.b.dies && !milled) vespD(o.n);
     });
     return { me, win: r.a.win, meLose: r.a.lost, oppLose: r.b.lost };

@@ -28,4 +28,6 @@ export default [
   { q: 434532, t: "ストラトバッグ：進化クリーチャーを墓地へ、進化元をマナへ", A: { hand: [KH], battle: [SB] }, B: { battle: [{ n: "超竜バジュラ", under: ["ボルシャック・ドラゴン"] }] }, go: ["spell " + KH, "wait 2"], a: ["バジュラ", "使う", "ボルシャック", "使わない"], end: (a, b) => b.m.length === 1 && has(b.m, "ボルシャック") && b.g.length === 1 && has(b.g, "バジュラ") },
   { q: 434533, t: "ストラトバッグ：全部マナへ", A: { hand: [KH], battle: [SB] }, B: { battle: [{ n: "超竜バジュラ", under: ["ボルシャック・ドラゴン"] }] }, go: ["spell " + KH, "wait 2"], a: ["バジュラ", "使う", "すべて"], end: (a, b) => b.m.length === 2 && b.g.length === 0 },
   { q: 43452, t: "ストラトバッグ：スター進化は、一番上だけをマナに置ける", A: { hand: [KH], battle: [SB] }, B: { battle: [{ n: "「正義星帝」 ＜鬼羅.Star＞", under: [F] }] }, go: ["spell " + KH, "wait 2"], a: ["鬼羅", "使う", "鬼羅", "使わない"], end: (a, b) => has(b.m, "鬼羅") && has(b.g, F) },
+  { q: 433495, t: "無敵巨兵パラディーンS：バトルに負けた相手を、手札に戻すか選べる（戻す）", A: { battle: ["無敵巨兵パラディーンS"] }, B: { battle: [{ n: J, tap: 1 }] }, go: ["atk パラディーン > ジェニー"], a: ["効果 2"], end: (a, b) => b.h.length === 1 && b.b.length === 0 },
+  { q: 433496, t: "無敵巨兵パラディーンS：戻さないで破壊する（攻撃された時）", A: { battle: [J] }, B: { battle: [{ n: "無敵巨兵パラディーンS", tap: 1 }] }, go: ["atk ジェニー > パラディーン"], b: ["効果 1"], end: (a, b) => has(a.g, J) && b.b.length === 1 },
 ];
