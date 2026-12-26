@@ -94,6 +94,7 @@ import { bswapRule, bswapCondOk, bswapPick, bswapText, bswapOwnSteps } from "./f
 import { oppAckBusy, atkGate, ATK_ACK_MAX, forceMs } from "./fx/atkorder.js";
 import { brkRemain, brkSolo } from "./fx/breakcast.js"; // 担当 breakcast
 import { castDests, castDestLabel } from "./fx/castdest.js"; // 12-25：唱え終わった呪文の行き先
+import { nameHas } from "./nameSame.js"; // 「同じ名前を持つ」「選んだ名前を持つ」
 import { cipStart, nioCpuPick } from "./fx/cipstart.js"; // 12-25：「このクリーチャーが出た時」で始まる能力を持つか
 import { TPQ_KINDS, TPQ_BY, tpWatch, turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, ACK_T, sqBusy, batBusy, sqKeys, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
@@ -1096,7 +1097,7 @@ const ignNames = () => {
   const src = IGN_SRC() || {}, { me, find } = src, opp = src.opp && IGN_OPP ? IGN_OPP : src.opp;
   if (IGN_CACHE.me === me && IGN_CACHE.opp === opp) return IGN_CACHE.set;
   const R = ignResolve(ignNodes(me, opp, find, ignCiv), ignCiv); // 12-26：お互いに無視しあう時は先に出た方（608.5）、効果で付いた「能力をすべて無視する」も数える（src/ignoreRule.js）
-  const set = new Set(R.on.filter((o) => o.dn).map((o) => o.dn)), ids = new Set(R.on.filter((o) => o.tg != null).map((o) => o.tg));
+  const set = new Map(R.on.filter((o) => o.dn).map((o) => [o.dn, o.dy])), ids = new Set(R.on.filter((o) => o.tg != null).map((o) => o.tg));
   // Q&A 45583・41413・40608：「コスト5以下の、クリーチャーの能力と呪文の効果を無視する」（∞龍 ゲンムエンペラー・切札電融 モモムゲン）：常在の能力・与えられた能力も働かない
   const rules = R.on.filter((o) => o.g).map((o) => ({ ...o.g, nm: o.n, ...(o.only != null ? { only: o.side === "me" ? o.only : "opp" } : {}) }));
   IGN_CACHE = { me, opp, set, rules, ids, on: R.on };
@@ -1106,12 +1107,13 @@ let IGN_NEWR = null; // いま届いた知らせで出た、能力を無視さ�
 let IGN_FRESH = null; // いま届いた知らせで、はじめて選ばれた名前（少しの間だけ）
 let IGN_OFF = false; // 「無視」を見ない間（能力は失っていないので、持っているかどうかだけを調べる時）
 const MEI_RX = /このクリーチャーをアンタップする時、かわりに自分の山札の上から1枚目を表向きにする/; // 眠りの森のメイ様
+const ignNameHit = (set, c, fresh) => { for (const [nm, y] of set) if (!(fresh && fresh.has(nm)) && ([c, ...(c.b || [])].some((f) => f && f.n === nm) || nameHas(c, nm, y))) return true; return false; };
 const sIg = (x) => {
   if (((x && x.seal) || []).length && (x.kndn || isCre0(x.c))) return x.seal.length;
   if (!x || !x.bz || !x.c || IGN_OFF) return 0;
   const set = ignNames();
   if (x.id != null && IGN_CACHE.ids.has(x.id)) return 1; // 12-26：効果で「能力をすべて無視する」（♪立ち上がる 悪魔に天使 堕ちるかな など）
-  if (set.size && [x.c, ...(x.c.b || [])].some((f) => f && set.has(f.n) && !(IGN_FRESH && IGN_FRESH.has(f.n)))) return 1;
+  if (set.size && ignNameHit(set, x.c, IGN_FRESH)) return 1;
   return IGN_CACHE.rules.length && ignByRule(IGN_NEWR ? IGN_CACHE.rules.filter((g) => !IGN_NEWR.has(g.nm)) : IGN_CACHE.rules, x) ? 1 : 0;
 };
 // Q&A 44585・44586：無視させていたカードと同時に離れた・その直後に誘発した分は、離れる直前まで無視されていたので誘発しない。動かす前の状態を少しの間だけ覚えておく
@@ -1130,7 +1132,7 @@ const sealedCr = (x) => !!(x && x.seal && x.seal.length && isCre0(x.c));
 const seen = (s) => (s && s.z && (s.z.battle || []).some((b) => sealedCr(s.cards[b])) ? { ...s, z: { ...s.z, battle: s.z.battle.filter((b) => !sealedCr(s.cards[b])) } } : s);
 const SEAL_ST = /seal|封印/;
 const fsField = (c) => !!(c && c.up !== false && c.c && /最終禁断フィールド/.test(c.c.t || ""));
-const sIgPre = (x) => !!(IGN_PRE && x && x.c && ([x.c, ...(x.c.b || [])].some((f) => f && IGN_PRE.set.has(f.n)) || ignByRule(IGN_PRE.rules, x)));
+const sIgPre = (x) => !!(IGN_PRE && x && x.c && (ignNameHit(IGN_PRE.set, x.c) || ignByRule(IGN_PRE.rules, x)));
 // Q&A 44188・45095・45450：コスト5以下の呪文が残した効果（与えた能力・次のターンのはじめに〜・逆転撃の支払い）も、無視させるカードがある間は働かない
 const spIgn = (name, sp) => {
   ignNames();
@@ -3078,7 +3080,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (src != null && !(n.tmp || []).some((t) => t.id === id && t.smashMF === n.turn)) n.tmp = [...(n.tmp || []), { id, text: "このターン、「マッハファイター」を得る", until: "turn", power: 0, kws: ["マッハファイター"], bplus: 0, ref: null, srcName: n.cards[src].n, n: 1, smashMF: n.turn }];
     });
     // 中途半端の点検 28：《黒神龍アマデウス》「自分のマナゾーンまたは墓地に、同じ名前を持つカードが2枚以上あれば、このクリーチャーを破壊する」（状況で働く）
-    { const dup = (z) => { const seen = new Set(); return (n.z[z] || []).some((x) => { const nm = n.cards[x] && n.cards[x].n; if (!nm) return false; if (seen.has(nm)) return true; seen.add(nm); return false; }); };
+    { const dup = (z) => { const l = (n.z[z] || []).map((x) => n.cards[x]).filter((x) => x && x.up !== false && x.n).map((x) => (x.c && x.c.n ? x.c : { n: x.n })); return l.some((a, i) => l.some((b, j) => i !== j && nameHas(a, b.n, b.y))); }; // Q&A 39756
       const am = n.z.battle.filter((id) => n.cards[id] && n.cards[id].up !== false && n.cards[id].c && !sIg(n.cards[id]) && /(?:^|\n)自分のマナゾーンまたは墓地に、同じ名前を持つカードが2枚以上あれば、このクリーチャーを破壊する/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
       if (am.length && (dup("mana") || dup("grave"))) setTimeout(() => { const L = live.current; const ids = am.filter((id) => L.z.battle.includes(id)); if (ids.length) change(`${ids.map((id) => `《${L.cards[id].n}》`).join("")}の能力：マナゾーンか墓地に同じ名前のカードが2枚以上あるので破壊する`, (s2) => ids.forEach((id) => place(s2, id, "grave"))); }, 0); }
     // 中途半端の点検 28：《永炎の竜凰 ボルシャック・バクスザク》「このクリーチャーがバトルゾーンからマナゾーンに置かれた時、そのターン、自分はゲームに負けない」
@@ -9315,7 +9317,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const myRules = (ownOnly) => groupRestrictions(condRules(restrictionsOf(live.current), true), vs && oppSnapRef.current && !ownOnly ? condRules((oppSnapRef.current.rs || []).filter((r) => !(r && r.u && spIgn(r.s, r.sp))), false) : []) /* 担当 redzone：ownOnly＝相手のカードの制限を入れない */.filter((r) => r.side === "me" && !r.cond).flatMap((r) => dynRulesP1(r.text, p1View()).flatMap((t) => restrictRules(t).map((x) => ({ ...x, text: r.text, ids: r.ids })))); // 中途半端の点検 1：数で決まる制限をいまの数で（dynRulesP1）
   // 担当 s2：相手のクリーチャー c（相手の盤面 list の o）を、いまの効果 f では選べないか
-  const oppIgn = (b) => { const oc = b && b.n && oppCard(b.n); if (!oc || !isCreature(oc)) return false; ignNames(); return (IGN_CACHE.on || []).some((q) => q.only == null && ((q.dn && [oc, ...(oc.b || [])].some((y) => y && y.n === q.dn)) || (q.g && s4Ignored(q.g, oc, civsOf(oc).length)))); };
+  const oppIgn = (b) => { const oc = b && b.n && oppCard(b.n); if (!oc || !isCreature(oc)) return false; ignNames(); return (IGN_CACHE.on || []).some((q) => q.only == null && ((q.dn && ignNameHit([[q.dn, q.dy]], oc)) || (q.g && s4Ignored(q.g, oc, civsOf(oc).length)))); };
   const selBanOpp = (c0, f, list0, o) => {
     if (o && typeof o === "object" && (o.ig || oppIgn(o))) return false; // Q&A 34210：能力が無視されている相手のクリーチャー（《神聖龍 エモーショナル・ハードコア》など）は、「選ばれない」も働かない
     const list = (list0 || []).filter((b) => !(b && typeof b === "object" && b !== o && (b.ig || oppIgn(b))));
@@ -14052,7 +14054,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const on = IGN_CACHE.on || [], lb = (o) => (o.side === "opp" ? "相手の" : "") + `《${o.n}》`;
     if (zoneOf(s0, id) === "battle") {
       const t = on.find((o) => o.tg === id); if (t) return lb(t); // Q&A 46065：効果で「能力をすべて無視する」
-      const w = on.find((o) => o.dn && o.k !== id && [c, ...(c.b || [])].some((f) => f && f.n === o.dn)); if (w) return `${lb(w)}（《${w.dn}》）`; // 続き12：神聖龍 エモーショナル・ハードコア（出た時に選んだ名前：declN）
+      const w = on.find((o) => o.dn && o.k !== id && ignNameHit([[o.dn, o.dy]], c)); if (w) return `${lb(w)}（《${w.dn}》）`; // 続き12：神聖龍 エモーショナル・ハードコア（出た時に選んだ名前：declN）
     }
     const r = on.find((o) => o.g && o.k !== id && o.only == null && s4Ignored(o.g, c, civsOf(c).length));
     if (r) return lb(r);
