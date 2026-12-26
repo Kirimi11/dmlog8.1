@@ -929,7 +929,7 @@ export function s5Use(s0, info, ctx) {
       if (d.fromHG && !(info.from === "hand" || info.from === "grave")) return; // 続き12：手札または墓地から唱えた
       if (d.minCost && !(c && +c.k >= d.minCost)) return;
       if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-      if (d.recast && info.who !== "me") return void out.push({ w, name: s0.cards[w].n, steps: man(`相手の${c ? `《${c.n}》` : "呪文"}を、相手の墓地からコストを支払わずに唱えてもよい（唱えた後は持ち主の墓地へ）`).map((y) => ({ ...y, src: w })), d, oppName: c ? c.n : null }); // 中途半端の点検 29
+      if (d.recast && info.who !== "me") return void out.push({ w, name: s0.cards[w].n, steps: (c ? [{ k: "ocast", names: [c.n], may: true, by: s0.cards[w].n, text: `相手の《${c.n}》を、相手の墓地からコストを支払わずに唱える（任意）` }] : man("相手の呪文を、相手の墓地からコストを支払わずに唱えてもよい（唱えた後は持ち主の墓地へ）")).map((y) => ({ ...y, src: w })), d, oppName: c ? c.n : null }); // 中途半端の点検 29
       const steps = bind(d.steps, w, d.fromHG || (info.who === "me" && d.steps.some((y) => y.thatPick || y.onThat || (y.f && y.f.nameThat))) ? info.id : null, s0).map((y) => (y.k === "manual" && info.who === "opp" && c ? { ...y, text: `（相手の《${c.n}》）${y.text}` } : y));
       out.push({ w, name: s0.cards[w].n, steps, d, oppName: info.who === "opp" && c ? c.n : null });
     });

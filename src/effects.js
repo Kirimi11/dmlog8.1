@@ -1447,7 +1447,7 @@ export function matchFilter(f, c, zone) {
   if (f.txt && !String(c.e || "").normalize("NFKC").includes(f.txt)) return false; // 308
   if (f.vanilla && String(c.e || "").replace(/[（(][^）)]*[）)]/g, "").trim()) return false; // 担当 常在2
   if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || nameW(x, f.notWord) || (x.t || "").includes(f.notWord))) return false;
-  if (f.notCiv && cv.includes(f.notCiv)) return false;
+  if (f.notCiv && [].concat(f.notCiv).some((v) => cv.includes(v))) return false; // Q&A 36852：配列でも来る（剛厳の使徒シュライバー：光の呪文まで多くなっていた）
   if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || nameW(x, w) || (x.t || "").includes(w)))) return false;
   if (f.notKw && ((c.a || []).some((a) => a.includes(f.notKw)) || faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.notKw)))) return false;
   if (f.notVanilla && /クリーチャー/.test(c.t || "") && !String(c.e || "").replace(/\s/g, "")) return false; // 続き7：能力が書かれていないクリーチャー（神聖祈 パーロック）
