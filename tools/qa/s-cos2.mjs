@@ -42,6 +42,6 @@ export default [
   { q: 36302, t: "ダブル・ディフェンス：ターンの終わりに選ぶ", A: { hand: ["ダブル・ディフェンス", F], battle: [J] }, go: ["use ダブル", "atk 解体人形", "end", "wait 1"], a: ["ジェニー"], end: (a, b, x) => !tapd(x, "A", J), v: 1 },
   { q: 36298, t: "アトラス・ガルー：最後の手札なら、引いた物を捨てる", A: { battle: ["蒼神龍アトラス・ガルー"], hand: [LF] }, go: ["use フェアリー"], a: [YES, "クルト"], end: (a) => a.h.length === 0 && a.g.length === 2, v: 1 },
   { q: 36278, t: "陰陽の舞：マナ爆誕0は、増えた分も払わない", A: { mana: ["陰陽の舞", LF] }, B: { battle: ["封魔聖者シャックル・アーマ"] }, opt: PM, go: ["zuse 陰陽"], end: (a, b, x) => (console.log(a.b, a.m, a.g), a.b.length === 1 && a.g.length === 1), v: 1 },
-  { q: 36976, t: "ロビン・チャンプ：相手の呪文も、相手の墓地から唱えられる", A: { battle: [F, J], hand: [ST] }, B: { battle: ["錬金魔砲 ロビン・チャンプ", F] }, go: ["use スパイラル"], a: ["相:クルト"], b: [YES, "ジェニー"], end: (a, b) => a.b.length === 1 && has(a.g, ST) && b.b.length === 1, v: 1 },
+  { q: 36976, t: "ロビン・チャンプ：相手の呪文も、相手の墓地から唱えられる", A: { battle: [F, J], hand: [ST] }, B: { battle: ["錬金魔砲 ロビン・チャンプ", F] }, go: ["use スパイラル"], a: ["相:クルト"], b: [YES, "相:ジェニー"], end: (a, b) => a.b.length === 1 && has(a.g, ST) && b.b.length === 1, v: 1 },
   { q: 36974, t: "ロビン・チャンプ：自分の呪文はもう一度唱えられる（1回だけ）", A: { battle: ["錬金魔砲 ロビン・チャンプ"], hand: [LF] }, go: ["use フェアリー"], a: ["ライフ", "=ライフ"], end: (a) => a.m.length === 2 && has(a.g, LF), v: 1 },
 ];

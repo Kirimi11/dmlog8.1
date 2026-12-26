@@ -185,7 +185,7 @@ import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
 import { vivaRepSteps, vivaCpuCand } from "./fx/viva.js"; // 担当 viva
 import { isFollow, isMand, modesMin } from "./fx/mand.js"; // 担当 mand：強制の効果は「選ばない」「しない」を出さない
-import { eitherPlanC, ownInfoC, eitherMustC, oppLegalC, ncCard, ncOkC } from "./fx/leftoverC.js"; // 担当 leftover-c
+import { eitherPlanC, ownInfoC, eitherMustC, oppLegalC, ncCard, ncOkC, extNoSelC, extKeepC } from "./fx/leftoverC.js"; // 担当 leftover-c
 import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRun, oniLoopCap, gachiWinBenefit } from "./fx/onikiri.js"; // 担当 onikiri // 担当 leftover-b
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
@@ -17198,6 +17198,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 条件の文（「〜があれば」「〜なら」など）を盤面で確かめる：true／false。読み取れなければ null
   // 366：人に聞く条件のうち、盤面と選んだカードから決められるもの（決められなければ null）
   const askAuto = (text, s0 = live.current, st = null) => {
+    { const dm = vs && st && st.h2 === "ask" ? String(text || "").normalize("NFKC").match(/^そのカードのコストが、?宣言した数字\((\d+)\)と同じ(?:であれば|なら)$/) : null; // Q&A 36040：アンラッキーダーツ（捨てたカードがなければ、0を選んでいても引けない）
+      if (dm) { const cu = fxRef.current || {}; if (cu.h2pend) return null; return cu.h2 && cu.h2.costs ? cu.h2.costs.includes(+dm[1]) : false; } }
     { const v = askFC(text, s0, { st, cur: fxRef.current || {}, os: vs ? oppSnapRef.current : null, civsOf, costOf, isCreature, first: vs ? vs.first === vs.seat : null }); if (v != null) return v; } // 全カード点検 fc（src/fx/fc.js）
     { const am = String(text || "").normalize("NFKC").match(/^相手のシールドを(\d+)枚以上墓地に置いた場合$/); if (am) return s0.oppShN0 == null ? null : s0.oppShN0 >= +am[1]; } // 続き9：アポロヌス・アガペリオス（oppShCount で数えた数）
     { const gm = String(text || "").normalize("NFKC").match(/^相手がこうして(\d+)体以上山札に加えたなら$/); if (gm) { const ns = (fxRef.current && fxRef.current.oppSel) || null; return ns ? ns.length >= +gm[1] : null; } } // 続き9：ギュウジン丸（相手の盤面で数えたクリーチャー）
@@ -18220,6 +18222,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // Q&A 41292：「無月の門」は、宣言した時のゾーン（手札・墓地）から動いていたら使えない（手札から宣言した後に捨てた《ガル・ラガンザーク》など）
       if (x.k === "mugetsu" && x.mz && zoneOf(live.current, x.src) !== x.mz) {
         change(`《${live.current.cards[x.src].n}》は、使うと決めた時の${ZN[x.mz]}にもうないので、使えない`, () => {});
+        steps[i] = { ...x, skipped: true };
+        i++;
+        continue;
+      }
+      // Q&A 35108：「その後、相手のクリーチャーを同じ数選び」は、同じ数がいなければ1体も選べない（《ショック・ハリケーン》）
+      if (x.exN && x.k === "oact" && !x.skipped && vs && oppSnapRef.current && x.n > oppLegalC(x, oppSnapRef.current, oppCard, isCreature, matchFilter)) {
+        flash(`相手のクリーチャーが${x.n}体いないので、選べません`, 3500);
         steps[i] = { ...x, skipped: true };
         i++;
         continue;
@@ -25301,9 +25310,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const list = x.look ? vsPeek || [] : oppSnap[x.zone] || [];
                 const ocard = (o) => (o && typeof o === "object" ? (o.n ? (o.bk && x.f && x.f.kw === "ブロッカー" && x.zone === "battle" && oppCard(o.n) ? { ...oppCard(o.n), _kwG: ["ブロッカー"] } : ncCard(o, oppCard(o.n))) : null) : o ? oppCard(o) : null);
                 const clO = cardLv(x) && x.zone === "battle"; // 12-25：クリーチャーではなくカードを選ぶ（upCards.js）
-                const fits = (o) => {
+                const extNo = extNoSelC(x); // Q&A 34883：「パワーが一番小さい〜を破壊する」（「選び」がない）は、選んでいないので「選ばれない」も関係ない
+                const fits = (o, anyway) => {
                   const c = ocard(o);
-                  const free = clO && !!o && !o.sl && (o.un || []).length > 0; // 選ばれないクリーチャーの上と下のカードも、カードを選ぶ効果なら選べる（39946）
+                  const free = !!anyway || (extNo && x.zone === "battle") || clO && !!o && !o.sl && (o.un || []).length > 0; // 選ばれないクリーチャーの上と下のカードも、カードを選ぶ効果なら選べる（39946）
                   if (x.tapf && o && typeof o === "object" && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
                   if (o && typeof o === "object" && o.ns && x.zone === "battle" && !free) return false; // ラビリンスで選ばれない
                   if (o && typeof o === "object" && o.nt && x.zone === "battle" && x.to === "tap") return false; // 担当 常在2：相手はこのクリーチャーをタップできない
@@ -25334,7 +25344,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 12-25：直前に選んだ相手のカード（nameIn・nameNot）。山札を見て選んだ時（ギャブル・クエビコ）は、残りを戻す時に選べず、墓地に置く時はそれだけ選べる
                 const nAt = (l) => l.map((n) => idxs.find((i) => (ocard(list[i]) || {}).n === n));
                 const selFit = (i) => (x.nameNot && x.look ? !nAt(x.nameNot).includes(i) : true) && (x.nameIn ? (x.look ? nAt(x.nameIn).includes(i) : !ocard(list[i]) || x.nameIn.includes(ocard(list[i]).n)) : true);
-                const cands = [...(fx.all ? idxs : idxs.filter((i) => selFit(i) && fits(list[i]) && (!x.hiLo || (Array.isArray(fx.hiLo) && fx.hiLo.includes(i))))), ...undC.map((u) => u.key)]; // 続き10：hiLo（ジェニー・ジェーン）は2枚だけ
+                const extOk = fx.all || !x.f || !(x.f.pext || x.f.cext) ? null : extKeepC(x.f, idxs.filter((i) => selFit(i) && fits(list[i], true)), (i) => list[i], (i) => costOf(ocard(list[i]) || {}) || 0); // 一番小さい（大きい）物だけ
+                const cands = [...(fx.all ? idxs : idxs.filter((i) => selFit(i) && (!extOk || extOk.includes(i)) && fits(list[i]) && (!x.hiLo || (Array.isArray(fx.hiLo) && fx.hiLo.includes(i))))), ...undC.map((u) => u.key)]; // 続き10：hiLo（ジェニー・ジェーン）は2枚だけ
                 const uOf = (k) => (typeof k === "number" ? null : undC.find((u) => u.key === k)), kcard = (k) => (typeof k === "number" ? ocard(list[k]) : (uOf(k) || {}).c); // 12-25：下のカードの番号は "u:i:j"
                 const undTag = (u) => u.seal ? `《${(list[u.i] || {}).n || ""}》の封印` : `${(list[u.i] && list[u.i].n) || "クリーチャー"}の下`;
                 const pcL = (a) => civMatchFa(a.map((i) => { const oc = kcard(i); return oc ? civsOf(oc) : []; })); // 全カード点検 fa：各文明1枚ずつ（メガ・マナロック・ドラゴン）

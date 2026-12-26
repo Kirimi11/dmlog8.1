@@ -53,15 +53,24 @@ export function ncOkC(x) {
 }
 // Q&A 42539（12-26）：条件を満たさず、いまクリーチャーではないタマシード/クリーチャー（《深淵の支配者 ジャシン》など。写しの nc）は「クリーチャーではないカード」
 export const ncCard = (o, c) => (c && o && o.nc && !o.sl && /タマシード/.test(c.t || "") && /クリーチャー/.test(c.t || "") ? { ...c, t: "タマシード", p: "" } : c);
+// 「パワー（コスト）が一番小さい／大きい」相手のカード：いちばんの物だけ残す（パワーは相手の画面で計算した今のパワー o.p）
+export const extNoSelC = (x) => !!(x && x.f && (x.f.pext || x.f.cext) && x.who !== "opp" && !/選/.test(String(x.text || "")));
+export function extKeepC(f, l, at, cost) {
+  const v = l.map((i) => { const o = at(i); return f.pext ? (o && typeof o === "object" ? o.p : null) : cost(i); });
+  if (!l.length || v.some((y) => y == null)) return l;
+  const b = ((f.pext || f.cext) === "min" ? Math.min : Math.max)(...v);
+  return l.filter((_, i) => v[i] === b);
+}
 export function oppLegalC(x, snap, oppCard, isCreature, matchFilter, list = false) {
   if (x && x.oppNone) return list ? [] : 0; // 12-24 夜：相手の画面で選べるものがなかった（相手の「選ばれない」など）
-  const ol = ((snap && snap.battle) || []).filter((o) => o && typeof o === "object" && (!o.nc || ncOkC(x) || cardLv(x)) && ((!o.ns && !o.nx) || (cardLv(x) && (o.un || []).length > 0)));
+  const ol = ((snap && snap.battle) || []).filter((o) => o && typeof o === "object" && (!o.nc || ncOkC(x) || cardLv(x)) && ((!o.ns && !o.nx) || extNoSelC(x) || (cardLv(x) && (o.un || []).length > 0)));
   const r = ol.map((o) => {
     const c = ncCard(o, o.n ? oppCard(o.n) : null);
     const tf = x && x.tapf ? (x.tapf === "untapped" ? !o.tap : !!o.tap) : true;
     const ok = tf && (!c || ((!/クリーチャー/.test((x && x.f && x.f.type) || "") || isCreature(c)) && (!x || !x.f || x.f.loose || (matchFilter(x.f, c) && linkFitHD(x.f, c, !!o.gl, matchFilter)))));
     return { tap: !!o.tap, ok };
   });
+  if (x && x.f && x.f.pext) { const ii = r.map((_, i) => i).filter((i) => r[i].ok), k = extKeepC(x.f, ii, (i) => ol[i], () => 0); ii.forEach((i) => k.includes(i) || (r[i].ok = false)); }
   qa6UndCands({ ...x, zone: "battle" } /* 12-26：前は zone がなく、下のカードだけの時に「選べない」になっていた */, (snap && snap.battle) || [], oppCard, (c) => !x.f || x.f.loose || matchFilter(x.f, c, "battle")).forEach(() => r.push({ tap: false, ok: true })); // 12-25：下のカード
   return list ? r : r.filter((o) => o.ok).length;
 }
