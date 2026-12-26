@@ -1419,6 +1419,7 @@ export function matchFilter(f, c, zone) {
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name) || nameHas(x.n, f.name) /* 全カード点検 hb：タイピング＝タップ。Q&A 48124：ルビも見る */)) return false;
   if (f.nameSide && !faces.some((x) => (x.n || "") === f.nameSide || String(x.n || "").split("／").includes(f.nameSide)) && !String(c._full || "").split("／").includes(f.nameSide)) return false; // Q&A 40965：言った名前（ツインパクトはどちらかの側）
+  if (f.nameSame) { const w = String(f.nameSame).split("／"); if (![...faces.map((x) => x.n), c._full].some((n) => String(n || "").split("／").some((y) => w.includes(y)))) return false; } // Q&A 46513：「同じ名前」は、名前がすべて同じものだけ
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
   if (f.wordsAll && !f.wordsAll.every((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w))))) return false; // 303：「ハンターとエイリアンを種族に持つ」
   if (f.faEvoFrom && !evoFromFa(c, f.faEvoFrom)) return false; // 全カード点検 fa
