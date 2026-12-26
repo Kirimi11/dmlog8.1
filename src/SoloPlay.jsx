@@ -13267,7 +13267,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!(r.kind === "any" || r.kind === mode)) return;
         if (r.zone && (zAs || zoneOf(s0, id)) !== r.zone) return; // 担当 jsabyss（zAs は担当 zonepay2）：「自分の墓地にある〜の召喚コストを2少なくする」は墓地から使うときだけ
         // ツインパクトの呪文側を唱えるときは、呪文側で条件を見る
-        if (!(r.f.loose || matchFilter(r.f, mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c))) return;
+        if (!(r.f.loose || matchFilter(r.f, mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : mode === "creature" && (card.c.b || []).length && isCreature(card.c) ? battleFace(card.c) || card.c /* Q&A 40466 */ : card.c))) return;
         // 「各ターンに1度」で、このターンにもう使った（シールドを墓地に置いて軽減：邪具 ガンマ＝ガンマ）
         if (r.shCost && (s0.redOnce || {})[`b${b}_${i}`] === s0.turn) return;
         if (r.shCost && s0.z.shield.length < r.shCost) return;
@@ -13282,6 +13282,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           type: "toggle",
           red: r.n,
           ...redExtraGB(r, costFor(card.c, mode) || 0, civsOf(card.c).filter((v) => v !== "無色").length), // 全カード点検 gb：ノワー・ルピア
+          ...(mode === "creature" && !r.sasage && !r.shCost && !r.per && s0.cards[b].c.e && !civsOf(card.c).some((v) => v !== "無色") && !/コストは?(?:0以下|1より少な|0より少な)|より少なくならない/.test(String(s0.cards[b].c.e).normalize("NFKC").replace(/\s+/g, "")) ? { floor: 0 } : {}), // Q&A 36775：《ゼロ・ルピア》には「0以下にはならない」がないので、無色のクリーチャーはコスト0で召喚できる
           label: `《${s0.cards[b].n}》${r.sasage && !r.lbl ? "のササゲール" : ""}${r.shCost ? `：シールドを${r.shCost}つ墓地に置いて、` : "："}コストを${r.upTo ? "最大" : ""}${r.n}少なく`,
           note: [!r.opt && !r.cond ? "強制" : "使うか選べる", r.once && (r.shCost ? "各ターン1回まで" : "各ターン1回まで"), r.cond && `条件：${r.cond}${condEval(r.cond, b, s0) === true ? "（満たしています）" : condEval(r.cond, b, s0) === false ? "（満たしていません）" : ""}`, r.sasage && `使うと《${s0.cards[b].n}》を破壊`, r.shCost && `使うとシールドを${r.shCost}つ墓地へ（最後のシールドから）`].filter(Boolean).join("・"),
           on: (!r.opt && !r.cond) || (!!r.cond && !r.opt && condEval(r.cond, b, s0) === true),
