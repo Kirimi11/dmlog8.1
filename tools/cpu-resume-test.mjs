@@ -25,7 +25,7 @@ const K = await mod("ha", "cpuKeep.js"), { default: CpuResume } = await mod("ha"
 P.stop(); P.rooms.clear();
 for (const s of [A, B]) s.w.indexedDB = idb;
 A.w.localStorage.setItem("dmlog_lab", "1");
-A.w.confirm = () => true;
+A.w.confirm = A.w.__dmAsk = () => true;
 let rec = 0, exits = 0, picked = [];
 const find = A.e.findCard, db = A.e.cardsNow();
 const props = (d = DECKS[1], id = "d1", ver = "v1") => ({ rows: d.cards.map((x) => ({ ...x, c: find(db, x.n) })), onZoom() {}, cpuStart: true, deckId: id, deckName: d.name, deckVer: ver, deckChoices: DECKS.map((x, j) => ({ id: "d" + j, name: x.name, total: 40, main: 40, preview: [] })), onPickDeck: (x) => picked.push(x), onExit: () => exits++, onRecord: () => rec++, onVsChange() {}, onSoloTurn() {} });

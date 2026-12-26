@@ -1,6 +1,7 @@
 // CPU対戦のリプレイの画面（2026-12-24）：覚えた対戦の一覧と、止める・1つ進む・1つ戻る・早送り。データは src/cpuReplay.js
 // 見せるだけ：効果の処理は動かさず、書いてある盤面を順に並べる。記録・途中の対戦には触らない
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { askBox } from "./askBox.jsx";
 import { createPortal } from "react-dom";
 import { palette, useCards, findCard, CardImage, CardZoom } from "./cards.jsx";
 import { loadReplay, openReplay, favReplay, dropReplay, cardOf, thinkText, MAX_KEEP, MAX_FAV } from "./cpuReplay.js";
@@ -40,7 +41,7 @@ export default function CpuReplay({ list, onList, onClose }) {
     try { const l = await favReplay(m.id, !m.fav); onList((x) => x.map((y) => ({ ...y, fav: (l.find((z) => z.id === y.id) || y).fav }))); } catch (e) { setMsg(e.message === "full" ? `お気に入りは${MAX_FAV}個までです` : "お気に入りを変えられませんでした"); }
   };
   const drop = async (m) => {
-    if (!window.confirm("このリプレイを消しますか？")) return;
+    if (!(await askBox("このリプレイを消しますか？"))) return;
     try { await dropReplay(m.id); onList((x) => x.filter((y) => y.id !== m.id)); } catch { setMsg("消せませんでした"); }
   };
   const rows = [...list].sort((a, b) => (b.fav || 0) - (a.fav || 0) || b.at - a.at);
@@ -125,7 +126,7 @@ function OddList({ P, odd, onOdd, onMsg, onOpen, has, busy }) {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { return await navigator.share({ files: [file], title: "これは変にした手" }); } catch (e) { if (e && e.name === "AbortError") return; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   };
-  const off = async (x) => { if (!window.confirm("この印を消しますか？")) return; try { onOdd(await unmarkOdd(x.id)); } catch { onMsg("消せませんでした"); } };
+  const off = async (x) => { if (!(await askBox("この印を消しますか？"))) return; try { onOdd(await unmarkOdd(x.id)); } catch { onMsg("消せませんでした"); } };
   return (
     <div style={{ flex: 1, overflowY: "auto", padding: "4px 12px 20px" }}>
       <div style={{ maxWidth: 560, margin: "0 auto" }}>

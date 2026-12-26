@@ -39,7 +39,7 @@ A.w.localStorage.setItem("dmlog_lab", "1");
 const tier = buildTier(JSON.parse(fs.readFileSync(`${ROOT}/public/tier-lists.json`, "utf8")), null).value;
 A.w.localStorage.setItem("dmlog_tier_samples", JSON.stringify(tier));
 A.w.localStorage.setItem("dmlog_cpu_rand", JSON.stringify({ on: true }));
-A.w.confirm = () => true;
+A.w.confirm = A.w.__dmAsk = () => true;
 let rec = 0, exits = 0, picked = [];
 const find = A.e.findCard, db = A.e.cardsNow();
 const props = (d = DECKS[1], id = "d1", ver = "v1") => ({ rows: d.cards.map((x) => ({ ...x, c: find(db, x.n) })), onZoom() {}, cpuStart: true, deckId: id, deckName: "ぼくのデッキ", deckVer: ver, deckChoices: DECKS.map((x, j) => ({ id: "d" + j, name: "ぼくの" + j, total: 40, main: 40, preview: [] })), onPickDeck: (x) => picked.push(x), onExit: () => exits++, onRecord: () => rec++, onVsChange() {}, onSoloTurn() {} });
@@ -132,7 +132,7 @@ ok("次は、またランダムが選ばれている", all('[role="radio"]').fin
 // 2戦目：さっきと同じ
 click(/^さっきと同じ/); await run(0.5); ok("さっきと同じ：名前が出る", txt().includes("さっきと同じ：" + n1));
 ok("さっきと同じデッキで始まる", (await start(/^次の対戦をはじめる/)) && lsJob().tier === t1 && name() === n1);
-A.w.confirm = () => true;
+A.w.confirm = A.w.__dmAsk = () => true;
 ok("投了しても、結果に進む", await resign(), txt().slice(-300));
 // 3戦目：ランダムに戻る。前のデッキ以外の名前・カードは、始まるまで出ない（乱数を決めて、必ず違うデッキにする）
 leaks.clear(); looks = 0; const old = new Set([n1, "【サンプル】", ...tier.decks.find((x) => x.id === t1).cards.flatMap((x) => [x.n, ...x.n.split("／")])]);

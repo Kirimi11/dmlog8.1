@@ -988,7 +988,7 @@ export function jaText(e) {
   return (i < 0 ? ls : ls.slice(0, i)).join("\n").trim();
 }
 
-export function CardZoom({ card, name, onClose, footer, img }) {
+export function CardZoom({ card, name, onClose, footer, img, note }) {
   useCardText(!!card);
   if (!card && !name) return null;
   const faces = card ? [card, ...(card.b || [])] : [];
@@ -1005,6 +1005,7 @@ export function CardZoom({ card, name, onClose, footer, img }) {
           {(card && card.n) || name}
           {card && <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 4 }}>{partLine(card)}</div>}
         </div>
+        {note && <div data-zoomnote="1" style={{ alignSelf: "stretch", marginTop: 10, padding: "7px 10px", borderRadius: 8, border: "1.5px solid #ffd34d", color: "#fff", fontSize: 13, fontWeight: 700, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{note}</div>}
         {footer && (
           <div onClick={(e) => e.stopPropagation()} style={{ marginTop: 10 }}>
             {footer}

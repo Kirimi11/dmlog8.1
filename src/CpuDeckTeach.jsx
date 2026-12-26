@@ -1,6 +1,7 @@
 // デッキごとの「CPUへの動き方（このデッキを使う時）」の欄：文を足す・一覧で見る・消す・「こういう意味かな？」に答える
 // デッキ一覧（cards.jsx の DeckBuilder）と、CPU対戦のチャットの「デッキ」（CpuLearn.jsx の DeckView）で使う
 import React, { useEffect, useState } from "react";
+import { askBox } from "./askBox.jsx";
 import { teachDeck, listDeckTeach, dropDeckTeach, answerDeckGuess } from "./cpuDeckTeach.js";
 import { cardAttrs } from "./cpuAnswer.js";
 import { talkDeck, deckLes } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
@@ -117,7 +118,7 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
             <b>{lessonLabel(l)}</b>
             <div style={{ color: P.sub, fontSize: 11.5 }}>{lessonSub(l)}</div>
           </div>
-          <button onClick={() => window.confirm("この動き方を消しますか？") && (forgetTaught(l.id), re())} aria-label="この動き方を消す" style={btn(P)}>
+          <button onClick={async () => (await askBox("この動き方を消しますか？", { ok: "消す", danger: true })) && (forgetTaught(l.id), re())} aria-label="この動き方を消す" style={btn(P)}>
             消す
           </button>
         </div>
@@ -128,8 +129,8 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
           <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
             <div style={{ flex: 1, minWidth: 0, fontWeight: 700, whiteSpace: "pre-wrap" }}>「{x.text}」</div>
             <button
-              onClick={() => {
-                if (!window.confirm("この動き方を消しますか？")) return;
+              onClick={async () => {
+                if (!(await askBox("この動き方を消しますか？"))) return;
                 dropDeckTeach(names, x.id, x.dk);
                 if (last && last.id === x.id) setLast(null);
                 re();

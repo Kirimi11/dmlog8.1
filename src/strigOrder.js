@@ -1,3 +1,4 @@
+import { DCL } from "./atkDecl.js";
 // 担当 strig：待機中の効果の処理の順（優先度）と、CPU が宣言したS・トリガーなどを使う順
 // ルール（公式Q&A 45078・42951・47076）：宣言したS・トリガー・G・ストライク・S・バック・サバキZは、呪文もクリーチャーなども
 // 「好きな順番で処理」する（呪文を先にすべて唱える決まりはない）。使って出たクリーチャーの「出た時」は、宣言したものをすべて
@@ -63,19 +64,25 @@ export const atkWaitRepool = (cur, atk, key) => {
 
 // 12-25：S・トリガーなどを、まとめて1回で宣言する（総合ルール 509.5a・509.5b）。記録の字はここで作り、相手の画面はこの字から宣言したカードを読む
 // d：{ st, gs, sb }（S・トリガー・G・ストライク・S・バックで使うカードの名前）。1枚を S・トリガーと G・ストライクの両方で使う時は、両方に入る
-const DECL = [["st", "S・トリガー"], ["gs", "G・ストライク"], ["sb", "S・バック"]];
+// 12-26：攻撃の時・攻撃を受ける時に、手札などからまとめて宣言する物（atkDecl.js）も同じ字で残す
+const DECL = [["st", "S・トリガー"], ["gs", "G・ストライク"], ["sb", "S・バック"], ...Object.entries(DCL).filter(([k]) => k !== "oalt")];
+const DL = [...new Set(DECL.map(([, l]) => l))].join("|"), SHL = new Set(["S・トリガー", "G・ストライク", "S・バック"]);
+const DRX = new RegExp(`^宣言：((?:(?:^|・)?(?:${DL})(?:《[^》]+》)+)+)$`), DRG = () => new RegExp(`(${DL})((?:《[^》]+》)+)`, "g");
 export const declText = (d) => { const p = DECL.filter(([k]) => (d[k] || []).length).map(([k, l]) => l + d[k].map((n) => `《${n}》`).join("")); return p.length ? `宣言：${p.join("・")}` : "S・トリガーなどを使わない"; };
 // 記録の字 → 宣言したものの一覧 [{ n, l }]。宣言の字でなければ null
 export const declOf = (label) => {
-  const m = String(label || "").match(/^宣言：((?:(?:^|・)?(?:S・トリガー|G・ストライク|S・バック)(?:《[^》]+》)+)+)$/);
+  const m = String(label || "").match(DRX);
   if (!m) return null;
-  return [...m[1].matchAll(/(S・トリガー|G・ストライク|S・バック)((?:《[^》]+》)+)/g)].flatMap((x) => [...x[2].matchAll(/《([^》]+)》/g)].map((y) => ({ n: y[1], l: x[1] })));
+  return [...m[1].matchAll(DRG())].flatMap((x) => [...x[2].matchAll(/《([^》]+)》/g)].map((y) => ({ n: y[1], l: x[1] })));
 };
 // 2つ以上を一度に宣言した時の画面：{ title, sub, list }。1つだけなら null（使った時の「発動！」だけでよい）
 export const declCut = (label, opp) => {
   const l = declOf(label);
-  if (!l || l.length < 2) return null;
+  if (!l) return null;
+  const sh = l.some((x) => SHL.has(x.l)); // シールドから加えたカードの宣言。1つだけなら、使った時の「発動！」だけ
+  if (sh && l.length < 2) return null;
   const ks = [...new Set(l.map((x) => x.l))];
+  if (!sh) return { title: ks.length === 1 ? ks[0] : "宣言", list: l, sub: l.length > 1 ? `${opp ? "相手が" : ""}${l.length}つをまとめて宣言。このあと順番に使います` : "このあと、順番が来たら使います" };
   return { title: ks.length === 1 ? ks[0] : "シールドから", list: l, sub: `${opp ? "相手が" : ""}${l.length}つをまとめて宣言。このあと1つずつ使います` };
 };
 // まとめて宣言した画面で見せたカードか（見せた物は、使う時に画面いっぱいの「発動！」をくり返さない）。left：まだ使っていない分。見つけたら left から1つ減らす

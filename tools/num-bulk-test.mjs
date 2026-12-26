@@ -31,13 +31,13 @@ const INF = "極限の精霊インフィニティ・シリウス", DD = "天災 
 // ── 2. 奇天烈 シャッフ：ループでためた分があれば、まとめて宣言できる ──
 if (!only || only === "2") {
   const K = await kit("nb2", { battle: [Q], hand: 0, mana: 3, deck: 15, shield: 2 }, foe), { T, A, S, q, press, id, sp, at, n, nl } = K, ef = () => S().effFor(id("battle", Q), "creature");
-  S().queue([ef()]); await T.run(1); ok(q("[data-numinf]").length === 1 && !q("[data-numask]").length, "ループでない1回：数字は1つだけ（まとめての宣言は出ない）。∞は選べる");
-  press("[data-numinf]"); await T.run(4); ok(at(INF) && !at(DD) && sp("夢幻の無") && !sp(FA), "∞を1つ選ぶと、コスト∞のカードにだけ効く", [at(INF), at(DD), sp("夢幻の無"), sp(FA)]);
-  S().queue([ef(), ef(), ef()]); await T.run(1); if (!A.step()) { A.click(/^この効果を処理する/); await T.run(0.6); } ok(q("[data-numinf]").length === 1 && !q("[data-numask]").length, "ふつうに3つ誘発しただけでも出ない"); S().setF(null); await T.run(0.5);
+  S().queue([ef()]); await T.run(1); ok(q("[data-npk=\"∞\"]").length === 1 && !q("[data-numask]").length, "ループでない1回：数字は1つだけ（まとめての宣言は出ない）。∞は選べる");
+  press("[data-npk=\"∞\"]"); await T.run(0.3); press("[data-npk=ok]"); await T.run(4); ok(at(INF) && !at(DD) && sp("夢幻の無") && !sp(FA), "∞を1つ選ぶと、コスト∞のカードにだけ効く", [at(INF), at(DD), sp("夢幻の無"), sp(FA)]);
+  S().queue([ef(), ef(), ef()]); await T.run(1); if (!A.step()) { A.click(/^この効果を処理する/); await T.run(0.6); } ok(q("[data-npk=\"∞\"]").length === 1 && !q("[data-numask]").length, "ふつうに3つ誘発しただけでも出ない"); S().setF(null); await T.run(0.5);
   const atk = S().abilParts(id("battle", Q)).find((p) => JSON.stringify(p).includes('"declare"')); console.log("  攻撃する時の能力", !!atk);
   S().queue([ef(), { ...ef(), cnt: 1200, lp: true }]); await T.run(1); A.click(/^この効果を処理する/); await T.run(0.6); ok(press("[data-numask]"), "ループでためた分があれば「数字をまとめて宣言する」が出る"); await T.run(0.3);
   press('[data-numset="all"]'); await T.run(0.2); press("[data-numgo]"); await T.run(4); ok(at(INF) && at(DD) && sp("夢幻の無") && sp(FA), "0〜999と∞の全部に効く"); ok(n(Q) === 200, "使った1001回分だけ減る", String(n(Q)));
-  ok(K.logB().some((l) => /数字「0〜999・∞」を宣言しました/.test(l)) && K.logA().includes("宣言：数字「0〜999・∞」"), "お互いのログに1行で出る", K.logB().slice(-3)); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+  ok(K.logB().some((l) => /数字「0〜999・∞」を宣言しました/.test(l)) && K.logA().some((l) => /【数字】0〜999・∞$/.test(l)), "お互いのログに1行で出る", K.logB().slice(-3)); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
 // ── 3. 機術士ディール：同じコストの相手をまとめて手札へ／「本日のラッキーナンバー！」：召喚と呪文 ──
 if (!only || only === "3") {
@@ -71,7 +71,7 @@ if (!only || only === "5") {
     const f = A.fx(), x = A.step(), nm = f.name;
     if (x) {
       if (x.k === "plsel") A.click(/^自分$/);
-      else if (x.k === "declare") { S().setF({ ...f, num: "1" }); await T.run(0.2); A.click(/^宣言する$/); }
+      else if (x.k === "declare") { S().setF({ ...f, num: "1" }); await T.run(0.2); A.click(/^宣言$/); }
       else if (x.k === "tuck") { if (!A.z().battle.includes(x.that)) A.click(/^置かない$/); else press(`[data-tuckhost="${host}"]`); }
       else if (x.k === "oppwait") await T.run(3);
       else if (x.k === "pick" && nm === PA) S().fxDo([id("mana", SP)]);

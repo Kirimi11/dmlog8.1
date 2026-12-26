@@ -1,6 +1,7 @@
 // 1周の手順を本物の処理で進める時の画面（12-25）：進めている間の帯・「ループ」ボタンの中身・途中まで進める
 // 判定は loopMacro.js、処理は SoloPlay.jsx の macStep
 import React, { useState } from "react";
+import { NumIn } from "./NumPad.jsx";
 import { cycleText } from "./loopFind.js";
 import { stopList } from "./loopMacro.js";
 
@@ -56,11 +57,11 @@ export function PartPlan({ L: D, P, sbtn, onGo, onClose }) {
   return (
     <div data-partplan="1" style={box(P, 46)}>
       <b style={{ fontSize: 15 }}>どこまで進めますか？</b>
-      <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "8px 0", color: P.sub, fontSize: 12.5 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, margin: "8px 0", color: P.sub, fontSize: 12.5 }}>
         先に回す数
-        <input data-partn="1" value={n} onChange={(e) => setN(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} inputMode="numeric" pattern="[0-9]*" aria-label="先に回す数" style={{ width: 72, height: 40, boxSizing: "border-box", textAlign: "center", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 17, fontWeight: 700 }} />
+        <NumIn P={P} data-partn="1" value={n} onChange={(e) => setN(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} aria-label="先に回す数" style={{ width: 72, height: 40, boxSizing: "border-box", textAlign: "center", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 17, fontWeight: 700 }} />
         周。そのあと、次の1周を選んだ手順まで進めます
-      </label>
+      </div>
       <div style={{ overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 4 }}>
         {rows.map((r, k) => (
           <button key={r.i} data-partstep={r.i} aria-pressed={at === r.i} onClick={() => setAt(r.i)} style={{ flexShrink: 0, textAlign: "left", padding: "9px 10px", minHeight: 42, borderRadius: 9, border: `2px solid ${at === r.i ? P.accent : P.line}`, background: at != null && r.i <= at ? P.tray : "transparent", color: P.text, fontSize: 12.5, lineHeight: 1.4, fontFamily: "inherit", cursor: "pointer" }}>{k + 1}. {r.text}</button>

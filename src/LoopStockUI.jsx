@@ -2,6 +2,7 @@
 // 判定は loopStock.js、処理は SoloPlay.jsx の bulk
 import React, { useState } from "react";
 import { CardImage } from "./cards.jsx";
+import { NumIn } from "./NumPad.jsx";
 import { sumCount, lapsFor } from "./loopStock.js";
 import { NUM_ALL, numAdd, numDrop, numSize } from "./numSet.js";
 
@@ -31,14 +32,14 @@ export function StockPlan({ S, P, sbtn, rows, onSet, onGo, onClose }) {
         {rows.map((r) => {
           const n = S.cnt[r.id] || 0;
           return (
-            <div key={r.id} data-stockrow={r.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: 6, borderRadius: 10, border: `2px solid ${n ? P.accent : P.line}`, background: n ? P.tray : "transparent", opacity: r.text || n ? 1 : 0.6 }}>
+            <div key={r.id} data-stockrow={r.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: 6, borderRadius: 10, border: `2px solid ${n ? P.accent : P.line}`, background: n ? P.tray : "transparent", opacity: r.text || n ? 1 : 0.6 }}>
               <CardImage card={r.c} name={r.n} img={r.img} width={44} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <b style={{ display: "block", fontSize: 12.5, lineHeight: 1.35 }}>《{r.n}》</b>
                 <span style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", fontSize: 11, lineHeight: 1.4, color: P.sub }}>{r.text || "出た時の効果なし"}</span>
               </div>
               <button aria-label={`《${r.n}》を減らす`} disabled={!n} onClick={() => onSet(r.id, n - step)} style={sbtn(false, { width: 40, ...mid, height: 44, padding: 0, fontSize: 20, opacity: n ? 1 : 0.35 })}>−</button>
-              <input data-stockn={r.id} value={n || ""} placeholder="0" inputMode="numeric" pattern="[0-9]*" aria-label={`《${r.n}》の数`} onChange={(e) => onSet(r.id, num(e.target.value))} style={{ ...field(P), width: 56 }} />
+              <NumIn P={P} data-stockn={r.id} value={n || ""} placeholder="0" aria-label={`《${r.n}》の数`} onChange={(e) => onSet(r.id, num(e.target.value))} style={{ ...field(P), width: 56 }} />
               <button aria-label={`《${r.n}》を増やす`} disabled={left === 0} onClick={() => onSet(r.id, n + step)} style={sbtn(true, { width: 40, ...mid, height: 44, padding: 0, fontSize: 20, opacity: left === 0 ? 0.35 : 1 })}>＋</button>
             </div>
           );
@@ -65,7 +66,7 @@ export function BulkAsk({ A, P, sbtn, onGo, onClose }) {
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         {qs.map((x) => <button key={x} onClick={() => onGo(x)} style={sbtn(false, { minHeight: 44, minWidth: 56 })}>{x}回</button>)}
         <button data-bulkall="1" onClick={() => onGo(A.max)} style={sbtn(true, { minHeight: 44, padding: "8px 14px" })}>全部（{A.max}回）</button>
-        <input value={n} onChange={(e) => setN(num(e.target.value))} inputMode="numeric" pattern="[0-9]*" placeholder="回数" aria-label="まとめて使う回数" style={field(P)} />
+        <NumIn P={P} value={n} onChange={(e) => setN(num(e.target.value))} placeholder="回数" aria-label="まとめて使う回数" style={field(P)} />
         <button onClick={() => +n > 0 && onGo(+n)} disabled={!(+n > 0)} style={sbtn(false, { minHeight: 44, opacity: +n > 0 ? 1 : 0.4 })}>この回数</button>
         <button onClick={onClose} style={sbtn(false, { minHeight: 44, marginLeft: "auto" })}>戻る</button>
       </div>
@@ -82,7 +83,7 @@ export function DropAsk({ A, P, sbtn, onGo, onClose }) {
       <div style={{ color: P.sub, fontSize: 12, margin: "4px 0 10px", lineHeight: 1.5 }}>ループの宣言でためた{A.max}つだけが対象です。まちがえた時は、戻すボタン「↶」で取り消せます。</div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <button data-dropall="1" onClick={() => onGo(A.max)} style={sbtn(true, { minHeight: 44, padding: "8px 14px" })}>全部破棄（{A.max}）</button>
-        <input data-dropn="1" value={n} onChange={(e) => setN(num(e.target.value))} inputMode="numeric" pattern="[0-9]*" placeholder="数" aria-label="破棄する数" style={field(P)} />
+        <NumIn P={P} data-dropn="1" value={n} onChange={(e) => setN(num(e.target.value))} placeholder="数" aria-label="破棄する数" style={field(P)} />
         <button data-dropgo="1" onClick={() => +n > 0 && onGo(+n)} disabled={!(+n > 0)} style={sbtn(false, { minHeight: 44, opacity: +n > 0 ? 1 : 0.4 })}>この数だけ破棄</button>
         <button onClick={onClose} style={sbtn(false, { minHeight: 44, marginLeft: "auto" })}>戻る</button>
       </div>
@@ -105,9 +106,9 @@ export function NumPlan({ N, P, sbtn, onSet, onGo, onClose }) {
         <button data-numset="inf" aria-pressed={hasInf} onClick={() => onSet(hasInf ? numDrop(N.v, "∞") : numAdd(N.v, "∞"))} style={sbtn(hasInf, { minHeight: 44, minWidth: 48, fontSize: 17 })}>∞</button>
       </div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
-        <input data-numa="1" value={a} onChange={(e) => setA(num(e.target.value))} inputMode="numeric" pattern="[0-9]*" placeholder="数字" aria-label="数字（範囲の始め）" style={field(P)} />
+        <NumIn P={P} data-numa="1" value={a} onChange={(e) => setA(num(e.target.value))} placeholder="数字" aria-label="数字（範囲の始め）" style={field(P)} />
         〜
-        <input data-numb="1" value={b} onChange={(e) => setB(num(e.target.value))} inputMode="numeric" pattern="[0-9]*" placeholder="なし" aria-label="範囲の終わり（1つだけなら空のまま）" style={field(P)} />
+        <NumIn P={P} data-numb="1" value={b} onChange={(e) => setB(num(e.target.value))} placeholder="なし" aria-label="範囲の終わり（1つだけなら空のまま）" style={field(P)} />
         <button data-numadd="1" onClick={put} disabled={a === ""} style={sbtn(true, { minHeight: 44, opacity: a === "" ? 0.4 : 1 })}>足す</button>
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", minHeight: 36, maxHeight: 120, overflowY: "auto" }}>
