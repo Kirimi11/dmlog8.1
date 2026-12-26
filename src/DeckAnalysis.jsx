@@ -1,5 +1,6 @@
 // デッキ作成画面の「分析」：一人回し・初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { DrawTally } from "./ideas/DrawTally.jsx"; // 案37
 import { askBox } from "./askBox.jsx";
 import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, copyArt, CivDots, CIV_COLOR, kwMatches, palette, importRetry } from "./cards.jsx";
@@ -34,7 +35,7 @@ function Btn({ children, onClick, P, primary }) {
 }
 
 // ---------- 初手ドロー ----------
-function DrawSim({ main, gr, P, onZoom }) {
+function DrawSim({ main, gr, P, onZoom, starters }) {
   const pile = useMemo(() => main.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, key: `${x.n}#${i}`, ai: i }))), [main]);
   const grPile = useMemo(() => gr.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, key: `${x.n}#gr${i}`, ai: i }))), [gr]);
   const deal = () => ({ deck: shuffle(pile), drawn: 0, open: {}, gr: shuffle(grPile), grN: 0 });
@@ -70,6 +71,7 @@ function DrawSim({ main, gr, P, onZoom }) {
         手札 {hand.length}枚（山札 残り{left}枚）
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{hand.map((x) => card(x))}</div>
+      <DrawTally deck={st.deck} starters={starters} P={P} />
       {st.grN > 0 && (
         <>
           <div style={{ fontSize: 12, color: P.sub, margin: "12px 0 4px" }}>GR召喚したカード</div>
@@ -391,7 +393,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
             </React.Suspense>
           </div>
         )}
-        {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
+        {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} starters={starters} />}
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}
       </div>
