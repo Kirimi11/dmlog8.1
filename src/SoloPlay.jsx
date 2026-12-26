@@ -7709,6 +7709,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ...bad.map((id) => mkEff(id, s0.cards[id].n, [{ k: "bad", src: id }], "bad")),
       ...abyss.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "abyss")),
       ...jgEnd.filter((id) => !abyss.includes(id)).map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "jgst")), // 担当 jagaist
+      ...s0.z.battle.filter((id) => s0.cards[id].ninja).map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "eot")), // 自分のターンに（ブロックされた時）ニンジャ・ストライクで出たシノビ
       ...eot.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: s0.cards[id].eot.to, bottom: !!s0.cards[id].eot.bottom, auto: true, src: id, eotChk: true }, ...(s0.cards[id].eot.draw ? [{ k: "draw", n: s0.cards[id].eot.draw, ifPrev: true }] : [])], "eot")),
       ...later.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved })),
       ...Array.from({ length: taizai }, () => mkEff(null, "無月の大罪", [{ k: "pick", from: "battle", n: 1, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "無月の大罪：破壊する自分のクリーチャー" }], "taizai")),
@@ -10435,7 +10436,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     oppAtkTrig();
   };
   // ニンジャ・ストライクが使えるか：マナがN枚以上で、書かれた文明がマナゾーンにあること
-  const ninjaWhyOf = (s0, a) => ninjaWhy(a, { mana: s0.z.mana.length, manaCivs: new Set(s0.z.mana.flatMap((m) => mCivs(s0, m))), swapN: a.k === "ninja" ? 0 : nSwapIds(s0, a.n).length, used: s0.oppAtk && typeof s0.oppAtk === "object" ? s0.oppAtk.nj : undefined }); // 担当 a20：使えない理由（なければ ""）
+  const ninjaWhyOf = (s0, a) => ninjaWhy(a, { mana: s0.z.mana.length, manaCivs: new Set(s0.z.mana.flatMap((m) => mCivs(s0, m))), swapN: a.k === "ninja" ? 0 : nSwapIds(s0, a.n).length, used: s0.oppAtk && typeof s0.oppAtk === "object" ? s0.oppAtk.nj : !s0.oppAtk && s0.myNj && s0.myNj.k === `${s0.turn}:${s0.atkN || 0}` ? s0.myNj.v : undefined }); // 担当 a20：使えない理由（なければ ""）
   const ninjaOk = (s0, a) => {
     if (ninjaWhyOf(s0, a)) return false; // 担当 a20
     if (s0.z.mana.length < a.n) return false;
@@ -10445,14 +10446,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ニンジャ・チェンジ／ニンジャ・K：入れ替える（手札に戻す）自分のコストN以上のメカかシノビ
   const nSwapIds = (s0, n) => s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c) && (costOf(s0.cards[id].c) || 0) >= n && (matchFilter({ word: "メカ" }, s0.cards[id].c, "battle") || matchFilter({ word: "シノビ" }, s0.cards[id].c, "battle")));
-  const nSwap = (h, a, why) => {
+  const nSwap = (h, a, why, inl) => { // inl：宣言した物を使っている途中なら、続きの手順として返す（12-26）
     const nm = live.current.cards[h].n;
     change(`${a.k === "nchange" ? "ニンジャ・チェンジ" : "ニンジャ・K"}：《${nm}》を使う${why ? "（条件外）" : ""}`, (s) => {
+      if (!s.oppAtk && dcOn()) return void (s.myNj = { k: `${s.turn}:${s.atkN || 0}`, v: "swap" }); // 自分の攻撃がブロックされた時
       const oa = s.oppAtk && typeof s.oppAtk === "object" ? s.oppAtk : {};
       const ti = oa.target != null && oa.target !== "player" ? s.z.battle[oa.target] : null, tid = ti && (!oa.tname || s.cards[ti].n === oa.tname) ? ti : oa.target != null && oa.target !== "player" ? s.z.battle.find((x) => s.cards[x].n === oa.tname) : null;
       s.oppAtk = { ...oa, nj: oa.nj || "swap", ...(a.k === "nchange" ? { nIn: h, nTg: tid != null ? tid : null } : {}) }; // nIn・nTg：入れ替わって出る方が、攻撃先・ブロックを引きつぐ（Q&A 43299）
     }); // 担当 a20：この攻撃中に使ったニンジャ能力
     const pick = { k: "pick", from: "battle", n: 1, may: true, to: "hand", only: nSwapIds(live.current, a.n), f: {}, cond: `自分のコスト${a.n}以上のメカまたはシノビ` };
+    if (inl) return [pick, a.k === "nchange" ? { k: "self", to: "battle", etb: true, ifPrev: true, src: h } : { k: "self", to: "cast", ifPrev: true, src: h }];
     if (a.k === "nchange") queue([mkEff(h, nm, [pick, { k: "self", to: "battle", etb: true, ifPrev: true, src: h }], "ninja")]);
     else queue([mkEff(h, nm, [pick, { k: "self", to: "cast", ifPrev: true, src: h }], "ninja")]);
   };
@@ -10463,7 +10466,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     sumRef.current = h;
     try {
     change(`ニンジャ・ストライク：《${live.current.cards[h].n}》をコストを支払わずに召喚${why ? "（条件外）" : ""}`, (s) => {
-      s.oppAtk = { ...(s.oppAtk && typeof s.oppAtk === "object" ? s.oppAtk : {}), nj: "ninja" }; // 担当 a20：1回の攻撃に1回まで
+      if (!s.oppAtk && dcOn()) s.myNj = { k: `${s.turn}:${s.atkN || 0}`, v: "ninja" }; // 自分の攻撃がブロックされた時（blkDc）
+      else s.oppAtk = { ...(s.oppAtk && typeof s.oppAtk === "object" ? s.oppAtk : {}), nj: "ninja" }; // 担当 a20：1回の攻撃に1回まで
       place(s, h, "battle");
       if (s.z.battle.includes(h)) s.cards[h] = { ...s.cards[h], ninja: true }; // 12-25：置き換えで出なかった時は印をつけない
     });
@@ -11332,6 +11336,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       blkDoneRef.current = m.q;
       if (wid && opt.auto && live.current.cards[wid] && zoneOf(live.current, wid) === "battle") startFx(wid, "blocked");
       if (wid) s5AtkFx("blocked", { id: wid });
+      if (wid) blkDc(m.blocked);
       blkqaWatch(m.q);
     } else if (m.t === "brkq") {
       brkPreStart(m); // 担当 breakcast
@@ -18545,6 +18550,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // もう使えなくなった理由（"" ならまだ使える）。順番を選ぶ画面からも外す
   const dcDead = (x, s0) => {
     if (zoneOf(s0, x.src) !== x.z0) return "カードが動いた"; // Q&A 47918
+    if (x.side === "blk") return "";
     if (x.side === "opp") return s0.oppAtk ? "" : "攻撃が終わった";
     if (!s0.atk) return "攻撃が終わった";
     if (x.kind === "invade" || x.kind === "change") {
@@ -18603,6 +18609,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (l.length) change(declText(dcGroup(l, (h) => s0.cards[h].n)), () => {});
     if (l.length && cpuRef.current) cpuRef.current.declW = Date.now() + (cpuFast ? 150 : 1700);
   };
+  // 自分の攻撃がブロックされた時：ニンジャ・ストライク（「相手のクリーチャーが攻撃またはブロックした時」）とニンジャ・K も、同じ画面で宣言する（公式Q&A 44208）
+  //   ニンジャ・チェンジは、攻撃しているクリーチャーとの入れ替えを相手の画面のバトルに送れないので、ブロックした時には出さない
+  const blkDc = (by) => {
+    if (!dcOn()) return;
+    const s0 = live.current, items = [];
+    s0.z.hand.forEach((h) => attackAbilities(s0.cards[h].c).filter((a) => a.k === "ninja" || a.k === "ninjaK").forEach((a) => !dcBan(h, a.k === "ninjaK") && items.push({ k: `${a.k}:${h}`, h, kind: a.k, a, z0: "hand" })));
+    if (dcUse(items)) openDc("blk", items, `相手の《${by || "クリーチャー"}》のブロック`);
+  };
   const openDc = (side, items, src) => {
     const cur = trigAskRef.current || { st: [], gs: [], sb: [], off: [] };
     setTrigPeek(false);
@@ -18659,7 +18673,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else useCard(x.src, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "D・D・D", cost: dddOf(s0, x.src, x.a).cost, anyCiv: x.a.civs.includes("無色"), ...(x.z0 !== "hand" ? { fromZone: true } : {}) });
       } else if (x.kind === "ninja") ninja(x.src);
       else if (x.kind === "gyaku") useCard(x.src, "grave", "spell", { label: "逆転撃", cost: 0, gyaku: x.a });
-      else nSwap(x.src, x.a);
+      else return fxNext_(nSwap(x.src, x.a, "", true));
     } finally { M.depth--; }
     setTimeout(() => dcPollRef.current(x), 60);
   };

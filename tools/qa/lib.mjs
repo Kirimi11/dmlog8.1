@@ -96,7 +96,7 @@ export async function scene(o, V = 0) {
       let a = q[i];
       if (a === "次") break;
       if (/^宣:[^:]+:/.test(a)) { // 宣言した物
-        const [, k, n] = a.split(":"), w = f && f.wait && f.wait.find((e) => e.name === n && ((e.steps[0] || {}).kind === k || (k === "oni" && e.kind === "onien") || (k === "rev0" && e.kind === "rev0") || (k === "hand" && e.dcl)));
+        const [, k, n] = a.split(":"), w = f && f.wait && f.wait.find((e) => e.name === n && ((e.steps[0] || {}).kind === k || (k === "oni" && e.kind === "onien") || (k === "rev0" && e.kind === "rev0") || (k === "hand" && e.dcl) || (k === "mg" && e.kind === "mugetsu")));
         if (!w) { if (!(f && f.name === n) && !P.S().pendRef.current.length && k !== "oni") { q.splice(i, 1); i--; } continue; } // もう使った（1つだけなので自動で進んだ）
         if (st || i) { if (st) continue; break; }
         const el = doc(P).querySelectorAll("[data-opt]").find((e) => e.dataset.opt === String(w.key)); if (!el) continue;
