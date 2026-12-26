@@ -77,6 +77,7 @@ import { OppHand, EffTags, EffDetail, EFF_CSS } from "./EffTags.jsx"; // 12-26�
 import { plEffects, plMore } from "./plEff.js";
 import { nearStep } from "./loopNear.js"; // 12-26：ループしそうな場面の間だけ、ボタンを出す
 import ZoneView from "./ZoneView.jsx";
+import { handFree, handStep, moveStop, MOVE_WAY } from "./moveRule.js"; // 12-27：対戦中は手で直接動かせない
 import { chargeCount, chargeMax, chargeStop, addCharge } from "./manaCharge.js"; // 12-26：マナチャージは1ターンに1回
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
 import KwText from "./KwText.jsx";
@@ -2660,7 +2661,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (sr) m = `${m}（${sr[1] ? "自分" : "相手"}の《${sr[0]}》の効果）`;
       if (r) setEffHit({ key: r.key, k: Date.now() }), setTimeout(() => setEffHit((x) => (x && x.key === r.key ? null : x)), 1600, ["-"]);
     }
-    if (!cpuMode && !tmpMvRef.current && /手で処理してください|自動で処理できません/.test(m)) tmpOffer(m);
+    if (!cpuMode && !tmpMvRef.current && (/手で処理してください|自動で処理できません/.test(m) || (vs && /手で(?:も)?(?:処理|動かして|戻して|出して)/.test(m)))) tmpOffer(m); // 12-27：対戦中は手で動かせないので、「（手で処理）」のお知らせの時も帯を出す
     setMsg(m);
     setTimeout(() => setMsg((x) => (x === m ? "" : x)), ms, ["-"]);
   };
@@ -7906,9 +7907,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     cipFor(ids, from, to);
   };
   const draw = (n = 1) => macOp(() => ({ k: "hand" }), () => draw_(n)); // 12-25：1周の手順として覚える（loopMacro.js）
+  // 12-27：いま手で自由に動かしてよいか（一人回し・臨時・手で処理する効果の間など）。だめなら handNo で理由を出して true
+  const handOk = () => { const f = fxRef.current; return handFree({ vs: !!vs, game: vsPhase === "game", over: !!vsResultRef.current, cpu: cpuMode, tmp: tmpMvRef.current, auto: !!opt.auto, step: f && f.steps && f.steps[f.i], reqs: vsReqs.length }); };
+  const handNo = (t) => !handOk() && (flash(`${t}${MOVE_WAY}`, 4500), true);
   const draw_ = (n = 1) => {
     if (actHold("draw")) return; // 担当 turnwait：ドローのボタン（効果の処理中・相手の処理中は押せない。手で処理の依頼のときは押せる）
     if (vs && startWaiting()) return flash("ターンのはじめの効果の処理が終わると、自動でドローします", 3500); // 担当 turnwait
+    if (handNo("対戦中のドローは自動です。")) return; // 12-27
     if (!st.z.deck.length) return flash("山札がありません");
     change(`${n}枚ドロー`, (s) => {
       for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
@@ -8562,9 +8567,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 12-26（ユーザー「マナチャージは追加する効果などが実装されない限りターン1回で」）：手札（《マタン＝スイセン＆ガ：ナテハ》がいれば墓地も）からのマナチャージ。決まりは manaCharge.js
   // 手で動かす時の決まりは、ここ（moveGate）だけで止める。ドラッグ・カードのボタン・まとめて動かす・一覧のどれも通る。臨時で動かしている間は何も止めない
-  //   後で「手札をそのままシールドや墓地に置けない」を入れる時も、ここに足す（ids は動かすカード、to は行き先）
+  //   12-27：対戦中は、手札からシールド・墓地など、決まりにない動かし方を止める（moveRule.js。ids は動かすカード、to は行き先）
   const moveGate = (ids, to) => {
     if (tmpMvRef.current) return {};
+    const ng = handOk() ? "" : moveStop(ids.map((id) => zoneOf(st, id) || "under"), to, { grave: graveCharge() });
+    if (ng) return flash(ng, 4500), null;
     if (to === "mana") return chargeGo(ids);
     return {};
   };
@@ -8580,7 +8587,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const graveCharge = () => st.z.battle.some((b) => st.cards[b].up && st.cards[b].c && /マナチャージを墓地から行ってもよい/.test(String(st.cards[b].c.e || "").normalize("NFKC")));
   const chargeGo = (ids) => {
     const n = ids.filter((id) => st.z.hand.includes(id) || (st.z.grave.includes(id) && graveCharge())).length, cur = fxRef.current, y = cur && cur.steps && cur.steps[cur.i];
-    if (!n || !st.turn || (y && y.k === "note") || vsReqs.length) return {};
+    if (!n || (!st.turn && !vs) || (y && (handStep(y) || (!vs && y.k === "note"))) || vsReqs.length) return {};
     const opp = !!(vs && vsTurn === "opp"), why = opp || st.ended ? chargeStop(st, n, { opp }) : "";
     if (!why && actHold("charge")) return null; // 担当 turnwait：効果の処理（相手の処理も）が終わるまでは置かない
     const m = why || chargeStop(st, n, { off: sIg });
@@ -8647,10 +8654,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setPile(null);
     setHist({ entries: [{ label: `ゲーム開始（${first ? "先攻" : "後攻"}）`, turn: 0, st: setup(rows, first) }], idx: 0 });
   };
-  const shuffleZone = (k) => change(`${ZN[k]}をシャッフル`, (s) => (s.z[k] = shuffle(s.z[k])));
+  const shuffleZone = (k) => !handNo("対戦中は、手でシャッフルできません。") && change(`${ZN[k]}をシャッフル`, (s) => (s.z[k] = shuffle(s.z[k])));
   // 山札・超GRの上（下）からN枚を見る
   const look = (src, dir, n, up) => {
     if (!st.z[src].length) return flash(`${ZN[src]}にカードがありません`);
+    if (handNo(`対戦中は、${ZN[src]}を手でめくれません。`)) return;
     change(`${ZN[src]}の${dir === "top" ? "上" : "下"}から${n}枚を${up ? "表向きで" : "裏向きのまま"}見る`, (s) => {
       s.lookFrom = src;
       s.lookUp = up;
@@ -8675,6 +8683,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const grSummon = () => {
     if (!st.z.gr.length) return flash("超GRにカードがありません");
+    if (handNo("対戦中のGR召喚は、効果の処理で自動でします。")) return;
     change(`GR召喚：《${st.cards[st.z.gr[0]].n}》`, (s) => place(s, s.z.gr[0], "battle", { summon: true }));
   };
   const stackOnto = (id, target) =>
@@ -8689,6 +8698,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[id] = { ...s.cards[id], up: true, tap: t.tap, under: [target, ...(t.under || [])], bt: bt0 }; // 担当 neosick：出たターンは残す（進化している間は sickOf で召喚酔いしない）
     });
   const stackOntoFx = (id, target) => {
+    if (handNo("対戦中は、カードを手で重ねられません。")) return;
     stackOnto(id, target);
     if (opt.auto) startFx(id, "creature");
   };
@@ -10830,6 +10840,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (target === "player" && auraNoPl(st, id)) return flash(`《${c.n}》は付いているオーラの効果で相手プレイヤーを攻撃できません`, 3500); // 担当 常在2：零星シェダス
     if (auraNoAtk(st, id)) return flash(`《${c.n}》は付いているオーラの効果で攻撃できません`, 3500); // 担当 常在2：楼罪 ビルデ漸ング
     if (noAtkLeft(c, st, igOfS(st, id))) return flash(`《${c.n}》はこのターン攻撃できません（相手のG・ストライクなどの効果）`, 3500); // 担当 gstrike・担当 redzone
+    if (vs && newBanOf(id)) return flash(`《${c.n}》は出たターンなので攻撃できません（${String(newBanOf(id)).slice(0, 40)}）`, 3500); // 12-27：引いて攻撃する時も止める（ボタンは前から出ない）
     // 「このクリーチャーは相手プレイヤーを攻撃できない」など（担当 c）。終極宣言・アビスラッシュで出たターンは除く
     const ban = c ? atkBan(cNow(c), banCtx(id)) : null; // Q&A 43293
     if (target === "player" && c && c.noPlAtkT === st.turn) return flash(`《${c.n}》はこのターン、相手プレイヤーを攻撃できません（相手の効果）`, 3500); // 担当 常在2
@@ -14522,7 +14533,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   };
   const oppShield = (d) => change(`相手のシールドを${d > 0 ? "1枚増やす" : "1枚減らす"}`, (s) => (s.opp = Math.max(0, s.opp + d)));
-  const flip = (id) => change(st.cards[id].up ? "カードを裏向きにする" : `《${st.cards[id].n}》を表向きにする`, (s) => (s.cards[id] = { ...s.cards[id], up: !s.cards[id].up }));
+  const flip = (id) => !handNo("対戦中は、カードを手で裏返せません。") && change(st.cards[id].up ? "カードを裏向きにする" : `《${st.cards[id].n}》を表向きにする`, (s) => (s.cards[id] = { ...s.cards[id], up: !s.cards[id].up }));
 
   // 使う（マナを選んで払う）
   // mode: "spell" は呪文として唱える（ツインパクトの呪文側も）
@@ -19583,7 +19594,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { modeFind, modeAdd, mCivs, mustOf, lureIdx, stuckTel, stuckTell, nioQ, nioAnswer, ownSel, setLoopAsk, setLoopDone, hyperGo, setHyPick, altPick, vsResultRef, redsFor, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, altOptions, setupOf: (r) => setup(r, true), sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, boardStats, handMove, tmpMv, setTmpMv, flash, oppLog };
+    const o = { modeFind, modeAdd, mCivs, mustOf, lureIdx, stuckTel, stuckTell, nioQ, nioAnswer, ownSel, setLoopAsk, setLoopDone, hyperGo, setHyPick, altPick, vsResultRef, redsFor, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, altOptions, setupOf: (r) => setup(r, true), sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, boardStats, handMove, tmpMv, setTmpMv, flash, oppLog, setSel, setFx, look, shuffleZone };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
   const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0), "fx")); // 12-25：1周の手順として覚える（loopMacro.js）
@@ -23369,6 +23380,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const dropOk = (k) => {
     if (!drag || !drag.from || k === drag.from) return false;
     if (k === "opp") return !!drag.atk;
+    if (!handOk() && !(k === "use" || k === "battle") && moveStop([drag.from], k, { grave: graveCharge() })) return false; // 12-27：置けない所は光らせない
+    if (k === "battle" && !handOk() && !["hand", "mana", "grave", "shield"].includes(drag.from)) return false;
     if (k === "hyper" || k === "gr") return cardZone(st.cards[drag.id].c) === k;
     if (k === "use") return drag.from === "hand" || drag.from === "mana" || drag.from === "grave" || drag.from === "shield";
     return true;
@@ -23390,6 +23403,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (k === "use") return "使う";
     if (k === "battle" && ["hand", "mana", "grave", "shield"].includes(d.from)) return "使う（召喚・詠唱）";
     if (d.from === "hand" && k === "mana") return "マナに置く";
+    if (!handOk() && moveStop([d.from], k, { grave: graveCharge() })) return "ここへは動かせません";
     return `${ZN[k] || k}へ`;
   };
 
@@ -23533,7 +23547,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const openList = (k) => {
     // 対戦中は、カードの効果を処理している間だけ山札の中を見られる（それ以外は見られない）。見たことは相手に知らせる
     if (vs && k === "deck") {
-      if (!fx) {
+      if (!fx || !handOk()) { // 12-27：手で処理する効果の間だけ（自動の効果の処理中は見せない）
         setPicked([]);
         return setPile("deckblind"); // 中身は見ずに、枚数を決めて動かすだけ
       }
@@ -23567,7 +23581,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       onClick: () => {
         clear();
         if (r.long) return void (r.long = false);
-        if (!deckQuick() || !st.z.deck.length) return openList("deck");
+        if (!deckQuick() || !st.z.deck.length || !handOk()) return openList("deck");
         draw(1);
         try {
           const n = +(localStorage.getItem("dmlog_deck_tap_hint") || 0);
@@ -23586,6 +23600,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const blindMove = (to) => {
     const n = Math.min(blindOp.n, st.z.deck.length);
     if (!n) return flash("山札がありません");
+    if (handNo("対戦中は、山札のカードを手で動かせません。")) return;
     const ids = blindOp.dir === "top" ? st.z.deck.slice(0, n) : st.z.deck.slice(-n).reverse();
     const closeAfter = !fxRef.current;
     change(`山札の${blindOp.dir === "top" ? "上" : "下"}から${n}枚を${to === "hand" ? "手札に加える" : `${destName(to)}へ`}（中は見ない）`, (s) => ids.forEach((id) => place(s, id, to)));
@@ -24592,6 +24607,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const tbPad = tbSide ? { padding: "6px 5px" } : tbCpu ? { padding: "6px 7px" } : opt.simple ? { padding: "6px 9px" } : tbTight ? { padding: "7px 7px" } : {};
   const demoFlip = () => { if (!demoOn) flash("お手本モード：CPUの番になると、CPUのかわりに操作します（もう一度押すとやめる）", 4500); setDemoFlag(!demoOn); };
   const tmpBtn = (x, slim) => <button data-tmpend="1" onClick={() => setTmpMv(false)} style={{ ...mini, minHeight: 32, padding: "0 6px", fontSize: 11.5, fontWeight: 800, whiteSpace: "nowrap", background: "#c25b00", borderColor: "#c25b00", color: "#fff", ...x }}>{slim ? "臨時×" : "臨時を終える"}</button>;
+  // 12-27：動かせない時に、ボタンのかわりに出す短い説明と「臨時で動かす」への入口
+  const handBox = () => (
+    <div data-handno="1" style={{ marginTop: 12, padding: "8px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, fontSize: 12, lineHeight: 1.5, color: P.sub, display: "flex", gap: 8, alignItems: "center" }}>
+      <span style={{ flex: 1 }}>対戦中は、カードを直接ほかの場所へ動かせません。処理が止まった時だけ、右のボタンで動かせます。</span>
+      <button data-tmpgo="1" onClick={() => (setPile(null), setPicked([]), tmpGo())} style={sbtn(false, { minHeight: 40, flexShrink: 0 })}>臨時で動かす</button>
+    </div>
+  );
   const tmpGo = () => { setTmpAsk(null); setTmpMv(true); setSel(null); flash("臨時で動かせます。カードをどこへでも動かせます（ターンが変わると終わります）", 4000); };
   const topBar = () => {
     const slim = (wide ? sideW : boardW) < 380, loopTop = tmpMv && !yoko ? tmpBtn({ minHeight: 36, padding: slim ? "0 5px" : "0 8px" }, slim) : !yoko && !optOn ? loopEdge({ ...sbtn(false), ...tbPad, minHeight: 36, padding: slim ? "0 5px" : "0 8px" }, false, slim) : null; // 12-26：狭い画面は「ループ」だけにして、上の段を2行にしない（盤面を動かさない）
@@ -24645,7 +24667,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {(() => {
                 // 担当 turnwait：ドローできないとき（効果の処理中・相手の処理中・ターンのはじめのドローの前）は薄くして理由を短く出す（押すと理由を知らせる）
                 const g = st.turn > 0 ? actGateNow("draw") : { go: true };
-                const why = vs && startWaiting() && !(vs && vsTurn === "opp") ? "自動でドロー" : g.go ? "" : g.why === "opp" ? "相手の処理中" : "効果の処理中";
+                const why = vs && startWaiting() && !(vs && vsTurn === "opp") ? "自動でドロー" : !handOk() ? "自動" : g.go ? "" : g.why === "opp" ? "相手の処理中" : "効果の処理中";
                 return (
                   <button data-drawbtn={why ? "off" : "on"} aria-disabled={why ? "true" : undefined} onClick={() => draw(1)} style={sbtn(false, { padding: ftTight ? "7px 8px" : "7px 12px", minHeight: 42, ...(why ? { opacity: 0.45, cursor: "default", display: "inline-flex", flexDirection: "column", lineHeight: 1.1 } : {}) })}>
                     ドロー
@@ -24655,7 +24677,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               })()}
             </>
           )}
-          {st.z.gr.length > 0 && (
+          {st.z.gr.length > 0 && handOk() && (
             <button onClick={grSummon} style={sbtn(false, { padding: "7px 9px" })}>
               GR召喚
             </button>
@@ -27445,7 +27467,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {lookOrd.length ? `戻す順番：番号が小さいほど上になります（選ばなかったカードは、その下に今の並びで続きます）。` : "戻す順番はカードをタップして選びます（番号が小さいほど上）。ほかのゾーンへは指で動かすか「操作」から。"}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {(st.lookFrom || "deck") === "deck" && st.z.deck.length > 0 && (
+                {(st.lookFrom || "deck") === "deck" && st.z.deck.length > 0 && handOk() && (
                   <button onClick={() => change("もう1枚めくる", (s) => place(s, s.z.deck[0], "look"))} style={sbtn(false)}>
                     もう1枚めくる
                   </button>
@@ -28178,6 +28200,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <button
               onClick={() => {
                 const ids = multi;
+                if (handNo("対戦中は、カードを手で山札に混ぜられません。")) return;
                 change(`${ids.length}枚を山札に入れてシャッフル`, (s) => {
                   ids.forEach((id) => place(s, id, "deck"));
                   s.z.deck = swOff(s, shuffle(s.z.deck));
@@ -28211,8 +28234,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               閉じる
             </button>
           </div>
-          <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>対戦中は山札の中は見られません。枚数を決めて動かせます。</div>
-          {blindPanel()}
+          <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>対戦中は山札の中は見られません。{handOk() ? "枚数を決めて動かせます。" : "ドローは自動です。"}</div>
+          {handOk() ? blindPanel() : handBox()}
         </Sheet>
       )}
       {pile && pile !== "deckblind" && (
@@ -28223,7 +28246,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               閉じる
             </button>
           </div>
-          {(pile === "deck" || pile === "gr") && (
+          {(pile === "deck" || pile === "gr") && handOk() && (
             <div style={{ padding: 8, borderRadius: 8, background: P.card, marginBottom: 8 }}>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12.5 }}>
                 {[
@@ -28410,9 +28433,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 setPile(null);
                 setPicked([]);
               })}
-              <div style={{ fontSize: 12, margin: "6px 0" }}>選んだ{picked.length}枚を移動（選んだ順）</div>
+              {handOk() ? <div style={{ fontSize: 12, margin: "6px 0" }}>選んだ{picked.length}枚を移動（選んだ順）</div> : handBox()}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 5 }}>
-                {[
+                {handOk() && [
                   ["hand", {}, "手札"],
                   ["battle", {}, "バトル"],
                   ["mana", {}, "マナ"],
@@ -28647,14 +28670,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             side={side} zone={zone} tabs={tabs} items={items} hasOpp={!!o} tall={vp.h > vp.w} info={cardInfo} note={note} back={(w) => <CardBack w={w} />} onZoom={onZoom} onClose={close}
             onSide={(k) => setZv({ ...zv, s: k, sel: null })} onZone={(z) => setZv({ ...zv, z, sel: null })} sel={zv.sel || null} onSel={(k) => setZv({ ...zv, sel: k })}
             onItem={(x) => (zone === "shield" ? setShView([side, x.i]) : setZv({ ...zv, sel: zv.sel === x.k ? null : x.k }))}
-            onMove={me && items.length ? () => (close(), setPicked([]), setPile(zone)) : null}
+            onMove={me && items.length && handOk() ? () => (close(), setPicked([]), setPile(zone)) : null}
             deco={side === "me" ? (x) => zoneMarks.has(x.id) && <><ZmRing r={5} /><ZmBadge label={zoneMarks.get(x.id)} style={{ top: -6, fontSize: 9.5, lineHeight: "15px" }} /></> : null}
             extra={me ? (x) => (
               <>
                 {["mana", "grave", "hyper"].includes(zone) && zoneUseButtons(x.id, zone, close)}
                 <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
                   {(zone === "mana" || zone === "battle") && <button onClick={() => toggleTap(x.id)} style={sbtn(false, { flex: 1, justifyContent: "center", minHeight: 42 })}>{x.tap ? "アンタップ" : "タップ"}</button>}
-                  <button data-zvmore="1" onClick={() => (close(), setSel(x.id))} style={sbtn(false, { flex: 1, justifyContent: "center", minHeight: 42 })}>動かす・ほか</button>
+                  <button data-zvmore="1" onClick={() => (close(), setSel(x.id))} style={sbtn(false, { flex: 1, justifyContent: "center", minHeight: 42 })}>{handOk() ? "動かす・ほか" : "ほか"}</button>
                 </div>
               </>
             ) : null}
@@ -28677,7 +28700,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             sides={sides} at={shView} setAt={setShView} tall={vp.h > vp.w}
             back={(w) => <CardBack w={w} />} exCol={(k) => EX_COLORS[k % EX_COLORS.length]} onZoom={onZoom} onClose={() => setShView(null)}
             info={cardInfo}
-            act={zv && zv.v ? null : { l: "動かす・使う", go: (id) => (setShView(null), setZv(null), setSel(id)) }}
+            act={zv && zv.v ? null : { l: handOk() ? "動かす・使う" : "使う・ほか", go: (id) => (setShView(null), setZv(null), setSel(id)) }}
             style={{ padding: `${sf(6, "top")} ${sf(6, "right")} ${sf(8, "bottom")} ${sf(6, "left")}`, ...(zv ? { zIndex: 58 } : {}) }}
           />
         );
@@ -28711,7 +28734,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ...(canAttack(id) && (!vs || vsTurn !== "opp") ? [{ k: "atkp", l: "⚔ プレイヤー", w: markBg("atk"), go: () => attack(id, "player") }, { k: "atkc", l: "⚔ クリーチャー", w: markBg("atk"), go: () => attack(id, "creature") }] : []),
           { k: "tap", l: x.tap ? "アンタップ" : "タップ", go: () => toggleTap(id) },
           { k: "zoom", l: "詳細", go: () => onZoom({ c, n: x.n, img: x.art }) },
-          { k: "more", l: "動かす・ほか", go: () => setSel(id) },
+          { k: "more", l: handOk() ? "動かす・ほか" : "ほか", go: () => setSel(id) },
         ];
         return (
           <FieldPop
@@ -29108,7 +29131,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {selCard.tap ? "アンタップ" : "タップ"}
                   </button>
                 )}
-                {selFrom === "shield" && (
+                {selFrom === "shield" && handOk() && (
                   <button
                     onClick={() => {
                       const got = [sel, ...(selCard.under || [])]; // 束になったシールドは束のカードがすべて手札へ
@@ -29122,7 +29145,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     ブレイク（手札へ）
                   </button>
                 )}
-                {(selFrom === "shield" || selFrom === "mana" || selFrom === "look") && (
+                {(selFrom === "shield" || selFrom === "mana" || selFrom === "look") && handOk() && (
                   <button onClick={() => flip(sel)} style={sbtn(false)}>
                     {selCard.up ? "裏向きにする" : "表向きにする"}
                   </button>
@@ -29175,7 +29198,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </button>
               )}
               {altButtons(sel)}
-              {hasStrig(selCard.c) && (
+              {hasStrig(selCard.c) && handOk() && (
                 <button
                   onClick={() => {
                     const ins = useTrigger(sel);
@@ -29226,6 +29249,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {isSpell(selCard.c) ? "呪文の効果をもう一度処理" : "「出た時」の効果を処理"}
             </button>
           )}
+          {!handOk() ? handBox() : <>
           <div style={{ fontSize: 11.5, color: P.sub, margin: "12px 0 6px" }}>移動する</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
             {dests.map((k) => (
@@ -29283,7 +29307,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 バトル（重ねる）
               </button>
             )}
-          </div>
+          </div></>}
         </Sheet>
       )}
 
@@ -31023,7 +31047,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <MenuSec P={P} title="道具">
                 <MenuGrid>
                   <MenuTile P={P} id="log" icon={<History size={15} />} label="ログ" sub={hist.idx + (hist.off || 0) + (vs ? oppLog.length : 0)} onClick={go(() => setShowHist(true))} />
-                  <MenuTile P={P} id="multi" icon={<CheckSquare size={15} />} label={multi ? "選択をやめる" : "まとめて選ぶ"} on={!!multi} onClick={go(() => setMulti(multi ? null : []))} />
+                  {(multi || handOk()) && <MenuTile P={P} id="multi" icon={<CheckSquare size={15} />} label={multi ? "選択をやめる" : "まとめて選ぶ"} on={!!multi} onClick={go(() => setMulti(multi ? null : []))} />}
                   {my && <MenuTile P={P} id="untap" label="全アンタップ" onClick={go(untapAll)} />}
                   {st.z.battle.length > 0 && <MenuTile P={P} id="lbattle" label="場の一覧" sub={st.z.battle.length} onClick={go(() => openList("battle"))} />}
                   {st.z.hand.length > 0 && <MenuTile P={P} id="lhand" label="手札の一覧" sub={st.z.hand.length} onClick={go(() => openList("hand"))} />}
