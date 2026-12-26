@@ -29,4 +29,8 @@ export default [
   { q: 34212, t: "鬼槍の一撃（鬼タイム）：エスケープは使えない", A: { hand: [OY], shield: 3 }, B: { battle: [LL], shield: 3 }, go: ["spell " + OY], end: (a, b) => b.b.length === 0 && b.s.length === 3, v: 1 },
   { q: 34213, t: "鬼槍の一撃：後でシールドが減っても、鬼タイムは発動しない", A: { battle: [DR], hand: [OY], shield: 3 }, B: { battle: [LL], shield: 4 }, go: ["spell " + OY, "atk ボルシャック", "kill " + LL], end: (a, b) => has(b.b, LL), v: 1 },
   { q: 38564, t: "カエルB ジャック2体：軽減は重ならない", opt: PM, A: { battle: ["カエルB ジャック", "カエルB ジャック", F], hand: [CB], mana: X(4, CA) }, go: [(x) => { const r = x.A.S().redsFor(x.find(x.A, CB, ["hand"]), "spell"); (x.kr = r.filter((y) => /カエルB/.test(y.label)).length), x.log.push("K " + r.map((y) => y.key + ":" + y.label).join(" | ")); }], end: (a, b, x) => x.kr === 1, v: 1 },
+  { q: 39108, t: "ニャガ：マナゾーンからキリフダッシュで召喚できる", opt: PM, A: { battle: [DR], mana: ["にゃがぐつを履いたニャガ", CA, CA, CA] }, go: ["atk ボルシャック"], a: ["/^召喚/"], end: (a) => has(a.b, "ニャガ"), v: 1 },
+  { q: 38686, t: "クレバスがシールドになったら、下のカードも新しいシールドになる", A: { hand: ["龍装の悟り 天命／ヘブン・デ・エンドレーサ"] }, B: { battle: [{ n: DC, under: [F, J] }] }, go: [(x) => x.A.S().useAny(x.find(x.A, "龍装の悟り", ["hand"]))], a: ["/^唱えるコスト/", "クレバス"], end: (a, b) => b.s.length === 8 && b.h.length === 0, v: 1 },
+  { q: 38683, t: "クレバスが超次元ゾーンに置かれたら、下のカードをすべて手札に加える", A: { hand: ["怒流牙忍法 次元隠しの術"] }, B: { battle: [{ n: DC, under: [F, J] }] }, go: ["spell 怒流牙"], a: ["クレバス"], end: (a, b) => b.h.length === 2 && b.b.length === 0, v: 1 },
+  { q: 34333, t: "炎乱と水幻の裁：セイバーで1体残っても、2枚引ける", A: { hand: ["炎乱と水幻の裁"] }, B: { battle: [SN, SN] }, go: ["spell 炎乱"], a: [YES], end: (a, b) => a.h.length === 2 && b.b.length === 1, v: 1 },
 ];
