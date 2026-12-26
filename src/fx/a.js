@@ -922,7 +922,7 @@ function extra2(s, s0, ctx, head) {
     if (ls && ls.k === "pick" && ls.either) {
       const mine = [{ k: "until", to: "battle", f: { type: "クリーチャー", noEvo: true }, cond: "進化ではないクリーチャー" }, m[1] === "deck" ? { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true } : { k: "rest", to: "grave", bottom: false, shuffle: false }];
       const ot = `山札の上から進化ではないクリーチャーが出るまで表向きにし、そのクリーチャーをバトルゾーンに出す。残りは${m[1] === "deck" ? "好きな順序で山札の下" : "墓地"}に置く`;
-      return [{ k: "modes", n: 1, text: "選んだのはどちらのクリーチャー？（その持ち主が山札から出す）", options: [{ text: "自分のクリーチャー", steps: mine }, { text: "相手のクリーチャー", steps: [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: mine, f: {}, tapf: null, cond: "", text: `相手のプレイヤーとして：${ot}` }] /* 314：相手の画面で手順として動かす */ }] }];
+      return [{ k: "modes", n: 1, whoSel: 1, text: "選んだのはどちらのクリーチャー？（その持ち主が山札から出す）", options: [{ text: "自分のクリーチャー", steps: mine }, { text: "相手のクリーチャー", steps: [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: mine, f: {}, tapf: null, cond: "", text: `相手のプレイヤーとして：${ot}` }] /* 314：相手の画面で手順として動かす */ }] }];
     }
   }
   // ---- 母なる大地：選んだクリーチャーを持ち主のマナに置いたら、そのマナから出す ----
@@ -930,7 +930,7 @@ function extra2(s, s0, ctx, head) {
     const ls = lastStep(ctx);
     if (ls && ls.k === "pick" && ls.either && ls.to === "mana") {
       const mine = [{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "battle", f: { type: "クリーチャー", noEvo: true, dynMax: "mana" }, cond: "マナゾーンの枚数以下のコストの、進化ではないクリーチャー" }];
-      return [{ k: "modes", n: 1, text: "マナゾーンに置いたのはどちらのクリーチャー？（その持ち主がマナゾーンから出す）", options: [{ text: "自分のクリーチャー", steps: mine }, { text: "相手のクリーチャー", steps: [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: mine, f: {}, tapf: null, cond: "", text: "相手のプレイヤーとして：マナゾーンにあるカードの枚数以下のコストの、進化ではないクリーチャーを1体、マナゾーンから選んでバトルゾーンに出す" }] }] }];
+      return [{ k: "modes", n: 1, whoSel: 1, text: "マナゾーンに置いたのはどちらのクリーチャー？（その持ち主がマナゾーンから出す）", options: [{ text: "自分のクリーチャー", steps: mine }, { text: "相手のクリーチャー", steps: [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: mine, f: {}, tapf: null, cond: "", text: "相手のプレイヤーとして：マナゾーンにあるカードの枚数以下のコストの、進化ではないクリーチャーを1体、マナゾーンから選んでバトルゾーンに出す" }] }] }];
     }
   }
   // ---- 追加ターン ----

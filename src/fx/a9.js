@@ -203,7 +203,7 @@ export function extra_a9(s0, ctx) {
 
   // ラトリエ・ロブション：墓地のコストが違うクリーチャー8体以上を出す
   if (/^それらをすべてバトルゾーンに出してもよい$/.test(s))
-    return [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "コストが違うクリーチャー（それらをすべて）" }];
+    return [{ k: "pick", from: "grave", n: 99, upTo: false, difCost: true /* 31610：使うなら、コストごとに1体ずつ、全部 */, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "コストが違うクリーチャー（コストごとに1体ずつ、すべて）" }];
 
   return null;
 }
