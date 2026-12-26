@@ -9,6 +9,7 @@ import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // �
 import { understandDeck } from "./cpuDeck.js";
 import { dropAllLater, dropManyLater, answerManyLater, bringLater } from "./cpu.js";
 import { useCards, findCard } from "./cards.jsx";
+import { OldLater } from "./ideas/OldLater.jsx"; // 案29
 import { trainOn } from "./cpuLock.js";
 import { propose } from "./cpuPropose.js";
 import { listNick, learnNick, dropNick, oneCard, nickPend, warmNick, loadNickEnv, NICK_EV, NOT_CARD } from "./cardNick.js"; // カードの呼び名（略称）
@@ -340,6 +341,7 @@ function Later({ P, cards, cardAttr, hide, opts }) {
           <button onClick={() => (setMany(!many), setSel(new Set()))} aria-pressed={many} style={pill(P, many)}>{many ? "選ぶのをやめる" : "まとめて選ぶ"}</button>
         </div>
       )}
+      <OldLater list={list} onDrop={(ids) => { dropManyLater(ids); setN((n) => n + 1); }} style={pill(P, false)} />
       {done && (
         <div style={{ padding: "8px 10px", borderRadius: 10, background: P.card, border: `1.5px solid ${P.accent}`, fontSize: 13, lineHeight: 1.5 }}>
           <div style={{ fontSize: 11, color: P.sub }}>答えました：{done.q}</div>
