@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { askBox } from "./askBox.jsx";
 import { palette } from "./cards.jsx";
+import { foldSkips, SkipFold } from "./ideas/SkipFold.jsx"; // 案25
 import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, isAskOff, setAskOff, ASK_MODE_EV, planAnswer } from "./cpu.js";
 import { metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
@@ -527,6 +528,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   const label = (q, v) => (optsOf(q).find((o) => o[0] === v) || [])[1] || "";
   // 答えを待っている質問は、いちばん下（入力欄のすぐ上）に出す
   const shown = [...items.filter((x) => (x.a || x.skip) && x !== cur).slice(-40), ...(cur ? [cur] : [])];
+  const [openSkip, setOpenSkip] = useState({}); // 案25：開いたまとまり
   const mine = (q) => ["teach", "query", "order"].includes(q.kind);
   const focus = () => setTimeout(() => inRef.current && inRef.current.focus(), 0);
   const menu = [
@@ -621,7 +623,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
               {askOff ? "CPUからの質問は、右上のメニューでオンにできます。" : "対戦すると、CPUがわからなかったことを聞いてきます。"}
             </Empty>
           )}
-          {shown.map((q) => (
+          {foldSkips(shown, openSkip).map((q) => q.fold ? <SkipFold key={q.id} run={q.fold} P={P} onOpen={(id) => setOpenSkip((o) => ({ ...o, [id]: true }))} /> : (
             <React.Fragment key={q.id}>
               {mine(q) ? (
                 <Bubble P={P} me>{q.user}</Bubble>
