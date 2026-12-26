@@ -19,6 +19,10 @@
 - 選べるカードが1枚もない手順は、画面を出さずに次へ進む（SoloPlay の emptyRef・emptyHide、advance の h2CostOk。記録に「選べるカードがないので、次へ進む」の1行）。捨てたカードと同じコストなど、前の手順で決まる条件も見る。人との対戦の手札は、無いことが相手に伝わるので今までどおり「次へ」を待つ。山札・公開の画面は残す。場面 s-emp1（15件）
 - 場面 s-ser1（8件）、テスト efftarget。レポート quick-decline.md
 
+## カードの仕分け表と、探す手順のスキル（12-27・枝 claude/card-index＝main 11f12f35 の上・まだ公開していない）
+- 似た効果のカードは、まず `node tools/find-card.mjs`（全カードの行に約130種類の札。枚数と代表だけ出る）。足し方・作り直し方はスキル card-find。表は tools/cardidx/（アプリの中身には入らない。src は変えていない）
+- **行ごとに読む道具（line-view）は、「スペース・チャージ：闇」の次の「SC―〜」のような行を、前の行といっしょにしないと読めない**（仕分け表では合わせて読む）
+
 ## release-1226c：夕方の分をまとめて公開（12-26・本番。戻す版 e452c78b）
 - 相手の手札・かかっている効果の札・ループのボタン・マナチャージ1回・臨時で動かす・もう一戦・相手のターンのまとめ・観戦（opp-hand）、好きな場面から（start-from-scene）、マットの位置と大きさ（mat-adjust）、よくある質問と組み合わせの直し（qa-sweep-5 2d771b04・qa-trigger-replace 2d88fd38・qa-fuse-evo 4260342・combo 94d735ef・qa-battle-seal fbd9c99）。合わせた後の直しと残り：release-1226c.md
 - **対戦の間だけ覚える useRef を足したら matchClear にも足す**（もう一戦で前の対戦の分が残る）。枝を合わせる時の道具：wip/release-tools の tok.py（語の単位の3つ合わせ）・jm.py（done.json）・qa.sh（場面を組ごとに）・pw.mjs（パワーを足すカードの数字）・scene.mjs（場面から決着まで）・z.mjs（重なり）
