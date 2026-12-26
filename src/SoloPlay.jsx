@@ -17866,7 +17866,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!trigAskRef.current && !bulkRef.current && !settling) loopSnap(wait0); // 担当 loop：効果と効果のあいだの盤面とストックを覚える（長いループを見つける。S・トリガーの宣言待ちは区切りにしない）
     if (!bulkRef.current && !settling) useRecRef.current = { list: [], at: "" }; // 12-25：1つの効果で選んだ答えの記録は、次の効果で始めから
     let wait = fightFree(pruneMd(wait0.some((w) => w.cut) ? wait0.map(unCut) : wait0));
-    if (!trigAskRef.current && wait.some(dcOf)) wait = dcPrune(wait); // 12-26：もう使えない宣言は一覧から外す
+    if (!trigAskRef.current && wait.some((e) => dcOf(e) || e.dz)) wait = dcPrune(wait); // 12-26：もう使えない宣言は一覧から外す
     if (!trigAskRef.current && !lateRef.current && (oniRef.current || wait.some((w) => w.kind === "onien"))) { const r = oniSplit(oniRef.current, wait, (e) => oniOkNow(e)); oniRef.current = r.D; wait = r.wait; } // 12-25：鬼エンドの条件は処理する時に見る
     if (wait.some((w) => w.svO && !w.cont)) wait = wait.filter((w) => !w.svO || w.cont || live.current.z.battle.includes(w.pdId)); // Q&A 39992：ほかのセイバーのかわりに破壊されたクリーチャーの分は、もう聞かない（ほかの「かわりに」は、先に破壊されていても使える：44665）
     // 担当 loop：S・トリガーなどの宣言を待っている間は、待機中の効果（ストック）を勝手に始めない。宣言した S・トリガーを先に使う（宣言のあと trigQueue がまとめて並べ直す）
@@ -18977,7 +18977,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return "";
   };
   const dcPrune = (wait) => {
-    const s0 = live.current, out = wait.map((e) => [e, dcOf(e)]).filter(([, x]) => x).map(([e, x]) => [e, x, dcDead(x, s0)]).filter(([, , w]) => w);
+    const s0 = live.current, out = wait.map((e) => [e, dcOf(e) || (e.dz ? { kind: e.dk, src: e.src, dz: e.dz } : null)]).filter(([, x]) => x).map(([e, x]) => [e, x, x.dz ? (zoneOf(s0, x.src) !== x.dz ? "カードが動いた" : "") : dcDead(x, s0)]) /* dz：もとからある手札の能力など。捨てられた物は唱えられない（Q&A 39742） */.filter(([, , w]) => w);
     if (!out.length) return wait;
     out.forEach(([e, x, w]) => change(`宣言した${dcName(x)}《${e.name}》は使えなくなりました（${w}）`, () => {}));
     flash(`${out.map(([e]) => `《${e.name}》`).join("")}は使えなくなりました（${out[0][2]}）`, 4000);
@@ -19053,10 +19053,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const on = d.items.filter((i) => d.on.includes(i.k) && zoneOf(s0, i.h) === i.z0);
     if (on.length) change(declText(dcGroup(on, (h) => s0.cards[h].n)), () => {}); // 何も宣言しない時は記録を残さない（使えるカードが手札にあった事が相手に分からないように）
     // もとからある効果：宣言した物は使うと決めているので、もう一度「使いますか」とは聞かない
-    const use1 = (e) => { const y = e.steps[0], n0 = Math.min(e.steps.length - 1, e.steps.filter((x, i) => e.steps.slice(0, i + 1).every((z) => z.k === "if")).length); return { ...e, opt: false, dcl: 1, steps: y.k === "mugetsu" ? [{ ...y, may: false, mgd: 1 }, ...e.steps.slice(1)] : y.k === "rev0" ? [{ ...y, dcl: 1 }, ...e.steps.slice(1)] : e.steps[n0].k === "self" && e.steps.length === n0 + 1 ? [...e.steps.slice(0, n0), { ...e.steps[n0], may: false, dcl: 1 }] : e.steps }; };
-    const oni = on.filter((i) => i.kind === "oni").map((i) => use1(i.eff));
+    const use1 = ({ eff: e, kind, z0 }) => { const y = e.steps[0], n0 = Math.min(e.steps.length - 1, e.steps.filter((x, i) => e.steps.slice(0, i + 1).every((z) => z.k === "if")).length); return { ...e, opt: false, dcl: 1, dz: z0, dk: kind, steps: y.k === "mugetsu" ? [{ ...y, may: false, mgd: 1 }, ...e.steps.slice(1)] : y.k === "rev0" ? [{ ...y, dcl: 1 }, ...e.steps.slice(1)] : e.steps[n0].k === "self" && e.steps.length === n0 + 1 ? [...e.steps.slice(0, n0), { ...e.steps[n0], may: false, dcl: 1 }] : e.steps }; };
+    const oni = on.filter((i) => i.kind === "oni").map(use1);
     if (oni.length) oniRef.current = { side: d.side, key: d.side === "me" ? atkKeyOf(s0) : "", effs: oni }; // 条件を満たすまで持っておく（oniEnd.js）
-    const effs = on.filter((i) => i.kind !== "oni").map((i) => i.eff ? use1(i.eff) : mkEff(i.h, s0.cards[i.h].n, [{ k: "atkdecl", kind: i.kind, a: i.a, src: i.h, z0: i.z0, side: d.side, b5label: `${dcName(i)}：${dcDo({ ...i, ...(i.kind === "ddd" && !i.a.alt ? { cost: dddOf(s0, i.h, i.a).cost } : {}) }, isSpell(s0.cards[i.h].c)) || (i.a && i.kind === "oalt" ? `${altSummary(i.a)}して、手札から出す` : "使う")}` }], "atkdecl"));
+    const effs = on.filter((i) => i.kind !== "oni").map((i) => i.eff ? use1(i) : mkEff(i.h, s0.cards[i.h].n, [{ k: "atkdecl", kind: i.kind, a: i.a, src: i.h, z0: i.z0, side: d.side, b5label: `${dcName(i)}：${dcDo({ ...i, ...(i.kind === "ddd" && !i.a.alt ? { cost: dddOf(s0, i.h, i.a).cost } : {}) }, isSpell(s0.cards[i.h].c)) || (i.a && i.kind === "oalt" ? `${altSummary(i.a)}して、手札から出す` : "使う")}` }], "atkdecl"));
     trigQueue(effs);
     if (oni.length && !effs.length && !(fxRef.current && fxRef.current.wait.length)) late(() => oniGo());
     const f = fxRef.current;
