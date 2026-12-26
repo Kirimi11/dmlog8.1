@@ -24,6 +24,7 @@ const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScre
 import { keepDraft, DraftBar } from "./ideas/formDraft.jsx"; // 案9
 const SceneHost = React.lazy(() => importRetry(() => import("./SceneHost.jsx"))); // 好きな盤面で練習・リプレイの途中から
 const MatSettingsLazy = React.lazy(() => importRetry(() => import("./MatSettings.jsx")));
+import { UndoToast } from "./ideas/UndoToast.jsx"; // 案10
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
@@ -5401,7 +5402,10 @@ export default function BattleRecord() {
     setEditingId(null);
   };
 
+  const [undoDel, setUndoDel] = useState(null); // 案10：消した直後の記録 { m, at }
   const deleteMatch = (id) => {
+    const at = matches.findIndex((m) => m.id === id);
+    if (at >= 0) setUndoDel({ m: matches[at], at, board: activeBoardId });
     persist(matches.filter((m) => m.id !== id));
     setConfirmDeleteId(null);
   };
@@ -11119,6 +11123,17 @@ export default function BattleRecord() {
           ✓ {savedNote}
         </div>
       )}
+
+      <UndoToast
+        item={undoDel && undoDel.board === activeBoardId ? undoDel : null}
+        onEnd={() => setUndoDel(null)}
+        onUndo={() => {
+          const back = matches.filter((m) => m.id !== undoDel.m.id);
+          back.splice(undoDel.at, 0, undoDel.m);
+          persist(back);
+          setUndoDel(null);
+        }}
+      />
 
       {/* Add form modal */}
       {showForm && (
