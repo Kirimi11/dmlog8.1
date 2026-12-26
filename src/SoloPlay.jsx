@@ -2840,6 +2840,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   };
   // 封印をつける：山札の上から1枚ずつ、裏向きでクリーチャーの上に置く（どのゾーンにもない）
+  const sealStop = (s) => opt.auto && [...s.z.battle.filter((b) => s.cards[b].up && s.cards[b].c && !sIg(s.cards[b])).map((b) => s.cards[b].c), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((x) => x && x.n && !x.sl).map((x) => oppCard(x.n)) : [])].some((c) => c && /(?:^|\n)\s*誰も、手札以外からカードを出せない/.test(String(c.e || "").normalize("NFKC")));
   const sealAll = (s, n, only) => {
     (only || s.z.battle).forEach((id) => {
       const c = s.cards[id];
@@ -2849,11 +2850,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 封印を n 枚まとめて付ける。もう封印されているクリーチャーは無視されるので付けられない（Q&A 37771）。entering：付けて出す（「自分のクリーチャーは封印されない」は、出てからのクリーチャーにだけ効く：48928）
   // 「山札からバトルゾーンにカードが置かれる時、かわりに〜」（DG 〜裁キノ刻〜など）があれば、封印のかわりにそこへ（48929）
-  const sealPut = (s, id, n, entering = false) => {
+  const sealPut = (s, id, n, entering = false, rep = false) => { // rep：「離れるかわりに封印を付ける」＝置き換えは1つの出来事に1回だけなので、とこしえの超人の置き換えは使わない（Q&A 39788）
     if (!s.cards[id] || !s.z.battle.includes(id) || sealedCr(s.cards[id]) || (!entering && noSealOf(s, id))) return;
     const dr = opt.auto && [...s.z.battle.filter((b) => s.cards[b].up && s.cards[b].c && !sIg(s.cards[b])).map((b) => ({ c: s.cards[b].c, mine: true })), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((x) => x && x.n && !x.sl && oppCard(x.n)).map((x) => ({ c: oppCard(x.n) })) : [])].map((w) => { const d = deckRedirect(w.c); return d && !(d.who === "opp" && w.mine) && (!d.zones || d.zones.includes("battle")) ? d : null; }).find(Boolean);
     // 相手の《とこしえの超人》「相手が自身の手札以外からカードを出す時、かわりにマナゾーンに置く」は、付ける封印にも効く（40450）
-    const tks = !dr && opt.auto && vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((x) => x && x.n && !x.sl && oppCard(x.n) && /相手が自身の手札以外からカードを出す時、かわりにマナゾーンに置く/.test(String(oppCard(x.n).e || "").normalize("NFKC")));
+    const tks = !rep && !dr && opt.auto && vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((x) => x && x.n && !x.sl && oppCard(x.n) && /相手が自身の手札以外からカードを出す時、かわりにマナゾーンに置く/.test(String(oppCard(x.n).e || "").normalize("NFKC")));
+    // Q&A 39669・39787：《検問の守り 輝羅》「誰も、手札以外からカードを出せない」：封印を付けることも、カードを出すこと
+    if (sealStop(s)) return;
     const l = s.z.deck.slice(0, n);
     l.forEach((top) => {
       if (tks) return place(s, top, "mana", {});
@@ -3821,7 +3824,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (y.f && y.f.declK) return { ...y, f, cond: `コスト${v}の${/クリーチャー/.test(y.cond || "") ? "クリーチャー" : /カード/.test(y.cond || "") ? "カード" : "エレメント"}`, text }; // 担当 常在2
     // 「その数字と同じコストの相手のエレメントをすべて破壊する」は、コストが合うものを自動で破壊する
     if (y.k === "opp" && /^宣言した数字（[^）]+）と同じコストの相手の(?:エレメント|クリーチャー)をすべて破壊する/.test(text)) return { k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f, cond: `コスト${v}`, tapf: null, text: `コスト${v}の相手のエレメントをすべて破壊する` };
-    if (y.k === "opp") { const dm = text.match(/^宣言した数字（[^）]+）と同じコスト(?:を持つ)?の?相手の(.+)$/); const ds = dm ? parseDeferred(`相手のコスト${v}の${dm[1]}`, "") : null; if (ds && ds.length && !ds.some((z) => z.k === "manual" || z.k === "opp")) return ds.map((z) => ({ ...z, src: y.src })); } // 289：機術士ディール（宣言した数字と同じコストの相手のクリーチャーを手札へ）
+    if (y.k === "opp") { const dm = text.match(/^宣言した数字（[^）]+）と同じコスト(?:を持つ)?の?相手の(.+)$/); const ds = dm ? parseDeferred(`相手のコスト${v}の${dm[1]}`, "") : null; if (ds && ds.length && !ds.some((z) => z.k === "manual" || z.k === "opp")) return [...ds, ...(one && /^相手のエレメントの能力を、次の自分のターンのはじめまで無視する/.test(text.replace(/^宣言した数字（[^）]+）と同じコスト(?:を持つ)?の?/, "")) ? [{ k: "restrict", who: "opp", until: "mystart", text: `次の自分のターンのはじめまで、相手のコスト${v}のエレメントの能力を無視する` }] : []) /* Q&A 46066：あとから出た（裏返った）エレメントも無視する */].map((z) => ({ ...z, src: y.src })); } // 289：機術士ディール（宣言した数字と同じコストの相手のクリーチャーを手札へ）
     if (y.k === "opp") { const rs = parseDeferred(text, ""); if (rs && rs.length === 1 && rs[0].k === "restrict") return rs.map((z) => ({ ...z, src: y.src })); } // 361：「その数字と同じコストの呪文を唱えられない」などの制限
     return { ...y, text };
   });
@@ -4693,7 +4696,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cost = parseBody(s4CostText(e.cost)).map((y) => ({ ...y, src: x.w, may: false, ...(y.op === "gbSeal" ? { vid: id } : {}) }));
         if (!cost.length) continue;
         // 払えるか（選ぶ枚数が足りるか）を確かめる。離れたカード自身は選べない
-        let ok = true;
+        let ok = !(cost.some((y) => y.op === "gbSeal") && sealStop(n)); // Q&A 39787
         const steps = cost.map((y) => {
           if (y.k === "pick" && y.from && n.z[y.from]) {
             const cand = n.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, y.from === "battle" ? linkC(prev, c, y.f, n.cards[c].c) : n.cards[c].c || n.cards[c], y.from)) && !(y.from === "battle" && y.to === "grave" && noDie(n, c)) && (!y.upOnly || n.cards[c].up)); // 担当 qa7：表向きのシールドだけ（サッヴァーク）
@@ -4795,7 +4798,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const hit = ((bs[w] || {}).kws ? [...bs[w].kws] : []).concat(String(s.cards[w].c.e || "").normalize("NFKC").split("\n"), svLines(s, w)).some((k) => { const sv = saverA14(k); return !!sv && (sv.leave || dest === "grave") && (!ncE || (!sv.f.loose && !/クリーチャー/.test(sv.f.type || ""))) && (sv.f.loose || matchFilter(sv.f, cc, "battle")); });
       if (hit) add(w, "sv", `《${s.cards[w].n}》を破壊する（セイバー）`, [{ k: "pick", from: "battle", n: 1, may: false, to: "grave", only: [w], f: {}, cond: "セイバー：かわりに破壊する" }], 4 + (+((bs[w] || {}).power || 0)) / 1e5);
     }
-    return out;
+    return out.filter((a) => !(a.steps.some((y) => y.op === "gbSeal") && sealStop(s))); // Q&A 39787：封印を付けられなければ「かわりに封印を付ける」は使えない
   };
   // サバイバー：自分の他のサバイバーの「SV-〜」の行
   const SV_LN = /(?:^|\n)\s*サバイバー\s*(?:$|\n|[（(])/;
@@ -6641,7 +6644,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (from && from !== to && !o.s7) { const ev = s7EvOf(from, to, o); if (ev) { s7Remind(s, ev, { id, mine: true }); if (ev === "destroy") s7Remind(s, "leave", { id, mine: true }); } } // 担当 s7：自動で処理しない置換を「手で処理」で知らせる
     if (from === "battle" && to !== "battle") s4PlacedRef.current.add(id); // 離れた後の leaveCheck で、もう一度聞かない
     if (from === "battle" && S4_LEAVE_TO.has(to) && !o.force && !o.noRepl && !o.noExl && s.swOut !== id && !o.noRedir && !o.b7r && opt.auto) {
-      const av = o.rpUse ? [] : [...s4Avail(s, id, to), ...s4DestMays(s, id, to)];
+      const av = o.rpUse ? [] : [...s4Avail(s, id, to), ...s4DestMays(s, id, to)].filter((a) => !(a.e && /封印を(?:\d+つ)?付ける/.test(a.e.cost || "") && sealStop(s)));
       if (av.length) {
         s.s4Pend = [...(s.s4Pend || []), { id, to, o: { bottom: !!o.bottom, tap: !!o.tap, faceUp: !!o.faceUp }, av, q: chgSeqRef.current }];
         return;
@@ -16697,7 +16700,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return fxc5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), vs: !!vs, mkEff, queue: (l) => queueRef.current && queueRef.current(l), lastCast: lastCastRef.current, setCur: (c) => (fxRef.current = c) });
       case "fxd8m": // 担当 d（7回目）：してもよい（する・しないを聞いてから）
       case "fxfb": // 全カード点検 fb（src/fx/fb.js）
-        return fxfbRun({ ...x, key: b7Key(s0) }, { change, place, stackOnShield });
+        return fxfbRun({ ...x, key: b7Key(s0) }, { change, place, stackOnShield, sealPut });
       case "fxd8": // 担当 d（7回目）（src/fx/d8.js）
         return fxd8Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), unsealOne, vsOact, vs: !!vs, peek: () => vsPeekRef.current, spellOf: (c) => (isSpell(c) ? c : spellFaceOf(c)), payable: payableHD, payUse: payUseHD /* 全カード点検 hd */, turnKey: `${s0.turn}:${vsTurnRef.current || "me"}`, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: st }; return []; } });
       case "fxd7": // 担当 d（6回目）（src/fx/d7.js）
@@ -17561,6 +17564,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.eqTap || c.eqAtk) {
       const h = src != null && s0.cards[src] ? s0.cards[src].cross : null;
       if (h == null || !s0.z.battle.includes(h)) return neg(false);
+      if (c.eqTap && sealedCr(s0.cards[h])) return false; // Q&A 45080：封印されているクリーチャーの向きは参照できない
       return neg(c.eqTap ? !!s0.cards[h].tap : (s0.atkL || []).filter((x) => x === h).length >= c.eqAtk);
     }
     // バトルゾーンにある自分のクリーチャーのコストの合計

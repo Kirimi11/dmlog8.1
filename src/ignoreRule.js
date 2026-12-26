@@ -26,6 +26,11 @@ export function ignNodes(me, opp, find, civN) {
     for (const b of me.z.battle || []) { const x = me.cards[b]; if (x && x.up !== false && x.c && !((x.seal || []).length)) add("me", b, x.n, x.c, x.declN, typeof x.bz === "number" ? x.bz : 0); }
     for (const t of me.tmp || []) if (tmpIgn(t) && (me.z.battle || []).includes(t.id)) eff(t.id, t.srcName);
   }
+  // ♪立ち上がる 悪魔に天使 堕ちるかな：選んだ数字と同じコストの、こちらのエレメントの能力を無視する（あとから出た物も。Q&A 46066）
+  if (opp && Array.isArray(opp.rs) && find) opp.rs.forEach((r) => {
+    const m = r && r.w === "opp" && nk(r.t).match(/相手のコスト(\d+)のエレメントの能力を無視する/);
+    if (m) out.push({ k: `r${r.s}:${m[1]}`, side: "opp", at: 0, n: r.s || "効果", g: { k: +m[1] }, rl: 1, sp: spFace(find(r.s), r.s) });
+  });
   if (opp && Array.isArray(opp.battle) && find) opp.battle.forEach((b, i) => {
     if (!b || !b.n) return;
     if (!b.sl || b.ig) add("opp", `o${i}`, b.n, find(b.n), b.dn, b.ba);
@@ -37,6 +42,7 @@ const kills = (a, b, civN) => {
   if (a === b) return false;
   if (a.tg != null) return a.tg === b.k;
   if (b.tg != null) return !!(a.g && a.only == null && b.sp && s4Ignored(a.g, b.sp, civN(b.sp)));
+  if (b.rl) return !!(a.g && a.only == null && b.sp && s4Ignored(a.g, b.sp, civN(b.sp)));
   if (a.dn && isCr(b.c) && [b.c, ...(b.c.b || [])].some((f) => f && f.n === a.dn)) return true;
   return !!(a.g && a.only == null && isCr(b.c) && s4Ignored(a.g, b.c, civN(b.c)));
 };
