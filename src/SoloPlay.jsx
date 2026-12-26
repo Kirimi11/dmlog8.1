@@ -7086,6 +7086,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (from === "battle" && to !== "battle" && c.eot) delete c.eot;
     // 担当 mera：バトルゾーンに出るたびに番号を付ける（予約した効果の「それら」が同じカードのままか見分ける：fxaLater）
     if (to === "battle" && from !== "battle") { if (enterAsTama(s, id)) c.tmE = 1; else delete c.tmE; } // Q&A 41992：クリーチャーではないタマシードとして出た
+    if (from === "hand" && to !== "hand") c.hk = (c.hk || 0) + 1; // Q&A 40863：手札を離れた回数（一度離れたカードの、手札で待っていた能力は使えない）
     if (to === "battle" && from !== "battle") c.entK = s.entN = (s.entN || 0) + 1; // 担当 tsweep（12-24）：出た番号は entK（前は ent に入れて、上の「どこから出たか」（ent）を消していた：効果で手札から出た時の誘発）
     if (from === "battle" && to !== "battle" && c.lockBy != null) delete c.lockBy; // 464：コイザムライ
     if (from === "battle" && to !== "battle" && c.declN != null) delete c.declN; // 続き12：エモーショナル・ハードコアの選んだ名前は離れたら忘れる
@@ -7816,9 +7817,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
     fxNext([], false, [cip, ...follow].filter(Boolean));
   };
+  // Q&A 40863：手札で待っていた「ターンのはじめに」（《砕界の左手 スミス》など）に、いまの手札の番号を付ける（下の hz）
+  const hzTag = (effs) => effs.map((e) => { const y0 = (e.steps || [])[0], id = e.src != null ? e.src : y0 && y0.src; return id != null && y0 && live.current.cards[id] && zoneOf(live.current, id) === "hand" ? { ...e, steps: e.steps.map((y, j) => (j ? y : { ...y, src: id, hz: live.current.cards[id].hk || 0 })) } : e; });
   const turnTriggers = (kind) => {
     if (!opt.auto) return;
-    queue([...trigEffs(kind), ...dlyEffs(kind)]);
+    queue([...(kind === "start" ? hzTag(trigEffs(kind)) : trigEffs(kind)), ...dlyEffs(kind)]);
   };
   // 担当 askmemo：「次の自分のターンのはじめに／終わりに、〜」と覚えた効果（s.dly）のうち、いま起きるものを効果にして記録から消す（src/fx/askmemo.js）
   const dlyEffs = (kind) => {
@@ -7867,7 +7870,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }, TURN_ACK_MAX, true);
     }
     // 担当 turnwait：墓地・表向きのシールドなどの「自分のターンのはじめに」（s5）があるときも、ドローは効果のあと（前はドローしてから処理していた）
-    const s5Pre = !noDraw && st.turn > 0 && opt.auto && (() => {
+    const s5Pre = !noDraw && opt.auto && /* Q&A 40862：後攻の最初のターンのはじめ（スミス・友情の誓いなど）も、ドローは効果のあと（前は最初のターンだけ先に引いていた） */ (() => {
       try {
         const s0 = live.current;
         const ob = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl).map((b) => ({ n: b.n, c: oppCard(b.n) })) : null;
@@ -7985,7 +7988,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     { const ask = [[capB, crCap, "battle", "クリーチャー"], [capM, manaCap, "mana", "カード"]].filter(([l]) => l.length).map(([l, cap, from, w]) => mkEff(null, "ターンのはじめのアンタップ", [{ k: "pick", from, n: cap, upTo: false, may: false, to: "untap", only: [...l], f: {}, cond: `アンタップする${from === "mana" ? "マナゾーンの" : ""}${w}（${cap}${from === "mana" ? "枚" : "体"}まで）` }], "start")); if (ask.length) queue(ask); }
     if (meiIds.length && opt.auto) queue(meiIds.map(meiEff)); // 584：アンタップのかわりに
     if (bonIds.length && opt.auto) queue(bonIds.filter((id) => live.current.z.battle.includes(id) && live.current.cards[id].tap).map((id) => mkEff(id, live.current.cards[id].n, parseBody("自分の他のクリーチャーを1体破壊してもよい。そうしたら、このクリーチャーをアンタップする。").map((y) => ({ ...y, src: id })), "start"))); // 518：ボンスケ
-    { const e5 = s5TurnEffs("start"); if (e5.length) queue(e5); } // 担当 s5：「自分のターンのはじめに」（墓地・表向きのシールドにある時・ドローの時も）
+    { const e5 = hzTag(s5TurnEffs("start")); if (e5.length) queue(e5); } // 担当 s5：「自分のターンのはじめに」（墓地・表向きのシールドにある時・ドローの時も）
     if (later2) {
       drawRef.current = true;
       if (later) turnTriggers("start");
@@ -9658,6 +9661,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (kind !== "attack" && kind !== "block" && dupDuelist(s0, card, id)) return "同じ名前のデュエリストがバトルゾーンにあるので、使えない"; // Q&A 48148
     // Q&A 39988：《無限皇 ジャッキー》の「無限のマナを必要とする」は、唱えられなくする効果ではないので、下の「無視する」では消えない
     if (kind === "spell" && paid && card) { const jk = myRules().find((r) => r.paid && restrictHits(r, card, kind)); if (jk) return jk.text; }
+    // Q&A 35039：《魔流毒》は、自分の闇のクリーチャーがいなければ唱えられない（S・トリガーでも）
+    if (kind === "spell" && card && /(?:^|\n)自分の闇のクリーチャーを1体破壊しなければ、この呪文を唱えることはできない/.test(String(card.e || "").normalize("NFKC")) && !s0.z.battle.some((b) => s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && !sIg(s0.cards[b]) && civsOf(s0.cards[b].c).includes("闇"))) return "自分の闇のクリーチャーがいないので、唱えられない";
     // 担当 c（7回目）：「この呪文を唱えられなくする効果を無視する」（DREAMの逆転撃・ウルザの激怒）
     if (kind === "spell" && card && /この呪文を唱えられなくする効果を無視する/.test(String(card.e || "").normalize("NFKC"))) return null;
     // 常在2：卍 新世壊 卍「自分は呪文を唱えられなくする効果を無視して、魔導具呪文またはドルスザク呪文を唱えてもよい」
@@ -18263,6 +18268,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (cutNow(steps[i], wait)) return nextWait(cutIn({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, memo: fxRef.current.memo, steps, i }, skipIf, wait));
       if (h2HoldRef.current.length) steps.splice(i, 0, ...h2HoldRef.current.splice(0).flatMap(h2StepsOf)); // 担当 handes2：この効果で捨てる時の置き換えは、次の手順の前に選ぶ
       const x = steps[i];
+      // Q&A 40863：手札で待っていた能力は、そのカードが一度でも手札を離れていたら使えない（《砕界の左手 スミス》の2枚目・「〜の誓い」）
+      if (x.hz != null && x.src != null && !x.skipped && (zoneOf(live.current, x.src) !== "hand" || (live.current.cards[x.src].hk || 0) !== x.hz)) {
+        change(`《${live.current.cards[x.src].n}》は手札を離れたので、使えない`, () => {});
+        for (let j = i; j < steps.length; j++) steps[j] = { ...steps[j], hz: undefined, skipped: true };
+        continue;
+      }
       // Q&A 46603（12-26）：「その中から〜をすべて手札に加えてもよい」は、すべてか0枚（1枚だけ残すことはできない）
       if (x.k === "pick" && x.from === "look" && x.n >= 90 && !x.upTo && x.may && !x.skipped && x.ig == null) {
         const L = live.current, hit = (L.z.look || []).filter((id) => matchFilter(x.f || {}, L.cards[id].c)), g = 96100000 + (keyRef.current % 100000) * 10 + (i % 10);
