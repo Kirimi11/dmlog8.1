@@ -18403,6 +18403,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         steps.splice(i, steps.length - i, { k: "note", text: "能力が無視されているので、「G・ストライク」の効果はない（使ったことにもならない）" });
         break;
       }
+      // CPU：自分の効果でシールドから手札に加えた時など、選べる相手のクリーチャーがいなければ、待たずに先へ進む（画面で選ぶ物がなく、見張りが破棄するまで止まっていた）
+      if (x.k === "gstrike" && cpuMode && vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) {
+        const gl = oppSnapRef.current.battle, gk = `${live.current.turn}:${vsTurnRef.current}`;
+        if (!gsCands(gl, (o) => !!oppLv(o) && (!isCreature(oppLv(o)) || selBanOpp(oppLv(o), { kind: "gstrike", src: x.src != null ? x.src : f.src }, gl, o.b)), gsDoneRef.current.k === gk ? gsDoneRef.current.ids : []).length) {
+          change("G・ストライク：選べる相手のクリーチャーがいない", () => {});
+          i++;
+          continue;
+        }
+      }
       if (x.k === "shkeep" && !x.done) {
         const s0 = live.current;
         const os = oppSnapRef.current;
