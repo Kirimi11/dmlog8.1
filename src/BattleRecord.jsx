@@ -9,6 +9,7 @@ import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "
 import { quickPick, QuickPickBar } from "./ideas/QuickPick.jsx"; // 案3
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
 import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.js"; // 週間使用率の予想（先週のグラフを土台に、毎週の差から学ぶ）
+import { recentFirst } from "./ideas/recentNames.js"; // 案5
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
 import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
 import WatchBtn from "./WatchBtn.jsx"; // 12-26：人との対戦の観戦
@@ -6254,19 +6255,19 @@ export default function BattleRecord() {
   // known deck names, most-frequently-used first, for quick-select chips and as fallback
   // candidates for the recommendation engine when no matchup data exists yet
   const suggestOpponentNames = useMemo(
-    () => mergedSuggestionNames(matches, carriedSuggestions, "opponent"),
+    () => recentFirst(matches, "opponent", mergedSuggestionNames(matches, carriedSuggestions, "opponent")),
     [matches, carriedSuggestions]
   );
   const suggestMyDeckNames = useMemo(
-    () => mergedSuggestionNames(matches, carriedSuggestions, "myDeck"),
+    () => recentFirst(matches, "myDeck", mergedSuggestionNames(matches, carriedSuggestions, "myDeck")),
     [matches, carriedSuggestions]
   );
   const suggestOpponentDeckNames = useMemo(
-    () => mergedSuggestionNames(matches, carriedSuggestions, "opponentDeck"),
+    () => recentFirst(matches, "opponentDeck", mergedSuggestionNames(matches, carriedSuggestions, "opponentDeck")),
     [matches, carriedSuggestions]
   );
   const suggestTournamentNames = useMemo(
-    () => mergedSuggestionNames(matches, carriedSuggestions, "tournament"),
+    () => recentFirst(matches, "tournament", mergedSuggestionNames(matches, carriedSuggestions, "tournament")),
     [matches, carriedSuggestions]
   );
 
