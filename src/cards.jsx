@@ -7,6 +7,7 @@ import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
+import { deckRecord } from "./ideas/deckRecord.js"; // 案21
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, deckZone, isMerged, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
 import { KEEP_EV, isPinned, setPinned, pinSort, trashList, revive, purgeDeck, TRASH_DAYS } from "./deckKeep.js"; // デッキの固定・最近消したデッキ
@@ -2276,6 +2277,10 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   {l.name}
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
                   <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle", display: "inline-block", whiteSpace: "nowrap" }}>{formatOf(l.format).label}</span>
+                  {(() => {
+                    const r = deckRecord(l, matches);
+                    return r.n ? <span style={{ display: "block", fontSize: 12, color: T("#7a6f5d"), fontWeight: 400, marginTop: 2 }}>記録 {r.n}戦 {r.w}勝{r.l}敗{r.r != null && <b style={{ color: T("#2b2620") }}>　勝率{r.r}%</b>}</span> : null;
+                  })()}
                   {hitCards.length > 0 && (
                     <span style={{ display: "block", fontSize: 11, color: T("#b5432e"), fontWeight: 400 }}>
                       {hitCards.slice(0, 3).map((x) => `《${x.n}》${x.q}枚`).join("・")}
