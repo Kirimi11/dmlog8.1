@@ -6,6 +6,7 @@ import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finis
 import { byDay, DayHead } from "./ideas/DayHead.jsx"; // 案2
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
+import { quickPick, QuickPickBar } from "./ideas/QuickPick.jsx"; // 案3
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
 import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.js"; // 週間使用率の予想（先週のグラフを土台に、毎週の差から学ぶ）
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
@@ -5636,11 +5637,14 @@ export default function BattleRecord() {
     return sharedOn ? matchesBy(null) : matches;
   }, [matches, filter, sel]);
 
-  const searchedMatches = useMemo(() => {
+  const [quick, setQuick] = useState({ result: "", turn: "", deck: "" });
+  const searchedAll = useMemo(() => {
     const q = opponentSearchQuery.trim();
     if (!q) return filtered;
     return filtered.filter((m) => matchHit(m, q));
   }, [filtered, opponentSearchQuery]);
+
+  const searchedMatches = useMemo(() => quickPick(searchedAll, quick), [searchedAll, quick]);
 
   // matches grouped by local calendar date (YYYY-MM-DD)
   const matchesByDate = useMemo(() => {
@@ -10914,6 +10918,7 @@ export default function BattleRecord() {
           </span>
           <span style={styles.logCount}>{searchedMatches.length}件</span>
         </div>
+        <QuickPickBar q={quick} setQ={setQuick} matches={matches} styles={styles} />
 
         <input
           value={opponentSearchQuery}
@@ -10924,7 +10929,7 @@ export default function BattleRecord() {
 
         {searchedMatches.length === 0 ? (
           <div style={styles.empty}>
-            {opponentSearchQuery.trim()
+            {opponentSearchQuery.trim() || quick.result || quick.turn || quick.deck
               ? "該当する記録がありません。"
               : "まだ記録がありません。右下の＋から対戦結果を追加してください。"}
           </div>
