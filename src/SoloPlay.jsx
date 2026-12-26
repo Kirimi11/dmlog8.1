@@ -11,6 +11,7 @@ import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, fl
 import { useKeep, NK, startSaver, dropKeep, cpuClock } from "./cpuKeep.js"; // CPU対戦の「続きから」
 import { startReplay, endReplay } from "./cpuReplay.js"; // CPU対戦のリプレイ
 import ReplayBtn from "./CpuReplayBtn.jsx";
+import { buildSide } from "./startScene.js"; // 決めた盤面から始める（リプレイの途中・好きな盤面で練習）
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords, Bug, X } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, jaText, DeckEditorScreen, warmCardImages } from "./cards.jsx";
@@ -1244,7 +1245,7 @@ const noAtkOnEnter = (c) => {
   // 担当 tsweep（12-24）：「次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない」（銀河竜 ゴルファンタジスタ）も出る側で決める
   return y ? (y.k === "restrict" ? "all" : /^次の自分のターンのはじめまで/.test(y.text || "") ? (/ブロック/.test(y.text) ? "nextblk" : "next") : "one") : "";
 };
-export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, onLeave = null /* 12-24：横画面で上の帯を隠している時の「閉じる」 */, cpu = null, cpuStart = false, shown = true /* 一人回しのタブが見えている */, deckStyles = null, boot = null, keepBoot = null }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, onLeave = null /* 12-24：横画面で上の帯を隠している時の「閉じる」 */, cpu = null, cpuStart = false, shown = true /* 一人回しのタブが見えている */, deckStyles = null, boot = null, keepBoot = null, scene = null /* 12-26：決めた盤面から始める対戦（startScene.js の splitScene）。練習なので、記録・CPUの学習に入れない */ }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   // 担当 CPUと構築する：強さを測る対戦（src/build/buildReal.js）では、CPUの間（ま）を短くして速く回す（?cpufast=1。人が見る対戦では使わない）
@@ -1483,7 +1484,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 loop2：「このループを行う」を出すか（宣言したターンの間、ループの1周のどこかの盤面にいる）・対戦で保存したループを出すか（始めの盤面のカードがそろっている）
   const loopNowZ = useMemo(() => (loopDone ? boardZones(st) : null), [st, loopDone]);
   const loopReady = !!(loopDone && loopNowZ && st.turn === loopDone.turn && loopDone.sigs.includes(JSON.stringify([st.turn, loopNowZ])));
-  const [vsOpen, setVsOpen] = useState(() => !!(cpuStart && !cpu && labOn() && !keepBoot), NK); // 合言葉を入れる画面（CPUと対戦から来たときは最初から開く：1コマ目に別の画面が出ないように）
+  const [vsOpen, setVsOpen] = useState(() => !!(cpuStart && !cpu && labOn() && !keepBoot && !scene), NK); // 合言葉を入れる画面（CPUと対戦から来たときは最初から開く：1コマ目に別の画面が出ないように）
   const [cpuJob, setCpuJob] = useState(null); // CPU対戦（実験）：見えないところで開いているCPUの画面の番号
   // CPU用に中を見て直したデッキ（この端末に覚える）{ name, cards:[{n,q}] }
   const [cpuCustom, setCpuCustom] = useState(() => {
@@ -1660,9 +1661,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppDeckRef = useRef("");
   const cpuSeenRef = useRef(new Set()); // CPU対戦（実験）：相手のログで、もう数えた行
   // 相手のプレーを覚えるか（実験メニューを開いた自分の端末だけ・CPUとの対戦は覚えない）
-  const learnOn = () => !!vs && !String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
+  const learnOn = () => !!vs && !String(vs.room).startsWith("cpu-") && !cpuMode && labOn() && !scene;
   // 自分のプレーを覚えるか（一人回し・対戦。CPUの画面では覚えない）
-  const learnMe = () => !cpuMode && labOn();
+  const learnMe = () => !cpuMode && labOn() && !scene;
   // CPU対戦（自分の画面）：CPUがわからなかった所を質問する（1ゲームに5つまで。答えはチャットで。src/CpuChat.jsx）
   const cpuRoom = () => !!vs && String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
   const cpuRoomAny = () => !!vs && String(vs.room).startsWith("cpu-"); // 自分の画面・CPUの画面のどちらでも
@@ -1733,7 +1734,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 同じ質問（qk が同じ）は一度だけ。数の制限はないが、似た質問を続けて聞きすぎたら・しばらく聞かない種類は聞かない（cpuAskLimit.js）
   // ca：カードの特徴（マナの質問を、似たカードごとに数える）
   const askQ = (q) => {
-    if (!cpuRoom()) return;
+    if (!cpuRoom() || scene) return;
     let ca = null;
     try {
       ca = q.card && cardDb ? cardAttrs(findCard(cardDb, q.card), q.card) : null;
@@ -1919,7 +1920,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!oppSnap || !oppSnap.rd || (oppSnap.g || 0) !== gameNo) return;
     startingRef.current = true;
     // 担当 cpureset：CPU対戦は待合画面で選んだ先攻・後攻（ランダムなら部屋が決める）
-    const cf = cpuRoom() ? cpuFirst : "rand";
+    const cf = scene ? (scene.first ? "me" : "opp") : cpuRoom() ? cpuFirst : "rand";
     vsRestart(vs.room, vs.seat, cf === "me" ? { first: vs.seat } : cf === "opp" ? { first: vs.seat === "p1" ? "p2" : "p1" } : {}).catch(() => {
       startingRef.current = false;
       flash("始められませんでした。通信を確かめてください", 4000);
@@ -2912,7 +2913,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const change0 = (label0, fn) => {
     chgSeqRef.current++;
-    const ub = { fxB: fxRef.current, pdB: pendRef.current, taB: trigAskRef.current, sn: vsSendNRef.current, onB: [...onceRef.current] }; // 12-24：一手戻す用：この操作の前の処理の途中と「各ターンに1度」の記録
+    const ub = { fxB: fxRef.current, pdB: [...pendRef.current] /* 12-26：この配列は後から足されるので、写しておく */, taB: trigAskRef.current, sn: vsSendNRef.current, onB: [...onceRef.current] }; // 12-24：一手戻す用：この操作の前の処理の途中と「各ターンに1度」の記録
     const n = clone(live.current);
     const prev = live.current;
     if (cpuFast && window.__soStage) try { const G = window.top.__dmlogCpuLoopKit; if (G && G.dbg) G.lab = [...(G.lab || []).slice(-150), `${live.current.turn}:${label0}`]; } catch { /* ignore */ } // 担当 sousei：確かめる用
@@ -4398,6 +4399,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!(await askBox(`${e.t ? `${e.t}ターン目` : "ゲーム開始"}のはじめまで巻き戻しますか？\nお互いの盤面が戻ります。`, { ok: "巻き戻す" })) || vsResultRef.current) return;
     const idx = e.t ? hist.entries.findIndex((x) => x.turn === e.t) : 0;
     if (idx < 0) return;
+    if (scene && idx === 0 && !hist.off) return void cpuRedo(!!scene.first); // 決めた盤面より前はないので、始めた盤面からやり直す
     rewindApply(idx, e.t ? "me" : vs.first === vs.seat ? "me" : "opp");
     vsSend({ t: "rewind", turn: e.t, first: vs.first === vs.seat });
   };
@@ -6763,7 +6765,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const destName = (to, o = {}) => (to === "deck" ? (o.bottom ? "山札の下" : "山札の上") : to === "shield" ? `シールド（${o.faceUp ? "表" : "裏"}）` : ZN[to]);
   // 担当 cpurl：あなたのプレー（マナ・使う・攻撃・ブロック）を CPU の AI がまねして学ぶ（cpuImitate.js）。実験機能・AIを使う端末のあなたの画面だけ
   const bcRef = useRef({ t: -1, charged: false, atk: new Set() });
-  const bcOn = () => !cpuMode && labOn() && rlOpt().on && st.turn > 0 && (!vs || vsTurn === "me");
+  const bcOn = () => !cpuMode && !scene && labOn() && rlOpt().on && st.turn > 0 && (!vs || vsTurn === "me");
   const bcTurn = () => {
     const b = bcRef.current;
     if (b.t !== st.turn) bcRef.current = { t: st.turn, charged: false, atk: new Set() };
@@ -11080,7 +11082,30 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsResult(null);
     vsResultRef.current = null; // 担当 a21：前の対戦の勝ち負けを消す（残っていると、同じ部屋の2戦目から効果を処理せず・とどめでも終わらなかった）
     setCoin({ first: first === seat, key: Date.now() });
+    if (scene) sceneIn();
   };
+  // 12-26：決めた盤面から始める。reset（デッキから並べる）のかわりに、場面の盤面をそのまま置く（change を通さないので「出た時」などは働かない）
+  const sceneKick = useRef(false);
+  const sceneIn = () => {
+    const { st: s, once } = buildSide(scene.side, rows, !!scene.first, !!scene.mine, { find: (n) => findCard(cardsNow(), n), cardZone, hyperPair, backFace, startPlace, shuffle });
+    live.current = s;
+    onceRef.current = new Set(once);
+    autoRef.current = !!(scene.mine && scene.begin);
+    zmDrewRef.current = true; // 《滅亡の起源 零無》の「ゲーム開始時」は済んでいる
+    sceneKick.current = true;
+    setHist({ entries: [{ label: scene.mine && !scene.begin ? `${s.turn}ターン目へ（この盤面から始めた）` : "ゲーム開始（この盤面から始めた）", turn: s.turn, st: s, at: Date.now() }], idx: 0 });
+    setVsTurn(scene.mine ? "me" : "opp");
+    vsTurnRef.current = scene.mine ? "me" : "opp";
+    setCoin(null);
+    if (scene.mine) setTurnBanner({ text: "あなたのターン", sub: scene.begin ? `${s.turn + 1}ターン目を始めます` : `${s.turn}ターン目の途中から`, key: Date.now() });
+  };
+  // 相手の盤面が届いたら1回だけ、場のカードどうしの「いつも働く能力」をそろえる（ふだんは操作のたびにそろう）
+  const sceneWait = !!scene && vsPhase === "game" && !(oppSnap && oppSnap.ph === "game");
+  useEffect(() => {
+    if (!sceneKick.current || sceneWait || vsPhase !== "game") return;
+    sceneKick.current = false;
+    change("盤面がそろった", () => {});
+  });
   // 勝ち負けが決まった（reason：direct＝とどめの攻撃／deckout＝山札切れ／resign＝投了）
   const vsFinish = (win, reason) => {
     if (vsResultRef.current) return;
@@ -11095,7 +11120,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     // 担当 お手本：1試合のまとめ（勝ち方・序盤の動きなど）を残して、ゲームの考え方を学ぶ（cpuPrinciples.js）。自分の画面とCPUの画面の両方
-    if (vs && labOn()) {
+    if (vs && labOn() && !scene) {
       try {
         const an = analyzeDeck(rows);
         const fin = Object.keys(an.roles).filter((n) => an.roles[n] === "fin");
@@ -11138,7 +11163,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       recordGame(ok.k);
     }
-    if (cpuRoom()) {
+    if (cpuRoom() && !scene) {
       // 担当 cpurl：対戦後の振り返り（オンのとき出す。オフでも記録は残り、あとで見られる）
       try {
         const G = reviewFinish(win);
@@ -11290,7 +11315,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [vsAuto]);
   // デッキタブの「CPUと対戦」から来たときは、CPUと対戦の画面をすぐ開く
   useEffect(() => {
-    if (cpuStart && labOn() && !cpu && !keepBoot) setVsOpen(true);
+    if (cpuStart && labOn() && !cpu && !keepBoot && !scene) setVsOpen(true);
+    if (scene && !cpu && !keepBoot) sceneGo();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cpuStart]);
   // CPUと対戦：CPUの記録（すべてをまとめた1つだけ）とCPUのデッキ（cpuDeck）。準備画面と待合画面の「CPUのデッキを変える」で使う
@@ -11345,6 +11371,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setCpuJob(id);
     vsEnter("cpu:" + id);
   };
+  // 決めた盤面から：部屋に入って、CPUの準備ができたらすぐ始める（待合画面は出さない）
+  const sceneGo = () => {
+    const id = Math.random().toString(36).slice(2, 10);
+    import("./cpuGuide.js").then((m) => m.learnGuide({ name: scene.cpuName, cards: scene.cpuCards }, { builtinOnly: true })).catch(() => {});
+    if (!lsSet("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: scene.cpuCards, prof: ALL_ME, deckName: `CPU：${scene.cpuName}`, scene: scene.job }), "CPUの準備")) return setVsErr("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）");
+    setCpuJob(id);
+    vsEnter("cpu:" + id);
+  };
+  useEffect(() => {
+    if (scene && !cpuMode && vs && vsPhase === "lobby" && !vsReady && !roomRec.length && oppSnap) setVsReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vs, vsPhase, vsReady, oppSnap]);
   const [cpuDeckPick, setCpuDeckPick] = useState(false, NK); // 待合画面：CPUのデッキを選ぶ
   const vsLeave = () => {
     try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ } // 担当 hunt4
@@ -18718,7 +18756,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!autoRef.current) return;
     const s0 = live.current;
     if (vs && (vsTurn !== "me" || vsPhase !== "game")) return;
-    if (fxRef.current || pendRef.current.length || trigAskRef.current || s0.atk || s0.oppAtk || s0.z.look.length || coin || vsResult) return;
+    if (fxRef.current || pendRef.current.length || trigAskRef.current || s0.atk || s0.oppAtk || s0.z.look.length || coin || vsResult || sceneWait) return;
     if (!(s0.turn === 0 || s0.ended)) {
       autoRef.current = false;
       oeWaitRef.current = false; // 担当 turnwait
@@ -19747,7 +19785,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const e = { a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker, b: o.b || 1, u: o.u || 0 })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, om: oppSnap ? (oppSnap.mana || []).filter(Boolean).length : null };
         T.push(e);
         // 担当 cpurl：対戦後の振り返り（cpuReview.js）。ターンごとの盤面と、した事
-        if (cpuMode) reviewNote(gameNo, a, n, x, { t: e.t, hand: e.hand, mana: e.mana, free: e.free, bz: e.bz, ob: e.ob, sh: e.sh, osh: e.osh, om: e.om });
+        if (cpuMode && !scene) reviewNote(gameNo, a, n, x, { t: e.t, hand: e.hand, mana: e.mana, free: e.free, bz: e.bz, ob: e.ob, sh: e.sh, osh: e.osh, om: e.om });
         if (T.length > 800) T.splice(0, T.length - 800);
       } catch {
         // ignore
@@ -20429,7 +20467,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!vs || vsPhase !== "game") return;
     // 相手の攻撃を受けている：ブロックするか、攻撃を受ける
     if (s0.oppAtk) {
-      const bl = s0.z.battle.filter((id) => canBlock(id));
+      const bl = scene && scene.idle ? [] : s0.z.battle.filter((id) => canBlock(id));
       { const mb = s7MustBlk(s0, bl); if (mb.length && !r.blkTried) { r.blkTried = true; block(mb[0]); return pause(800); } } // 担当 s7：「可能ならブロックする」
       // 担当 お手本：ブロックの判断（cpu.js の blockEdge）。とどめは必ず止める・生き残るブロッカーで止める・負けるだけのブロックはしない
       if (bl.length && !r.blkTried) {
@@ -20485,6 +20523,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return;
     }
     if (vsTurn !== "me" || !s0.turn || s0.ended || s0.atk || vsWait) return;
+    if (scene && scene.idle) return void (endTurn(), pause(1200)); // 練習：相手は何もしない（引いて終わるだけ）
     if (r.turn !== s0.turn) {
       r.turn = s0.turn;
       r.charged = false;
@@ -21533,7 +21572,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const keepOn = keep.on && !cpuMode && cpuRoomAny() && !!cpuJob && vsPhase === "game" && !vsResult;
   useEffect(() => {
     if (!keepOn) return;
-    return startSaver(keep, { room: vs.room, key: `${vs.room}|${gameNo}`, ver: KEEP_VER, info: () => ({ rows: rows.map((x) => ({ ...x, c: undefined })), deckId, deckName, deckVer, turn: live.current.turn, me: vsTurnRef.current === "me", sh: live.current.z.shield.length, osh: oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null }) });
+    return startSaver(keep, { room: vs.room, key: `${vs.room}|${gameNo}`, ver: KEEP_VER, info: () => ({ ...(scene ? { scene } : {}), rows: rows.map((x) => ({ ...x, c: undefined })), deckId, deckName, deckVer, turn: live.current.turn, me: vsTurnRef.current === "me", sh: live.current.z.shield.length, osh: oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepOn, vs && vs.room, gameNo, deckId, deckName, deckVer]);
   useEffect(() => {
@@ -21547,7 +21586,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let job = {};
     try { job = JSON.parse(localStorage.getItem("dmlog_cpu_job")) || {}; } catch { /* なくてもよい */ }
     const dk = (l) => (l || []).map((x) => [x.n, x.q]);
-    return startReplay(keep, { key: `${vs.room}|${gameNo}`, me: deckName, cpu: String(job.deckName || "").replace(/^CPU：/, ""), first: vs.first === vs.seat, dk: { me: dk(rows), cpu: dk(job.cards) } });
+    return startReplay(keep, { key: `${vs.room}|${gameNo}`, me: deckName, cpu: String(job.deckName || "").replace(/^CPU：/, ""), first: vs.first === vs.seat, ...(scene ? { prac: 1 } : {}), dk: { me: dk(rows), cpu: dk(job.cards) } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repOn, vs && vs.room, gameNo]);
   // 人との対戦のリプレイ：自分の画面が知っている事だけ（自分の操作の記録と、届いた相手の盤面）を読む。送る物は何も変えない
@@ -21556,7 +21595,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const repVsOn = !!vs && !cpuMode && !cpuRoomAny() && vsPhase === "game";
   React.useEffect(() => {
     if (!repVsOn) return;
-    return startReplay(repVs, { vs: 1, g: gameNo, key: `vs-${String(vs.room).slice(0, 16)}|${gameNo}`, me: deckName, first: vs.first === vs.seat });
+    return startReplay(repVs, { vs: 1, g: gameNo, key: `vs-${String(vs.room).slice(0, 16)}|${gameNo}`, me: deckName, first: vs.first === vs.seat, dk: { me: rows.map((x) => [x.n, x.q]).sort((a, b) => (a[0] < b[0] ? -1 : 1)) } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repVsOn, vs && vs.room, gameNo]);
   useEffect(() => {
@@ -27912,7 +27951,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           );
         })()}
       {/* 対戦：待合画面（部屋の合言葉・お互いのデッキ・この部屋の戦績・デッキ選び・対戦開始） */}
-      {vs && vsPhase === "lobby" && !splash && (() => {
+      {scene && !cpuMode && !splash && (!vs || vsPhase === "lobby") && (() => {
+        const last = vs && !vsReady ? roomRec[roomRec.length - 1] : null;
+        return (
+          <div data-scene={last ? "end" : "wait"} style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, color: P.text, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 24, boxSizing: "border-box", textAlign: "center" }}>
+            {last ? <b style={{ fontSize: 22 }}>{last.win ? "勝ち" : "負け"}（{last.turn}ターン目）</b> : <b style={{ fontSize: 17 }}>{vsErr || "盤面を並べています…"}</b>}
+            {scene.name && <div style={{ fontSize: 13.5, color: P.sub }}>{scene.name}</div>}
+            <div style={{ width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", gap: 10 }}>
+              {last && <button onClick={() => setVsReady(true)} style={sbtn(true, { minHeight: 50, fontSize: 16, justifyContent: "center" })}>同じ盤面からもう一度</button>}
+              {last && <ReplayBtn n={roomRec.length} />}
+              {onExit && <button onClick={() => { if (vs) vsLeave(); onExit(); }} style={sbtn(false, { minHeight: 46, justifyContent: "center" })}>{last ? "練習を終わる" : "やめる"}</button>}
+            </div>
+            {last && <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>練習の対戦は、対戦の記録やCPUの学習に入りません。</div>}
+          </div>
+        );
+      })()}
+      {vs && vsPhase === "lobby" && !splash && (!scene || cpuMode) && (() => {
         const oppHere = !!oppSnap;
         const oppReady = !!(oppSnap && oppSnap.rd && (oppSnap.g || 0) === gameNo);
         const wins = roomRec.filter((r) => r.win).length;
@@ -29312,7 +29366,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {my && !cpuMode && !loopMarked && st.z.battle.length > 0 && <MenuTile P={P} id="loopstart" icon={<RotateCcw size={15} />} label="ループ開始" onClick={go(loopOpen)} />}
                   {savedLoops.length > 0 && <MenuTile P={P} id="loops" label="保存したループ" sub={savedLoops.length} onClick={go(() => setLoopPanel(true))} />}
                   {cpuRoom() && <MenuTile P={P} id="chat" icon={<span style={{ position: "relative", width: 0 }}><CpuChatDot /></span>} label="CPUとチャット" onClick={go(() => setChatOpen(true))} />}
-                  {cpuRoom() && vsPhase === "game" && <MenuTile P={P} id="demo" label={demoOn ? "お手本をやめる" : "お手本を見せる"} on={demoOn} onClick={go(demoFlip)} />}
+                  {cpuRoom() && !scene && vsPhase === "game" && <MenuTile P={P} id="demo" label={demoOn ? "お手本をやめる" : "お手本を見せる"} on={demoOn} onClick={go(demoFlip)} />}
                   {cpuRoom() && cpuJob && vsPhase === "game" && cpuJobNow().rand && <MenuTile P={P} id="cpudeck" label={cpuKnown ? `CPUのデッキ：${jobName(cpuJobNow())}` : "CPUのデッキ名を見る"} on={cpuKnown} onClick={() => setCpuKnown(true)} />}
                   {!cpuMode && st.turn > 0 && !vsResult && <MenuTile P={P} id="tmpmv" label={tmpMv ? "臨時を終える" : "臨時で動かす"} on={tmpMv} onClick={go(() => (tmpMv ? setTmpMv(false) : tmpGo()))} />}
                   {canReport && <MenuTile P={P} id="report" icon={<Bug size={15} />} label="不具合を報告" onClick={go(() => openReport())} />}
@@ -29348,6 +29402,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6 }}>2人対戦では始め直せません（相手の盤面とずれるため）。やめるときは「投了する」、少し前に戻すときはメニューの「ログ」にある「ここまで戻す」を使ってください。</div>
                 ) : (
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  {scene && vs ? <button data-sceneredo="1" onClick={async () => { if (await askBox("始めた盤面に戻してやり直しますか？", { ok: "やり直す" })) (cpuRedo(!!scene.first), setShowSet(false)); }} style={sbtn(false, { minHeight: 44 })}><RotateCcw size={14} />この盤面から始め直す</button> : (<>
                   <button
                     onClick={async () => {
                       if (!(await askBox(`最初からやり直して、${st.first ? "後攻" : "先攻"}で始めますか？\nいまの盤面は消えます。`, { ok: "始める" }))) return; // 12-25：押し間違いで盤面が消えないように
@@ -29372,6 +29427,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <RotateCcw size={14} />
                     最初から
                   </button>
+                  </>)}
                 </div>
                 )}
                 {/* 担当 cpureset：対戦中の投了は設定からもできる（CPU対戦でも「対戦」の画面と同じ確認・記録） */}

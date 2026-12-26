@@ -17,13 +17,19 @@ const flag = (c) => (c.tap ? 1 : 0) + (c.up ? 2 : 0) + (c.hy ? 4 : 0) + (c.frz ?
 // 12-26：プレイヤーにかかっている効果。[持ち主から見てだれに, 文, カード, いつまで, 条件, 良い効果]
 export const effBrief = (l) => JSON.stringify((l || []).slice(0, 12).map((x) => [x.w, x.t, x.s || "", x.u || "", x.c || "", x.g ? 1 : 0]));
 export const effOpen = (e) => { try { return JSON.parse(e || "[]").map(([w, t, s, u, c, g]) => ({ w, t, s, u: u || null, c, ...(g ? { g: 1 } : {}) })); } catch { return []; } };
+// 12-26（リプレイの途中から始める：startScene.js）：盤面の細かい状態。q：カード { id: 文 }（出たターン・封印など）、x：盤面（使った回数・このターンだけの効果など）{ 名前: 文 }。見せる所では使わない
+const QNO = new Set(["id", "n", "c", "tap", "up", "under", "hp", "btAt", "art", "hy", "frz"]), XNO = new Set(["cards", "z", "atk", "oppAtk", "rv", "rva", "reveal", "lookFrom", "lookUp", "opp", "win", "atkHold"]);
+const thin = (k, v) => (v && typeof v === "object" && typeof v.n === "string" && typeof v.t === "string" && ("e" in v || "k" in v || "civ" in v) ? { $c: v.n } : v); // カードの中身は名前だけ
+const extra = (o, no) => { const r = {}; for (const k in o) if (!no.has(k) && o[k] != null && o[k] !== false && typeof o[k] !== "function" && !(Array.isArray(o[k]) && !o[k].length)) r[k] = o[k]; return r; };
+const str = (v) => { try { const t = JSON.stringify(v, thin); return t && t.length < 4000 ? t : ""; } catch { return ""; } };
 export function brief(st, nameNo, w = null, old = null, veil = false) {
-  const c = {}, z = {}, C = st.cards || {};
+  const c = {}, z = {}, C = st.cards || {}, q = {}, x = {};
   if (veil) (st.z.shield || []).forEach((id) => { if (C[id] && !C[id].up) c[id] = [nameNo(""), 0, "", "", "", "", ""].join("|"); });
   const add = (id) => {
     const x = C[id];
     if (!x || c[id] !== undefined) return;
-    const un = x.under || [], sl = x.seal || [];
+    const un = x.under || [], sl = x.seal || [], e = str(extra(x, QNO));
+    if (e && e !== "{}") q[id] = e;
     const p = w && w[id] != null ? w[id] : old && old.c[id] ? old.c[id].split("|")[5] || "" : "";
     c[id] = [nameNo(x.n), flag(x), un.join(","), sl.length || "", x.cross != null ? x.cross : x.on != null ? x.on : x.aura != null ? x.aura : "", p, x.art ? nameNo(x.art) : ""].join("|");
     un.forEach(add);
@@ -32,7 +38,9 @@ export function brief(st, nameNo, w = null, old = null, veil = false) {
   // パワーは場にある間だけ
   const bz = new Set(z.battle);
   for (const id in c) if (!bz.has(id)) { const a = c[id].split("|"); if (a[5]) (a[5] = ""), (c[id] = a.join("|")); }
-  return { z, c, d: (st.z.deck || []).length, k: st.atk ? st.atk.id : "" };
+  const xs = extra(st, XNO);
+  for (const k in xs) { const t = str(xs[k]); if (t) x[k] = t; }
+  return { z, c, q, x, d: (st.z.deck || []).length, k: st.atk ? st.atk.id : st.oppAtk ? "?" : "" }; // k："?" は、相手の攻撃を受けている間
 }
 // 並びの違い [初めの位置, 消す数, 足す物…]
 const cut = (a, b) => {
@@ -41,7 +49,10 @@ const cut = (a, b) => {
   while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
   return a.length === b.length && i === a.length ? null : [i, a.length - i - j, ...b.slice(i, b.length - j)];
 };
-const E0 = { z: Object.fromEntries(ZN.map((k) => [k, []])), c: {}, d: 0, k: "" };
+const E0 = { z: Object.fromEntries(ZN.map((k) => [k, []])), c: {}, q: {}, x: {}, d: 0, k: "" };
+// 名前→文の違い。なくなった物は 0
+const kv = (a = {}, b = {}) => { let o = null; for (const k in b) if (a[k] !== b[k]) (o = o || {})[k] = b[k]; for (const k in a) if (b[k] === undefined) (o = o || {})[k] = 0; return o; };
+const kvGo = (a = {}, o) => { const n = { ...a, ...o }; for (const k in o) if (o[k] === 0) delete n[k]; return n; };
 export function diff(p, n) {
   const o = {};
   p = p || E0;
@@ -52,11 +63,14 @@ export function diff(p, n) {
   if (p.d !== n.d) o.d = n.d;
   if (p.k !== n.k) o.k = n.k;
   if ((p.e || "[]") !== (n.e || "[]")) o.e = n.e || "[]";
+  const q = n.q && kv(p.q, n.q), x = n.x && kv(p.x, n.x);
+  if (q) o.q = q;
+  if (x) o.x = x;
   return o;
 }
 export function apply(p, o) {
   p = p || E0;
-  const n = { z: p.z, c: p.c, d: o.d ?? p.d, k: o.k ?? p.k, ...(o.e ?? p.e ? { e: o.e ?? p.e } : {}) };
+  const n = { z: p.z, c: p.c, q: o.q ? kvGo(p.q, o.q) : p.q || {}, x: o.x ? kvGo(p.x, o.x) : p.x || {}, d: o.d ?? p.d, k: o.k ?? p.k, ...(o.e ?? p.e ? { e: o.e ?? p.e } : {}) };
   if (o.z) { n.z = { ...p.z }; for (const i in o.z) { const [a, b, ...x] = o.z[i], l = p.z[ZN[i]].slice(); l.splice(a, b, ...x); n.z[ZN[i]] = l; } }
   if (o.c || o.g) { n.c = { ...p.c, ...o.c }; (o.g || []).forEach((id) => delete n.c[id]); }
   return n;
@@ -75,7 +89,9 @@ export class Side {
   push(e, pw) {
     const p = this.last(), n = brief(e.st, this.tab, pw, p, this.veil);
     if (this.eff) try { const x = effBrief(this.eff(e.st)); if (x !== "[]" || (p && p.e)) n.e = x; } catch { /* 出せない時は書かない */ }
-    const l = JSON.stringify({ a: e.at || 0, t: e.turn || 0, l: e.label || "", ...diff(p, n) });
+    if ("onB" in e) { const l = (e.onB || []).filter((k) => String(k).includes(`:${e.turn}`)); if (l.length && !this.veil) n.x.$once = JSON.stringify(l); } // この操作の前に使った「ターンに1回」
+    const busy = "fxB" in e ? !!(e.fxB || (e.pdB || []).length || e.taB) : null; // この操作の前に、効果の処理の途中だったか
+    const l = JSON.stringify({ a: e.at || 0, t: e.turn || 0, l: e.label || "", ...(busy == null ? {} : { b: busy ? 1 : 0 }), ...diff(p, n) });
     this.lines.push(l);
     this.at.push(e.at || 0);
     this.enc[this.lines.length - 1] = n;
@@ -253,7 +269,7 @@ export function startReplay(K, o) {
     R.dirty = false;
     saveAt = Date.now();
     const data = `{"v":1,"names":${JSON.stringify(R.names)},"th":${JSON.stringify(R.th)},"dk":${JSON.stringify(o.dk || null)},"a":[${A.lines.join(",")}],"b":[${B.lines.join(",")}]}`;
-    const meta = { id: R.id, key: o.key, at: R.at, upd: Date.now(), me: o.me || "", cpu: o.vs ? String((K.opp && K.opp.dn) || "") : o.cpu || "", ...(o.vs ? { vs: 1 } : {}), first: !!o.first, turn: K.hist.entries[K.hist.idx].turn || 0, n: A.lines.length + B.lines.length, size: data.length, ...(R.cut ? { cut: 1 } : {}), ...(R.end ? { end: R.end } : {}) };
+    const meta = { id: R.id, key: o.key, at: R.at, upd: Date.now(), me: o.me || "", cpu: o.vs ? String((K.opp && K.opp.dn) || "") : o.cpu || "", ...(o.vs ? { vs: 1 } : {}), first: !!o.first, ...(o.prac ? { prac: 1 } : {}), turn: K.hist.entries[K.hist.idx].turn || 0, n: A.lines.length + B.lines.length, size: data.length, ...(R.cut ? { cut: 1 } : {}), ...(R.end ? { end: R.end } : {}) };
     gap = Math.max(8000, (performance.now() - t0) * 200); // 重くならないように、かかった時間の200倍は間をあける
     return later(() => putOne(meta, data)).catch((e) => { console.warn("replay", e && e.message); R.fail = (R.fail || 0) + 1; if (R.fail >= 5) R.off = true; else R.dirty = true; });
   };
@@ -288,24 +304,26 @@ export function openReplay(json) {
   all.sort((x, y) => x.at - y.at || (x.who === y.who ? x.i - y.i : x.who === "me" ? -1 : 1));
   const th = (v.th || []).slice().sort((x, y) => x[0] - y[0]);
   const steps = [];
-  let a = null, b = null, k = 0, wait = [], say = [], tw = "", tn = 0;
+  let a = null, b = null, k = 0, wait = [], say = [], tw = "", tn = 0, ia = -1, ib = -1;
+  const raw = { me: [], cpu: [] }; // 画面ごとの、書いてある操作の全部 { l：文, t：番, b：前に処理の途中だったか（ない＝古い記録）, s：盤面 }。途中から始める時に使う（startScene.js）
   all.forEach((x) => {
     const mine = x.who === "me", p = mine ? a : b, n = apply(p, x.o), ts = START.test(x.o.l || "");
     if (ts) (tw = x.who), (tn = +x.o.l.match(START)[1]);
     const mv = p ? moved(p, n, !ts).map((id) => (mine ? "a:" : "b:") + id) : [];
     const same = p && p.z === n.z && p.c === n.c && p.k === n.k && p.d === n.d;
-    if (mine) a = n; else b = n;
+    if (mine) (a = n), (ia = raw.me.length); else (b = n), (ib = raw.cpu.length);
+    raw[x.who].push({ l: x.o.l || "", t: x.o.t || 0, b: x.o.b, s: n });
     if (!x.o.l && same) return;
     while (k < th.length && th[k][0] <= x.at) wait.push(th[k++]);
     const l = String(x.o.l || "");
     if (!p && !mine) return; // CPUの側の「ゲーム開始」は、自分の側の行にまとめる
     if (same && (ROUTE.test(l) || /^(?:相手|自分)?の?ターンの終わり$/.test(l))) return;
     if (!mine && same && TALK.test(l)) return void say.push(l); // CPUの考えの文だけの行は、次の手に付ける
-    steps.push({ who: x.who, t: x.o.t, l: mine ? l : l ? l.replace(/相手/g, "あなた") : "盤面が変わった", at: x.at, a, b, mv, th: mine ? [] : wait, say: mine ? [] : say, tw, tn, ts });
+    steps.push({ who: x.who, t: x.o.t, l: mine ? l : l ? l.replace(/相手/g, "あなた") : "盤面が変わった", at: x.at, a, b, mv, th: mine ? [] : wait, say: mine ? [] : say, tw, tn, ts, ia, ib });
     if (!mine) (wait = []), (say = []);
   });
   if (steps.length && !steps[0].b && b) for (const s of steps) { if (s.b) break; s.b = all.find((x) => x.who === "cpu") ? apply(null, all.find((x) => x.who === "cpu").o) : null; }
-  return { names: v.names, steps, dk: v.dk || null };
+  return { names: v.names, steps, dk: v.dk || null, raw };
 }
 // 置き場が変わったカード。flags：場のカードは、タップ・表裏・重なりが変わった時も
 function moved(p, n, flags) {
@@ -315,7 +333,7 @@ function moved(p, n, flags) {
   y.forEach((k, id) => { if (x.get(id) !== k) out.push(id); else if (flags && k === "battle" && p.c[id] !== n.c[id]) { const q = p.c[id].split("|"), r = n.c[id].split("|"); if (q[1] !== r[1] || q[2] !== r[2]) out.push(id); } });
   return out;
 }
-export const cardOf = (s, id, names) => { const [n, f, un, sl, on, p, art] = String(s.c[id] || "").split("|"); return { id, n: names[+n] || "？", tap: !!(f & 1), up: !!(f & 2), hy: !!(f & 4), un: un ? un.split(",") : [], sl: +sl || 0, on: on || "", p: p === "" || p == null ? null : +p, art: art ? names[+art] : null }; };
+export const cardOf = (s, id, names) => { const [n, f, un, sl, on, p, art] = String(s.c[id] || "").split("|"); return { id, n: names[+n] || "？", tap: !!(f & 1), up: !!(f & 2), hy: !!(f & 4), frz: !!(f & 8), un: un ? un.split(",") : [], sl: +sl || 0, on: on || "", p: p === "" || p == null ? null : +p, art: art ? names[+art] : null }; };
 const KIND = { aim: "狙いを決めた", charge: "マナに置くカード", use: "使うカード", atk: "攻撃" };
 const WHY = { suicide: "ブロックされて負けるだけ", sick: "召喚酔い" };
 // CPUの考え → 読める文 [{ h:見出し, l:[行] }]
