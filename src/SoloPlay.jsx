@@ -1121,7 +1121,7 @@ const sIg = (x) => {
 let IGN_PRE = null;
 let IGN_LEFT = new Set(); // いま離れた、能力を無視されていたクリーチャー（少しの間だけ）：「自分のカードが破壊された時」「このクリーチャーが選ばれた時」なども誘発しない
 const ignLeft = (id) => { const h = IGN_LEFT; if (!h.size) setTimeout(() => { if (IGN_LEFT === h) IGN_LEFT = new Set(); }, 5); h.add(id); };
-const IGN_TK = new Set(["oppenter", "entero", "leaveo", "destroyo", "s1", "s5", "oppfx", "oppuse", "manain", "bwin", "atkend", "attack", "block", "oppdestroy", "castme", "untapw", "tapdraw", "draw", "shieldleave", "shieldput" /* 12-26 combo */]);
+const IGN_TK = new Set(["oppenter", "entero", "leaveo", "destroyo", "s1", "s5", "oppfx", "oppuse", "manain", "bwin", "atkend", "attack", "block", "oppdestroy", "castme", "sc", "untapw", "tapdraw", "draw", "shieldleave", "shieldput" /* 12-26 combo */]);
 const ignHold = () => {
   const set = ignNames(), rules = IGN_CACHE.rules;
   if (!set.size && !rules.length) return;
@@ -11950,9 +11950,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         { // 585：《支配の邪道 獄鬼夜城》「クリーチャーがシールドをブレイクした時、そのクリーチャーを破壊する」（自分と相手の場のどちらにあっても、攻撃した側が自分のクリーチャーを破壊する）
           const RX = /(?:^|\n)\s*クリーチャーがシールドをブレイクした時、そのクリーチャーを破壊する/;
           const L0 = live.current;
-          const mine = L0.z.battle.find((b) => L0.cards[b].up !== false && L0.cards[b].c && !sIg(L0.cards[b]) && RX.test(String(L0.cards[b].c.e || "").normalize("NFKC")));
-          const opp = mine == null && oppSnap ? (oppSnap.battle || []).find((b) => b && b.n && !b.sl && oppCard(b.n) && RX.test(String(oppCard(b.n).e || "").normalize("NFKC"))) : null;
-          if (m.broke > 0 && L0.z.battle.includes(wid0) && (mine != null || opp)) queue([mkEff(mine != null ? mine : wid0, mine != null ? L0.cards[mine].n : opp.n, [{ k: "self", to: "grave", may: false, src: wid0, text: `シールドをブレイクした《${L0.cards[wid0].n}》を破壊する` }], "jadoBrk")]);
+          const src = [...L0.z.battle.filter((b) => L0.cards[b].up !== false && L0.cards[b].c && !sIg(L0.cards[b]) && RX.test(String(L0.cards[b].c.e || "").normalize("NFKC"))).map((b) => [b, L0.cards[b].n]), ...((oppSnap && oppSnap.battle) || []).filter((b) => b && b.n && oppCard(b.n) && RX.test(String(oppLv(b).e || "").normalize("NFKC"))).map((b) => [wid0, b.n])]; // 12-26 combo：2枚あれば2回（エスケープなどで残っても、もう一度）
+          if (m.broke > 0 && L0.z.battle.includes(wid0) && src.length) queue(src.map(([b, n]) => mkEff(b, n, [{ k: "self", to: "grave", may: false, src: wid0, text: `シールドをブレイクした《${L0.cards[wid0].n}》を破壊する` }], "jadoBrk")));
         }
         if (m.broke > 0) queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
       }

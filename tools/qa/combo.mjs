@@ -24,6 +24,17 @@ export function pairJobs() {
       for (const ev of evs) { if (ev !== "sum" && !isCr(y)) continue; const k = [x, y, ev].join("|"); if (seen.has(k)) continue; seen.add(k); out.push({ m: "pair", d: dn, x, y, ev, pool: l, seed: seen.size }); } } }
   return out;
 }
+// 同じカードが2枚：誘発の数は、1枚の時のちょうど2倍のはず（「各ターンに1度」も1枚につき1回）。side：自分に2枚／相手に2枚／1枚ずつ
+export function dupJobs() {
+  const tx = J("public/cards-text.json"), T = (n) => [].concat(tx[n] || []).join("").replace(/（[^）]*）/g, ""), qa = J("public/qa.json").by, l = base.filter((c) => !/^呪文/.test(c.t || "") && !spc(c.n) && !/エグザイル|オレガ|オーラ|ドリーム|セル|ルール|儀|ランド|カード|城|クロスギア/.test(c.t || "") && /(?<!この)(?:クリーチャー|エレメント|カード|シールド|タマシード|呪文|手札|マナゾーン|墓地|山札)[^。、このに]{0,16}(?:出た|離れた|破壊された|攻撃する|引いた|捨てた|捨てられた|唱えた|置かれた|置いた|加えた|加えられた|選んだ|タップした|使った|実行した|召喚した|ブレイクされた)(?:時|たび)、/.test(T(c.n)));
+  l.sort((p, q) => (qa[q.n] || []).length - (qa[p.n] || []).length);
+  return l.flatMap((c) => (opt("side", "me,opp,vs")).split(",").map((side) => ({ m: "dup", x: c.n, side, pool: [c.n, "聖魔連結王 ドルファディロム", "ボルシャック・ドラゴン", "デーモン・ハンド"] })));
+}
+function dupScene(j, f) { // f：2枚それぞれ、本物（1）か写し（0）
+  const X = (r) => ({ n: r ? j.x : NO + j.x, ...(isEvo(j.x) ? { under: [NO + j.x] } : {}) }), DO = NO + "聖魔連結王 ドルファディロム", BO = NO + "ボルシャック・ドラゴン", DS = NO + "デーモン・ハンド", sh = Array(5).fill(BO), dk = Array(20).fill(BO), mv = (from, to) => (x) => x.fx(x.A, [{ k: "pick", from, n: 1, may: false, to, f: {}, cond: "カード" }]);
+  const xa = j.side === "me" ? f.map(X) : j.side === "vs" ? [X(f[0])] : [], xb = j.side === "opp" ? f.map(X) : j.side === "vs" ? [X(f[1])] : [];
+  return { A: { battle: [...xa, BO, BO], hand: [DS, BO, BO, DO], mana: Array(9).fill(BO), grave: [BO, BO, DO], shield: sh, deck: dk }, B: { battle: [...xb, BO, { n: BO, tap: 1 }], mana: Array(7).fill(BO), hand: [BO, BO], grave: [BO], shield: sh, deck: dk }, go: [(x) => x.fx(x.A, [{ k: "draw", n: 1 }]), mv("hand", "grave"), mv("hand", "mana"), mv("mana", "hand"), mv("shield", "hand"), mv("grave", "hand"), "put " + DO, "use " + DS, "atk " + BO, "kill " + BO, "bounce " + BO], max: 600, dcl: false };
+}
 // 全部のカードから：X＝ほかのカードに働く物（誘発・かわりに・無視・与える・制限）、Y＝何かの「〜時」を持つ物
 export function wideJobs() {
   const tx = J("public/cards-text.json"), T = (n) => [].concat(tx[n] || []).join("\n").replace(/（[^）]*）/g, ""), n = +opt("n", 400), s0 = +opt("seed", 1), XR = new RegExp(opt("xr", "他の|自分の.{0,14}(?:が|は)|相手の.{0,14}(?:が|は)|(?:かわり|代わり)に|無視|すべて|与える|誰も|各プレイヤー")), YR = new RegExp(opt("yr", "時、|する時|した時|(?:かわり|代わり)に")), qa = J("public/qa.json").by;
@@ -145,7 +156,7 @@ const polY = () => { const M = { a: { last: "", same: 0 }, b: { last: "", same: 
   if (P.S().pay || P.S().evoNow) return null;
   if (cs.length && !cs[0].n.startsWith("シールド") && !(st && st.k === "modes")) { const c = cs[same % cs.length]; say(P, `先頭 ${c.n}`); c.e.click(); await T.run(0.3); press(P, DEC); return true; }
   return press(P, DEC) || press(P, /^(する|使う|はい|出す|引く|唱える|召喚|置く|戻す|捨てる|破壊|払う|支払)/) || null; }; };
-const polN = () => async ({ P, st, press }) => (st && st.k === "plsel" ? press(P, /^相手$/) || null : null);
+const polN = () => async ({ P, T, st, cs, press, say, DEC }) => { if (st && st.k === "plsel") return press(P, /^相手$/) || null; if (st && st.k === "oact" && cs.length && P.st().oppAtk) { say(P, `先頭 ${cs[0].n}`); cs[0].e.click(); await T.run(0.3); press(P, DEC); return true; } return null; };
 // 乱数で答える人
 const SKIP = /部屋を出る|次の対戦|コピー|再戦|^[−＋]$|制限|^攻撃を終える|^破棄|^(相手|自分)の(攻撃|ターン)|^攻撃の終わり$|^相手のターンの終わり$|^消去$|中止|待たずに|一覧|くわしく|戻る|元に|もどす|キャンセル|閉じ|投了|ログ|縮小|盤面|隠す|ルール|見る|メモ|まとめて使|ループ|順番を入れ|左へ|右へ|▲|▼|↑|↓|全画面|設定|拡大|裏面|表面/;
 const polR = (r) => { const M = { a: { last: "", same: 0 }, b: { last: "", same: 0 } }; return async ({ P, T, cs, bs, st, see, say, press, DEC, doc }) => {
@@ -164,6 +175,11 @@ const tally = (L) => { const m = {}; for (const e of L) { const k = `${e.p}:${e.
 // おかしい物は、新しい2画面でもう一度動かして、同じになる物だけ残す（前の場面の残りのせいにしない）
 async function job(j) { const r = await job1(j); if (!(r.bad.length || (r.miss || []).length || (r.ext || []).length)) return r; TT.ok = false; const q = await job1(j); TT.ok = false; return { ...q, once: r.bad.length && !q.bad.length ? r.bad : undefined }; }
 async function job1(j) {
+  if (j.m === "dup") {
+    const o = [await run(dupScene(j, [1, 1]), 5, polN), await run(dupScene(j, [1, 0]), 5, polN), await run(dupScene(j, [0, 1]), 5, polN)], [t, t1, t2] = o.map((q) => tally(q.L || [])), D = [];
+    for (const k of new Set([...Object.keys(t), ...Object.keys(t1), ...Object.keys(t2)])) if (k.includes(j.x) && (t[k] || 0) !== (t1[k] || 0) + (t2[k] || 0)) D.push(`${k} ${t[k] || 0}（1枚目 ${t1[k] || 0}・2枚目 ${t2[k] || 0}）`);
+    return { id: `${j.x} ${{ me: "自分に2枚", opp: "相手に2枚", vs: "1枚ずつ" }[j.side]}`, bad: o.some((q) => q.ng) ? ["落ちた " + o.map((q) => q.ng || "").join()] : (o[0].bad || []).filter((b) => !(o[1].bad || []).includes(b) && !(o[2].bad || []).includes(b)), miss: D, sc: j };
+  }
   if (j.m === "ign") { // 違いだけを短く
     const o = [await run(ignScene(j, 0), 5, polN), await run(ignScene(j, 1), 5, polN)], cn = (l) => { const m = {}; for (const x of l) { const n = x.replace(/無能・/g, ""); m[n] = (m[n] || 0) + 1; } return m; }, D = [], tr = Object.keys(tally(o[0].L || [])).filter((k) => k.includes(j.x) && !/\|tograve/.test(k)); // 「墓地に置かれた時」は無視されない（46838）
     if (o.some((q) => q.ng)) D.push("落ちた " + o.map((q) => q.ng || "").join()); else { for (const k of ["a", "b"]) for (const z of ["b", "h", "m", "g", "s", "d"]) { const [u, v] = o.map((q) => cn(q.r[k][z])); for (const n of new Set([...Object.keys(u), ...Object.keys(v)])) if ((u[n] || 0) !== (v[n] || 0)) D.push(`${k}${{ b: "場", h: "手", m: "マ", g: "墓", s: "盾", d: "山" }[z]} ${n === j.x ? "X" : n} ${v[n] || 0}→${u[n] || 0}`); } if (o[0].r.stuck !== o[1].r.stuck) D.push("止まり " + o[0].r.stuck); }
@@ -185,11 +201,12 @@ if (process.argv[1] === me) {
     process.exit(0);
   } else if (mode === "one") { const j = JSON.parse(av[0]); if (j.pool) j.pool.forEach((n) => JFULL.add(n)); await boot();
     if (j.m === "fuzz") { const sc = fuzzScene(j); console.log(JSON.stringify(sc).slice(0, 3000)); const o = await run(sc, j.seed + 7, polR, V); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || o.bad.join("\n")); console.log(o.r ? lib.brief(o.r) : ""); }
+    else if (j.m === "dup") for (const f of [[1, 1], [1, 0], [0, 1]]) { const o = await run(dupScene(j, f), 5, polN, V); console.log("==== " + f + "\n" + (o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || JSON.stringify(tally(o.L)) + o.bad.join("\n") + "\n" + lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 900) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     else if (j.m === "ign") for (const b of [0, 1]) { const o = await run(ignScene(j, b), 5, polN, V); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 900) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     else for (const [a, b, t] of [[0, 0, "2枚"], [0, 1, "Xだけ"], [1, 0, "Yだけ"]]) { const o = await run(pairScene(j, a, b), 5, j.yes ? polY : polN, V); console.log(`==== ${t}`); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log("誘発", JSON.stringify(tally(o.L || []))); console.log(o.ng || o.bad.join("\n")); if (V && o.r) console.log(lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 1500) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     process.exit(0);
   } else { // 親：仕事を分けて、子を何本か動かす（子は少しずつ作り直す：メモリのため）
-    let jobs = mode === "pair" ? pairJobs().map((j) => ({ ...j, ...(av.includes("--yes") ? { yes: 1 } : {}), ...(av.includes("--add") ? { add: 1 } : {}) })) : mode === "ign" ? ignJobs() : mode === "wide" ? wideJobs() : fuzzJobs(); { const E = +opt("every", 1); jobs = jobs.slice(+opt("from", 0), +opt("to", 1e9)).filter((_, i) => i % E === +opt("off", 0)); } const N = +opt("p", 4), B = +opt("batch", 60), dir = "/tmp/combo", out = opt("out", `${dir}/${mode}.jsonl`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(out, "");
+    let jobs = mode === "pair" ? pairJobs().map((j) => ({ ...j, ...(av.includes("--yes") ? { yes: 1 } : {}), ...(av.includes("--add") ? { add: 1 } : {}) })) : mode === "dup" ? dupJobs() : mode === "ign" ? ignJobs() : mode === "wide" ? wideJobs() : fuzzJobs(); { const E = +opt("every", 1); jobs = jobs.slice(+opt("from", 0), +opt("to", 1e9)).filter((_, i) => i % E === +opt("off", 0)); } const N = +opt("p", 4), B = +opt("batch", 60), dir = "/tmp/combo", out = opt("out", `${dir}/${mode}.jsonl`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(out, "");
     const bs = []; for (let i = 0; i < jobs.length; i += B) bs.push(jobs.slice(i, i + B)); const t0 = Date.now(); let n = 0;
     await Promise.all(Array.from({ length: N }, async () => { while (bs.length) { const b = bs.shift(), f = `${dir}/j${process.pid}-${++n}.json`; fs.writeFileSync(f, JSON.stringify(b)); await new Promise((done) => { const p = spawn(process.execPath, ["--max-old-space-size=3000", me, "work", f, out], { stdio: ["ignore", "ignore", "pipe"] }); let e = "", k = setTimeout(() => p.kill(), 1800000); p.stderr.on("data", (d) => (e += d)); p.on("exit", (c) => { clearTimeout(k); if (c) fs.appendFileSync(out, JSON.stringify({ id: "子が落ちた", bad: [String(c) + e.slice(-400)], sc: b[0] }) + "\n"); fs.unlinkSync(f); done(); }); }); } }));
     const L = fs.readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l)); console.log(`${L.length}件・${Math.round((Date.now() - t0) / 1000)}秒　おかしい ${L.filter((x) => x.bad && x.bad.length).length}　誘発が足りない ${L.filter((x) => x.miss && x.miss.length).length}　多い ${L.filter((x) => x.ext && x.ext.length).length}　→ ${out}`);
