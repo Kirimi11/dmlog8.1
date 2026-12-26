@@ -51,11 +51,13 @@ export function ncOkC(x) {
   if (Array.isArray(f.any)) return f.any.some((a) => a && !/クリーチャー/.test(a.type || "") && /タマシード|クロスギア|フィールド|城|オーラ/.test(a.word || a.type || ""));
   return !/クリーチャー/.test(f.type || "") && /タマシード|クロスギア|フィールド|城|オーラ/.test(f.word || f.type || "");
 }
+// Q&A 42539（12-26）：条件を満たさず、いまクリーチャーではないタマシード/クリーチャー（《深淵の支配者 ジャシン》など。写しの nc）は「クリーチャーではないカード」
+export const ncCard = (o, c) => (c && o && o.nc && !o.sl && /タマシード/.test(c.t || "") && /クリーチャー/.test(c.t || "") ? { ...c, t: "タマシード", p: "" } : c);
 export function oppLegalC(x, snap, oppCard, isCreature, matchFilter, list = false) {
   if (x && x.oppNone) return list ? [] : 0; // 12-24 夜：相手の画面で選べるものがなかった（相手の「選ばれない」など）
   const ol = ((snap && snap.battle) || []).filter((o) => o && typeof o === "object" && (!o.nc || ncOkC(x) || cardLv(x)) && ((!o.ns && !o.nx) || (cardLv(x) && (o.un || []).length > 0)));
   const r = ol.map((o) => {
-    const c = o.n ? oppCard(o.n) : null;
+    const c = ncCard(o, o.n ? oppCard(o.n) : null);
     const tf = x && x.tapf ? (x.tapf === "untapped" ? !o.tap : !!o.tap) : true;
     const ok = tf && (!c || ((!/クリーチャー/.test((x && x.f && x.f.type) || "") || isCreature(c)) && (!x || !x.f || x.f.loose || (matchFilter(x.f, c) && linkFitHD(x.f, c, !!o.gl, matchFilter)))));
     return { tap: !!o.tap, ok };

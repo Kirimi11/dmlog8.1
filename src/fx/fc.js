@@ -478,8 +478,9 @@ export function looseFC(x, env) {
   // 場のカードと同じ名前
   if ((m = c0.match(/^バトルゾーンにあるタマシードまたはクリーチャーと同じ名前を持つ(.+)$/))) {
     const f = pf(m[1]);
+    const nmZ = (n) => String(n || "").normalize("NFKC").replace(/\s+/g, "");
     const ns = new Set((env.battle || []).filter((c) => /クリーチャー|タマシード/.test(c.t || "")).map((c) => c.n));
-    return f ? done(f, "", { only: env.pool(x).filter(([, c]) => ns.has(c.n)).map(([id]) => id) }) : undefined;
+    return f ? done(f, "", { only: env.pool(x).filter(([, c]) => [...ns].some((n) => nmZ(c.n).includes(nmZ(n)))).map(([id]) => id) }) : undefined; // Q&A 42473：「同じ名前を持つ」＝その名前の文字がそのまま入っている名前も（《龍覇 サソリス》がいれば《恐・龍覇 サソリスレイジ》）
   }
   // 同じカードタイプ（相手が実行したカードと）
   if (/^同じカードタイプのカード$/.test(c0)) {
