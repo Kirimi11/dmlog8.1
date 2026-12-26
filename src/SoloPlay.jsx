@@ -5668,6 +5668,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const manaIn = n.z.mana.filter((id) => !prev.z.mana.includes(id));
     // 「このカードを自分の手札からマナゾーンに置いた時、〜このカードをアンタップする」
     manaIn.forEach((x) => {
+      if (isSpell(n.cards[x].c) && !isCreature(n.cards[x].c) && spIgn(n.cards[x].n)) return; // Q&A 39404：コスト5以下の呪文の効果が無視されている間は、《銀河の伝説》などの「マナゾーンに置いた時」も解決できない
       const t = selfManaTrig(n.cards[x].c);
       if (!t || (t.hand && !prev.z.hand.includes(x))) return;
       if (t.untap && !n.cards[x].tap) return; // もうアンタップしている
@@ -9023,6 +9024,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     { const zn = zoneOf(st, id); if (zn !== "hand" && out.length) { const ban = myRules().some((r) => r.act === "put" && restrictHits(r, c, "put", zn, true) && (!r.ownTurn || !(vs && vsTurn === "opp"))); if (ban) { const keep = out.filter((o) => o.spell || isSpell(c)); out.length = 0; out.push(...keep); } } }
     // Q&A 39626：相手の《ラドン・ベップバーン》がいる自分のターンは、マナをタップしない使い方（クリーチャーを3体破壊する、など）では召喚できない
     if (out.some((o) => !o.spell && !isSpell(c) && (o.free || o.cost === 0)) && !(vs && vsTurn === "opp") && isCreature(c) && myRules().some((r) => r.free && r.ownTurn && restrictHits(r, c, "creature"))) { const keep = out.filter((o) => o.spell || !(o.free || o.cost === 0)); out.length = 0; out.push(...keep); }
+    // Q&A 39624：使えない・出せないカードは、手札から別の方法（代わりのコストなど）でも使い始められない（前はコストだけ払えていた）
+    if (out.length && zoneOf(st, id) === "hand" && opt.auto) {
+      const keep = out.filter((o) => {
+        const sp = !!o.spell || (isSpell(c) && !isCreature(c)), bl = blockedBy(faceOf(c, sp ? "spell" : "creature"), sp ? "spell" : "creature", undefined, !(o.free || o.cost === 0));
+        return !bl || (!sp && altNonSum(o) && /召喚/.test(bl));
+      });
+      if (keep.length < out.length) (out.length = 0), out.push(...keep);
+    }
     // Q&A 49020〜49025：効果が無視されている呪文は、その呪文に書かれた代わりのコスト・コストを少なくする能力・墓地から唱える能力も使えない
     if (k === Infinity) out.forEach((o) => { o.title = String(o.title).replace(/Infinity/g, "∞"); if (o.note) o.note = String(o.note).replace(/Infinity/g, "∞"); });
     const ownSp = (o) => !o.grant && (isSpell(c) || o.spell || (o.cpuAlt && o.cpuAlt.spell));
@@ -9050,12 +9059,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 担当 zonemark：手札以外から使う方法（フシギバース・ムゲンクライム・マナ爆誕は zone の印がないので、ここで足す）
   const zoneOpts = (id, from) => (["mana", "grave", "shield", "hyper", "mg"].includes(from) ? altOptions(id).filter((o) => o.zone || ["fushigi", "mugen", "bakutan"].includes(o.key)) : []);
+  // 召喚ではない使い方（ギャラクシールド・「〜そうしたら、このクリーチャーを出す」）：「召喚できない」では止まらない
+  const altNonSum = (o) => (/galaxy|gshield/i.test(o.key || "") || /ギャラクシールド/.test(o.title || "") ? "galaxy" : /^ac/.test(o.key || "") && !/召喚/.test(`${o.title || ""}${o.note || ""}`) ? "put" : "");
   // 担当 zonemark：いま押せないわけ（相手のターン・攻撃中・マナ不足）。空なら押せる
   const zoneNg = (o, id) => {
     if (o.mid != null) id = o.mid; // 合体：支払うのは合体後のカード
     if (vs && vsTurn === "opp") return "相手のターン中は使えません";
     if (st.atk || st.oppAtk) return "攻撃中は使えません";
-    if (o.key === "mugen" && id != null && st.cards[id]) { const c0 = st.cards[id].c, bl = blockedBy(o.spell && !isSpell(c0) ? spellFaceOf(c0) || c0 : c0, o.spell ? "spell" : "creature", id) || (o.spell ? (myRules().find((r) => r.from && restrictHits(r, faceOf(c0, "spell"), "spell", zoneOf(st, id))) || {}).text : null); if (bl) return `いまは使えません：${bl}`; } // Q&A 40656・38746：唱えられない・召喚できない時は、ムゲンクライムのコストも支払えない
+    if (id != null && st.cards[id] && altNonSum(o) !== "galaxy") { const c0 = st.cards[id].c, bl = blockedBy(o.spell && !isSpell(c0) ? spellFaceOf(c0) || c0 : c0, o.spell ? "spell" : "creature", id) || (o.spell ? (myRules().find((r) => r.from && restrictHits(r, faceOf(c0, "spell"), "spell", zoneOf(st, id))) || {}).text : null); if (bl && !(altNonSum(o) && /召喚/.test(bl))) return `いまは使えません：${bl}`; } // Q&A 39795：フシギバースなども同じ // Q&A 40656・38746：唱えられない・召喚できない時は、ムゲンクライムのコストも支払えない
     const freeMana = st.z.mana.filter((m) => !st.cards[m].tap).length + manaTapSrcH(st.z.battle, st.cards, isCreature).length; // 並列 H：マナのかわりにタップできるクリーチャー
     // 12-24：強制の軽減（「してもよい」がない）を引いた後のコストで、使えるかを見る（ユーザーの決まり。支払いの画面でも外せない）。下限は1
     let cost = o.cost || 0;
