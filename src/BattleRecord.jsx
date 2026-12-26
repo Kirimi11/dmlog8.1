@@ -6914,7 +6914,9 @@ export default function BattleRecord() {
     <div style={styles.page}>
       <style>{(GAME_THEME ? "@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap');\n" : "") + fontImport}</style>
 
-      <header style={{ ...styles.header, position: "relative" }}>
+      {/* 案36：横向きのスマホでは、上の帯を細くして中身を広く */}
+      <style>{"@media (max-height:500px){.dmTop36{padding-top:calc(env(safe-area-inset-top) + 4px)!important;padding-bottom:4px!important}.dmTop36 button{bottom:5px!important;min-height:34px!important}}"}</style>
+      <header className="dmTop36" style={{ ...styles.header, position: "relative" }}>
         <button
           onClick={exportBoardData}
           disabled={backupBusy}
