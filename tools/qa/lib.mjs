@@ -109,7 +109,7 @@ export async function scene(o, V = 0) {
       if (/^~\d/.test(a)) { const n = +a.slice(1); if (i) break; if (n < 1) { q.splice(i, 1); return true; } q[i] = "~" + (n - 1); return true; } // "~5"：相手の画面が届くまで少し待つ（1で約0.2秒）
       if (a.startsWith("数:")) { const st = P.step(); if (!st || st.k !== "declare") { if (i) break; continue; } const el = doc(P).querySelectorAll("input").find((e) => e.props["data-num"] === "declare"); if (!el) return false; el.props.onChange({ target: { value: a.slice(2) } }); await T.run(0.2); q.splice(i, 1); say(P, `数字 ${a.slice(2)}`); press(P, /^(決定|OK|この数字|次へ|選ぶ|宣言)/); return true; } // 数字を選ぶ
       if (/^＋\d$/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const el = doc(P).querySelectorAll("button").filter((e) => e.textContent.trim() === "＋")[+a.slice(1) - 1]; if (!el) return false; el.click(); say(P, a); await T.run(0.2); q.splice(i, 1); return true; } // 「2回選ぶ。同じものを選んでもよい」：上から何番目の＋か
-      if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
+      if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|引かない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { const re = new RegExp(a.slice(1, -1).replace(/（マナ$/, "$")); if (press(P, re)) { q.splice(i, 1); return true; }
         const alias = /この能力を使う|唱える（コスト/.test(a) || (!!st && ["ocast", "sback", "borrow"].includes(st.k) && ["唱える", "使う", "する"].some((x) => re.test(x))), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]"), oe = os.length && (st || P.S().altPick) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
         if (oe) { say(P, `［${oe.textContent.trim().slice(0, 40)}］`); oe.click(); q.splice(i, 1); await T.run(0.3); press(P, DEC); return true; } continue; }
@@ -138,7 +138,7 @@ export async function scene(o, V = 0) {
     idle[P.k] = 0;
     if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
-    if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|ブロックしない|宣言しない|出さない|唱えない)/)) return true;
+    if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|引かない|ブロックしない|宣言しない|出さない|唱えない)/)) return true;
     if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
     if (!st && P.st().atk && press(P, /^攻撃を終える$/)) return true;
     if (st && st.k === "tuck" && !cs.length && press(P, /^置かない$/)) return true;
