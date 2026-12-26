@@ -110,9 +110,17 @@ export function movedOppGA(steps) {
     return x;
   });
 }
+// 途中の文に条件がある時も同じ：「〜をマナゾーンに置く。それが〜なら、A。その後、B」（公式Q&A 47050 叡光の精霊アレックス・46246 爆裂英雄 A・R・T）
+export function gateMidGA(text, steps) {
+  if (!Array.isArray(steps)) return steps;
+  const i = steps.findIndex((x) => x && x.k === "if" && x.g != null), l = String(text || "").split("。").map((x) => x.trim()).filter(Boolean), k = l.length - 2;
+  if (i < 1 || k < 1 || steps.filter((x) => x && (x.k === "if" || x.k === "ask")).length > 1 || !/^その後、(?!.*(?:残り|見せた|表向き|シャッフル|(?:あれば|なければ|なら|いれば|ければ)、))/.test(l[k + 1]) || !/^(?:それが|このターン、)[^、。]{2,40}(?:なら|であれば|いれば)、/.test(l[k])) return steps;
+  return steps.map((x, j) => (j <= i || !x || x.ig != null || x.og != null || x.elsePrev || x.k === "rest" || x.k === "shuffle" ? x : { ...x, ig: steps[i].g }));
+}
 // 「〜した時、（条件）があれば、A。その後、B」：条件を満たさなければ B もしない（公式Q&A 39794・31547・39160）。前は A だけに条件がかかっていた
 //   text はきっかけの後の文。別の条件や「そうでなければ」が後の文にあるもの、《燃えるデット・ソード》（公式Q&A 31537：3枚引くのは条件を見ない）はそのまま
 export function gateAllGA(text, steps) {
+  steps = gateMidGA(text, steps);
   if (!Array.isArray(steps) || steps.length < 3 || !steps[0] || steps[0].k !== "if" || steps[0].g == null || (steps[0].c && steps[0].c.atkTgt)) return steps;
   const t = String(text || "").trim();
   if (/\n|[▶►]|そうでなければ|それ以外|そうしなければ|かわりに/.test(t) || !/^(?:[^:：。、]{1,14}[:：−—―-]\s*)?[^。、]{3,80}?(?:あれば|なければ|なら|いれば|ければ)、/.test(t)) return steps;
