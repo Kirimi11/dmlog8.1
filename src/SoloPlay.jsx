@@ -1634,6 +1634,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const zoroOrdRef = useRef(null); // 担当 qa5：ゾロ・ア・スタートで出す順番（相手が決めた名前の並び）
   // 12-25：《ア：ニーオ：マクア》「各ターンに一度、〜出る時、かわりに〜置かせてもよい」：出す前に、持ち主（相手）に使うかを聞く
   const nioRef = useRef(null); // 相手の答えを待っているところ { k, need, uses, all, fn, args, after }
+  const dstDecRef = useRef({}); // 12-26 combo：相手の「出る時、かわりに」が、ちがう行き先で2つ以上ある時、持ち主が選んだ行き先（カードの id → ゾーン）
+  const dstPrRef = useRef(null); // それを聞く必要があるかの下調べ
   const nioDecRef = useRef({}); // 答え：カードの id → 使う（true）・使わない（false）
   const nioProbeRef = useRef(null); // 当てはまるかを調べている間だけ []
   const nioLaterRef = useRef([]); // 待っている間に続けて出そうとしたもの [fn, args]
@@ -6597,7 +6599,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!myTurn) casters.sort((p, q) => (p.mine ? 1 : 0) - (q.mine ? 1 : 0)); // 12-26 combo：置き換えが重なる時は、ターンのプレイヤーの物が先（609.8）
       for (const w of casters) {
         const mayK = `${w.n}#${(mayN[w.n] = (mayN[w.n] || 0) + 1)}`;
-        const hit = entryMetas(w.c).find((m) => {
+        const metaOk = (w, m) => {
           // 出るクリーチャー（自分のもの）の持ち主が、書いた人から見て誰か
           const owner = w.mine ? "me" : "opp";
           if (m.owner !== "all" && m.owner !== owner) return false;
@@ -6615,16 +6617,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!qa7ManaMore(m, w.mine ? s.z.mana.length : ((oppSnapRef.current && oppSnapRef.current.mana) || []).length, w.mine ? (((oppSnapRef.current && oppSnapRef.current.mana) || []).length) : manaNow(s, id, from))) return false; // 担当 qa7：ガイアハザード（書いた人のマナが多ければ）
           if (m.notHand && (from === "hand" || (from === "use" && s.cards[id].uFrom === "hand"))) return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
           return entryMetaHit(m, from === "mana" ? { ...s.cards[id].c, c: mCivs(s, id) } /* Q&A 40780：元のゾーンでの文明を見る（《薫風妖精コートニー》がいればマナのカードは多色） */ : s.cards[id].c, manaNow(s, id, from) /* マナゾーンから出るカードは数えない（Q&A 2021.12.17・2023.12.15） */, cip) && (!m.may || (!w.mine && m.once && opt.auto && !(s.mayE && s.mayE.k === `${s.turn}:${vs ? whoseT() : "me"}` && s.mayE.l.includes(mayK)) && nioSay(id))) /* 12-25：使うかは、出す前に持ち主に聞いてある（nioGate） */;
-        });
+        };
+        let hit = entryMetas(w.c).find((m) => metaOk(w, m)), hn = w.n;
         if (hit && hit.after && vs && !w.mine) continue; // Q&A 43594・34195：対戦では、《奇石 ミクセル》の持ち主の画面が誘発として処理する（前はここでも動かしていて、EXライフのクリーチャーが2回離れたり、無視されるはずの能力が働いたりしていた）
         if (hit && hit.after) {
           // 出たあとで山札の下へ（出た時の能力は使える）：変更の終わりに動かす
           s.toBottom = [...(s.toBottom || []), { id, by: w.n }];
           break;
         }
+        if (hit && !hit.may && !w.mine && vs && opt.auto) {
+          // 12-26 combo：同じプレイヤーの「出る時、かわりに」が、ちがう行き先で2つ以上ある時は、そのプレイヤーがどれにするか選ぶ（609.8。《とこしえの超人》と《ガル・ラガンザーク》など）
+          const ds = [{ n: w.n, m: hit }];
+          casters.slice(casters.indexOf(w) + 1).forEach((y) => { const m = !y.mine && entryMetas(y.c).find((q) => !q.may && !q.after && metaOk(y, q)); if (m && !ds.some((d) => d.m.to === m.to)) ds.push({ n: y.n, m }); });
+          if (ds.length > 1) {
+            if (dstPrRef.current) dstPrRef.current.push(...ds.map((d) => ({ n: d.n, to: d.m.to })));
+            const d = ds.find((q) => q.m.to === dstDecRef.current[id]);
+            if (d) (hit = d.m), (hn = d.n);
+          }
+        }
         if (hit) {
-          s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : hit.to === "hyper" ? "超次元ゾーン" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない${hit.to === "hyper" ? "。次の自分のターンのはじめにバトルゾーンに出る" : ""}）`];
-          if (hit.onceName) s.emOnce = { ...(s.emOnce || {}), [w.n]: `${s.turn}:${vs ? whoseT() : "me"}` }; // 続き8
+          s.exlMsg = [...(s.exlMsg || []), `《${hn}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : hit.to === "hyper" ? "超次元ゾーン" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない${hit.to === "hyper" ? "。次の自分のターンのはじめにバトルゾーンに出る" : ""}）`];
+          if (hit.onceName) s.emOnce = { ...(s.emOnce || {}), [hn]: `${s.turn}:${vs ? whoseT() : "me"}` }; // 続き8
           if (hit.may) { const k = `${s.turn}:${vs ? whoseT() : "me"}`; s.mayE = { k, l: [...(s.mayE && s.mayE.k === k ? s.mayE.l : []), mayK] }; }
           if (hit.to === "hyper") s.zoroBack = [...(s.zoroBack || []).filter((y) => y !== id), id]; // 担当 qa3：ゾロ・ア・スタート（公式Q&A 2026.6.12）
           to = hit.to;
@@ -7394,7 +7407,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const e = live.current.mayE, used = e && e.k === `${live.current.turn}:${vsTurnRef.current}` ? e.l.length : 0;
     return { n: Math.max(0, l.length - used), by: l.length ? l[0].n : "" };
   };
-  const nioNeed = (ids, o) => {
+  // 12-26 combo：相手の「出る時、かわりに」が、ちがう行き先で2つ以上働くカード（{ id, ds }）
+  const dstNeed = (ids, o) => {
+    const os = oppSnapRef.current;
+    if (!vs || !opt.auto || !os || !Array.isArray(os.battle)) return [];
+    const l = [...mkLiveBattle(os).map((b) => b && b.n && oppLv(b)), ...(Array.isArray(os.shield) ? os.shield.map((n) => n && oppCard(n)).filter((c) => c && /G城/.test(c.t || "")) : [])].filter(Boolean);
+    if (new Set(l.flatMap((c) => entryMetas(c).filter((m) => !m.may && !m.after).map((m) => m.to))).size < 2) return [];
+    return (ids || []).flatMap((id) => {
+      if (dstDecRef.current[id] || !live.current.cards[id] || !zoneOf(live.current, id) || zoneOf(live.current, id) === "battle") return [];
+      const keep = [noEnterRef.current, justSumRef.current].map((x) => new Set(x)), nh = nhReplRef.current;
+      dstPrRef.current = [];
+      try { place(clone(live.current), id, "battle", { ...(o || {}) }); return dstPrRef.current.length ? [{ id, ds: dstPrRef.current }] : []; } catch (e) { return []; } finally {
+        dstPrRef.current = null; noEnterRef.current = keep[0]; justSumRef.current = keep[1]; nhReplRef.current = nh;
+      }
+    });
+  };
+  const nioNeed = (ids, o) => [...new Set([...mayNeed(ids, o), ...dstNeed(ids, o).map((x) => x.id)])];
+  const mayNeed = (ids, o) => {
     if (!nioUses().n) return [];
     return (ids || []).filter((id) => {
       if (nioDecRef.current[id] !== undefined || !live.current.cards[id] || !zoneOf(live.current, id) || zoneOf(live.current, id) === "battle") return false;
@@ -7407,7 +7436,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const nioGate = (ids, fn, args, o) => {
     if (nioRef.current) return nioLaterRef.current.push([fn, args]), true;
-    const need = nioNeed(ids, o);
+    const dq = dstNeed(ids, o)[0], need = dq ? [] : mayNeed(ids, o);
+    if (dq) {
+      const nm = live.current.cards[dq.id].n, zs = { grave: "墓地", hand: "手札", hyper: "超次元ゾーン", mana: "マナゾーン" };
+      rpAsk({ by: dq.ds[0].n, names: dq.ds.map((d) => d.n), x: { t: `相手が《${nm}》を出します。「かわりに」の効果が${dq.ds.length}つあります。どれを使いますか？`, bs: dq.ds.map((d) => `《${d.n}》：${zs[d.to] || d.to}に置かせる`), cp: Math.max(0, dq.ds.findIndex((d) => d.to === "hyper"), dq.ds.findIndex((d) => d.to === "grave")) } }, (pick) => {
+        dstDecRef.current[dq.id] = (dq.ds[pick] || dq.ds[0]).to;
+        nioDrawRef.current = true;
+        nioFnsRef.current[fn](...args);
+        if (!nioRef.current) dstDecRef.current = {};
+      });
+      return true;
+    }
     if (!need.length) return false;
     const u = nioUses();
     nioRef.current = { need, uses: u.n, by: u.by, all: need, fn, args };
@@ -7458,6 +7497,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } finally {
       macRef.current.depth--;
       q.all.forEach((x) => delete nioDecRef.current[x]);
+      if (!nioRef.current) dstDecRef.current = {};
     }
     while (nioLaterRef.current.length && !nioRef.current) { const [f, a] = nioLaterRef.current.shift(); nioFnsRef.current[f](...a); }
   };
@@ -12406,7 +12446,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "nioq") {
       // 12-25：相手がクリーチャーを出すところ。自分の《ア：ニーオ：マクア》を使うか（CPU は、いちばんコストの大きいものに使う）
       if (nioAnsRef.current.k === m.k) vsSend({ t: "nioa", k: m.k, pick: nioAnsRef.current.pick });
-      else if (cpuMode && m.x) nioAnswer(m, m.x.no ? -1 : 0); // 12-26：「かわりに〜してもよい」
+      else if (cpuMode && m.x) nioAnswer(m, m.x.cp != null ? m.x.cp : m.x.no ? -1 : 0); // 12-26：「かわりに〜してもよい」
       else if (cpuMode) nioAnswer(m, nioCpuPick((m.names || []).map((n) => costOf(oppCard(n) || {}) || 0)));
       else setNioQ({ k: m.k, by: m.by, names: m.names || [], x: m.x });
     } else if (m.t === "nioa") {
@@ -29761,12 +29801,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
               {nioQ.names.map((n, i) => (
                 <button key={i} onClick={() => nioAnswer(nioQ, i)} style={sbtn(true, { minHeight: 44 })}>
-                  {nioQ.names.length > 1 ? `《${n}》を${(nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}` : (nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}
+                  {nioQ.x && nioQ.x.bs ? nioQ.x.bs[i] : nioQ.names.length > 1 ? `《${n}》を${(nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}` : (nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}
                 </button>
               ))}
-              <button onClick={() => nioAnswer(nioQ, -1)} style={sbtn(false, { minHeight: 44 })}>
-                使わない
-              </button>
+              {!(nioQ.x && nioQ.x.bs) && (
+                <button onClick={() => nioAnswer(nioQ, -1)} style={sbtn(false, { minHeight: 44 })}>
+                  使わない
+                </button>
+              )}
             </div>
           </div>
         </div>

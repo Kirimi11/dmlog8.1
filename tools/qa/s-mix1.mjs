@@ -5,7 +5,10 @@ const YES = "/^する$/";
 export default [
   // 出る代わり × 出た時
   { q: 96001, t: "とこしえ：墓地から出した青銅はマナへ。青銅の出た時も、フィオナの森も働かない", A: { battle: [FIO], grave: [BRO] }, B: { battle: [TOKO] }, go: ["put " + BRO], a: [YES], end: (a) => has(a.m, "青銅") && a.m.length === 1 && a.h.length === 0 && no(a.b, "青銅") },
-  { q: 96002, t: "とこしえ＋ガル・ラガンザーク（どちらも相手）：1つだけ働く（どちらにするかを相手が選ぶ所は、まだない）", A: { grave: [BRO] }, B: { battle: [TOKO, GAL] }, go: ["put " + BRO], end: (a, b, x) => no(a.b, "青銅") && a.m.filter((n) => n.includes("青銅")).length + a.g.filter((n) => n.includes("青銅")).length === 1 },
+  { q: 96002, t: "とこしえ＋ガル・ラガンザーク（どちらも相手）：相手がガル・ラガンザークを選べば墓地に置かれる（609.8）", A: { grave: [BRO] }, B: { battle: [TOKO, GAL] }, go: ["put " + BRO], b: ["ガル・ラガンザーク"], end: (a) => has(a.g, "青銅") && no(a.b, "青銅") && no(a.m, "青銅") },
+  { q: 96008, t: "とこしえ＋ガル・ラガンザーク：相手がとこしえを選べばマナゾーンに置かれる", A: { grave: [BRO] }, B: { battle: [GAL, TOKO] }, go: ["put " + BRO], b: ["とこしえの超人"], end: (a) => has(a.m, "青銅") && no(a.b, "青銅") && no(a.g, "青銅") },
+  { q: 96009, t: "とこしえ＋ガル・ラガンザーク：2体を同時に出す時は、1体ずつ選ぶ", A: { grave: [BRO, "アクア・ハルカス"] }, B: { battle: [GAL, TOKO] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "grave", n: 2, may: false, to: "battle", what: "クリーチャー" }])], b: ["とこしえの超人", "ガル・ラガンザーク"], end: (a) => a.b.length === 0 && a.m.length === 1 && a.g.length === 1 },
+  { q: 96019, t: "手札からの召喚なら、ガル・ラガンザークもとこしえも働かない（聞かれない）", A: { hand: [BRO], mana: Array(5).fill(BRO) }, B: { battle: [GAL, TOKO] }, go: ["sum " + BRO], end: (a) => has(a.b, "青銅") },
   { q: 96003, t: "ドラゴ大王（自分）＋とこしえ（相手）：ターンのプレイヤーの方が先なので墓地に残る（609.8）", A: { battle: [DRA], grave: [BRO] }, B: { battle: [TOKO] }, go: ["put " + BRO], end: (a) => has(a.g, "青銅") && a.m.length === 0 && a.b.length === 1 },
   { q: 96004, t: "セガーレ＋とこしえ：セガーレを使わなければ、セガーレは場に残る", A: { grave: [DOR], mana: 3 }, B: { battle: [TOKO, SEG] }, go: ["put " + DOR], b: ["とこしえ"], end: (a, b) => has(a.m, "ドルファディロム") && no(a.b, "ドルファ") && b.b.length + b.m.filter((n) => n.includes("セガーレ")).length === 2 },
   { q: 96005, t: "ガル・ラガンザーク：革命チェンジは失敗する。ドギラゴン剣は手札に残り、攻撃が続く（44748・701.26b）", A: { battle: [{ n: BD }], hand: [DG], mana: 8 }, B: { battle: [GAL] }, go: ["atk " + BD], a: ["/革命チェンジ|入れ替え/"], end: (a, b) => has(a.h, "ドギラゴン剣") && has(a.b, "ボルシャック") && b.s.length === 3 },
