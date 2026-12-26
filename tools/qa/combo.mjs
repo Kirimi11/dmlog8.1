@@ -2,6 +2,7 @@
 //   node tools/qa/combo.mjs pair [--deck 名前] [--ev sum,atk…] [--from 0 --to 100]   … 2枚の組。1枚だけの時（もう1枚は能力なしの写し「無能・〜」）に出る誘発が、2枚の時も出るかを比べる
 //   node tools/qa/combo.mjs fuzz [--n 400] [--seed 1] [--deck 名前] [--vs 名前]       … デッキのカードで乱数の盤面を作り、乱数で使う・攻撃する・答える
 //   node tools/qa/combo.mjs one '<場面のJSON>' [-v]                                   … 見つけた1件をもう一度（結果のファイルの sc をそのまま渡す）
+//   node tools/qa/combo.mjs stat [--two /tmp/combo/stat1.jsonl --n 3000]              … ずっと働く能力（コスト・パワー・攻撃できるか）。まず1枚ずつ、何が変わるかを全カードで測り（--two なし）、変える物どうしの2枚を足し算と比べる（--two）
 // 結果：/tmp/combo/<名前>.jsonl（--out で変える）。見る所は check() と pair の比べ方
 import { spawn } from "node:child_process"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const me = fileURLToPath(import.meta.url), R = path.join(path.dirname(me), "../.."), J = (f) => JSON.parse(fs.readFileSync(path.join(R, f), "utf8"));
@@ -94,6 +95,23 @@ function fuzzScene(j) {
 
 // ---- 1件を動かす ----
 let lib = null; const TT = {};
+// ずっと働く能力：場に置くだけで、手札のコスト・クリーチャーのパワー・ブレイクの数・攻撃できるか・攻撃先が変わるか
+const SH = ["予言者クルト", "ボルシャック・ドラゴン", "アクア・ハルカス", "デーモン・ハンド", "フェアリー・ライフ", "聖魔連結王 ドルファディロム", "青銅の鎧"], SW = ["ボルシャック・ドラゴン", "アクア・ハルカス", "聖魔連結王 ドルファディロム"], SV = ["青銅の鎧", "ボルシャック・ドラゴン"], SP = [...new Set([...SH, ...SW, ...SV])];
+export function statJobs() {
+  if (opt("two")) { const L = fs.readFileSync(opt("two"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.d && Object.keys(r.d).length && !(r.bad || []).length), r = rng(+opt("seed", 1)), out = [], seen = new Set(), n = +opt("n", 3000);
+    for (let t = 0; out.length < n && t < n * 50; t++) { const [p, q] = pickN(r, L, 2), k = Object.keys(p.d).filter((x) => x in q.d); if (!k.length || p.x === q.x) continue; const id = [p.x + p.s, q.x + q.s].sort().join(); if (seen.has(id)) continue; seen.add(id); out.push({ m: "stat", x: p.x, s: p.s, y: q.x, u: q.s, pool: [p.x, q.x, ...SP] }); } return out; }
+  const tx = J("public/cards-text.json"), T = (n) => [].concat(tx[n] || []).join("\n").replace(/（[^）]*）/g, "").split("\n");
+  return base.filter((c) => !/^呪文/.test(c.t || "") && !spc(c.n) && T(c.n).some((l) => !/時、/.test(l) && /相手の|自分の|各|クリーチャーは|呪文|すべて|カード/.test(l) && /コスト|パワー|攻撃|ブロック|ブレイカー|アタッカー|ファイター|召喚|唱え|使え/.test(l))).flatMap((c) => ["me", "opp"].map((s) => ({ m: "stat", x: c.n, s, pool: [c.n, ...SP] })));
+}
+async function statRun(j, a, b) {
+  const X = (n, r) => ({ n: r ? n : NO + n, ...(isEvo(n) ? { under: [NO + n] } : {}) }), me = [], op = []; (j.s === "me" ? me : op).push(X(j.x, a)); if (j.y) (j.u === "me" ? me : op).push(X(j.y, b));
+  const out = {}, go = [(x) => { const S = x.A.S(), s = x.A.st(), t = x.B.st(), q = (n) => n.replace(NO, ""), my = s.z.battle.slice(-SW.length), en = t.z.battle.slice(-SV.length), bs = S.boardStats(s), bt = x.B.S().boardStats(t), sn = (S.oppSnap || {}).battle || [];
+    s.z.hand.slice(0, SH.length).forEach((i, k) => { const c = s.cards[i], md = /呪文/.test(c.c.t || "") ? "spell" : "creature", reds = S.redsFor(i, md), on = {}; reds.forEach((r) => r.type === "toggle" && (on[r.key] = r.on !== false)); out["コスト " + q(SH[k])] = S.payInfo({ id: i, mode: md, alt: null, reds, on, sel: [], manual: 0 }).cost; });
+    my.forEach((i, k) => { const n = q(SW[k]), v = bs[i] || {}; out["自パワー " + n] = v.pow != null ? v.pow : v.power; out["自ブレイク " + n] = v.breaks; out["自攻撃 " + n] = +!!S.canAttack(i); en.forEach((e, m) => { const w = sn[sn.length - SV.length + m]; out[`攻撃先 ${n}→${SV[m]}${m}`] = +!!(w && S.canHitCr(i) && S.atkTargetOk(i, w, t.cards[e].c)); }); });
+    en.forEach((i, k) => { const v = bt[i] || {}; out["敵パワー " + SV[k]] = v.pow != null ? v.pow : v.power; out["敵ブレイク " + SV[k]] = v.breaks; }); out.場 = s.z.battle.length * 10 + t.z.battle.length; }];
+  const N = (l) => l.map((n) => NO + n), o = await run({ A: { battle: [...me, ...N(SW)], hand: N(SH), mana: Array(8).fill(NO + "ボルシャック・ドラゴン"), shield: 5, deck: 20 }, B: { battle: [...op, { n: NO + SV[0], tap: 1 }, NO + SV[1]], hand: N(SV), mana: Array(5).fill(NO + "青銅の鎧"), shield: 5, deck: 20 }, go }, 5, polN);
+  return { out, o };
+}
 async function boot() {
   const TXT = new Set([...D0.values()].flat());
   globalThis.__pubPatch = (p, t) => {
@@ -109,7 +127,7 @@ async function boot() {
     put("  const flash = (m, ms = 2000) => {\n", "  const flash = (m, ms = 2000) => {\n    if (window.__cmb) window.__cmb.fl.push(String(m));\n");
     return t; };
 }
-const JFULL = new Set();
+const JFULL = new Set(), STB = {};
 const nn = (n) => n.split("／").map((x) => (x.startsWith(NO) ? x : NO + x)).join("／"), fixN = (o) => { const f = (x) => (typeof x === "string" ? (x.startsWith(NO) ? nn(x.slice(NO.length)) : x) : { ...x, n: f(x.n), ...(x.under ? { under: x.under.map(f) } : {}) }); return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v.map(f) : v])); };
 // 盤面の点検
 const flat = (s, ids) => ids.flatMap((i) => { const c = s.cards[i]; return !c ? [i] : [i, ...flat(s, c.under || []), ...flat(s, c.seal || [])]; });
@@ -175,6 +193,13 @@ const tally = (L) => { const m = {}; for (const e of L) { const k = `${e.p}:${e.
 // おかしい物は、新しい2画面でもう一度動かして、同じになる物だけ残す（前の場面の残りのせいにしない）
 async function job(j) { const r = await job1(j); if (!(r.bad.length || (r.miss || []).length || (r.ext || []).length)) return r; TT.ok = false; const q = await job1(j); TT.ok = false; return { ...q, once: r.bad.length && !q.bad.length ? r.bad : undefined }; }
 async function job1(j) {
+  if (j.m === "stat") {
+    const df = (p, q) => { const d = {}; for (const k of Object.keys(q)) if (p[k] !== q[k]) d[k] = typeof p[k] === "number" && typeof q[k] === "number" ? p[k] - q[k] : 1; return d; }, id = `${j.s === "opp" ? "相手の" : ""}${j.x}${j.y ? " ＋ " + (j.u === "opp" ? "相手の" : "") + j.y : ""}`;
+    if (!j.y) { const p = await statRun(j, 1), q = STB[/進化/.test(typ(j.x)) + j.s + typ(j.x) + JSON.stringify([byN.get(j.x).c, byN.get(j.x).r, byN.get(j.x).k])] ||= await statRun(j, 0); return { id, x: j.x, s: j.s, bad: [...new Set([p.o.ng, q.o.ng, ...(p.o.bad || [])].filter(Boolean))], d: p.o.ng || q.o.ng ? {} : df(p.out, q.out), sc: j }; }
+    const [q, a, b, w] = [await statRun(j, 0, 0), await statRun(j, 1, 0), await statRun(j, 0, 1), await statRun(j, 1, 1)], D = [], n = [q, a, b, w].map((z) => z.out.場);
+    if (n.every((z) => z === n[0])) for (const k of Object.keys(q.out)) { const [o, da, db, dw] = [q.out[k], a.out[k] - q.out[k], b.out[k] - q.out[k], w.out[k] - q.out[k]]; const bo = /攻撃/.test(k), ok = bo ? dw === da || dw === db : dw === da + db || (/コスト/.test(k) && ((w.out[k] <= 2 && da + db <= dw) || (Math.min(a.out[k], b.out[k]) <= 2 && dw <= da + db))) /* 下限（1や2）で止まった分 */ || (/ブレイク/.test(k) && w.out[k] === Math.min(99, 1 + Math.floor(w.out[k.replace("ブレイク", "パワー")] / 6000))) /* パワード・ブレイカー */ || (/パワー/.test(k) && w.out[k] === 0); if (!ok) D.push(`${k}：なし ${o}・X ${a.out[k]}・Y ${b.out[k]}・2枚 ${w.out[k]}`); }
+    return { id, bad: [q, a, b, w].some((z) => z.o.ng) ? ["落ちた"] : (w.o.bad || []), miss: D, sc: j };
+  }
   if (j.m === "dup") {
     const o = [await run(dupScene(j, [1, 1]), 5, polN), await run(dupScene(j, [1, 0]), 5, polN), await run(dupScene(j, [0, 1]), 5, polN)], [t, t1, t2] = o.map((q) => tally(q.L || [])), D = [];
     for (const k of new Set([...Object.keys(t), ...Object.keys(t1), ...Object.keys(t2)])) if (k.includes(j.x) && (t[k] || 0) !== (t1[k] || 0) + (t2[k] || 0)) D.push(`${k} ${t[k] || 0}（1枚目 ${t1[k] || 0}・2枚目 ${t2[k] || 0}）`);
@@ -201,12 +226,13 @@ if (process.argv[1] === me) {
     process.exit(0);
   } else if (mode === "one") { const j = JSON.parse(av[0]); if (j.pool) j.pool.forEach((n) => JFULL.add(n)); await boot();
     if (j.m === "fuzz") { const sc = fuzzScene(j); console.log(JSON.stringify(sc).slice(0, 3000)); const o = await run(sc, j.seed + 7, polR, V); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || o.bad.join("\n")); console.log(o.r ? lib.brief(o.r) : ""); }
+    else if (j.m === "stat") { const r = await job(j); console.log(JSON.stringify(r.d || r.miss, null, 1), r.bad.join()); if (j.y) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) console.log(a, b, JSON.stringify((await statRun(j, a, b)).out)); }
     else if (j.m === "dup") for (const f of [[1, 1], [1, 0], [0, 1]]) { const o = await run(dupScene(j, f), 5, polN, V); console.log("==== " + f + "\n" + (o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || JSON.stringify(tally(o.L)) + o.bad.join("\n") + "\n" + lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 900) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     else if (j.m === "ign") for (const b of [0, 1]) { const o = await run(ignScene(j, b), 5, polN, V); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 900) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     else for (const [a, b, t] of [[0, 0, "2枚"], [0, 1, "Xだけ"], [1, 0, "Yだけ"]]) { const o = await run(pairScene(j, a, b), 5, j.yes ? polY : polN, V); console.log(`==== ${t}`); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log("誘発", JSON.stringify(tally(o.L || []))); console.log(o.ng || o.bad.join("\n")); if (V && o.r) console.log(lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 1500) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     process.exit(0);
   } else { // 親：仕事を分けて、子を何本か動かす（子は少しずつ作り直す：メモリのため）
-    let jobs = mode === "pair" ? pairJobs().map((j) => ({ ...j, ...(av.includes("--yes") ? { yes: 1 } : {}), ...(av.includes("--add") ? { add: 1 } : {}) })) : mode === "dup" ? dupJobs() : mode === "ign" ? ignJobs() : mode === "wide" ? wideJobs() : fuzzJobs(); { const E = +opt("every", 1); jobs = jobs.slice(+opt("from", 0), +opt("to", 1e9)).filter((_, i) => i % E === +opt("off", 0)); } const N = +opt("p", 4), B = +opt("batch", 60), dir = "/tmp/combo", out = opt("out", `${dir}/${mode}.jsonl`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(out, "");
+    let jobs = mode === "pair" ? pairJobs().map((j) => ({ ...j, ...(av.includes("--yes") ? { yes: 1 } : {}), ...(av.includes("--add") ? { add: 1 } : {}) })) : mode === "dup" ? dupJobs() : mode === "stat" ? statJobs() : mode === "ign" ? ignJobs() : mode === "wide" ? wideJobs() : fuzzJobs(); { const E = +opt("every", 1); jobs = jobs.slice(+opt("from", 0), +opt("to", 1e9)).filter((_, i) => i % E === +opt("off", 0)); } const N = +opt("p", 4), B = +opt("batch", 60), dir = "/tmp/combo", out = opt("out", `${dir}/${mode}.jsonl`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(out, "");
     const bs = []; for (let i = 0; i < jobs.length; i += B) bs.push(jobs.slice(i, i + B)); const t0 = Date.now(); let n = 0;
     await Promise.all(Array.from({ length: N }, async () => { while (bs.length) { const b = bs.shift(), f = `${dir}/j${process.pid}-${++n}.json`; fs.writeFileSync(f, JSON.stringify(b)); await new Promise((done) => { const p = spawn(process.execPath, ["--max-old-space-size=3000", me, "work", f, out], { stdio: ["ignore", "ignore", "pipe"] }); let e = "", k = setTimeout(() => p.kill(), 1800000); p.stderr.on("data", (d) => (e += d)); p.on("exit", (c) => { clearTimeout(k); if (c) fs.appendFileSync(out, JSON.stringify({ id: "子が落ちた", bad: [String(c) + e.slice(-400)], sc: b[0] }) + "\n"); fs.unlinkSync(f); done(); }); }); } }));
     const L = fs.readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l)); console.log(`${L.length}件・${Math.round((Date.now() - t0) / 1000)}秒　おかしい ${L.filter((x) => x.bad && x.bad.length).length}　誘発が足りない ${L.filter((x) => x.miss && x.miss.length).length}　多い ${L.filter((x) => x.ext && x.ext.length).length}　→ ${out}`);
