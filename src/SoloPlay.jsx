@@ -6251,7 +6251,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       to = "grave";
     }
     // 「次の自分のターンのはじめまで、このクリーチャーは離れない」など、効果で得た「離れない」
-    const nsT = from === "battle" && !!(o.noStay || noStayNow(s)); // 担当 leftover-b：鬼槍の一撃の鬼タイム：このターン「離れない」効果を無視する（公式Q&A 34211。「かわりに」の置換は無視しない）
+    const nsT = from === "battle" && !!(o.noStay || noStayNow(s)); // 担当 leftover-b：鬼槍の一撃の鬼タイム：このターン「離れない」効果を無視する（公式Q&A 34211）
+    if (nsT && to !== "battle" && !o.noRepl && !o.force) (o = { ...o, noRepl: true, noExl: true }), (s.noRepl = [...(s.noRepl || []), id]); // Q&A 34212・34214・34215：エスケープ・セイバーなど「かわりに」残る置換も使えない
     if (from === "battle" && to !== "battle" && !o.force && !nsT && (s.tmp || []).some((t) => t.id === id && !t.oppStay && /離れない/.test(t.text || ""))) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は効果で「離れない」ので、バトルゾーンに残ります`];
       return;
@@ -8391,6 +8392,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const zoneNg = (o, id) => {
     if (vs && vsTurn === "opp") return "相手のターン中は使えません";
     if (st.atk || st.oppAtk) return "攻撃中は使えません";
+    if (o.key === "mugen" && id != null && st.cards[id]) { const c0 = st.cards[id].c, bl = blockedBy(o.spell && !isSpell(c0) ? spellFaceOf(c0) || c0 : c0, o.spell ? "spell" : "creature", id) || (o.spell ? (myRules().find((r) => r.from && restrictHits(r, faceOf(c0, "spell"), "spell", zoneOf(st, id))) || {}).text : null); if (bl) return `いまは使えません：${bl}`; } // Q&A 40656・38746：唱えられない・召喚できない時は、ムゲンクライムのコストも支払えない
     const freeMana = st.z.mana.filter((m) => !st.cards[m].tap).length + manaTapSrcH(st.z.battle, st.cards, isCreature).length; // 並列 H：マナのかわりにタップできるクリーチャー
     // 12-24：強制の軽減（「してもよい」がない）を引いた後のコストで、使えるかを見る（ユーザーの決まり。支払いの画面でも外せない）。下限は1
     let cost = o.cost || 0;
