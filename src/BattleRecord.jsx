@@ -11178,7 +11178,7 @@ export default function BattleRecord() {
                       <div style={{ fontWeight: 700, marginBottom: 4 }}>ここまで {w}勝{l}敗</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                         {today.map((m, k) => (
-                          <span key={m.id} style={{ ...styles.chip, cursor: "default", borderColor: m.result === "win" ? th("#b5432e") : undefined }}>
+                          <span key={m.id} style={{ ...styles.chip, cursor: "default", borderColor: rCol(m.result), color: rCol(m.result) }}>
                             {m.round || k + 1}. {m.result === "win" ? "○" : m.result === "lose" ? "●" : "△"} {m.opponentDeck || "相手不明"}
                           </span>
                         ))}
@@ -11371,9 +11371,9 @@ export default function BattleRecord() {
                       onClick={() => setResult(key)}
                       style={{
                         ...styles.resultOption,
-                        borderColor: val.color,
-                        background: result === key ? val.color : "transparent",
-                        color: result === key ? th("#fdfaf4") : val.color,
+                        borderColor: rCol(key),
+                        background: result === key ? rCol(key) : "transparent",
+                        color: result === key ? (GAME_THEME ? "#08122c" : th("#fdfaf4")) : rCol(key),
                       }}
                     >
                       {val.short} {val.label}
@@ -11609,9 +11609,9 @@ export default function BattleRecord() {
                             onClick={() => updateRound(r.id, { result: key })}
                             style={{
                               ...styles.batchResultOption,
-                              borderColor: val.color,
-                              background: r.result === key ? val.color : "transparent",
-                              color: r.result === key ? th("#fdfaf4") : val.color,
+                              borderColor: rCol(key),
+                              background: r.result === key ? rCol(key) : "transparent",
+                              color: r.result === key ? (GAME_THEME ? "#08122c" : th("#fdfaf4")) : rCol(key),
                             }}
                           >
                             {val.short}
