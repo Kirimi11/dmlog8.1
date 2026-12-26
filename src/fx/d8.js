@@ -3,6 +3,7 @@
 // extra_d8：本体で「手で処理」になった文を手順にする（effects.js の parseSentence から呼ぶ）
 // perD8：dynN の { d8 } を数える（SoloPlay.jsx の perCount から呼ぶ）
 // fxd8Run：{ k: "fxd8", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
+import { qa5ExlOf } from "./qa5.js";
 import { hdRun } from "./hd.js"; // 全カード点検 hd
 import { hqRun } from "./hq.js"; // 全カード点検（質問3〜6）
 import { unsealAnyHB } from "./hb.js"; // 全カード点検 hb
@@ -219,7 +220,7 @@ export function fxd8Run(x, api) {
       return r;
     }
     case "exlGrave": {
-      const ex = ((sc && sc.exl) || []).filter((id) => s0.z.shield.includes(id));
+      const ho = s0.z.battle.find((b) => b === src || (s0.cards[b].under || []).includes(src)), ex = (ho != null ? qa5ExlOf(s0, ho) : (sc && sc.exl) || []).filter((id) => s0.z.shield.includes(id)); // 40839：進化しても「EXライフ」シールドは引き継がれる
       if (!ex.length) return api.flash("このクリーチャーの「EXライフ」シールドがありません", 3000), [];
       api.change(`効果：《${sc.n}》の「EXライフ」シールドを墓地に置く`, (s) => ex.forEach((id) => api.place(s, id, "grave", { noExl: true })));
       api.setMoved(ex);

@@ -635,7 +635,8 @@ export function s5Hits(prev, n, ctx) {
   const shOut = outOf("shield"); // 手が空いた時の点検 3
   const nd2h = into("hand").filter((id) => !(prev.z.deck || []).includes(id) && Object.values(prev.z || {}).some((zz) => (zz || []).includes(id)) && n.cards[id] && n.cards[id].c && /呪文/.test(n.cards[id].c.t || "") && !isCr(n.cards[id].c)); // 手が空いた時の点検 3
   const disc = into("grave").filter((id) => (prev.z.hand || []).includes(id)); // 中途半端の点検 29：手札から直接墓地へ（唱えた呪文は使うゾーンを通るので入らない）
-  const b2db = outOf("battle").flatMap((id) => [id, ...((prev.cards[id] || {}).under || [])]) /* Q&A 31661：進化元も1枚ずつ数える */.filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && !(prev.z.deck || []).includes(id) && !dk.slice(i + 1).some((y) => (prev.z.deck || []).includes(y)); }); // 中途半端の点検 29：バトルゾーンから山札の下へ
+  const b2dbY = n.b2dbX && (!prev || prev.b2dbX !== n.b2dbX) ? n.b2dbX.filter((id) => !(prev && prev.b2dbX || []).includes(id)) : []; // 31662：山札の下を経て超次元ゾーンなどへ戻ったカード
+  const b2db = [...outOf("battle").flatMap((id) => [id, ...((prev.cards[id] || {}).under || [])]) /* Q&A 31661：進化元も1枚ずつ数える */.filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && !(prev.z.deck || []).includes(id) && !dk.slice(i + 1).some((y) => (prev.z.deck || []).includes(y)); }), ...b2dbY]; // 中途半端の点検 29：バトルゾーンから山札の下へ
   const zAll = (s) => Object.values(s.z || {}).flat();
   const underG = into("grave").filter((id) => !zAll(prev).includes(id) && prev.cards[id] && prev.cards[id].c); // 中途半端の点検 29：クリーチャーの下から墓地へ
   const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap && !(n.glTap !== prev.glTap && (n.glTap || []).includes(id)));
@@ -664,6 +665,8 @@ export function s5Hits(prev, n, ctx) {
     out.push({ w, name: c ? c.n : "カード", steps, that, d });
   };
   const undP = new Set((((prev || {}).z || {}).battle || []).flatMap((b) => ((prev.cards || {})[b] || {}).under || []));
+  // 32439：《ヤッタレ総長》自身が山札の下に置かれた時も働く
+  b2db.forEach((x) => { const c = prev.cards[x]; if (prev.z.battle.includes(x) && c && c.c && c.up !== false) s5Watchers(c.c).forEach((d, i) => { if (d.ev === "b2db" && !d.zone) push(x, d, i, x, prev); }); });
   sources(n).forEach(({ w, z }) => {
     s5Watchers(n.cards[w].c).forEach((d, i) => {
       if (!zoneMatch(d, z) && !(z === "battle" && d.ev === "destroyed" && !d.zone)) return;
