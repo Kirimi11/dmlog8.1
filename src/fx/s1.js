@@ -487,7 +487,7 @@ export function s1Hits(prev, n, ctx) {
   const moved = (from, to) => (prev.z[from] || []).filter((id) => (n.z[to] || []).includes(id) && !(prev.z[to] || []).includes(id));
   const into = (to) => (n.z[to] || []).filter((id) => !(prev.z[to] || []).includes(id));
   const outOf = (from) => (prev.z[from] || []).filter((id) => !(n.z[from] || []).includes(id));
-  const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false && !((n.cards[id].seal || []).length && isCr(n.cards[id].c)));
+  const entered = into("battle").filter((id) => n.cards[id] && !n.cards[id].noEnt && n.cards[id].up !== false && !((n.cards[id].seal || []).length && isCr(n.cards[id].c)));
   const drawn = moved("deck", "hand");
   const disc = moved("hand", "grave");
   const manaIn = into("mana");
@@ -515,6 +515,9 @@ export function s1Hits(prev, n, ctx) {
   if (drawn.length) mem.draws[tk] = d0 + drawn.length;
   mem.manas = mem.manas || {};
   const m0 = mem.manas[tk] || 0;
+  mem.gls = mem.gls || {}; // このターンに自分の墓地から離れた枚数
+  const gl0 = mem.gls[tk] || 0;
+  if (gOut.length) mem.gls[tk] = gl0 + gOut.length;
   if (manaIn.length) mem.manas[tk] = m0 + manaIn.length;
   const any = entered.length || drawn.length || disc.length || manaIn.length || manaOut.length || shOut.length || shIn.length || gIn.length || gOut.length || leftB.length || tapped.length || untapped.length || manaTapped.length || flipped.length || underOut.length || sealOut.length;
   if (!any) return out;
@@ -637,6 +640,7 @@ export function s1Hits(prev, n, ctx) {
           });
           break;
         case "gleave": {
+          if (/はじめて自分の墓地からカードが離れた時/.test(d.text || "") && (gl0 > 0 || !(prev.z.battle || []).includes(w))) break; // Q&A 43059：このターンはじめて離れた時に、もうバトルゾーンにあったカードだけ（グ：ルナグーシ）
           const hit = gOut.filter((x) => fOk(d.f, n.cards[x].c)); // 担当 tail1：「自分の墓地からXが離れた時」
           if (hit.length) push(w, d, i, hit[0], `:${hit[0]}`);
           break;
