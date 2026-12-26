@@ -351,6 +351,20 @@ const expireTmp = (tmp, when) =>
   });
 // 続き14：「このクリーチャーはその選んだクリーチャーになる」（become）の期限：expireTmp と同じ切れ方で元のカードに戻す
 // 続き14：山札をシャッフルしたら横向き（sw）のカードは縦に戻る（《Q.Q.QX.》の横向き）
+// 「ブレイクされない」シールドを除く → { ids：ブレイクされるもの, why：除いた時の記録 }。攻撃のブレイクと、相手の効果のブレイクの両方で使う（Q&A 39784：前は呪文・能力のブレイクを止めていなかった）
+const noBrkIds = (s0, ids) => {
+  const tx = (b) => { const w = s0.cards[b]; return w && w.up !== false && w.c && !sIg(w) ? String(w.c.e || "").normalize("NFKC") : ""; };
+  if ((s0.tmp || []).some((t) => t.player === "me" && /自分のシールドはブレイクされない/.test(t.text || ""))) return { ids: [], why: `効果：シールド${ids.length}つはブレイクされない` }; // 全カード点検 fc：完全決闘
+  // 502：《神人類 ヨミ》「このクリーチャーがカードN枚でリンクしていれば、自分のシールドはブレイクされない」
+  const yo = s0.z.battle.find((b) => { const m = tx(b).match(/このクリーチャーがカード(\d+)枚でリンクしていれば、自分のシールドはブレイクされない/); return m && linkGrp(s0, b).size >= +m[1]; });
+  if (yo != null) return { ids: [], why: `《${s0.cards[yo].n}》：リンクしているので、シールド${ids.length}つはブレイクされない` };
+  // 464：完璧城 シルヴァー・グローリー「バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない」
+  if (s0.z.battle.some((b) => s0.cards[b].c && s0.cards[b].fort != null && /バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) && s0.z.battle.filter((b) => s0.cards[b].up !== false && s0.cards[b].c && [s0.cards[b].c, ...(s0.cards[b].c.b || [])].some((f) => /クリーチャー/.test(f.t || ""))).length >= 5) {
+    const keep = ids.filter((id) => !s0.z.battle.some((b) => s0.cards[b].fort === id));
+    if (keep.length < ids.length) return { ids: keep, why: `《完璧城 シルヴァー・グローリー》：要塞化されたシールド${ids.length - keep.length}つはブレイクされない` };
+  }
+  return { ids };
+};
 // 1枚のブレイクを防いだ後の、残りのブレイクの数。シールドの数より多く数えない（Q&A 37701・35989：ワールド・ブレイカーをシールド・セイバーで1枚守ったら、その1枚は残る。前は全部ブレイクされていた）
 const brkLess = (s) => Math.max(0, Math.min(s.oppAtk.breaks == null ? 1 : s.oppAtk.breaks, s.z.shield.length) - 1);
 const swOff = (s, deck) => (deck.forEach((id) => s.cards[id] && s.cards[id].sw && (s.cards[id] = { ...s.cards[id], sw: undefined })), deck);
@@ -7629,7 +7643,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (st.turn > 0 && !st.ended) bcNote("end"); // 担当 cpurl：攻撃しなかったクリーチャーも覚えて、ためたプレーで学ぶ
     // 担当 turnwait：対戦で、ターンのはじめの効果（相手の処理も）が終わってドローするまでは、ターンを終えない（ボタンを隠す前に押されたとき・CPUの操作）
     if (vs && startWaiting() && live.current.turn > 0 && !live.current.ended) return flash("ターンのはじめの効果の処理が終わって、ドローしてからターンを終了してください", 3500);
-    const must = st.z.battle.filter((id) => canAttack(id) && ((m) => m && (m !== "selfCr" || crTgts(id).length > 0))(mustOf(id))); // 「可能ならクリーチャーを攻撃する」は、攻撃できるクリーチャーがいる時だけ
+    const must = st.z.battle.filter((id) => canAttack(id) && ((m) => m && (crTgts(id).length > 0 || (m !== "selfCr" && (!vs || plTgt(id)))))(mustOf(id))); // 「可能ならクリーチャーを攻撃する」は、攻撃できるクリーチャーがいる時だけ
     const mk = `${st.turn}|${must.join(",")}`;
     if (must.length && mustAtkRef.current !== mk) {
       mustAtkRef.current = mk;
@@ -8954,6 +8968,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const ban = c.abyss !== st.turn && c.shuu !== st.turn ? atkBan(c.c, banCtx(id)) : null;
     return !(ban && ban.creature);
   };
+  // 相手プレイヤーを攻撃できるか（「可能なら攻撃する」を、攻撃できる先がない時に求めないため：Q&A 40023）
+  const plTgt = (id) => { const c = st.cards[id]; return !guardHit(id, st) && !(sickOf(id) && !plHaste(id) && !chrisD(id).pl) && c.noPlAtkT !== st.turn && !(c.abyss !== st.turn && c.shuu !== st.turn && (atkBan(c.c, banCtx(id)) || {}).player); };
   // このクリーチャーが攻撃できる相手のクリーチャー（位置）
   const crTgts = (id) => (vs && oppSnap && Array.isArray(oppSnap.battle) && canHitCr(id) ? oppSnap.battle.map((b, i) => (b && atkTargetOk(id, b, b.n ? oppCard(b.n) : null) && (igOfS(st, id).tgt || !(b.n && oppCard(b.n) && unattackable(oppCard(b.n)))) ? i : -1)).filter((i) => i >= 0) : []);
   // 攻撃誘導（ドンジャングルS7など。相手の盤面の lu）：このクリーチャーが攻撃するなら攻撃先はそれに限られる（位置の一覧）。
@@ -10013,12 +10029,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         .filter((a) => !seen.has(a.to) && seen.add(a.to))
         .sort((a, b) => rk(a) - rk(b))
         .forEach((a) => {
-          if (zoneOf(live.current, id) !== "battle") return;
+          if (zoneOf(live.current, id) !== "battle" && a.to !== "ultima") return;
           const nm = live.current.cards[id].n;
-          if (a.to === "ultima") { // 続き7：龍装砲 アルティマキャノン（この攻撃でブレイクした枚数＝lastBrk）
+          if (a.to === "ultima") { // Q&A 34402：ブレイクした後に離れていても使う（パワーは攻撃した時のもの） // 続き7：龍装砲 アルティマキャノン（この攻撃でブレイクした枚数＝lastBrk）
             const lb = live.current.lastBrk;
             const n = lb && lb.id === id ? lb.n : 0;
-            const pw = (boardStats(live.current)[id] || {}).power || 0;
+            const pw = live.current.z.battle.includes(id) ? (boardStats(live.current)[id] || {}).power || 0 : a.pw || 0;
             if (n > 0) queue([mkEff(id, nm, [{ k: "oact", who: "me", zone: "battle", n, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", pmax: pw - 1 }, tapf: null, cond: `パワー${pw}より小さいクリーチャー`, src: id, text: `攻撃の後：ブレイクしたシールド${n}つぶん、《${nm}》よりパワーが小さい相手のクリーチャーを${n}体破壊する` }], "atkend")]);
             return;
           }
@@ -11786,6 +11802,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out;
   };
   const applyAct = (ids, from, m, by) => {
+    if (m.brk && !m.nbOk && ids.some((id) => live.current.z.shield.includes(id))) { const nb = noBrkIds(live.current, ids); m = { ...m, nbOk: 1 }; if (nb.why) { change(nb.why, () => {}); ids = nb.ids; } }
     if (m.brk && !m.svDone && opt.auto && vs && !cpuMode && ids.some((id) => live.current.z.shield.includes(id)) && brSaveOpts(live.current).length) return void queue([mkEff(null, `${by}の効果のブレイク`, [{ k: "brsave", op: "ask", ids, m: { ...m }, by }], "oppfx")]);
     // 担当 常在2：相手が選んだ自分のシールドを表向きにする（アクア・マスター など）
     if (m.to === "faceup") {
@@ -11956,6 +11973,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (t !== "player" && tc) { const rw = ryuBattleH(s0, s0.atk.id); if (rw != null) { s0 = { ...live.current, atk: { ...s0.atk, id: rw } }; c = live.current.cards[rw]; } } // 並列 H：龍解（装備したクリーチャーがバトルする時）
     if (t !== "player" && tc && preBattle(s0, s0.atk.id, tc.p)) s0 = { ...live.current, atk: s0.atk }; // 続き16：ケーキ・カット（クリーチャーを攻撃した時。プレイヤーへの攻撃がブロックされた時は使えない（仮））
     const bsA = boardStats(s0)[s0.atk.id];
+    if (afterAtkRef.current.some((a) => a.to === "ultima" && a.id === s0.atk.id)) afterAtkRef.current = afterAtkRef.current.map((a) => (a.to === "ultima" && a.id === s0.atk.id ? { ...a, pw: (bsA || {}).power || 0 } : a));
     // 担当 s4：「このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに墓地に置く」（ボルメテウス・ホワイト・ドラゴンなど）
     const bto0 = target === "player" && opS > 0 ? s4BreakTo(c.c) || tmpKwFa(s0.tmp, s0.atk.id, /^(このクリーチャーが(?:相手の)?シールドをブレイクする時、.+置く)$/).map((q) => s4BreakTo({ e: q[1] + "。" })).find(Boolean) /* 全カード点検 fa：鬼無双・カイザー「真剣」 */ || null : null;
     // 担当 idle-B：自分の《超竜Bクリムゾン》：自分のファイアー・バードがブレイクするシールドは、S・トリガーが付いていれば墓地へ（相手の画面で分ける：ifStrig）
@@ -12895,20 +12913,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       }
       const repT = a.pre ? go : !go; // Q&A 40369・41187：相手に「ブレイクの前に」の能力（ドラゴン・W・ブレイカーなど）があれば、それを解決したあと、ブレイクする時に置き換える・ふせぐ
-      if (repT && ids.length && (st.tmp || []).some((t) => t.player === "me" && /自分のシールドはブレイクされない/.test(t.text || ""))) { change(`効果：シールド${ids.length}つはブレイクされない`, () => {}); ids = []; } // 全カード点検 fc：完全決闘
-      // 502：《神人類 ヨミ》「このクリーチャーがカードN枚でリンクしていれば、自分のシールドはブレイクされない」
-      if (repT && ids.length) {
-        const yo = st.z.battle.find((b) => { const w = st.cards[b]; const m = w && w.up !== false && w.c && !sIg(w) && String(w.c.e || "").normalize("NFKC").match(/このクリーチャーがカード(\d+)枚でリンクしていれば、自分のシールドはブレイクされない/); if (!m) return false; const grp = new Set([b]); let more = true; while (more) { more = false; st.z.battle.forEach((x) => { const l = st.cards[x] && st.cards[x].link; if (l == null || !st.z.battle.includes(l)) return; if (grp.has(x) && !grp.has(l)) (grp.add(l), (more = true)); if (grp.has(l) && !grp.has(x)) (grp.add(x), (more = true)); }); } return grp.size >= +m[1]; });
-        if (yo != null) { change(`《${st.cards[yo].n}》：リンクしているので、シールド${ids.length}つはブレイクされない`, () => {}); ids = []; }
-      }
-      // 464：完璧城 シルヴァー・グローリー「バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない」
-      if (repT && ids.length && st.z.battle.some((b) => st.cards[b].c && st.cards[b].fort != null && /バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない/.test(String(st.cards[b].c.e || "").normalize("NFKC"))) && st.z.battle.filter((b) => st.cards[b].up !== false && isCreature(st.cards[b].c || {})).length >= 5) {
-        const fortSh = ids.filter((id) => st.z.battle.some((b) => st.cards[b].fort === id));
-        if (fortSh.length) {
-          change(`《完璧城 シルヴァー・グローリー》：要塞化されたシールド${fortSh.length}つはブレイクされない`, () => {});
-          ids = ids.filter((id) => !fortSh.includes(id));
-        }
-      }
+      if (repT && ids.length) { const nb = noBrkIds(st, ids); if (nb.why) { change(nb.why, () => {}); ids = nb.ids; } } // 完全決闘・神人類 ヨミ・完璧城 シルヴァー・グローリー
       // 464：煌終龍 サッヴァーク「自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す」
       if (repT && ids.length && st.z.battle.some((b) => st.cards[b].up !== false && st.cards[b].c && !sIg(st.cards[b]) && /自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す/.test(String(st.cards[b].c.e || "").normalize("NFKC")))) {
         const upSh = ids.filter((id) => [id, ...(st.cards[id].under || [])].some((x) => st.cards[x] && st.cards[x].up));
