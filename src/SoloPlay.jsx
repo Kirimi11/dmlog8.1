@@ -8,6 +8,8 @@ import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, flipDir, canRot } from "./rotate.js"; // 12-25：対戦中の画面の向き
+import { oppTurnSum } from "./oppTurnSum.js"; // 12-26：相手のターンのまとめ
+import OppTurnSum, { OppTurnAll } from "./OppTurnSum.jsx";
 import { useKeep, NK, startSaver, dropKeep, cpuClock } from "./cpuKeep.js"; // CPU対戦の「続きから」
 import { startReplay, endReplay } from "./cpuReplay.js"; // CPU対戦のリプレイ
 import ReplayBtn from "./CpuReplayBtn.jsx";
@@ -1697,6 +1699,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setTrigAsk(boot.trig || null);
     oppSnapRef.current = boot.opp || null;
     setOppSnap(boot.opp || null);
+    if (boot.oppLog) setOppLog(boot.oppLog);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [chatOpen, setChatOpen] = useState(false, NK);
   const cpuJobNow = () => { try { return JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null") || {}; } catch { return {}; } };
@@ -1911,7 +1914,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       setSplash(null);
       setVsPhase("lobby");
       setVsTurn(null);
-    }, 2400);
+    }, cpuMode ? 300 : 2400); // CPUの画面は、すぐ次の準備をする（「もう一戦」ですぐ始まるように）
     return () => clearTimeout(t);
   }, [splash]);
   // 2人とも「対戦開始」を押したら、部屋を作った側（p1）が先攻・後攻を決めてもらう
@@ -7937,7 +7940,49 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const m = why || chargeStop(st, n, { off: sIg });
     return m ? (flash(m, 3000), null) : { chg: n };
   };
+  // 12-26：1つの対戦の間だけ覚える物を、全部はじめに戻す（はじめから・次の対戦・もう一戦）。カードの番号（c0〜）は毎回同じなので、
+  // 残っていると「各ターンに1度」を使ったことになっている・前の対戦のループや選択が出る、などが起きる。増やしたら tools/rematch-test.mjs で確かめる
+  const matchClear = () => {
+    const put = (v, ...r) => r.forEach((x) => (x.current = typeof v === "function" ? v() : v));
+    put(() => new Set(), onceRef, awlSeenRef, s4NoRef, s4PlacedRef, s7Seen, sumMissRef, justSumRef, noEnterRef, nonGodWinRef, winBlockRef, cutTookRef, castNgRef, noExecRef, grantRef, brkUpRef, mustDoneRef, demoTurnsRef);
+    put(() => ({}), s1Mem, s5Mem, tapUntapOnce, tapUntapHist, lkiRef, declSeenRef, allyOnceRef, tpzD, loseFnRef, odPaidRef, viaRef, sstDeclRef, sstOkRef, sstAsRef, feRef, dblOnceRef, cOnceRef, unlinkRef, gsNRef, grantNoRef, nioDecRef, nioAnsRef, sqPendRef);
+    put(() => [], pendRef, evoPendRef, h2HoldRef, oniNgRef, autoPendRef, nioLaterRef, afterAtkRef, oppPaidRef, preZRef, atkEndWaitRef);
+    put(() => ({ k: "", n: 0 }), bwinNRef, oppGraveNRef, oppAtkNRef, oppDestNRef, oppSumNRef, oppLeftRef, oppCrEntD, oppDiscCntRef);
+    put(null, fxRef, lateGoRef, queueRef, preAtkRef, zAltRef, magHoldRef, magPaidRef, nhReplRef, vsWaitRef, oppAnRef, oniRef, oppByRef, h3WhoRef, oppDesRef, oppUtRef, oppEntRef, ignEntRef, zoroOrdRef, nioRef, nioProbeRef, atkShRef, discByRef, lsQRef, shPkRef, waitEndRef, kiriRef, grRef, batLRef, batFoeRef, blkDoneRef, brkLockRef, brkPreRef, sqNextRef, eyePendRef, eyeByRef, hkUsedRef, sumRef, dblArmRef, dblFCRef, faDblRef, lastCastRef, strigSplitRef, dkSavedRef, vsWinPendRef);
+    put("", oppDestRef, myBwinRef, tiFirstRef, mustAtkRef, kiriEndK, chanceAtkRef, akzD, nergalRef, atkBxRef, fbDoneRef, jkOnceRef, fgraceRef, brFirstD, btFirstRef, twinNoteRef, lastCastAtRef, spfNoteRef, allGoRef);
+    put(false, busyRef, oppFxRef, nioDrawRef, dk0Ref, nchRef, skipRestRef, osWaitRef, osDoneRef, zabiSkipRef, useAtkWaitRef);
+    put(0, passAtRef, trigWaitAtRef, actWaitAtRef, bzAtRef, lateRef, batNRef);
+    put(-1, oppFreeRef, oppFreeCrRef);
+    clearInterval(trigWaitRef.current);
+    trigWaitRef.current = null;
+    atkAckRef.current = { n: atkAckRef.current.n, pend: {} };
+    bwinDiffRef.current = { id: null, d: null };
+    oppShAddRef.current = { k: "", add: false };
+    gsDoneRef.current = { k: "", ids: [] };
+    uaSeenRef.current = { k: null, ids: [] };
+    declGrpRef.current = { k: "", dg: 0 };
+    frRef.current = { turn: -1, game: null };
+    bcRef.current = { t: -1, charged: false, atk: new Set() };
+    batHoldRef.current = { k: null, keys: null };
+    lastActRef.current = { t: 0, v: null };
+    sbGrpRef.current = new Map();
+    cpuRef.current = { turn: -1, charged: false, tried: new Set(), atkN: 0, last: "", same: 0, wait: 0 };
+    demoRef.current = { idx: -1, first: null, turn: -1, used: [], asked: 0, atk: 0, ready: 0, pend: [], charged: false };
+    if (cpuMode) ["dmlog_cpu_plan", "dmlog_cpu_cand"].forEach((k) => { try { localStorage.removeItem(k); } catch { /* なくてもよい */ } });
+    // ループ：この対戦で証明したもの・数えている途中のもの（保存したループは残す）
+    loopRef.current = { h: [], acts: [], skip: null, snaps: [], labs: [], q: 0, skipN: new Set(), mark: null };
+    macRef.current = { ops: [], n: 0, depth: 0, run: null };
+    useRecRef.current = { list: [], at: "" };
+    bulkRef.current = null;
+    [setF, setTrigAsk, setPay, setEvo, setMulti, setAltPick, setAltUse, setUseChoice, setGyakuPay, setDemoQ, setDemoSum, setHyPick, setStackFor, setOshv, setSeeView, setWaitSel, setFaceAsk, setVsPeek, setVsS7, setVsGtop, setVsPick, setNioW, setNioQ, setOppUnder, setOppMark, setOppPick, setOppPlay, setOppMove, setZv, setBrkShow, setBlkMul, setBrkPre, setAtkHold, setCutin, setReplN, setTurnBanner, setTmpAsk, setLoopHit, setLoopDone, setLoopAsk, setPartPlan, setMacUI, setStockPlan, setBulkAsk, setNumPlan, setDropAsk, setBulkUI].forEach((f) => f(null));
+    [setLoopMarked, setLoopPanel, setBrkWaitLong, setTmpMv].forEach((f) => f(false));
+    [setPicked, setLookOrd, setProved].forEach((f) => f([]));
+    setDcAsk("");
+    setSqLong("");
+    setRsOpen(false);
+  };
   const reset = (first = st.first) => {
+    matchClear();
     autoRef.current = true;
     passAfterRef.current = false;
     startPhRef.current = false; // 担当 turnwait
@@ -11167,7 +11212,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 cpurl：対戦後の振り返り（オンのとき出す。オフでも記録は残り、あとで見られる）
       try {
         const G = reviewFinish(win);
-        if (G && reviewOn()) setTimeout(() => setReviewId(G.id), 1500);
+        if (G && reviewOn()) setTimeout(() => vsResultRef.current && setReviewId(G.id), 1500);
         // 担当 cpurl：対戦の記録に負け方のくせが出たら「改善の提案」に出す（持ち主だけ。入れるかはあなたが決める）
         if (trainOn()) {
           const taughtJudge = (loadPolicies(ALL_ME) || []).some((x) => x && x.act && x.act.k === "atk" && x.act.v === "judge");
@@ -11201,7 +11246,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsWait(null);
     // この部屋の戦績に入れる（相手のデッキは相手が使っているデッキの名前。待合画面で直せる）
     const rj = cpuRoom() && cpuJob ? cpuJobNow() : {};
-    if (rj.rand) (setCpuLast({ name: jobName(rj), cards: rj.cards, tier: rj.tier }), setCpuKnown(true)); // ランダムな環境デッキ：終わったら名前を見せる
+    if (rj.rand) (setCpuLast({ name: jobName(rj), cards: rj.cards, tier: rj.tier }), setCpuKnown(true), setCpuSame(true)); // ランダムな環境デッキ：終わったら名前を見せる
     setRoomRec((l) => [...l, { k: Date.now(), win, reason, turn: r.turn, first: !!(vs && vs.first === vs.seat), myDeck: deckName, deckId, oppDeck: (rj.rand && rj.deckName) || oppDeckRef.current || "", ...(rj.rand ? { cn: jobName(rj) } : {}), saved: false }]);
     setSplash({ win, key: Date.now() });
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(win ? [80, 60, 80] : 200);
@@ -11233,26 +11278,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 cpureset：始め直す前の対戦の処理中・待機中の効果、CPUの考え中のこと（計画・候補・お手本の途中）を片づける
   const redoClear = () => {
     redoNRef.current += 1;
-    pendRef.current = [];
-    setF(null);
-    setTrigAsk(null);
-    setPay(null);
-    setEvo(null);
-    setAltPick(null);
-    setUseChoice(null);
-    setGyakuPay(null);
-    setDemoQ(null);
-    setDemoSum(null);
-    clearInterval(trigWaitRef.current);
-    trigWaitRef.current = null;
-    sqPendRef.current = {};
-    osWaitRef.current = false;
-    vsWaitRef.current = null;
-    vsWinPendRef.current = null;
-    winBlockRef.current = new Set();
-    cpuRef.current = { turn: -1, charged: false, tried: new Set(), atkN: 0, last: "", same: 0, wait: 0 };
-    demoRef.current = { idx: -1, first: null, turn: -1, used: [], asked: 0, atk: 0, ready: 0, pend: [], charged: false };
-    if (cpuMode) ["dmlog_cpu_plan", "dmlog_cpu_cand"].forEach((k) => { try { localStorage.removeItem(k); } catch { /* なくてもよい */ } });
+    matchClear();
     readyRef.current = true; // vsBegin は「対戦開始」を押したときだけ始めるので、始め直しは押したことにする
   };
   const vsEnter = async (passArg) => {
@@ -11342,9 +11368,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return { profs, cur, saved, pickSaved, useCustom, canRand, useRand, deckCardsSel, dName: useRand ? RAND_NAME : dName };
   };
   // ランダムな環境デッキ：「対戦開始」を押した時に選んで、CPUの画面（CpuHost.jsx）のデッキを入れかえる
-  const cpuDraw = () => {
+  const cpuDraw = (same = cpuSame) => {
     const zone = (n) => { const c = cardDb && findCard(cardDb, n); return c ? cardZone(c) || "other" : ""; };
-    const again = cpuSame && cpuLast;
+    const again = same && cpuLast;
+    if (again && cpuJobNow().tier === again.tier) return setCpuKnown(true), true; // もう同じデッキが入っている
     const d = again || pickRand(randPool(loadTier().decks, zone), { even: cpuEven });
     if (!d) return flash("使える環境デッキのリストがありません。CPUのデッキを選び直してください", 4000), false;
     const f = document.querySelectorAll('iframe[title="CPU"]')[0], swap = f && f.contentWindow && f.contentWindow.__dmlogCpuSwap;
@@ -11354,6 +11381,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setCpuKnown(!!again);
     swap(job);
     return true;
+  };
+  // 12-26：「もう一戦」：同じ部屋で、同じデッキのまま次の対戦の準備をする。2人とも押したら始まる（CPUはすぐ押す）。先攻・後攻の決め方は今までと同じ
+  const rematch = () => {
+    if (vsReady || !vsResultRef.current || main < 10) return;
+    const rand = cpuJob && !cpuMode && cpuJobNow().rand;
+    if (rand && !cpuDraw(true)) return;
+    if (rand) setCpuSame(true);
+    setReviewId("");
+    setSplash(null);
+    setVsPhase("lobby");
+    setVsTurn(null);
+    setVsReady(true);
   };
   // CPUの部屋を作って入る（このあと待合画面で自分のデッキを選んで「対戦開始」）
   const cpuGo = () => {
@@ -19793,7 +19832,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
     // 対戦の待合：対戦開始を押す
     if (vs && vsPhase === "lobby") {
-      if (!vsReady) press(/^(対戦開始|次の対戦をはじめる)$/);
+      if (!vsReady) press(/^(対戦開始|次の対戦をはじめる|もう一戦)$/);
       return;
     }
     // 支払い：足りる文明・枚数のマナを選んで払う
@@ -22778,6 +22817,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       </div>
     );
   };
+  // 12-26：相手のターンのまとめ（自分の番の始め。src/oppTurnSum.js）。相手から届いた記録と、番を渡してからの自分の盤面の前後だけで作る
+  const [osumAll, setOsumAll] = useState(false, NK);
+  const osumOn = !!vs && !cpuMode && vsPhase === "game" && vsTurn === "me" && !vsResult && opt.oppSum !== false;
+  const osum = useMemo(() => {
+    if (!osumOn) return { lines: [], all: [] };
+    try { return oppTurnSum({ log: oppLog, entries: hist.entries, idx: hist.idx, spellOf: (n) => { const c = cardDb && findCard(cardDb, n); return !!c && isSpell(c); } }); } catch (e) { console.error("oppsum", e); return { lines: [], all: [] }; }
+  }, [osumOn, oppLog, st.turn, gameNo]); // eslint-disable-line react-hooks/exhaustive-deps -- 自分の操作のたびには作り直さない
   // 真ん中の区切り：いまどちらのターンか
   const centerLine = () => {
     const opp = vs && vsTurn === "opp";
@@ -22785,6 +22831,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const col = opp ? `rgb(${OPP_TINT})` : P.accent, LINE = matOn ? null : <span style={{ flex: 1, height: 1, background: col, opacity: 0.35 }} />; // 12-26：マットの時は線を出さず、番の字は右の端に小さい札で
     return (
       <div data-midline="1" style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", margin: yoko ? "-2px 4px" : "0 4px", pointerEvents: "none" }}>
+        {osum.lines.length > 0 && <OppTurnSum sum={osum} k={`${gameNo}:${st.turn}:${vsTurn}`} P={P} yoko={yoko} busy={!!(fx || trigAsk || pay || evo || drag)} onOpen={() => setOsumAll(true)} />}
         {LINE}
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: ".06em", color: col, whiteSpace: "nowrap", ...(matOn ? { ...lb, boxShadow: `0 0 0 2px ${lbC}`, color: P.text } : {}) }}>
           <span style={{ width: 7, height: 7, borderRadius: 4, background: col, transform: opp ? "translateY(-3px)" : "translateY(3px)", transition: "transform .3s" }} />
@@ -27897,6 +27944,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
 
+      {osumAll && osum.lines.length > 0 && (
+        <Sheet P={P} onClose={() => setOsumAll(false)} z={46}>
+          <OppTurnAll sum={osum} P={P} />
+          <button onClick={() => setOsumAll(false)} style={{ ...sbtn(true), width: "100%", marginTop: 12, minHeight: 42, justifyContent: "center", textAlign: "center" }}>閉じる</button>
+        </Sheet>
+      )}
+
       {/* 対戦：勝ち負けを大きく出す（このあと待合画面へ） */}
       {vs && splash && (
         <div key={splash.key} style={{ position: "fixed", inset: 0, zIndex: 58, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(20,16,12,.8)", pointerEvents: "none" }}>
@@ -27905,6 +27959,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <div style={{ fontSize: 56, fontWeight: 900, letterSpacing: ".2em", color: splash.win ? "#f0c35a" : "#c9ccd1" }}>{splash.win ? "勝ち" : "負け"}</div>
             {cpuKnown && cpuLast && cpuRoom() && cpuJobNow().rand && <div data-cpudeck="end" style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>CPUのデッキ：{cpuLast.name}</div>}
             <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>待合画面に戻ります</div>
+            {!cpuMode && (
+              <button data-rematch="1" onClick={rematch} style={{ pointerEvents: "auto", marginTop: 16, padding: "13px 34px", border: "none", borderRadius: 14, background: "#f0c35a", color: "#2a1c08", fontSize: 18, fontWeight: 900, letterSpacing: ".1em", fontFamily: "inherit", cursor: "pointer", boxShadow: "0 4px 14px rgba(0,0,0,.4)" }}>もう一戦</button>
+            )}
           </div>
         </div>
       )}
@@ -28108,26 +28165,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <button
               onClick={() => {
                 if (vsReady && startingRef.current) return; // もう始まる合図を送った後の取り消しは、片方だけ始まって止まるので受けない
-                if (!vsReady && cpuJob && !cpuMode && cpuJobNow().rand && !cpuDraw()) return;
+                if (!vsReady && cpuJob && !cpuMode && cpuJobNow().rand && !cpuDraw(!!cpuLast)) return;
+                if (!vsReady && cpuLast) setCpuSame(true);
                 setVsReady(!vsReady);
               }}
               disabled={!oppHere || (main < 10 && !vsReady)}
               style={{ width: "100%", marginTop: 14, padding: "16px 0", border: "none", borderRadius: 14, background: vsReady ? P.card : P.accent, color: vsReady ? P.text : "#fff", outline: vsReady ? `2px solid ${P.accent}` : "none", fontSize: 18, fontWeight: 900, letterSpacing: ".12em", fontFamily: "inherit", cursor: oppHere ? "pointer" : "default", opacity: oppHere ? 1 : 0.45, boxShadow: vsReady ? "none" : "0 4px 14px rgba(0,0,0,.18)" }}
             >
-              {vsReady ? (oppReady ? "まもなく開始…" : "相手の準備を待っています") : roomRec.length ? "次の対戦をはじめる" : "対戦開始"}
+              {vsReady ? (oppReady ? "まもなく開始…" : "相手を待っています") : !roomRec.length ? "対戦開始" : roomRec[roomRec.length - 1].deckId === deckId ? "もう一戦" : "次の対戦をはじめる"}
               {vsReady && !oppReady && <span style={{ display: "block", fontSize: 11, fontWeight: 400, letterSpacing: 0, marginTop: 3, color: P.sub }}>もう一度押すと取り消し</span>}
             </button>
 
-            {/* ランダムな環境デッキ：次の対戦のCPUのデッキ（いつもはまたランダム） */}
-            {cpuJob && !cpuMode && cpuLast && cpuJobNow().rand && (
-              <div role="radiogroup" aria-label="次のCPUのデッキ" style={{ display: "flex", gap: 6, justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
-                <span style={{ fontSize: 12, color: P.text, fontWeight: 700 }}>次のCPUのデッキ</span>
-                {[[false, "またランダム"], [true, "さっきと同じ"]].map(([v, t]) => (
-                  <button key={t} role="radio" aria-checked={cpuSame === v} disabled={vsReady} onClick={() => setCpuSame(v)} style={sbtn(cpuSame === v, { padding: "6px 12px", opacity: vsReady ? 0.5 : 1 })}>
-                    {t}
-                  </button>
-                ))}
-              </div>
+            {/* 12-26：人どうしの対戦：相手だけが先に押している */}
+            {!cpuJob && !cpuMode && roomRec.length > 0 && oppReady && !vsReady && <div data-oppready="1" style={{ fontSize: 13, fontWeight: 700, color: P.accent, textAlign: "center", marginTop: 8 }}>相手が次の対戦を待っています</div>}
+            {/* ランダムな環境デッキ：「もう一戦」はさっきと同じデッキ。別のデッキにもできる */}
+            {cpuJob && !cpuMode && cpuLast && !vsReady && cpuJobNow().rand && (
+              <button data-otherdeck="1" disabled={!oppHere || main < 10} onClick={() => cpuDraw(false) && (setCpuSame(false), setVsReady(true))} style={sbtn(false, { width: "100%", marginTop: 10, padding: "11px 0", fontSize: 13.5 })}>
+                CPUだけ別のランダムなデッキにする
+              </button>
             )}
 
             {!cpuMode && <ReplayBtn n={roomRec.length} style={{ marginTop: 10 }} />}
@@ -29385,6 +29440,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <MenuList P={P}>
                     <SetRow {...row("simple", "シンプル表示", "バトルゾーンと手札を大きくし、マナ・墓地・山札は数だけにします（タップで中身を見られます）。", true)} {...sw("simple")} />
                     <SetRow {...row("lap", "手札を重ねて1列にする", "")} {...sw("overlap")} />
+                    <SetRow {...row("osum", "相手のターンのまとめ", "対戦で、自分の番の始めに、相手がそのターンにした事を数行で出します（押すと全部見えます）。")} on={opt.oppSum !== false} onToggle={() => saveOpt({ ...opt, oppSum: opt.oppSum === false })} />
                     <SetRow {...row("fxd", "待機中の効果をくわしく", "オフにすると、待機中の効果をカード名だけの1行で並べます。")} {...sw("fxDetail")} />
                   </MenuList>
                 </MenuSec>
