@@ -6760,6 +6760,9 @@ export default function BattleRecord() {
       });
   }, [stats.byTournament]);
 
+  const [trendAll, setTrendAll] = useState(false); // 案16：多い時は直近の20大会だけ
+  const trendRows = trendAll ? tournamentTrend : tournamentTrend.slice(-20);
+
   // most-frequently-used tournament names, narrowed by what's currently typed
   const allTournamentNames = useMemo(() => frequencySortedNames(matches, "tournament"), [matches]);
   const recentTournaments = useMemo(
@@ -9403,9 +9406,16 @@ export default function BattleRecord() {
       {/* Tournament win-rate trend chart */}
       {tournamentTrend.length > 0 && filter === "all" && (
         <FoldSection styles={styles} icon={Trophy} title="大会別 勝率の推移" hint={(() => { const t = tournamentTrend[tournamentTrend.length - 1]; return `最近：${t.fullName} ${t.rate}%`; })()} hintColor={thA()} open={!!folds.trend} onToggle={() => toggleFold("trend")}>
+          {tournamentTrend.length > 20 && (
+            <div style={{ display: "flex", gap: 6, margin: "2px 0 8px" }}>
+              {[[false, "直近20大会"], [true, `全部（${tournamentTrend.length}）`]].map(([v, l]) => (
+                <button key={l} aria-pressed={trendAll === v} onClick={() => setTrendAll(v)} style={{ ...styles.chip, ...(trendAll === v ? styles.chipActive : {}), minHeight: 32 }}>{l}</button>
+              ))}
+            </div>
+          )}
           <LazyCharts h={150}>{(R) => (
           <R.ResponsiveContainer width="100%" height={150}>
-            <R.BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
+            <R.BarChart data={trendRows} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
               <R.CartesianGrid stroke={th("#e6ddc6")} vertical={false} />
               <R.XAxis
                 dataKey="name"
@@ -9435,7 +9445,7 @@ export default function BattleRecord() {
                 }
               />
               <R.Bar dataKey="rate" radius={[3, 3, 0, 0]} maxBarSize={34}>
-                {tournamentTrend.map((entry, i) => (
+                {trendRows.map((entry, i) => (
                   <R.Cell key={i} fill={entry.rate >= 50 ? th("#b5432e") : th("#c9bda0")} />
                 ))}
               </R.Bar>
