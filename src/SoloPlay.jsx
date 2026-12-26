@@ -18424,6 +18424,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         continue;
       }
       // 全カード点検 fa：手札以外の「N体（枚）〜してもよい。そうしたら」：候補がN体なければできない
+      // Q&A 49551：《トンカチ・シュモック》の「Jトルネードを4回」：離れないジョーカーズ（パワー0の《Σ龍》など）は、4回とも戻そうとしてよい
+      if (x.k === "pick" && !x.jtd && x.from === "battle" && x.to === "hand" && x.n === 4 && x.exact && steps[i + 1] && steps[i + 1].k === "xturn") {
+        const s0 = live.current;
+        const st4 = s0.z.battle.filter((b) => b !== x.src && s0.cards[b].up !== false && isCreature(s0.cards[b].c) && matchFilter(x.f, s0.cards[b].c, "battle") && cantLeave(s0, b));
+        const nx = steps[i + 1];
+        if (st4.length && nx && nx.k === "xturn") {
+          const nJ = s0.z.battle.filter((b) => b !== x.src && isCreature(s0.cards[b].c) && matchFilter(x.f, s0.cards[b].c, "battle")).length;
+          steps.splice(i, 2, { k: "modes", n: 1, text: "Jトルネードを4回", src: x.src, ...(x.ig != null ? { ig: x.ig } : {}), options: [{ text: `Jトルネードを4回、《${s0.cards[st4[0]].n}》を戻そうとする（離れない）`, steps: [{ ...nx, ifPrev: undefined, ig: undefined }] }, ...(nJ >= 4 ? [{ text: "4体を手札に戻す", steps: [{ ...x, jtd: 1, ig: undefined }, { ...nx, ig: undefined }] }] : []), { text: "Jトルネードをしない", steps: [] }] });
+          continue;
+        }
+      }
       if (x.k === "pick" && x.exact && x.from !== "hand") {
         const L = live.current;
         const pool = (x.from === "under" ? (L.cards[x.src] && L.cards[x.src].under) || [] : L.z[x.from] || []).filter((id) => L.cards[id] && L.cards[id].c && (x.from === "shield" || matchFilter(x.f || {}, L.cards[id].c, x.from)) && !((x.other || (x.f && x.f.other)) && id === x.src) && !(x.tapf === "untapped" && L.cards[id].tap) && !(x.tapf === "tapped" && !L.cards[id].tap) && !(x.to === "tap" && L.cards[id].tap));
@@ -18542,13 +18553,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const s0 = live.current;
         const os = oppSnapRef.current;
         const oppN = vs ? (os && Array.isArray(os.shield) ? os.shield.length : 0) : s0.opp;
-        if (oppN > x.n) {
+        const oFort = vs && os && (os.battle || []).some((b) => b && b.n && !b.sl && /城/.test(String((oppCard(b.n) || {}).t || "")) && !/G城/.test(String((oppCard(b.n) || {}).t || ""))); // Q&A 41462：要塞化している城もシールドゾーンのカード1枚
+        if (oFort) vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [...(oppN > x.n ? [{ k: "pick", from: "shield", n: x.n, upTo: false, may: false, to: "keep", rest: "grave", f: {}, cond: `残すシールド${x.n}つ（残りは墓地へ）` }] : []), { k: "shfort", n: x.n, text: "要塞化している城も1枚に数える" }], text: `シールドゾーンのカードを${x.n}枚ずつ残し、残りを墓地に置く` }, f.name || "");
+        else if (oppN > x.n) {
           if (vs) vsOact({ k: "oact", who: "opp", zone: "shield", n: oppN - x.n, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: `墓地に置くシールド（${x.n}つ残す）`, text: `シールドを${x.n}つ残し、残り${oppN - x.n}つを墓地に置く` }, f.name || "");
           else change(`効果：相手のシールドを${x.n}つ残し、残り${oppN - x.n}つを墓地へ`, (s) => (s.opp = x.n));
         }
         const mine = s0.z.shield.length > x.n ? [{ k: "pick", from: "shield", n: x.n, upTo: false, may: false, to: "keep", rest: "grave", f: {}, cond: `残すシールド${x.n}つ（中身は見ない・残りは墓地へ）`, src: x.src }] : [];
+        if (s0.z.battle.some((b) => s0.cards[b].fort != null && s0.z.shield.includes(s0.cards[b].fort))) mine.push({ k: "shfort", n: x.n, text: "要塞化している城も1枚に数える", src: x.src });
         steps.splice(i, 1, { ...x, done: true }, ...mine);
         i++;
+        continue;
+      }
+      // Q&A 41462：シールドゾーンのカードを N 枚残す時、要塞化している城も1枚に数える：多い分だけ、城か、ほかのシールドを墓地へ
+      if (x.k === "shfort") {
+        const s0 = live.current;
+        const F0 = s0.z.battle.filter((b) => s0.cards[b].fort != null && s0.z.shield.includes(s0.cards[b].fort));
+        if (!F0.length || s0.z.shield.length + F0.length <= x.n) { i++; continue; }
+        const b = F0[0], key = `sf${Date.now()}${Math.random()}`, oth = s0.z.shield.filter((h) => !F0.some((g) => s0.cards[g].fort === h));
+        loseFnRef.current[key] = () => change(`《${s0.cards[b].n}》を墓地に置く`, (s) => { if (s.z.battle.includes(b)) place(s, b, "grave"); });
+        steps.splice(i, 1, { k: "modes", n: 1, text: "シールドゾーンのカードが多い（城も1枚に数える）", options: [{ text: `城《${s0.cards[b].n}》を墓地に置く（シールドは残す）`, steps: [{ k: "losefx", key, b5label: `《${s0.cards[b].n}》を墓地に置く` }] }, ...(oth.length ? [{ text: `城《${s0.cards[b].n}》を残し、ほかのシールドを1つ墓地に置く`, steps: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, only: oth, cond: "墓地に置くシールド" }] }] : [])], src: x.src }, { ...x });
         continue;
       }
       // 「〜があれば、」：盤面で確かめて、満たさなければこの文の残りを飛ばす
