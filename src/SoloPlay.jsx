@@ -9,6 +9,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, flipDir, canRot } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import { oppTurnSum, cpuSecret } from "./oppTurnSum.js"; // 12-26：相手のターンのまとめ
+import { CpuSkip } from "./ideas/CpuSkip.jsx"; // 案38
 import OppTurnSum, { OppTurnAll } from "./OppTurnSum.jsx";
 import { watchView } from "./watchView.js"; // 12-26：観戦
 import WatchBox, { WatchChip, watchStep, watchOn } from "./WatchBar.jsx";
@@ -11979,6 +11980,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsReady(true);
   };
   // CPUの部屋を作って入る（このあと待合画面で自分のデッキを選んで「対戦開始」）
+  const cpuSkipTok = useRef({}); // 案38：1回開くごとに1度だけ飛ばす
   const cpuGo = () => {
     const { deckCardsSel, dName, pickSaved, useRand } = cpuSel();
     setCpuKnown(false), setCpuSame(false), setCpuLast(null);
@@ -29672,6 +29674,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         <button onClick={start} disabled={!!vsBusy} style={sbtn(true, { width: "100%", padding: "13px 0", fontSize: 16, borderRadius: 12, justifyContent: "center", textAlign: "center" })}>
                           このCPUと対戦する
                         </button>
+                        <CpuSkip go={start} busy={!!vsBusy} token={cpuSkipTok.current} P={P} />
                       </div>
                     </div>
                   );

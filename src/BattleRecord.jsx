@@ -20,6 +20,7 @@ import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
 import { WhyChips, WhySection } from "./ideas/LoseWhy.jsx"; // 案8
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
+import { CpuSkipOff } from "./ideas/CpuSkip.jsx"; // 案38
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
 import { keepDraft, DraftBar } from "./ideas/formDraft.jsx"; // 案9
 const SceneHost = React.lazy(() => importRetry(() => import("./SceneHost.jsx"))); // 好きな盤面で練習・リプレイの途中から
@@ -7069,6 +7070,7 @@ export default function BattleRecord() {
           return (
             <>
             <section style={{ margin: "0 16px 16px" }}>
+              {labOk && <CpuSkipOff styles={styles} />}
               {groups.map(([title, tiles, rows]) => (
                 <div key={title}>
                   <div style={{ ...styles.settingsGroupLabel, margin: "18px 4px 6px" }}>{title}</div>
