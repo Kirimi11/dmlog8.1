@@ -80,7 +80,7 @@ for (const cpu of [false, true]) await scene(`${cpu ? "CPU対戦" : "人どう�
 });
 await scene("人どうし：S・トリガーとG・ストライク", { A: { battle: [F, F, F] }, B: { shield: [HAND, "フェアリー・Re:ライフ", F] }, go: go3, end: ({ L, w, menu }) => { const d = declOf(one(L)[0]) || []; ok(new Set(d.map((x) => x.l)).size === 2, "両方を1回で宣言する", L); ok(w.a === 1 && menu && menu.length >= 2, "相手に1回で見せ、順番を選べる", [w, menu]); } });
 await scene("人どうし：S・トリガーとS・バック", { A: { battle: [F, F, F] }, B: { hand: ["秩序の意志"], shield: [BR, "うごめく者ボーン・グール", F] }, go: go3,
-  tray: async ({ B }) => { const b = B.w.document.querySelectorAll("[data-trig]").find((x) => /^sb:/.test(x.getAttribute("data-trig"))); if (b) b.click(); await T.run(0.2); }, step: async ({ st, P }) => st.k === "sback" && P.click(/^使う$|^呪文側$/),
+  tray: async ({ B }) => { const b = B.w.document.querySelectorAll("[data-trig]").find((x) => /^sb:/.test(x.getAttribute("data-trig"))); if (b) b.click(); await T.run(0.2); }, step: async ({ st, P }) => { if (st.k !== "sback") return false; const o = P.w.document.querySelectorAll("[data-opt]")[0]; if (!o) return false; o.click(); await T.run(0.3); return P.click(/^決定|^使う$|^呪文側$/) || true; },
   end: ({ B, L, w, menu }) => { const d = declOf(one(L)[0]) || []; ok(d.length === 2 && d.some((x) => x.l === "S・バック") && w.a === 1 && menu && menu.length === 2, "両方を1回で宣言し、順番を選べる", [L, menu, w]); ok(B.names("grave").includes("秩序の意志"), "S・バックの呪文も使い終わる", [L, B.names("grave")]); } });
 // ── 公式の順番（12-25 ユーザー「公式通りの正しい処理にして」）：処理の途中で新しく割れたS・トリガーが、必ず先（101.4g・Q&A 49146・49147・40961・40962・42667）
 const GATE = "ペテンズ・ゲート", TUNE = "サイバー・チューン", LINK = "スパイラル・ゲート";

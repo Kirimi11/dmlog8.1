@@ -1,5 +1,6 @@
 // デッキ作成画面の「分析」：一人回し・初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { askBox } from "./askBox.jsx";
 import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, copyArt, CivDots, CIV_COLOR, kwMatches, palette, importRetry } from "./cards.jsx";
 import { deckHints } from "./deckTools.js";
@@ -337,8 +338,8 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   // 一度開くまでは作らない。閉じるときだけ、2ターン目以降まで進めていたら確かめる（盤面は残らないので、まちがえて押した時に消えないように）
   const [soloSeen, setSoloSeen] = useState(initialTab === "solo");
   const soloTurnRef = useRef(0);
-  const leaveSolo = () => !soloSeen || vsOn || soloTurnRef.current < 2 || window.confirm("一人回しの盤面は消えます。よろしいですか？");
-  const leaveAll = () => (!vsOn || (cpuStart && (keepFlush(), keepSaved())) || window.confirm("対戦を終えて閉じますか？")) && leaveSolo() && onClose();
+  const leaveSolo = async () => !soloSeen || vsOn || soloTurnRef.current < 2 || askBox("一人回しを閉じますか？\nいまの盤面は消えます。", { ok: "閉じる" });
+  const leaveAll = async () => (!vsOn || (cpuStart && (keepFlush(), keepSaved())) || (await askBox("対戦を終えて閉じますか？", { ok: "閉じる", danger: true }))) && (await leaveSolo()) && onClose();
   const goTab = (t) => {
     if (t === tab) return;
     if (t === "solo") setSoloSeen(true);
@@ -393,7 +394,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}
       </div>
-      {zoom && <CardZoom card={zoom.c} name={zoom.n} img={zoom.img || (zoom.c ? copyArt(zoom.c, zoom, 0) : undefined)} onClose={() => setZoom(null)} />}
+      {zoom && <CardZoom card={zoom.c} name={zoom.n} img={zoom.img || (zoom.c ? copyArt(zoom.c, zoom, 0) : undefined)} note={zoom.note} onClose={() => setZoom(null)} />}
     </div>
   );
 }

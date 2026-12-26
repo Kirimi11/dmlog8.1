@@ -9,6 +9,8 @@ const eff = (P, steps, i = 0) => P.S().queue([P.S().mkEff(P.z().battle[i], "点�
 const own = (P, m = "creature") => { const w = P.z().battle[0] ?? P.z().hand[0]; P.S().queue([P.S().mkEff(w, P.st().cards[w].n, effectsOf(P.st().cards[w].c, m).steps.map((y) => (y.c && y.c.sst ? { ...y, c: { ...y.c, sstOk: true } } : y)), m)]); };
 const use = (P, m = "creature") => P.S().useCard(P.z().hand[0], m === "spell" ? "grave" : "battle", m, { label: "点検", cost: 0 });
 // 決まった答え：mine（点検の手順で選ぶカードの番号）・pickMode（選択肢）。断れるかどうかは can に残す
+// 選ぶ画面（OptTray）の1つを選んで決める
+const tray = async (P, T, re, go) => { const e = P.w.document.querySelectorAll("[data-opt]").find((y) => re.test(y.textContent.replace(/\s+/g, ""))); if (!e) return false; e.click(); await T.run(0.4); return P.click(go || /^(決定|唱える|これで使う|この)/); };
 const step = (o = {}) => async ({ P, st, f, T, A }) => {
   const W = P.w.document;
   if (o.mine && P === A && f.name === "点検" && st.k === "pick") { A.S().fxDo(o.mine.map((j) => A.z()[st.from][j])); return true; }
@@ -20,7 +22,7 @@ const step = (o = {}) => async ({ P, st, f, T, A }) => {
   }
   if (st.k === "pick" && !(f.sel || []).length) { const c = W.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand")); if (o.can) o.can.push([st.cond, c.length, !!P.btn(/^選ばない/)]); if (c.length) { P.S().fxDo(c.slice(0, st.n || 1)); return true; } }
   if (st.k === "aura") return (o.gr2 && P.click(/GR召喚を2回/)) || P.click(/に付ける/);
-  if (st.k === "ocast") { if (o.can) o.can.push(["ocast", 1, !!P.btn(/^唱えない/)]); return P.click(/^唱える/); }
+  if (st.k === "ocast") { if (o.can) o.can.push(["ocast", 1, !!P.btn(/^唱えない/)]); return P.click(/^唱える/) || tray(P, T, /./); }
   if (st.k === "modes" && !(f.sel || []).length) { if (o.can) o.can.push(["modes", st.options.map((q) => q.text).join("/"), false]); P.S().setF({ ...f, sel: [0] }); return true; }
   if (st.k === "rest") return P.click(/^今の並び/);
   return P.click(/^(決定(?!（0)|これで|する$|はい|次へ|.*枚引く)/);
@@ -52,11 +54,11 @@ await scene("CPUの攻撃：禁断X ナーグル", { cpu: true, sec: 60, step: s
 await scene("効果でタップした時（46495）", { step: step({ mine: [0, 1] }), A: { battle: ["バブル・ボール", F] }, B: B0, go: ({ A }) => eff(A, [pk("battle", "tap", 2)]), end: ({ A }) => ok(A.z().hand.length === 1, "1枚引く") });
 await scene("相手にタップされた時（コビトロ）", { step: step(), A: { battle: ["接続 CS-20"], hand: ["*／弐幻コビトロ／*"], gr: ["K2マッチョ"] }, B: B0, go: async ({ A, B, T }) => { use(A); await T.run(1); A.click(/に付ける/); await T.run(3); eff(B, [{ k: "oact", who: "me", zone: "battle", n: 1, may: false, to: "tap", f: {}, cond: "", text: "タップ" }]); }, end: ({ A }) => ok(A.z().hand.length === 1, "1枚引く") });
 await scene("攻撃してタップした時は1回だけ", { step: step(), A: { battle: ["ルナ・ブルーバード"] }, B: { battle: [] }, go: ({ A }) => A.S().attack(A.z().battle[0], "player"), end: ({ A }) => ok(A.z().hand.length === 1, "1枚引く", A.names("hand")) });
-await scene("同時に破壊（43290）", { step: step({ mine: [1, 2] }), A: { battle: [F, "烈火大聖 ソンクン", D] }, B: B0, go: ({ A }) => eff(A, [pk("battle", "grave", 2)]), end: ({ L }) => ok(cnt(L, /ブロッカー.*破壊/) === 1, "自身の分の1回だけ", L) });
-await scene("別々に破壊", { step: step({ mine: [0, 2] }), A: { battle: [F, "烈火大聖 ソンクン", D] }, B: B0, go: ({ A }) => eff(A, [pk("battle", "grave", 2)]), end: ({ L }) => ok(cnt(L, /ブロッカー.*破壊/) === 2, "2回", L) });
+await scene("同時に破壊（43290）", { step: step({ mine: [1, 2] }), A: { battle: [F, "烈火大聖 ソンクン", D] }, B: B0, go: ({ A }) => eff(A, [pk("battle", "grave", 2)]), end: ({ L }) => ok(cnt(L, /^効果：.*ブロッカー.*破壊/) === 1, "自身の分の1回だけ", L) });
+await scene("別々に破壊", { step: step({ mine: [0, 2] }), A: { battle: [F, "烈火大聖 ソンクン", D] }, B: B0, go: ({ A }) => eff(A, [pk("battle", "grave", 2)]), end: ({ L }) => ok(cnt(L, /^効果：.*ブロッカー.*破壊/) === 2, "2回", L) });
 await scene("インフェル星樹（41321）", { step: step({ mine: [1, 2] }), A: { battle: [F, "インフェル星樹", H] }, B: B0, go: ({ A }) => eff(A, [pk("battle", "mana", 2)]), end: ({ A }) => ok(A.z().hand.length === 1, "自身の分の1枚だけ引く", A.names("hand")) });
 await scene("封印が離れた時", { step: step(), A: { battle: ["禁断の邪眼 ドキンダムR", "革命α ドルーター", F, "革命α ドルーター"], hand: ["凶闘の魔人ギリエル"] }, B: B0, go: async ({ A, T }) => { A.S().change("点検：封印", (s) => { const x = s.z.battle[3], t = s.z.deck.splice(0, 2); s.cards[x] = { ...s.cards[x], seal: t }; }); await T.run(1); use(A); }, end: ({ A }) => ok(A.z().hand.length === 2, "1枚引いて、封印だったカードを戻す", A.names("hand")) });
 await scene("ドキンダムRが離れても引かない", { step: step({ mine: [0] }), A: { battle: ["禁断の邪眼 ドキンダムR", F] }, B: B0, go: ({ A }) => eff(A, [pk("battle", "mana")]), end: ({ A }) => ok(A.z().hand.length === 0, "引かない") });
-await scene("レッド・プロミネンス", { step: step(), A: { battle: [F], hand: ["燃え尽きぬ館 レッド・プロミネンス"], mana: ["凶戦士ブレイズ・クロー", D, D] }, B: { battle: [F] }, go: async ({ A, T }) => { use(A); await T.run(3); A.S().useAny(A.z().mana[0]); await T.run(1); A.click(/マナゾーンから召喚/); }, end: ({ A, B, L }) => ok(cnt(L, /マナゾーンから・コスト1で使う/) === 1 && A.z().mana.length === 3 && cnt(L, /^バトル：/) === 1 && !A.S().altOptions(A.z().mana[0]).length, "マナから召喚・1枚マナへ・バトル・1ターンに1度", [L, A.names("mana")]) });
-await scene("ムゲンクライムでタップした時", { step: step(), A: { battle: ["戯具 ザンボロン", "戯具 ドゥパーボ", "戯具 ドゥメンゴ"], hand: ["不可思議 ビダダ魔ン"], mana: 9 }, B: { battle: [H] }, go: async ({ A, T }) => { A.S().useAny(A.z().hand[0]); await T.run(1); A.click(/ムゲンクライム/); await T.run(1); for (let i = 0; i < 3; i++) { A.w.document.querySelectorAll("div").filter((d) => d.props.onClick && /setAltUse/.test(String(d.props.onClick)))[i].click(); await T.run(0.3); } A.click(/（マナはタップしない）$/); }, end: ({ A, B }) => ok(A.z().hand.length === 2 && !B.z().battle.length, "引く・戻す・−2000", A.names("hand")) });
+await scene("レッド・プロミネンス", { step: step(), A: { battle: [F], hand: ["燃え尽きぬ館 レッド・プロミネンス"], mana: ["凶戦士ブレイズ・クロー", D, D] }, B: { battle: [F] }, go: async ({ A, T }) => { use(A); await T.run(3); A.S().useAny(A.z().mana[0]); await T.run(1); await tray(A, T, /マナゾーンから召喚/); }, end: ({ A, B, L }) => ok(cnt(L, /マナゾーンから・コスト1で使う/) === 1 && A.z().mana.length === 3 && cnt(L, /^バトル：/) === 1 && !A.S().altOptions(A.z().mana[0]).length, "マナから召喚・1枚マナへ・バトル・1ターンに1度", [L, A.names("mana")]) });
+await scene("ムゲンクライムでタップした時", { step: step(), A: { battle: ["戯具 ザンボロン", "戯具 ドゥパーボ", "戯具 ドゥメンゴ"], hand: ["不可思議 ビダダ魔ン"], mana: 9 }, B: { battle: [H] }, go: async ({ A, T }) => { A.S().useAny(A.z().hand[0]); await T.run(1); await tray(A, T, /ムゲンクライム/); await T.run(1); for (let i = 0; i < 3; i++) { const ow = A.S().ownSel; ow.toggle([...ow.cands].find((k) => !ow.sel.has(k))); await T.run(0.3); } A.click(/（マナはタップしない）$|^タップして(出す|唱える)$/); }, end: ({ A, B }) => ok(A.z().hand.length === 2 && !B.z().battle.length, "引く・戻す・−2000", A.names("hand")) });
 finish();

@@ -7,10 +7,15 @@ export const RAND_HINT = "何が来るかはお楽しみ";
 export const loadRand = () => { try { return JSON.parse(localStorage.getItem(RAND_KEY) || "null") || {}; } catch { return {}; } };
 export const saveRand = (v) => { try { localStorage.setItem(RAND_KEY, JSON.stringify(v)); } catch { /* 覚えられなくても今回は使える */ } };
 
+// CPUの使用デッキの候補に出してよいリストか（2026-12-26 ユーザー指示「過去に予測しただけのリストは表示しないようにして」）：
+// 自分で作った・保存したデッキと、大会の実際のリストだけ。AI の仮のリスト（CSシミュレーターの prov・src:"ai"）や、予測の印がある物は出さない。
+// 対戦の記録から自動で名前を付けた「記録したデッキ（《X》《Y》型）」（dmlog_cpu_prof の dl）も候補には出さない（データは残し、CPUの読みには使う）
+export const isRealList = (d) => !!d && Array.isArray(d.cards) && d.cards.length > 0 && !d.prov && !d.guess && !d.predicted && d.src !== "ai";
+
 // 候補：全部のカードが読めて、メインデッキがちょうど40枚のリストだけ。zone(名前) は "main" など（カードがなければ ""）
 export function randPool(decks, zone) {
   return (decks || []).filter((d) => {
-    if (!d || !Array.isArray(d.cards) || !d.cards.length) return false;
+    if (!isRealList(d)) return false;
     let main = 0;
     for (const x of d.cards) {
       const z = x && x.n && +x.q > 0 ? zone(x.n) : "";

@@ -24,22 +24,40 @@ const matDb = () =>
     r.onsuccess = () => ok(r.result);
     r.onerror = () => ng(r.error);
   });
-export async function matLoad() {
+// 12-26：画像は何枚でも残せる。"mat" は、1枚だけだった時に保存した画像（そのまま使える）。足した画像は "m日時"。どれを使うかは dmlog_solo_opt の matPic
+export async function matLoad(key = "mat") {
   const db = await matDb();
   return new Promise((ok) => {
-    const q = db.transaction("img").objectStore("img").get("mat");
+    const q = db.transaction("img").objectStore("img").get(key || "mat");
     q.onsuccess = () => ok(q.result || null);
     q.onerror = () => ok(null);
   });
 }
-export async function matSave(data) {
+// 保存してある画像の一覧 [{ key, src }]（新しい物が先、前からの1枚は最後）
+export async function matList() {
+  const db = await matDb();
+  return new Promise((ok) => {
+    const out = [], q = db.transaction("img").objectStore("img").openCursor();
+    q.onsuccess = () => {
+      const c = q.result;
+      if (!c) return ok(out.sort((x, y) => (x.key === "mat") - (y.key === "mat") || (x.key < y.key ? 1 : -1)));
+      if (typeof c.value === "string") out.push({ key: String(c.key), src: c.value });
+      c.continue();
+    };
+    q.onerror = () => ok(out);
+  });
+}
+const FULL = "この端末の保存場所がいっぱいです。使わない画像を消してから、もう一度選んでください";
+export const matErr = (e) => (/quota/i.test(`${(e && e.name) || ""} ${(e && e.message) || ""}`) ? FULL : (e && /[ぁ-ん]/.test(e.message || "") && e.message) || "保存できませんでした。もう一度選んでください");
+// data が空なら消す
+export async function matSave(data, key = "mat") {
   const db = await matDb();
   return new Promise((ok, ng) => {
     const t = db.transaction("img", "readwrite");
-    if (data) t.objectStore("img").put(data, "mat");
-    else t.objectStore("img").delete("mat");
+    if (data) t.objectStore("img").put(data, key);
+    else t.objectStore("img").delete(key);
     t.oncomplete = () => ok();
-    t.onerror = () => ng(t.error);
+    t.onerror = t.onabort = () => ng(new Error(matErr(t.error)));
   });
 }
 // 選んだ画像を長い辺 1600px までに縮めて JPEG にする

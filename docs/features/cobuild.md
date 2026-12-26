@@ -39,3 +39,12 @@ CPUと構築するで保存したデッキは deck_lists のデッキに intent 
 ## 入力の候補・作成履歴（2026-12-21）
 - 入力欄の最後の言葉（2文字以上）が名前の一部なら、nameCands で正式名称の候補を最大4件出し、押すと《正式名称》に置きかえる（レギュレーション・捨てる対面を聞いているときは出さない）。
 - 作成履歴：dmlog_build_hist は配列（新しい順・最大10回ぶん、sid ごとに上書き。前の1回ぶんの形も読む）。チャット欄の下に並べ、開く・削除ができる。出さなかった案も構築（DeckListView）を見られる。
+
+## 組み方を教える（2026-12-26 ユーザー指示「構築の基本とか組み方などをチャットで教えられるようにしたい」）
+- 覚える所：localStorage `dmlog_build_teach`（対戦の教え＝プロフィールの notes とは別。引き継ぎ・書き出し・読み込みに入る。まとめは buildTeach.js の mergeBuildTeach で、id ごとに新しいほう・消した印も残す）。知らせは `dmlog-build-teach`。
+- 1つの教え：`{ id, at, src（元の言葉）, say, goal（狙い）, why（理由）, when（使う場面）, except（例外）, cond / not（効く場面・効かない場面：civ・type・deck・card・race・reg・env）, eff（効き目：n 枚数・lean 多め少なめ・pair どちらを優先・avg 平均コスト・colors・civmin・kinds・four）, hard（「絶対」「必ず」）, sure, off, upd }`。
+- 読む：buildTalk.js の talkBuild。Gemini の鍵があれば1回だけ聞く（teachPrompt：返事と教えを同時に作る）。なければ端末の中の readTeach。迷う時は短く1回だけ聞き返す。カードの略称は nickGate（place "build"。デッキ名は先に伏せる）。
+- 使う：buildTeachUse.js の activeFor（このデッキ・環境に効く教え）→ teachPass（入賞リストから1枚ずつ、教えとの差がいちばん縮む入れ替え。中心のカードは守る）。forge に teach を渡すと、案のはじめに「教えどおりの型」（kind "teach"。入賞リストとの違いは教えの分だけ＝勝率の差が教えの効き目）が入り、ほかの案にも効く。届かない教えは「届かず」と正直に出す。
+- 強さ：ほかの案は今までどおり入賞リストをはっきり上回った時だけ出す。「教えどおりの型」はいつも出し、弱くなる時は差を書いて選んでもらう。
+- 画面：BuildScreen（チャット／組んだデッキ／覚えたこと）・DeckCard.jsx（会話の中の1行 DeckRow、押すと DeckDetail、直す EditPanel）・TeachList.jsx（休ませるスイッチ・直す・消す）。会話はアプリを開いている間は残る（KEEP）。
+- テスト：node tools/teach-build-test.mjs（道具は teach-build-lib.mjs）。

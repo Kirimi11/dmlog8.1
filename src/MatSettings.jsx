@@ -1,9 +1,9 @@
 // 12-25：プレイマットの設定（「デッキ」のタブの中）。選んだ1つを、対戦・CPU対戦・一人回しの全部で使う
-// 保存先は前と同じ：端末の dmlog_solo_opt（mat・matVeil・matOpp）と、自分の画像（playmat.js の IndexedDB）
+// 保存先は前と同じ：端末の dmlog_solo_opt（mat・matPic・matVeil・matOpp）と、自分の画像（playmat.js の IndexedDB）
 import React, { useEffect, useState } from "react";
 import { palette } from "./cards.jsx";
 import { SetRow } from "./SoloMenu.jsx";
-import { MATS, matLoad, matSave, matShrink } from "./playmat.js";
+import { MATS, matList, matSave, matShrink, matErr } from "./playmat.js";
 import { offMat, offMatList } from "./officialMats.js";
 
 const KEY = "dmlog_solo_opt";
@@ -20,25 +20,33 @@ function MatPic({ m }) {
 export default function MatSettings({ onClose }) {
   const P = palette();
   const [o, setO] = useState(() => ({ mat: "none", matVeil: 45, matOpp: true, ...read() }));
-  const [img, setImg] = useState(null), [err, setErr] = useState(""), [help, setHelp] = useState(false);
-  const groups = [...new Set(offMatList.map((m) => m.group))], big = offMatList.length > 24, [grp, setGrp] = useState(() => (offMat(o.mat) || offMatList[0] || {}).group); // 多い時は、組を選んで1つずつ出す
-  useEffect(() => { let on = true; matLoad().then((d) => on && setImg(d), () => {}); return () => { on = false; }; }, []);
+  const [pics, setPics] = useState([]), [err, setErr] = useState(""), [help, setHelp] = useState(false), [del, setDel] = useState(null); // pics：自分の画像（新しい順）、del：消すか聞いている画像
+  useEffect(() => { let on = true; matList().then((d) => on && setPics(d), () => {}); return () => { on = false; }; }, []);
   const save = (x) => { setO((v) => ({ ...v, ...x })); try { localStorage.setItem(KEY, JSON.stringify({ ...read(), ...x })); } catch { setErr("保存できませんでした"); } };
   const pickImg = async (e) => {
     const f = e.target.files && e.target.files[0]; e.target.value = "";
     if (!f) return;
     setErr("");
-    try { const d = await matShrink(f); await matSave(d); setImg(d); save({ mat: "img" }); } catch (x) { setErr(x.message || "保存できませんでした"); }
+    try {
+      const src = await matShrink(f), key = "m" + String(Date.now()).padStart(14, "0");
+      await matSave(src, key); setPics((l) => [{ key, src }, ...l]); save({ mat: "img", matPic: key });
+    } catch (x) { setErr(matErr(x)); }
   };
-  const now = MATS.find((m) => m.id === o.mat) || offMat(o.mat) || MATS[0];
-  const bgOf = (m) => (m.id === "img" ? (img ? `url("${img}") center / cover` : P.card) : m.bg || P.card);
+  const delPic = async (key) => {
+    setDel(null); setErr("");
+    try { await matSave(null, key); } catch { return setErr("消せませんでした。もう一度押してください"); }
+    setPics((l) => l.filter((p) => p.key !== key));
+    if (o.mat === "img" && picKey === key) save({ mat: "none", matPic: "" }); // 使っていた画像を消したら、普段の背景に戻す
+  };
+  const picKey = o.matPic || "mat", now = MATS.find((m) => m.id === o.mat) || offMat(o.mat) || MATS[0];
+  const bgOf = (m) => m.bg || P.card;
   const cell = (m, h) => (
     <button key={m.id} data-mat={m.id} aria-pressed={o.mat === m.id} aria-label={`プレイマット：${m.label}`} onClick={() => save({ mat: m.id })} style={{ padding: 3, border: `2.5px solid ${o.mat === m.id ? P.accent : "transparent"}`, borderRadius: 11, background: "none", color: P.text, fontFamily: "inherit", cursor: "pointer" }}>
       <span style={{ position: "relative", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", height: h, borderRadius: 7, border: `1px solid ${P.line}`, boxSizing: "border-box", background: bgOf(m), color: P.sub, fontSize: 15 }}>{m.id === "none" ? "－" : ""}{m.thumb && <MatPic m={m} />}</span>
       <span style={{ display: "block", marginTop: 3, fontSize: 11, lineHeight: 1.35, minHeight: 15 }}>{m.label}</span>
     </button>
   );
-  const grid = (min, list, h) => <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: 6 }}>{list.map((m) => cell(m, h))}</div>;
+  const grid = (min, list, h) => <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: 6, alignItems: "start" }}>{list.map((m) => cell(m, h))}</div>;
   const head = (t, sub) => <div style={{ margin: "18px 2px 7px" }}><b style={{ fontSize: 13.5 }}>{t}</b>{sub && <span style={{ marginLeft: 8, fontSize: 11.5, color: P.sub }}>{sub}</span>}</div>;
   const bt = (main) => ({ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "6px 16px", boxSizing: "border-box", borderRadius: 10, border: `1px solid ${main ? P.accent : P.line}`, background: main ? P.accent : P.card, color: main ? "#fff" : P.text, fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
   return (
@@ -48,18 +56,28 @@ export default function MatSettings({ onClose }) {
           <span style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 17 }}>プレイマット</b><span style={{ display: "block", fontSize: 12, color: P.sub }}>いま：{now.label}</span></span>
           <button onClick={onClose} style={bt(false)}>閉じる</button>
         </div>
-        {offMatList.length > 0 && head("本物のマット", "人との対戦では相手にも見えます")}
-        {big && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>{groups.map((g) => <button key={g} aria-pressed={g === grp} onClick={() => setGrp(g)} style={{ ...bt(g === grp), padding: "6px 12px" }}>{g}（{offMatList.filter((m) => m.group === g).length}）</button>)}</div>}
-        {groups.filter((g) => !big || g === grp).map((g) => <div key={g} data-matgroup={g} style={{ marginBottom: 8 }}>{!big && <div style={{ margin: "2px 2px 4px", fontSize: 12, color: P.sub }}>{g}</div>}{grid(130, offMatList.filter((m) => m.group === g), 76)}</div>)}
-        {head("色と柄", "人との対戦では相手にも見えます")}
-        {grid(84, MATS.filter((m) => m.id !== "img"), 44)}
-        {head("自分の画像", "自分の画面にだけ出ます")}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          {img && <div style={{ width: 136 }}>{cell({ ...MATS.find((m) => m.id === "img"), label: "この画像を使う" }, 76)}</div>}
-          <label style={bt(!img)}>{img ? "画像を変える" : "画像を選ぶ"}<input type="file" accept="image/*" style={{ display: "none" }} onChange={pickImg} /></label>
-          {img && <button style={bt(false)} onClick={() => { matSave(null).catch(() => {}); setImg(null); if (o.mat === "img") save({ mat: "none" }); }}>画像を消す</button>}
+        {head("自分の画像", "この端末だけに保存。相手には見えません")}
+        <div data-mypics="1" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 6, alignItems: "start" }}>
+          <label style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, height: 78, margin: 5.5, boxSizing: "border-box", borderRadius: 7, border: `1.5px dashed ${P.line}`, background: P.card, color: P.accent, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+            <span aria-hidden="true" style={{ fontSize: 22, lineHeight: 1, fontWeight: 400 }}>＋</span>画像を足す<input type="file" accept="image/*" style={{ display: "none" }} onChange={pickImg} />
+          </label>
+          {pics.map((p, i) => { const on = o.mat === "img" && picKey === p.key, nm = `画像 ${pics.length - i}`; return (
+            <div key={p.key} style={{ position: "relative" }}>
+              <button data-mypic={p.key} aria-pressed={on} aria-label={`自分の画像：${nm}`} onClick={() => save({ mat: "img", matPic: p.key })} style={{ display: "block", width: "100%", padding: 3, border: `2.5px solid ${on ? P.accent : "transparent"}`, borderRadius: 11, background: "transparent", color: P.text, cursor: "pointer", fontFamily: "inherit" }}>
+                <span style={{ display: "block", height: 76, borderRadius: 7, border: `1px solid ${P.line}`, boxSizing: "border-box", background: `url("${p.src}") center / cover` }} />
+                <span style={{ display: "block", marginTop: 3, fontSize: 11, lineHeight: 1.35, minHeight: 15 }}>{nm}{on ? "（使用中）" : ""}</span>
+              </button>
+              <button data-delpic={p.key} aria-label={`${nm}を消す`} onClick={() => setDel(p)} style={{ position: "absolute", top: 0, right: 0, width: 44, height: 44, padding: 0, border: 0, background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <span style={{ width: 26, height: 26, borderRadius: 13, background: "rgba(0,0,0,.72)", color: "#fff", fontSize: 16, lineHeight: "26px", textAlign: "center" }}>×</span>
+              </button>
+            </div>
+          ); })}
         </div>
         {err && <div style={{ marginTop: 6, fontSize: 12, color: P.accent }}>{err}</div>}
+        {offMatList.length > 0 && head(`公式のマット（${offMatList.length}枚）`, "人との対戦では相手にも見えます")}
+        <div data-offmats="1">{grid(130, offMatList, 76)}</div>
+        {head("なし・色と柄", "人との対戦では相手にも見えます")}
+        {grid(84, MATS.filter((m) => m.id !== "img"), 44)}
         {head("見え方")}
         <div style={{ border: `1px solid ${P.line}`, borderRadius: 10, overflow: "hidden", background: P.card }}>
           <SetRow P={P} id="matOpp" label="相手のマットを表示" help="人との対戦で、相手が選んだマットを相手の側に出します。" first open={help} onHelp={() => setHelp(!help)} on={o.matOpp !== false} onToggle={() => save({ matOpp: o.matOpp === false })} />
@@ -70,6 +88,15 @@ export default function MatSettings({ onClose }) {
           </label>
         </div>
       </div>
+      {del && (
+        <div onClick={() => setDel(null)} style={{ position: "fixed", inset: 0, zIndex: 2, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "rgba(0,0,0,.6)" }}>
+          <div role="alertdialog" aria-label="画像を消す" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 320, boxSizing: "border-box", padding: 16, borderRadius: 14, background: P.card, border: `1px solid ${P.line}` }}>
+            <div style={{ height: 130, borderRadius: 8, background: `url("${del.src}") center / contain no-repeat` }} />
+            <div style={{ margin: "12px 2px 14px", fontSize: 14.5, lineHeight: 1.5 }}><b>この画像を消しますか？</b>{o.mat === "img" && picKey === del.key && <span style={{ display: "block", fontSize: 12.5, color: P.sub }}>使用中なので、消すと普段の背景に戻ります。</span>}</div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><button onClick={() => setDel(null)} style={bt(false)}>やめる</button><button data-delok="1" onClick={() => delPic(del.key)} style={bt(true)}>消す</button></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

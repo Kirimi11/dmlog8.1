@@ -15,16 +15,14 @@ export function emptyPrefs() {
   return { axis: { cards: [], deck: "", races: [], auto: false }, reg: "", discard: null, include: [], exclude: [], style: {}, notes: [] };
 }
 export function question(slot, env) {
-  if (slot === "axis") return { text: "軸にしたいカードかデッキタイプを教えてください。決めていなければ「おまかせ」で、環境に強そうな軸を私が選びます。\n例：《ジョギラゴン＆ジョニー 〜Jの旅路〜》、レッドゾーン、ジョーカーズ", chips: ["おまかせ（CPUが選ぶ）", ...(env ? env.decks.slice(0, 4).map((d) => d.name) : [])] };
-  if (slot === "reg") return { text: "レギュレーションはどれにしますか？", chips: REGS.map((r) => r[1]) };
+  if (slot === "axis") return { text: "軸にしたいカードかデッキタイプは？\n決めていなければ「おまかせ」で、環境に強そうな軸を選びます。", chips: ["おまかせ（CPUが選ぶ）", ...(env ? env.decks.slice(0, 4).map((d) => d.name) : [])] };
+  if (slot === "reg") return { text: "レギュレーションは？", chips: REGS.map((r) => r[1]) };
   if (slot === "discard") {
-    const live = env ? env.decks : [];
-    return {
-      text: `捨ててよい対面はありますか？\n重み（使用率×強さ）の高い順：${live.map((d) => `${d.name} ${Math.round(d.weight * 100)}%`).join("、")}`,
-      chips: ["なし", "おまかせ（重みの低いものを捨てる）", ...live.slice(-4).map((d) => d.name)],
-    };
+    // ボタンの％は、環境での重み（使用率×強さ）。低い順
+    const live = env ? [...env.decks].filter((d) => !d.dropped).sort((a, b) => a.weight - b.weight) : [];
+    return { text: "捨ててよい対面はありますか？（％は環境での重み）", chips: ["なし", "おまかせ（重みの低いもの）", ...live.map((d) => `${d.name} ${Math.round(d.weight * 100)}%`)] };
   }
-  if (slot === "wants") return { text: "入れたいカード・使いたくないカード・好み（速さ・受けの多さ・色の数など）があれば教えてください。", chips: ["特になし", "速めにしたい", "受けを多めに", "重い切り札を早く出したい", "2色にしたい"] };
+  if (slot === "wants") return { text: "今回入れたいカード、使いたくないカード、好みはありますか？", chips: ["特になし", "速めにしたい", "受けを多めに", "重い切り札を早く出したい", "2色にしたい"] };
   return { text: "", chips: [] };
 }
 export function nextSlot(p) {

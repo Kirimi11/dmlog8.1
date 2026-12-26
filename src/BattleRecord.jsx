@@ -25,6 +25,8 @@ const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.j
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
+import { dropDead, trashRemoved, revive, mergeTrash, TRASH_KEY, saveTrash } from "./deckKeep.js"; // 最近消したデッキ
+import { dropNewEmpty } from "./deckTools.js"; // 空の新しいデッキは保存しない
 import { openReport } from "./report/source.js"; // 不具合の報告
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
@@ -1662,7 +1664,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -3298,7 +3300,11 @@ export default function BattleRecord() {
       }
       try {
         const res = await window.storage.get(DECK_LISTS_KEY, false);
-        setDeckLists(res ? JSON.parse(res.value) : []);
+        const got = res ? JSON.parse(res.value) : [];
+        // ほかの端末で消したデッキが、まとめた時にもどっていたら外す（deckKeep.js）
+        const live = Array.isArray(got) ? dropDead(got) : [];
+        setDeckLists(live);
+        if (Array.isArray(got) && live.length !== got.length) window.storage.set(DECK_LISTS_KEY, JSON.stringify(live), false).catch(() => {});
       } catch {
         setDeckLists([]);
       }
@@ -4064,6 +4070,14 @@ export default function BattleRecord() {
     }
   };
 
+  // 画面からの保存（デッキ作成・CPUと構築・カード図鑑から）：カードが1枚もない新しいデッキは入れない。書き出しの読み込みは persistDeckLists のまま
+  // 消したデッキは「最近消したデッキ」に30日残す（deckKeep.js）。ほかの端末で消した物は、ここで書きもどさない
+  const saveDeckLists = (next) => {
+    const list = dropNewEmpty(deckLists, next);
+    trashRemoved(deckLists, list);
+    return persistDeckLists(dropDead(list));
+  };
+
   // デッキのフォーマットの自動分類を入れたあと、はじめて開いた時に一度だけ「保存されているデッキを正しい分類に直すか」を聞く。
   // 答えはどちらでも dmlog_fmt_reclass に残し、二度と聞かない（書き出し・引き継ぎコードにも入るので、ほかの端末でも聞かない）。
   // 変わるデッキがなければ聞かずに済ませる。デッキがまだない時（引き継ぎ前など）は印を付けずに待つ
@@ -4157,7 +4171,7 @@ export default function BattleRecord() {
         cards: [{ n: cardName, q: 1 }],
         updatedAt: new Date().toISOString(),
       };
-      persistDeckLists([entry, ...deckLists]);
+      saveDeckLists([entry, ...deckLists]);
       return { id: entry.id, name: entry.name };
     }
     const l = deckLists.find((x) => x.id === listId);
@@ -4917,7 +4931,11 @@ export default function BattleRecord() {
     }
     if (Array.isArray(data.tournamentPoints)) await persistPoints(data.tournamentPoints);
     // デッキリストを先に（デッキリストを保存すると図鑑のカードを合わせ直すので、図鑑はそのあと）
-    if (Array.isArray(data.deckLists)) await persistDeckLists(data.deckLists);
+    // 「最近消したデッキ」は両方をまとめ、ファイルにあるデッキは「消した」印を外してから入れる（自分で選んで置きかえるので戻してよい）
+    if (Array.isArray(data.deckLists)) {
+      if (data.localExtras && typeof data.localExtras[TRASH_KEY] === "string") saveTrash(mergeTrash(window.localStorage.getItem(TRASH_KEY), data.localExtras[TRASH_KEY]));
+      await persistDeckLists(revive(data.deckLists));
+    }
     if (Array.isArray(data.deckProfiles)) await persistProfiles(data.deckProfiles);
     if (Array.isArray(data.links)) await persistLinks(data.links);
     if (Array.isArray(data.cardKeywords)) await setKeywordList(data.cardKeywords);
@@ -4931,13 +4949,19 @@ export default function BattleRecord() {
     if (Array.isArray(data.forecastSnapshots)) await persistForecastSnapshots(data.forecastSnapshots);
     if (data.periodOverrides && typeof data.periodOverrides === "object") await persistPeriodOverrides(data.periodOverrides);
     await mergeCarriedSuggestions(data.carriedSuggestions);
-    const ex = writeLocalExtras(data.localExtras);
+    const { [TRASH_KEY]: _trash, ...extras } = data.localExtras && typeof data.localExtras === "object" ? data.localExtras : {}; // 「最近消したデッキ」は上で入れた
+    const ex = writeLocalExtras(extras);
     reloadVsPasses(); // 担当 ui7
     setImportMessage(ex.n ? "読み込みが完了しました（CPU対戦の記録・CPU用のデッキ・設定も戻しました）。" : "読み込みが完了しました。");
   };
 
   // いまのデータにまとめる（どちらも残す。同じものは1つ。importMerge.js の mergeBoardData）
-  const mergeImportedData = async (data) => {
+  const mergeImportedData = async (data0) => {
+    // 先に「最近消したデッキ」をまとめる：どちらかの端末で消したデッキは、もう一方に残っていても戻さない
+    const trash = mergeTrash(window.localStorage.getItem(TRASH_KEY), data0.localExtras && data0.localExtras[TRASH_KEY]);
+    if (Object.keys(trash.items).length) saveTrash(trash);
+    const liveLists = dropDead(deckLists, trash);
+    const data = Array.isArray(data0.deckLists) ? { ...data0, deckLists: dropDead(data0.deckLists, trash) } : data0;
     const { data: m, stats } = mergeBoardData(
       {
         matches,
@@ -4945,7 +4969,7 @@ export default function BattleRecord() {
         tournamentPoints,
         deckProfiles,
         links,
-        deckLists,
+        deckLists: liveLists,
         cardKeywords: getKeywordList(),
         cardKeywordDefs: getKeywordDefs(),
         externalMetaShares,
@@ -4958,10 +4982,10 @@ export default function BattleRecord() {
     if (m.matches) await persist(m.matches);
     if (m.tournamentPhotos) await persistPhotos(m.tournamentPhotos);
     if (m.tournamentPoints) await persistPoints(m.tournamentPoints);
-    if (m.deckLists) await persistDeckLists(m.deckLists);
+    if (m.deckLists || liveLists.length !== deckLists.length) await persistDeckLists(m.deckLists || liveLists);
     if (m.deckProfiles || m.deckLists) {
       // 図鑑のデッキは、元のデッキリストのカードに合わせる（persistDeckLists と同じ）
-      const lists = new Map((m.deckLists || deckLists).map((l) => [l.id, l]));
+      const lists = new Map((m.deckLists || liveLists).map((l) => [l.id, l]));
       await persistProfiles((m.deckProfiles || deckProfiles).map((p) => (p.deckListId && lists.has(p.deckListId) ? { ...p, cards: lists.get(p.deckListId).cards || [] } : p)));
     }
     if (m.links) await persistLinks(m.links);
@@ -7105,7 +7129,7 @@ export default function BattleRecord() {
             <section style={{ margin: "12px 16px" }}>
               {back}
               <React.Suspense fallback={<div style={{ padding: 16, fontSize: 13, color: th("#8a7a5c") }}>読み込んでいます…</div>}>
-                <BuildScreen lists={deckLists} onSave={persistDeckLists} metaShares={externalMetaShares} deckProfiles={deckProfiles} />
+                <BuildScreen onClose={() => setDeckHub("home")} lists={deckLists} onSave={saveDeckLists} metaShares={externalMetaShares} deckProfiles={deckProfiles} />
               </React.Suspense>
             </section>
           );
@@ -7118,7 +7142,7 @@ export default function BattleRecord() {
           return (
             <section style={{ margin: "12px 16px" }}>
               {back}
-              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} onVsRecord={recordVsMatch} onExit={() => setDeckHub("home")} />
+              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={saveDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} onVsRecord={recordVsMatch} onExit={() => setDeckHub("home")} />
             </section>
           );
         // デッキ作成：デッキリストの作成とカード検索を切り替える
@@ -7167,7 +7191,7 @@ export default function BattleRecord() {
           <section style={{ margin: "12px 16px" }}>
             {back}
             <div style={{ marginBottom: 10 }}>{seg}</div>
-            <DeckBuilder key={deckTopKey} styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} />
+            <DeckBuilder key={deckTopKey} styles={styles} lists={deckLists} matches={matches} onSave={saveDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} />
           </section>
         );
       })()}

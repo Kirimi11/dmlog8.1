@@ -4,7 +4,7 @@ import { DECKS } from "./headless/resume.mjs";
 import { newPair } from "./headless/match.mjs";
 import { ROOT } from "./headless/hooks.mjs";
 import { buildTier } from "../src/tierSamples.js";
-import { randPool, pickRand, randName, RAND_NAME } from "../src/cpuRandom.js";
+import { isRealList, randPool, pickRand, randName, RAND_NAME } from "../src/cpuRandom.js";
 let ng = 0;
 const ok = (t, c, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${t}${c ? "" : " " + x}`); };
 
@@ -14,6 +14,8 @@ const ok = (t, c, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${t
   ok("候補：40枚でない・読めないカードがあるリストは入れない", randPool([d("x", 9), d("y", 9, 39), d("z", 9, 40, "？"), { id: "w", cards: [{ n: "a", q: 40 }, { n: "h", q: 8 }] }, null, { id: "v" }], zone).map((x) => x.id).join() === "x,w");
   const L = [d("a", 16), d("b", 4)], cnt = (even) => { let a = 0; for (let i = 0; i < 3000; i++) if (pickRand(L, { even, rnd: () => (i + 0.5) / 3000 }).id === "a") a++; return a / 3000; };
   ok("出やすさ：多いデッキほど少し・どれも同じ", Math.abs(cnt(false) - 2 / 3) < 0.01 && Math.abs(cnt(true) - 0.5) < 0.01, `${cnt(false)} ${cnt(true)}`);
+  ok("予測しただけのリストは候補に入れない", randPool([{ ...d("p", 9), prov: true }, { ...d("g", 9), guess: true }, { ...d("i", 9), src: "ai" }, d("r", 1)], zone).map((x) => x.id).join() === "r" && !isRealList({ cards: [] }) && isRealList(d("o")));
+  { const s = fs.readFileSync(`${ROOT}/src/SoloPlay.jsx`, "utf8"); ok("記録から名前を付けただけのデッキを、選ぶ欄に出さない", !s.includes("記録したデッキ（") && !s.includes('"rec:"')); }
   ok("候補がない時は選ばない", pickRand([]) === null);
 }
 
@@ -39,7 +41,7 @@ A.w.localStorage.setItem("dmlog_lab", "1");
 const tier = buildTier(JSON.parse(fs.readFileSync(`${ROOT}/public/tier-lists.json`, "utf8")), null).value;
 A.w.localStorage.setItem("dmlog_tier_samples", JSON.stringify(tier));
 A.w.localStorage.setItem("dmlog_cpu_rand", JSON.stringify({ on: true }));
-A.w.confirm = () => true;
+A.w.confirm = A.w.__dmAsk = () => true;
 let rec = 0, exits = 0, picked = [];
 const find = A.e.findCard, db = A.e.cardsNow();
 const props = (d = DECKS[1], id = "d1", ver = "v1") => ({ rows: d.cards.map((x) => ({ ...x, c: find(db, x.n) })), onZoom() {}, cpuStart: true, deckId: id, deckName: "ぼくのデッキ", deckVer: ver, deckChoices: DECKS.map((x, j) => ({ id: "d" + j, name: "ぼくの" + j, total: 40, main: 40, preview: [] })), onPickDeck: (x) => picked.push(x), onExit: () => exits++, onRecord: () => rec++, onVsChange() {}, onSoloTurn() {} });
@@ -132,7 +134,7 @@ ok("次は、またランダムが選ばれている", all('[role="radio"]').fin
 // 2戦目：さっきと同じ
 click(/^さっきと同じ/); await run(0.5); ok("さっきと同じ：名前が出る", txt().includes("さっきと同じ：" + n1));
 ok("さっきと同じデッキで始まる", (await start(/^次の対戦をはじめる/)) && lsJob().tier === t1 && name() === n1);
-A.w.confirm = () => true;
+A.w.confirm = A.w.__dmAsk = () => true;
 ok("投了しても、結果に進む", await resign(), txt().slice(-300));
 // 3戦目：ランダムに戻る。前のデッキ以外の名前・カードは、始まるまで出ない（乱数を決めて、必ず違うデッキにする）
 leaks.clear(); looks = 0; const old = new Set([n1, "【サンプル】", ...tier.decks.find((x) => x.id === t1).cards.flatMap((x) => [x.n, ...x.n.split("／")])]);

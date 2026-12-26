@@ -61,6 +61,6 @@ await scene("一人回し：置き換えで一番上が残る", { solo: true, A:
 for (const [m, late] of [["「出た時」で引いた", true], ["はじめから手札", false]])
   await scene(`守る側の鬼エンド：${m}`, { A: { battle: ["コダマ入道"], shield: 1, deck: 20 }, B: { mana: [CRY, CRY], battle: [F], hand: late ? 0 : [FU], deck: [FU, ...Array(15).fill(F)], shield: 3 },
     go: ({ A }) => A.S().attack(A.z().battle[0], "player"),
-    step: async ({ P, st: x, A, B, T }) => { if (P === A && x.from === "shield") { if (late && !A.did) { A.did = 1; await T.run(1.5); const S = B.S(); S.queue([S.mkEff(B.z().battle[0], F, [{ k: "draw", n: 1, src: B.z().battle[0] }], "creature")]); await T.run(1.5); A.drew = B.names("hand").includes(FU); } P.S().fxDo(P.z().shield.slice(0, 1)); return true; } if (x.k === "rev0") return P.click(/^(使わない|しない)/); return false; },
-    end: ({ A, B, tl, LB }) => { ok((!late || A.drew) && tl.some((x) => /:onien:/.test(x.tag)) === !late, late ? "その攻撃では使えない（42933）" : "攻撃した時に条件を満たせば使える", [A.drew, tl, LB]); } });
+    step: async ({ P, st: x, A, B, T }) => { if (P === A && x.from === "shield") { if (late && !A.did) { A.did = 1; await T.run(1.5); const S = B.S(); S.queue([S.mkEff(B.z().battle[0], F, [{ k: "draw", n: 1, src: B.z().battle[0] }], "creature")]); await T.run(1.5); A.drew = B.names("hand").includes(FU); } P.S().fxDo(P.z().shield.slice(0, 1)); return true; } if (P === B && x.k === "oact") return P.S().fxStop(), true; return false; },
+    end: ({ A, B, tl, LB }) => { ok((!late || A.drew) && LB.some((x) => /を鬼エンド/.test(x)) === !late, late ? "その攻撃では使えない（42933）" : "攻撃した時に条件を満たせば使える", [A.drew, tl, LB]); } });
 finish();

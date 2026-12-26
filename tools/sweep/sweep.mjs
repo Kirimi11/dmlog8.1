@@ -510,6 +510,7 @@ for (const n of names) {
         }, null, async () => {
           for (let i = 0; i < 12; i++) {
             await tick(100);
+            const dq = S().trigAskRef.current; if (dq && dq.dc) { await act(async () => { S().trigAskRef.current = { ...dq, dc: { ...dq.dc, on: dq.dc.items.map((y) => y.k) } }; S().trigDecide(); await sleep(20); }); continue; } // 12-26：宣言の画面
             const f = S().fxRef.current; const st = f && f.steps && f.steps[f.i];
             if (st && st.k === "mugetsu") { if (gate) break; await act(async () => { S().setF({ ...f, sel: [base.battle[0], base.battle[1], base.grave[0], base.grave[1]] }); await sleep(20); }); const bt = [...el.querySelectorAll("button")].find((b) => /^召喚する（/.test(b.textContent.trim())); if (bt) await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(400); break; }
           }

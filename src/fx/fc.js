@@ -640,7 +640,7 @@ export function untapLimFC(text, b, oc) {
 // バトルの前に使う能力（SoloPlay の preBattle）。負けそうな時だけ（引き分けも負けとして扱う）
 // 《トッパ・ルピア》（名前に《NEX》とある自分のクリーチャーがバトルする時、このクリーチャーを破壊してもよい。そうした場合、アンタップし、バトルに勝たせる）→ { k:"nex", w }
 // 《「拳」の頂 デシブコ・グーチーパ》（自分のクリーチャーがバトルに負ける時、相手とジャンケンしてもよい。自分が勝ったら、そのバトルに勝つ）→ { k:"jk", w }
-export function preBattleFC(s0, id, lose, sIg) {
+export function preBattleFC(s0, id, lose, sIg, tapAsk = false) {
   const c = s0.cards[id];
   if (!c || !c.c || !s0.z.battle.includes(id)) return null;
   const has = (re, skip) => s0.z.battle.find((b) => b !== skip && s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && re.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
@@ -648,7 +648,7 @@ export function preBattleFC(s0, id, lose, sIg) {
     const jk = has(/自分のクリーチャーがバトルに負ける時、相手とジャンケンしてもよい。自分が勝ったら、そのクリーチャーはそのバトルに勝つ/, null);
     if (jk != null) return { k: "jk", w: jk };
   }
-  if (lose && String(c.n || "").includes("NEX")) {
+  if ((lose || tapAsk) && String(c.n || "").includes("NEX")) {
     const w = has(/名前に《NEX》とある自分のクリーチャーがバトルする時、このクリーチャーを破壊してもよい。そうした場合、そのクリーチャーをアンタップし、バトルに勝たせる/, id);
     if (w != null) return { k: "nex", w };
   }
@@ -787,60 +787,7 @@ export function reducersFC(card) {
   return m ? [{ n: +m[2], f: { vanilla: true, min: +m[1], type: "クリーチャー" }, what: `コスト${m[1]}以上で能力が書かれていないクリーチャー`, kind: "creature" }] : [];
 }
 
-// ---------- 場のカードが与える軽減で読めていなかったもの → redsFor の行 [{ key, n, red, min, note, once }] ----------
-// face：使う面・mode：spell／creature（場に出すカード全部）・env：{ sIg, civsOf, zone, myTurn, once }
-const FRED_FC = [
-  // 一番星 ザエッサ（各ターン、はじめて使うクリーチャー以外のカード）
-  [/(?:^|\n)各ターン、はじめて使う自分のクリーチャー以外のカードのコストを(\d+)少なくしてもよい/, (m, x) => (!x.cre && !x.used.some((c) => !isCreFC(c)) ? +m[1] : 0)],
-  // 剛勇妖精ピーチ・プリンセス（2体目）・剛勇妖精フレッシュ・レモン（3番目）
-  [/(?:^|\n)自分が各ターン(\d+)体目に召喚するクリーチャーのコストを最大(\d+)少なくしてもよい/, (m, x) => (x.cre && x.usedCre + 1 === +m[1] ? +m[2] : 0)],
-  [/(?:^|\n)各ターン、(\d+)番目に召喚する自分のクリーチャーのコストを最大(\d+)少なくしてもよい/, (m, x) => (x.cre && x.usedCre + 1 === +m[1] ? +m[2] : 0)],
-  // 城門の精霊ルレーヴァ
-  [/(?:^|\n)自分の城を要塞化するコストを(\d+)少なくする/, (m, x) => (/城/.test(x.t) ? +m[1] : 0), "civ"],
-  // 大地幻獣ガガマル
-  [/(?:^|\n)マナゾーンにある自分の、「マナ爆誕」を持つクリーチャーを召喚するコストを最大(\d+)少なくしてもよい/, (m, x) => (x.cre && x.zone === "mana" && /(?:^|\n)\s*マナ爆誕/.test(x.e) ? +m[1] : 0)],
-  // 時空の絆マスター・ルピア
-  [/(?:^|\n)各ターンに1度、自分のファイアー・バードまたはドラゴンのクリーチャー、あるいは呪文を実行するコストを(\d+)少なくしてもよい/, (m, x) => (x.mode === "spell" || (x.cre && x.race(/ファイアー・バード|ドラゴン/)) ? +m[1] : 0), "", true],
-  // 邪帝縫合王 ザ＝デッドルナ
-  [/(?:^|\n)自分のカードを使うコストを、そのカードが持つ文明1つにつき(\d+)少なくする/, (m, x) => x.civs.length * +m[1]],
-  // 禁断W インスレート（自分のターン中、初めて実行する水のコマンド・禁断クリーチャー・フィールド）
-  [/(?:^|\n)自分のターン中、初めて実行する自分の水の、コマンド、禁断クリーチャーまたはフィールドのコストを(\d+)少なくする/, (m, x) => { const f = (c) => (c.c || []).includes("水") && ((c.r || []).some((y) => /コマンド/.test(y)) || /禁断クリーチャー|フィールド/.test(String(c.t || ""))); return x.myTurn && f({ c: x.civs, r: x.r, t: x.t }) && !x.used.some(f) ? +m[1] : 0; }],
-  // 猛菌封魔カリス
-  [/(?:^|\n)自分のターン中、初めて召喚する自分の「ブロッカー」を持つクリーチャーのコストを(\d+)少なくする。それがNEOクリーチャーなら、さらに(\d+)少なくする/, (m, x) => { const bl = (c) => isCreFC(c) && /(?:^|\n)\s*ブロッカー/.test(String(c.e || "")); return x.myTurn && x.cre && /(?:^|\n)\s*ブロッカー/.test(x.e) && !x.used.some(bl) ? +m[1] + (/NEO/.test(x.t) ? +m[2] : 0) : 0; }],
-  // 偽りの名 リベルラ（文明の扱いは s6ManaAny など）
-  [/(?:^|\n)水晶武装(\d+)[:：]自分のマナゾーンに裏向きのカードが\d+枚以上あれば、自分の呪文を唱える時、自分のマナゾーンにある無色カードをすべての文明のカードとして扱い、自分の呪文を唱えるコストを(\d+)少なくする/, (m, x) => (x.mode === "spell" && x.manaDn >= +m[1] ? +m[2] : 0)],
-  // 戦風の弓取ヨイチ・竜装 ゴウソク・タキオンアーマー・西風の狩人シャリオン（クロスギアのジェネレート）
-  [/(?:^|\n)自分のクロスギアをジェネレート(?:する|したりクロスする)コスト(?:を|は)(\d+)少なく/, (m, x) => (/クロスギア/.test(x.t) ? +m[1] : 0)],
-  [/(?:^|\n)自分のクロスギアをジェネレートまたはクロスする時、支払うコストは(\d+)少なくなる/, (m, x) => (/クロスギア/.test(x.t) ? +m[1] : 0)],
-  // モビル・フォレスト（クロスされていない時）
-  [/(?:^|\n)このカードがどのクリーチャーにもクロスされていない時、自分のクリーチャーを召喚する時支払うコストは(\d+)少なくなる/, (m, x) => (x.cre && x.src.cross == null ? +m[1] : 0)],
-  // 「魔力」の極 ダークマター
-  [/(?:^|\n)このクリーチャーの下に重ねたカード1枚につき、自分の呪文を唱えるコストを(\d+)少なくする/, (m, x) => (x.mode === "spell" ? (x.src.under || []).length * +m[1] : 0)],
-];
-const isCreFC = (c) => /クリーチャー/.test(String((c && c.t) || ""));
-export function fieldRedFC(s0, id, face, mode, env) {
-  const out = [];
-  if (!face) return out;
-  const used = (s0.useLog && s0.useLog.t === s0.turn ? s0.useLog.ids || [] : []).filter((x) => x !== id && s0.cards[x] && s0.cards[x].c);
-  const cs = used.map((x) => (/呪文/.test(String(s0.cards[x].c.t || "")) || (s0.entT || []).includes(x) ? s0.cards[x].c : (s0.cards[x].c.b || []).find((f) => /呪文/.test(f.t || "")) || s0.cards[x].c));
-  const base = {
-    mode, used: cs, usedCre: cs.filter(isCreFC).length, t: String(face.t || ""), e: String(face.e || "").normalize("NFKC"), r: face.r || [], civs: (env.civsOf(face) || []).filter((v) => v !== "無色"),
-    cre: mode !== "spell" && isCreFC(face), race: (re) => (face.r || []).some((y) => re.test(y)), zone: env.zone, myTurn: env.myTurn, manaDn: s0.z.mana.filter((m) => s0.cards[m] && s0.cards[m].up === false).length,
-  };
-  s0.z.battle.forEach((b) => {
-    const w = s0.cards[b];
-    if (b === id || !w || w.up === false || !w.c || env.sIg(w)) return;
-    const e = String(w.c.e || "").normalize("NFKC").replace(/[ \t]+/g, "");
-    FRED_FC.forEach(([re, f, fl, once], i) => {
-      const m = e.match(re);
-      const key = `fcr${b}_${i}`;
-      if (!m || (once && env.once[key] === s0.turn)) return;
-      const red = f(m, { ...base, src: w });
-      if (red > 0) out.push({ key, n: w.n, red, min: fl === "civ" ? Math.max(1, base.civs.length) : 1, once: !!once, note: once ? "各ターンに1度・使うか選べる" : "使うか選べる" });
-    });
-  });
-  return out;
-}
+// 場のカードが与える軽減（デッドルナ・ピーチ・プリンセスなど）は src/fx/fb.js の teamRedFB で読む（ここにもあった同じ表は、2回分安くなっていたので 12-26 に外した。Q&A 40934・40935）
 // 結晶龍 プロタゴニスト「自分の「ビビッドロー」能力のコストを最大2少なくする」
 export const vividRedFC = (s0, sIg) => s0.z.battle.reduce((n, b) => { const w = s0.cards[b]; const m = w && w.up !== false && w.c && !sIg(w) && String(w.c.e || "").normalize("NFKC").match(/(?:^|\n)自分の「ビビッドロー」能力のコストを最大(\d+)少なくする/); return n + (m ? +m[1] : 0); }, 0);
 

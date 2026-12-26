@@ -45,13 +45,17 @@ export function linkMax(s, ids) {
 }
 
 // gl は glinkOf の結果、hasKw(card, kw) は「右G・リンク」などを持つか
-export function glinkCands(s, id, gl, hasKw) {
+const nm0 = (n) => String(n || "").normalize("NFKC").replace(/\s+/g, "");
+export function glinkCands(s, id, gl, hasKw, ig) {
   if (!gl || !inBattle(s, id)) return [];
   const mine = linkGrp(s, id);
   return s.z.battle.filter((g) => {
     if (g === id || mine.has(g) || !s.cards[g] || s.cards[g].up === false) return false;
     const w = s.cards[g];
-    if (!(gl.names.includes(w.n) || (gl.kws || []).some((k) => hasKw(w.c, k)))) return false;
+    const hl = glLine(w);
+    if (!hl || (ig && ig(w))) return false; // Q&A 49101・49019：バトルゾーンのゴッドが「G・リンク」を持たない・能力を無視されているなら、リンクできない
+    // Q&A 42633：バトルゾーンにいるゴッドの「G・リンク」が、出るゴッドの名前を書いている時も（極限龍神ヘヴィ「《破壊神デス》…の左横」）
+    if (!(gl.names.includes(w.n) || (gl.kws || []).some((k) => hasKw(w.c, k)) || hl.includes(`《${nm0((s.cards[id] || {}).n)}》`))) return false;
     const grp = linkGrp(s, g);
     if (grp.size < 2) return true;
     const all = new Set([...grp, ...mine]);

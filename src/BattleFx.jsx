@@ -1,6 +1,7 @@
 // 12-25：シールドブレイクと、手札から捨てたカードの見せ方。見た目だけ（何を選ぶか・何枚かの決まりは SoloPlay のまま）
 import React from "react";
 import { CardImage } from "./cards.jsx";
+import { PICK_TITLE, pickSay } from "./pickTell.js";
 import { ChooseBar } from "./DuelBoard.jsx";
 import { showW } from "./ShowView.jsx";
 import { markBg } from "./markDefs.js";
@@ -98,3 +99,26 @@ export function TwinPick({ title, card, faces, extra, tall, vp, onZoom, onClose,
     </div>
   );
 }
+
+// 12-26：相手が選んだモード・宣言した数字や種族などを、まん中に大きく見せる（押さなくても進み、自動で消える。下の操作のじゃまはしない）
+export const PickShow = ({ p, card, vp, onClose }) => {
+  const tall = vp.h > vp.w, one = p.kind !== "効果", W = Math.min(tall ? 420 : 620, vp.w - 20), cw = Math.round(tall ? 112 : Math.min(150, vp.h * 0.36)), n = p.items.reduce((a, x) => a + String(x.t).length, 0), fs = n > 150 ? 13 : n > 80 ? 14.5 : 16;
+  return (
+    <div data-pickshow={p.kind} role="status" style={{ position: "fixed", inset: 0, zIndex: 47, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", animation: "dmFadeK .18s ease" }}>
+      <div style={{ position: "relative", boxSizing: "border-box", width: W, maxHeight: "86%", overflow: "hidden", display: "flex", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, border: "2px solid #ff9d6e", background: "rgba(9,13,30,.95)", color: "#fff", boxShadow: "0 0 30px rgba(255,157,110,.45), 0 12px 30px rgba(0,0,0,.6)" }}>
+        {card && <span style={{ flexShrink: 0, borderRadius: 8, boxShadow: "0 0 0 2px #ff9d6e" }}><CardImage card={card} name={p.n} width={cw} /></span>}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ paddingRight: 34, fontSize: 12, lineHeight: 1.4, color: "#ffc9a8", fontWeight: 700 }}>《{p.n}》</div>
+          <b style={{ display: "block", margin: "1px 0 7px", fontSize: 14.5, color: "#ffd34d" }}>相手が{PICK_TITLE[p.kind]}</b>
+          {p.items.map((x, i) => (
+            <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: i ? 6 : 0, padding: one ? "4px 12px" : "7px 10px", borderRadius: 9, border: "1.5px solid #ffd34d", background: "linear-gradient(180deg,#31427f,#1c2852)", fontSize: one ? (String(x.t).length > 8 ? 20 : 30) : fs, fontWeight: 700, lineHeight: 1.45 }}>
+              <span style={{ flex: 1, minWidth: 0 }}>{pickSay(p, x)}</span>
+              {x.c > 1 && <span style={{ flexShrink: 0, padding: "2px 9px", borderRadius: 8, background: "#ffd34d", color: "#1b1405", fontSize: 18 }}>×{x.c}</span>}
+            </div>
+          ))}
+        </div>
+        <button onClick={onClose} aria-label="閉じる" style={{ position: "absolute", top: 0, right: 0, width: 44, height: 44, padding: 0, border: 0, background: "transparent", color: "#fff", fontSize: 20, pointerEvents: "auto", cursor: "pointer" }}>×</button>
+      </div>
+    </div>
+  );
+};

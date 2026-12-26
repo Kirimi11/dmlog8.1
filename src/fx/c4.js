@@ -163,7 +163,7 @@ export function oppEnterC4(card) {
 // GR召喚はコストを支払ったものとして召喚する（総合ルール 701.30a）。マナはタップしない（仮）
 export function enterHowC4(nm, from, logs) {
   const esc = String(nm).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《${esc}》を(?:((?:[^《》]|《[^》]*》)*?)で)?(使う|コストを支払わずに召喚)`); // 担当 twin：「効果：《X》をコストを支払わずに召喚」（メクレイドなど）も召喚
+  const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《${esc}》を(?:((?:[^《》]|《[^》]*》)*?)で)?(使う|コストを支払わずに召喚|コストを支払ったものとして召喚|コストを支払って召喚)`); // 担当 twin：「効果：《X》をコストを支払わずに召喚」（メクレイドなど）も召喚
   const grRe = new RegExp(`GR召喚[：:]?《${esc}》`);
   let use = null;
   for (const l of logs || []) {
@@ -178,7 +178,7 @@ export function enterHowC4(nm, from, logs) {
   return {
     summoned,
     free,
-    noTap: !summoned || gr || free,
+    noTap: !summoned || gr || free || (!!use && use[3] === "コストを支払ったものとして召喚"), // ギャラクシールド：コストは支払ったものとして扱い、マナはタップしていない
     fromHand: summoned ? !gr && !PUBZ.includes(from) : from === "hand",
   };
 }
@@ -191,7 +191,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
   if (!snap || !Array.isArray(ent) || !ent.length) return out;
   const seen = new Set(prev && Array.isArray(prev.log) ? prev.log.map((x) => x && x.i) : []);
   const logs = (Array.isArray(snap.log) ? snap.log : []).filter((x) => x && !seen.has(x.i)).map((x) => String(x.l || ""));
-  const tops = (snap.battle || []).map((x) => x && x.n).filter(Boolean);
+  const tops = (snap.battle || []).map((x) => x && (x.cpn || x.n)).filter(Boolean);
   const oppMana = (snap.mana || []).length;
   let crSeenD = 0; // 並列 D
   for (const e of ent) {
@@ -199,7 +199,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
     const oc = ctx.findCard ? ctx.findCard(e.n) : null;
     if (!oc) continue;
     const faces = [oc, ...(oc.b || [])];
-    const isCre = faces.some((f) => /クリーチャー/.test(f.t || ""));
+    const isCre = !e.tm && faces.some((f) => /クリーチャー/.test(f.t || ""));
     const isTama = faces.some((f) => /タマシード/.test(f.t || ""));
     const crNo = isCre ? crSeenD++ : -1; // 並列 D：このターンに相手が出したクリーチャーの何体目か（ctx.crBefore：前の変化までの数）
     const cost = parseInt(oc.k, 10);
