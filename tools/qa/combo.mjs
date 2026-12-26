@@ -199,6 +199,7 @@ async function run(sc, seed, pol, v) {
 // いつも「する」方を選ぶ人（pair の --yes・perm・solo）。答えない人には null。nt：能力なしの写しから先に選ぶ
 const polY = (nt) => { const M = { a: { last: "", same: 0, key: "", used: new Set(), n: 0 }, b: { last: "", same: 0, key: "", used: new Set(), n: 0 } }; return async ({ P, T, cs, bs, st, see, press, say, DEC }) => {
   const m = M[P.k], f = P.fx(), key = f && st ? `${f.key || f.name}|${f.i}|${st.k}` : ""; if (key !== m.key) (m.key = key), (m.used = new Set()), (m.n = 0); if (see === m.last) m.same++; else { m.last = see; m.same = 0; } if (m.same > 6 || ++m.n > 24) return null; if (m.same < 1) return true;
+  if (press(P, /^確認した$/)) return true;
   if (st && st.k === "plsel") return press(P, /^相手$/) || null;
   if (P.S().evoNow && cs.length) { if (m.ev && press(P, /^(進化|合体|決定|重ねて|この上)/)) { m.ev = 0; return true; } const c = cs.filter((x) => !x.n.startsWith("シールド"))[0]; if (!c) return null; m.ev = 1; say(P, `進化元 ${c.n}`); c.e.click(); await T.run(0.3); return true; }
   if (P.S().pay || P.S().evoNow || (!st && cs.length) || (st && /^(rest|order)$/.test(st.k))) return null; // st なし：待機の順番選び（いつもの答え方に任せる）
