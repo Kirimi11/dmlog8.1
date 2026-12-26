@@ -14651,6 +14651,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const hkUsedRef = useRef(null);
   const castNgRef = useRef(new Set()); // Q&A 42664：効果で唱えようとして、唱えられなかった呪文
   const noExecRef = useRef(new Set()); // 直前に、実行が置き換えられたカード
+  // 12-27：相手の場の「この呪文の効果を失わせてもよい」カード → { w, n：名前, i：位置, k：呪文のコスト, t・b：聞く文 } か null
+  const oppNoSpell = (id) => {
+    const os = oppSnapRef.current, w0 = live.current.cards[id];
+    if (!vs || !os || !Array.isArray(os.battle) || !w0) return null;
+    const c0 = w0.c || {}, sc = isSpell(c0) ? c0 : spellFaceOf(c0) || c0, k = costOf(sc) || 0;
+    const at = (re, un) => os.battle.findIndex((b) => b && typeof b === "object" && b.n && !b.sl && !b.na && (!un || (b.un || []).length) && re.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")));
+    let i = at(/メテオバーン[:：]プレイヤーが呪文を実行する時、かわりにこのクリーチャーの下にあるカードを1枚墓地に置き、その実行するカードを持ち主の墓地に置いてもよい/, true);
+    if (i >= 0) return { w: "mb", n: os.battle[i].n, i, k, t: "下のカードを1枚墓地に置いて、唱えるかわりに墓地に置かせますか？", b: "墓地に置かせる" };
+    if (vsTurnRef.current !== "opp" && (i = at(/相手のターン中、相手の呪文の効果が実行される時、「?ノーン!!」?と叫びながらこのクリーチャーを山札の下に置いてもよい/)) >= 0) return { w: "noon", n: os.battle[i].n, i, k, t: "このクリーチャーを山札の下に置いて、呪文の効果を無視しますか？（ノーン!!）", b: "ノーン!!（無視する）" };
+    if (Array.isArray(os.jkc) && os.jkc.includes(k) && (i = at(/相手が呪文を唱えた時、その呪文とコストが同じジョーカーズ・カードを1枚、自分の手札から捨ててもよい/)) >= 0) return { w: "jk", n: os.battle[i].n, i, k, t: `手札からコスト${k}のジョーカーズを1枚捨てて、呪文の効果を失わせますか？`, b: "捨てる（失わせる）" };
+    return null;
+  };
   const hkRepl = (id, mana, alt, probe) => {
     if (vs && oppSnapRef.current && !/この呪文を唱えられなくする効果を無視する/.test(String((faceOf(live.current.cards[id].c, "spell") || live.current.cards[id].c || {}).e || "").normalize("NFKC")) /* Q&A 49552 */) {
       const os = oppSnapRef.current;
@@ -14801,6 +14813,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (ncUse && rpA.hk !== false && !(alt && alt.noCounter) && hkRepl(id, mana, alt)) return void stoppedUse();
     // 576：相手の《うららかもも＆ミノマル》《デル・フィンの虹勲章》「各ターンに1度、相手がクリーチャーではないカードを実行する時、（このエレメントがタップしていれば、）かわりにそのカードを持ち主のマナゾーンに置いてもよい」
     if (ncUse && rpA.ncm !== false && vs && oppSnapRef.current && !(alt && alt.noCounter) && ncmRepl(id, mana)) return void stoppedUse();
+    // 12-27：呪文の効果を失わせる相手の「〜してもよい」（超神星マーキュリー・ギガブリザード、王来文具ケシキング、オラマッハ・ザ・ジョニー）も、使うかを相手に聞く（前は、使えるなら必ず使っていた）
+    if (mode === "spell" && vs && opt.auto && rpA.ig === undefined) {
+      const g = oppNoSpell(id);
+      if (g && !(g.w === "mb" && alt && alt.noCounter)) return void rpAsk({ by: g.n, names: [live.current.cards[id].n], x: { t: `相手が《${live.current.cards[id].n}》を唱えます。《${g.n}》の効果で、${g.t}`, b: g.b, ...(g.w !== "jk" && g.k < 5 ? { no: 1 } : {}) } }, (pick) => {
+        if (pick < 0) change(`相手は《${g.n}》の効果を使わない`, () => {});
+        doUse(id, to, mode, mana, { ...(alt || {}), rpA: { ...rpA, ig: pick >= 0 } });
+      });
+    }
     // 担当 常在2：《無双と竜機の伝説》「追加ターンにこの呪文を唱えられない」
     if (mode === "spell" && live.current.inXT != null && live.current.inXT === live.current.turn && /追加ターンにこの呪文を唱えられない/.test(String(live.current.cards[id].c.e || "").normalize("NFKC"))) return flash(`《${live.current.cards[id].n}》は追加ターンには唱えられません`, 4000);
     // 担当 常在2：カード自身の召喚の制限（召喚できない・手札から召喚できない・呪文を唱えたターンのみ）
@@ -14905,38 +14925,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 s4：能力・効果を無視するカード（ゲンムエンペラーなど）があれば、出た時の能力・呪文の効果は使わない（呪文は墓地へ置くだけ）
     let igBy = opt.auto && (mode === "creature" || mode === "spell") ? s4IgnoreBy(id, mode) : null;
     // 続き13：相手の《超神星マーキュリー・ギガブリザード》（メテオバーン：下のカード1枚を墓地に置き、呪文を実行せず墓地へ）・《王来文具ケシキング》（相手のターン中：山札の下に置いて呪文の効果を無視）
-    // （仮）使うかは相手が決めるが、相手の画面に聞けないので、コスト5以上の呪文の時に使うことにする（消王ケシカスと同じ）
-    if (!igBy && opt.auto && mode === "spell" && vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) && live.current.cards[id]) {
-      const c0 = live.current.cards[id].c || {};
-      const sc = isSpell(c0) ? c0 : spellFaceOf(c0) || c0;
-      if ((costOf(sc) || 0) >= 5) {
-        const ob = oppSnapRef.current.battle;
-        const isOk = (b) => b && typeof b === "object" && b.n && !b.sl && !b.na;
-        const eOf = (b) => String((oppCard(b.n) || {}).e || "").normalize("NFKC");
-        const mi = ob.findIndex((b) => isOk(b) && (b.un || []).length && /メテオバーン[:：]プレイヤーが呪文を実行する時、かわりにこのクリーチャーの下にあるカードを1枚墓地に置き、その実行するカードを持ち主の墓地に置いてもよい/.test(eOf(b)));
-        const ki = mi >= 0 || vsTurnRef.current === "opp" ? -1 : ob.findIndex((b) => isOk(b) && /相手のターン中、相手の呪文の効果が実行される時、「?ノーン!!」?と叫びながらこのクリーチャーを山札の下に置いてもよい/.test(eOf(b)));
-        if (mi >= 0) {
-          igBy = `相手の《${ob[mi].n}》（メテオバーン）`;
-          vsOact({ k: "oact", who: "none", zone: "battle", n: 0, to: "none", special: "c8", rop: "mbUnder", cnt: 1, f: {}, text: `《${ob[mi].n}》のメテオバーン：下のカード1枚を墓地に置く` }, `相手の《${ob[mi].n}》`, [mi]);
-        } else if (ki >= 0) {
-          igBy = `相手の《${ob[ki].n}》（「ノーン!!」）`;
-          vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "deck", bottom: true, text: `《${ob[ki].n}》の効果：このクリーチャーを山札の下に置く` }, `相手の《${ob[ki].n}》`, [ki]);
-        }
-      }
+    // 12-27：使うかは、唱える前に相手に聞いてある（rpA.ig）
+    const noSp = !igBy && opt.auto && mode === "spell" && alt && alt.rpA && alt.rpA.ig ? oppNoSpell(id) : null;
+    if (noSp) {
+      const g = noSp;
+      igBy = `相手の《${g.n}》${g.w === "mb" ? "（メテオバーン）" : g.w === "noon" ? "（「ノーン!!」）" : `（コスト${g.k}のジョーカーズを捨てた）`}`;
+      if (g.w === "mb") vsOact({ k: "oact", who: "none", zone: "battle", n: 0, to: "none", special: "c8", rop: "mbUnder", cnt: 1, f: {}, text: `《${g.n}》のメテオバーン：下のカード1枚を墓地に置く` }, `相手の《${g.n}》`, [g.i]);
+      else if (g.w === "noon") vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "deck", bottom: true, text: `《${g.n}》の効果：このクリーチャーを山札の下に置く` }, `相手の《${g.n}》`, [g.i]);
+      else vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", bottom: false, tap: false, f: { max: g.k, min: g.k, word: "ジョーカーズ" }, cond: `コスト${g.k}のジョーカーズ・カード` }], text: `《${name}》を止めるため、コスト${g.k}のジョーカーズ・カードを1枚、手札から捨てる` }, `相手の《${g.n}》`, null);
     }
-    // 続き17：相手の《オラマッハ・ザ・ジョニー》「相手が呪文を唱えた時、その呪文とコストが同じジョーカーズ・カードを1枚、自分の手札から捨ててもよい。そうしたら、その呪文は効果を失う」（捨てられる時はいつも捨てる（仮））
-    if (!igBy && opt.auto && mode === "spell" && vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.jkc) && live.current.cards[id]) {
-      const c0 = live.current.cards[id].c || {};
-      const sc = isSpell(c0) ? c0 : spellFaceOf(c0) || c0;
-      const k0 = costOf(sc) || 0;
-      const ob = oppSnapRef.current.battle || [];
-      const ji = ob.findIndex((b) => b && typeof b === "object" && b.n && !b.sl && !b.na && /相手が呪文を唱えた時、その呪文とコストが同じジョーカーズ・カードを1枚、自分の手札から捨ててもよい/.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC").replace(/\s+/g, "")));
-      if (ji >= 0 && oppSnapRef.current.jkc.includes(k0)) {
-        igBy = `相手の《${ob[ji].n}》（コスト${k0}のジョーカーズを捨てた）`;
-        vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", bottom: false, tap: false, f: { max: k0, min: k0, word: "ジョーカーズ" }, cond: `コスト${k0}のジョーカーズ・カード` }], text: `《${name}》を止めるため、コスト${k0}のジョーカーズ・カードを1枚、手札から捨てる` }, `相手の《${ob[ji].n}》`, null);
-      }
-    }
-    if (igBy && /^相手の.*(メテオバーン|ノーン|捨てた)/.test(igBy)) autoNote("相手が使うかどうか（使えるので使うことにした）", [igBy.replace(/^相手の/, "").replace(/[《》]/g, "")]);
     if (igBy) {
       flash(`${igBy}の効果で、《${name}》の${mode === "spell" ? "呪文の効果" : "能力"}は無視されます`, 4000);
       if (mode === "creature") mainEffs.splice(0, mainEffs.length, ...mainEffs.map((e) => ({ ...e, steps: ((e && e.steps) || []).filter((x) => x.k === "shieldpick") })).filter((e) => e.steps.length)); // Q&A 49236：召喚する時に選んだシールドは手札に加える
@@ -14947,7 +14944,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (frE.length) extra.push(mkEff(id, name, frE, "frev"));
     const g0 = [...live.current.z.grave]; // 12-24：唱えた時に墓地にあったカード（呪文の処理中に墓地に置かれたカードは「唱えた時」の対象にしない）
     if (((steps.length || emblem) && !noEnter) || mg.length || mb.length || extra.length) queue([...extra, ...mainEffs, ...mg, ...mb]);
-    if (mode === "spell") castWatch(id, g0);
+    if (mode === "spell" && !(noSp && noSp.w === "mb") /* 実行のかわりに墓地に置く：唱えたことにならない */) castWatch(id, g0);
     if (mode === "spell" && alt && alt.both && live.current.cards[id] && (live.current.cards[id].c.b || [])[0]) { // Q&A 40850：ワンダブルは呪文を2回唱えたことになる（「唱えた時」も2回）
       const w0 = live.current.cards[id], f2 = w0.c.b[0];
       change(`《${f2.n || w0.n}》も唱える（ワンダブル）`, (s) => void castAdd(s, turnK(s)));
@@ -15474,16 +15471,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     // 続き6：相手の《消王ケシカス》「相手のクリーチャーがバトルゾーンに出て、その能力がトリガーする時、かわりにこのクリーチャーを破壊してもよい。そうしたら、その能力はトリガーしない」
-    // （仮）使うかは相手が決めるが、相手の画面に聞けないので、出たクリーチャーのコストが5（ケシカスと同じ）以上の時に使うことにする
+    // 12-27：使うかを相手に聞く。答えが来るまで、その能力は待たせておく（前は、コスト5以上なら必ず使う・4以下なら使わない、とこちらで決めていた）
     if (vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) {
-      const ob = oppSnapRef.current.battle;
-      const ki = ob.findIndex((b) => b && typeof b === "object" && b.n && !b.sl && !b.na && /相手のクリーチャーがバトルゾーンに出て、その能力がトリガーする時、かわりに「?ノーン!!」?と叫びながらこのクリーチャーを破壊してもよい/.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")));
-      const ents = ki >= 0 ? list.filter((e) => e && e.kind === "creature" && s0.cards[e.src] && s0.z.battle.includes(e.src) && s0.cards[e.src].c && isCreature(s0.cards[e.src].c) && (costOf(s0.cards[e.src].c) || 0) >= 5) : [];
+      const kAt = () => ((oppSnapRef.current || {}).battle || []).findIndex((b) => b && typeof b === "object" && b.n && !b.sl && !b.na && /相手のクリーチャーがバトルゾーンに出て、その能力がトリガーする時、かわりに「?ノーン!!」?と叫びながらこのクリーチャーを破壊してもよい/.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")));
+      const ki = kAt(), kn = ki >= 0 ? oppSnapRef.current.battle[ki].n : "";
+      const ents = ki >= 0 ? list.filter((e) => e && !e.noonA && e.kind === "creature" && (e.steps || []).length && s0.cards[e.src] && s0.z.battle.includes(e.src) && s0.cards[e.src].c && isCreature(s0.cards[e.src].c)) : [];
       if (ents.length) {
-        flash(`相手の《${ob[ki].n}》：「ノーン!!」と叫んで破壊され、${ents.map((e) => `《${e.name}》`).join("")}の出た時の能力はトリガーしない`, 4000);
+        const ns = [...new Set(ents.map((e) => e.name))], nm = ns.map((x) => `《${x}》`).join("");
         list = list.filter((e) => !ents.includes(e));
-        autoNote("相手が使うかどうか（コスト5以上のクリーチャーなので使うことにした）", [ob[ki].n]);
-        vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", text: `《${ob[ki].n}》の効果：かわりにこのクリーチャーを破壊する` }, `相手の《${ob[ki].n}》`, [ki]);
+        rpAsk({ by: kn, names: ns, x: { t: `相手の${nm}の「出た時」の能力がトリガーします。《${kn}》を破壊して、トリガーしないようにしますか？（ノーン!!）`, b: "ノーン!!（破壊する）", ...(ents.some((e) => (costOf(s0.cards[e.src].c) || 0) >= 5) ? {} : { no: 1 }) } }, (pick) => {
+          const k2 = pick >= 0 ? kAt() : -1;
+          if (k2 < 0) return change(`相手は《${kn}》の効果を使わない`, () => {}), queue(ents.map((e) => ({ ...e, noonA: true })));
+          flash(`相手の《${kn}》：「ノーン!!」と叫んで破壊され、${nm}の出た時の能力はトリガーしない`, 4000);
+          vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", text: `《${kn}》の効果：かわりにこのクリーチャーを破壊する` }, `相手の《${kn}》`, [k2]);
+        });
         if (!list.length) return list;
       }
     }
