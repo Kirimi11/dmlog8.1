@@ -39,6 +39,7 @@ const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.j
 import { RowTools, toolRows, rowTool0 } from "./ideas/RowTools.jsx"; // 案15
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
+import { useLastWeek } from "./ideas/lastWeek.js"; // 案17
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
 import { dropDead, trashRemoved, revive, mergeTrash, TRASH_KEY, saveTrash } from "./deckKeep.js"; // 最近消したデッキ
 import { dropNewEmpty } from "./deckTools.js"; // 空の新しいデッキは保存しない
@@ -6182,6 +6183,8 @@ export default function BattleRecord() {
     });
   }, [stats.byTournament, tournamentPoints, searchRank, searchDeck, searchTournamentName]);
 
+  useLastWeek(matches, activeBoardId, [setDeckRateWeekOffset, setPieWeekOffset]); // 案17
+
   // this-week / navigable week window for the opponent-deck pie chart
   const pieWeekRange = useMemo(() => {
     const base = new Date();
@@ -9457,7 +9460,7 @@ export default function BattleRecord() {
 
       {/* Unified deck win-rate chart (mine + opponents', combined) */}
       {(matches || []).some((m) => (m.myDeck || "").trim() || (m.opponentDeck || "").trim()) && filter === "all" && (
-        <FoldSection styles={styles} icon={Swords} title="デッキ別 勝率" note="自分・相手 合算" hint={unifiedDeckWinRates.length ? `${deckRateWeekOffset === 0 ? "今週" : "この週"}：` + [...unifiedDeckWinRates].sort((a, b) => b.total - a.total).slice(0, 2).map((d) => `${d.name} ${Math.round(d.rate)}%`).join("・") : "この週の記録はありません"} hintColor={thA()} open={!!folds.deckrate} onToggle={() => toggleFold("deckrate")}>
+        <FoldSection styles={styles} icon={Swords} title="デッキ別 勝率" note="自分・相手 合算" hint={unifiedDeckWinRates.length ? `${deckRateWeekOffset === 0 ? "今週" : formatWeekLabel(toDateInputValue(deckRateWeekRange.start.toISOString()))}：` + [...unifiedDeckWinRates].sort((a, b) => b.total - a.total).slice(0, 2).map((d) => `${d.name} ${Math.round(d.rate)}%`).join("・") : "この週の記録はありません"} hintColor={thA()} open={!!folds.deckrate} onToggle={() => toggleFold("deckrate")}>
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
             <div style={styles.weekNav}>
               <button
@@ -9691,7 +9694,7 @@ export default function BattleRecord() {
       <>
       {/* Weekly opponent deck breakdown (pie chart) */}
       {(matches || []).some((m) => (m.opponentDeck || "").trim()) && filter === "all" && (
-        <FoldSection styles={styles} icon={PieChartIcon} title="週間 対戦相手デッキ内訳" hint={weeklyOpponentDeckPie.length ? `${pieWeekOffset === 0 ? "今週" : "この週"}：${weeklyOpponentDeckPie[0].name} ${Math.round(weeklyOpponentDeckPie[0].percentage)}%` : "この週の記録はありません"} hintColor={thA()} open={!!folds.pie} onToggle={() => toggleFold("pie")}>
+        <FoldSection styles={styles} icon={PieChartIcon} title="週間 対戦相手デッキ内訳" hint={weeklyOpponentDeckPie.length ? `${pieWeekOffset === 0 ? "今週" : formatWeekLabel(toDateInputValue(pieWeekRange.start.toISOString()))}：${weeklyOpponentDeckPie[0].name} ${Math.round(weeklyOpponentDeckPie[0].percentage)}%` : "この週の記録はありません"} hintColor={thA()} open={!!folds.pie} onToggle={() => toggleFold("pie")}>
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
             <div style={styles.weekNav}>
               <button onClick={() => setPieWeekOffset((v) => v - 1)} style={styles.weekNavBtn} aria-label="前の週">
