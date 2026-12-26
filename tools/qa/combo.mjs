@@ -211,7 +211,7 @@ const polY = (nt) => { const M = { a: { last: "", same: 0, key: "", used: new Se
   return dec() || press(P, /から選ぶ$/) || press(P, /^(する|使う|はい|出す|引く|唱える|召喚|置く|戻す|捨てる|破壊|払う|支払)/) || null; }; };
 const polN = () => async ({ P, T, st, cs, press, say, DEC }) => { if (st && st.k === "plsel") return press(P, /^相手$/) || null; if (st && st.k === "oact" && cs.length && P.st().oppAtk) { say(P, `先頭 ${cs[0].n}`); cs[0].e.click(); await T.run(0.3); press(P, DEC); return true; } return null; };
 // 乱数で答える人
-const SKIP = /部屋を出る|次の対戦|コピー|再戦|^[−＋]$|制限|^攻撃を終える|^破棄|^(相手|自分)の(攻撃|ターン)|^攻撃の終わり$|^相手のターンの終わり$|^消去$|中止|待たずに|一覧|くわしく|戻る|元に|もどす|キャンセル|閉じ|投了|ログ|縮小|盤面|隠す|ルール|見る|メモ|まとめて使|ループ|順番を入れ|左へ|右へ|▲|▼|↑|↓|全画面|設定|拡大|裏面|表面/;
+const SKIP = /相手がした事|もう一戦|大きく見る|部屋を出る|次の対戦|コピー|再戦|^[−＋]$|制限|^攻撃を終える|^破棄|^(相手|自分)の(攻撃|ターン)|^攻撃の終わり$|^相手のターンの終わり$|^消去$|中止|待たずに|一覧|くわしく|戻る|元に|もどす|キャンセル|閉じ|投了|ログ|縮小|盤面|隠す|ルール|見る|メモ|まとめて使|ループ|順番を入れ|左へ|右へ|▲|▼|↑|↓|全画面|設定|拡大|裏面|表面/;
 const polR = (r) => { const M = { a: { last: "", same: 0 }, b: { last: "", same: 0 } }; return async ({ P, T, cs, bs, st, see, say, press, DEC, doc }) => {
   if (P.S().vsResultRef.current) return false; // 勝ち負けが決まった
   if (st && st.k === "modes" && r() < 0.5) { const l = bs.filter((b) => b.textContent.trim() === "＋"); if (l.length) { l[Math.floor(r() * l.length)].click(); say(P, "乱［＋］"); await T.run(0.2); return true; } }

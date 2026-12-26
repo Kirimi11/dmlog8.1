@@ -12331,7 +12331,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.gone) change("ブレイクする予定だったシールドがなくなったので、攻撃は中止（ダイレクトアタックにはならない）", () => {}); // 担当 breakcast
         const stopT = m.stop && (m.stop === "gone" ? "攻撃しているクリーチャーがいなくなったので、攻撃は中止" : m.stop === "self" ? `《${wid0 && live.current.cards[wid0] ? live.current.cards[wid0].n : "クリーチャー"}》：条件を満たしていないので、攻撃は中止` : `相手の《${m.stop}》の効果で、${wid0 && live.current.cards[wid0] ? `《${live.current.cards[wid0].n}》の` : ""}攻撃は中止`); // 12-25
         if (m.stop) change(stopT, (s) => { s.brk = (s.brk || []).filter((x) => x !== wid0); if (s.brkFC && s.brkFC.id === wid0) s.brkFC = null; });
-        flash(m.stop ? stopT : m.gone ? "ブレイクする予定だったシールドがなくなったので、攻撃は中止されました（ダイレクトアタックにはなりません）" : m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? m.nob ? `《${m.blocked}》がブロックした後に離れたので、バトルはありません` : `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
+        flash(m.stop ? stopT : m.gone ? "ブレイクする予定だったシールドがなくなったので、攻撃は中止されました（ダイレクトアタックにはなりません）" : m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? m.nob ? `《${m.blocked}》がブロックした後に離れたので、バトルはありません` : `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : m.nbt ? "攻撃先のクリーチャーがいなくなったので、攻撃は中止されました（バトルはありません）" : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
       }
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
       if (wid0 && opt.auto && live.current.cards[wid0]) {
@@ -14203,11 +14203,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動など）は攻撃されない：バトルせず、攻撃はそこで終わる
       if (myId && st.cards[myId].c && !isCreature(st.cards[myId].c)) {
         change(`相手の《${a.by}》の攻撃：《${st.cards[myId].n}》はクリーチャーではないので、バトルしない`, (s) => void (s.oppAtk = false));
-        return vsSend({ t: "atkres", battle: true });
+        return vsSend({ t: "atkres", battle: true, nbt: 1 });
       }
       if (!myId || sealedCr(st.cards[myId])) {
         change(`相手の《${a.by}》の攻撃：攻撃先の${a.tname ? `《${a.tname}》` : "クリーチャー"}が${myId ? "封印された" : "いなくなった"}ので、攻撃は中止`, (s) => void (s.oppAtk = false));
-        return vsSend({ t: "atkres", battle: true });
+        return vsSend({ t: "atkres", battle: true, nbt: 1 });
       }
       return batAsk(() => {
         const o1 = live.current.oppAtk; if (!o1 || !o1.vs || o1.by !== a.by || !live.current.z.battle.includes(myId)) return undefined;
@@ -27451,7 +27451,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     )}
                     {st.oppAtk.vs && !blocked && !st.oppAtk.brkIds && (
                       <button data-pk="take" onClick={() => vsTake()} style={sbtn(true)}>
-                        {st.oppAtk.target === "player" ? (!st.z.shield.length || drNow(st.oppAtk) ? "とどめを受ける（負け）" : "攻撃を受ける（シールドをブレイク）") : "攻撃を受ける（バトルは手で処理）"}
+                        {st.oppAtk.target === "player" ? (!st.z.shield.length || drNow(st.oppAtk) ? "とどめを受ける（負け）" : "攻撃を受ける（シールドをブレイク）") : opt.auto ? "攻撃を受ける（バトルする）" : "攻撃を受ける（バトルは手で処理）"}
                       </button>
                     )}
                     <button data-pk="std" className={st.oppAtk.vs ? "abNo" : undefined} onClick={() => oppAttackEnd(false)} style={sbtn(false)}>
