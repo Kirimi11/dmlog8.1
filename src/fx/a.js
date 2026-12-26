@@ -115,7 +115,7 @@ function grantText(g, who) {
   // 「パワーアタッカー+N」はバトル中の処理（battleMods）が文の頭で読むので、頭に置く
   return pa ? `${pa}（${who}：${parts.join("・")}）` : `${who}に${parts.join("・")}`;
 }
-const mkGrant = (target, until, g, who, f = null, extra = {}) => ({ k: "grant", target, f, until, text: until === "turn" && /^パワーアタッカー/.test(grantText(g, who)) ? grantText(g, who) : `${UL[until] || "このターン"}、${grantText(g, who)}`, power: g.power, kws: g.kws, bplus: g.bplus, ...extra });
+const mkGrant = (target, until, g, who, f = null, extra = {}) => ({ k: "grant", target, f, until, text: (until === "turn" || until === "perm") && /^パワーアタッカー/.test(grantText(g, who)) ? grantText(g, who) : `${UL[until] || "このターン"}、${grantText(g, who)}`, power: g.power, kws: g.kws, bplus: g.bplus, ...extra });
 
 // 条件の言葉（「光以外の」「デーモン・コマンドでもエンジェル・コマンドでもない」「タップされている」など）を filter に
 function wf(w0, kind = "クリーチャー") {
@@ -873,7 +873,7 @@ function extra2(s, s0, ctx, head) {
   // ---- 「このクリーチャーに「パワーアタッカー+N」と「W・ブレイカー」を与える」（攻撃する時：そのターンのあいだ） ----
   if ((m = s.match(/^このクリーチャーに((?:「[^」]+」と?)+)を与える。?$/))) {
     const gb = grantBody(`${m[1]}を与える`);
-    if (gb && (gb.kws.length || gb.power || gb.bplus)) return [mkGrant("self", "turn", gb, "このクリーチャー")];
+    if (gb && (gb.kws.length || gb.power || gb.bplus)) return [mkGrant("self", "perm", gb, "このクリーチャー")]; // 39790：期限が書いていないので、バトルゾーンを離れるまで続く（2回使えば2つ）
   }
   // ---- 選んだ自分のクリーチャーに含まれるカード1枚につき ----
   if ((m = s.match(/^そのクリーチャーに含まれるカード1枚につき、(.+)$/))) {

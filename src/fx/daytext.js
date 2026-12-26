@@ -2,6 +2,7 @@
 //  「召喚する時、右のコードを読み取り、能力を相手に見せてもよい。そうしたら、このクリーチャーにその能力を与える」→ その日の行（「月：」などを外す）
 const DAYS = "日月火水木金土";
 export function dayFix(name, e, now = new Date()) {
+  if (e && /クリーチャ[―—–−]/.test(e)) e = String(e).replace(/クリーチャ[―—–−]/g, "クリーチャー"); // カードの文の「ー」が横棒になっている物（ニルヴァーナ・ゼニシアのDスイッチが読めなかった。44599）
   if (!e || !/^(?:[月火水木金土日])[：:]/m.test(e) || !/右のコードを読み取り/.test(e)) return e;
   const today = DAYS[now.getDay()];
   const out = [];

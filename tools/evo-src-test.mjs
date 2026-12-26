@@ -60,7 +60,7 @@ if (PART === "cpu") {
   ok(j && under(B, j).join() === G && B.names("battle").includes("邪魂のジャシン帝"), "CPU：S-NEO進化（墓地）で墓地のアビスに重ね、場のクリーチャーは残す", labs(B, 0).slice(-300));
 } else if (PART === "none") { // 進化元なしでは出せない（総合ルール 801.1）
   const D1 = "死神術士デスマーチ", D2 = "死神竜凰ドルゲドス", NB = /^進化元なしで出す/, free = () => A.z().mana.filter((i) => !A.st().cards[i].tap).length, clear = async () => { A.S().setF(null); A.S().clearUI(); await T.run(0.5); };
-  const put = async (names) => { const S = A.S(), ids = names.map((n) => A.z().hand.find((i) => A.st().cards[i].n === n)), x = A.z().battle[0]; S.queue([S.mkEff(x, "点検", [{ k: "pick", from: "hand", to: "battle", n: names.length, f: {}, upTo: true, src: x }], "creature")]); await T.run(1); A.S().fxDo(ids); await T.run(1.5); };
+  const put = async (names) => { const S = A.S(), ids = names.map((n) => A.z().hand.find((i) => A.st().cards[i].n === n)), x = A.z().battle[0]; S.queue([S.mkEff(x, "点検", [{ k: "pick", from: "hand", to: "battle", n: names.length, f: {}, upTo: true, src: x }], "creature")]); await T.run(1); if (A.fx()) A.S().fxDo(ids); /* 選べる物がなければ、画面を出さずに進んでいる */ await T.run(1.5); };
   B.set({ battle: [F], hand: 3 });
   A.set({ battle: [F], hand: [D1], grave: [], mana: Array(6).fill(D2) }); await T.run(2);
   const id = A.z().hand[0], m0 = free();

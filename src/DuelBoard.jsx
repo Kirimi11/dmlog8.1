@@ -175,8 +175,9 @@ export const BigPlay = ({ card, name, img, how, opp, h }) => (
 // 効果を選ぶ画面（12-25）：何の効果か・選んだ数・決めるボタンをいつも見える所に置き、選択肢は送らずに読める大きさで並べる
 // items：{ k, title, text（文か部品）, len（部品の時の文の長さ）, on, cnt（何回選んだか）, mark, card, go, inc, dec }。inc があると、増やす・減らすのボタンを出す
 const stp = (off) => ({ width: 52, height: 40, borderRadius: 9, border: "1.5px solid #7f92cc", background: "#1b2748", color: "#fff", fontSize: 22, lineHeight: 1, fontWeight: 700, fontFamily: "inherit", opacity: off ? 0.3 : 1, cursor: off ? "default" : "pointer" });
-export function OptTray({ items, src, title, note, count, left, right, extra, foot, tall, pic, style }) {
+export function OptTray({ items, src, title, note, count, left, right, extra, foot, tall, pic, find, style }) {
   const el = useRef(null), [sz, setSz] = useState([600, 220]);
+  const [q, setQ] = useState("");
   useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
   const lens = items.map((x) => x.len ?? textLen(x.text)), step = items.some((x) => x.inc), cards = items.some((x) => x.card), plain = !step && !cards && lens.every((l) => l <= 16);
   const F = fitOpt(lens, sz[0] - 20, sz[1] - 8, { extra: 50 + (step ? (tall ? 14 : 48) : 0), tall, side: cards ? 58 : 0, min: cards || (tall && step) ? 230 : 150 });
@@ -204,6 +205,17 @@ export function OptTray({ items, src, title, note, count, left, right, extra, fo
       </div>
       {note && <div style={{ flexShrink: 0, maxHeight: 52, overflowY: "auto", padding: "0 14px", fontSize: 12, lineHeight: 1.4, color: "#b9c6ea", textAlign: "center" }}>{note}</div>}
       {extra}
+      {find && ( // 一覧にない名前・種族を、文字を入れて探す
+        <div data-optfind="1" style={{ flexShrink: 0, padding: "0 14px" }}>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={find.ph} aria-label={find.ph} style={{ width: "100%", boxSizing: "border-box", height: 38, padding: "0 12px", borderRadius: 9, border: "1px solid #46558a", background: "#141d38", color: "#fff", fontSize: 16, fontFamily: "inherit" }} />
+          {q.trim() && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 132, overflowY: "auto", padding: "6px 0" }}>
+              {find.get(q).map((o) => <button key={o.text} onClick={() => (find.go(o), setQ(""))} style={{ minHeight: 36, padding: "4px 12px", borderRadius: 9, border: "1px solid #7f92cc", background: "#1b2748", color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit" }}>{o.text}</button>)}
+              {!find.get(q).length && <span style={{ fontSize: 12, color: "#9fb0dc", padding: 8 }}>見つかりません</span>}
+            </div>
+          )}
+        </div>
+      )}
       <div ref={el} data-optscroll="1" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "4px 10px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
         <div data-optcols={F.cols} style={{ margin: "auto 0", display: "grid", gridTemplateColumns: `repeat(${F.cols}, minmax(0, 1fr))`, gap: OPT_GAP }}>
           {items.map((x) => (

@@ -36,7 +36,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
 ok(/onClick=\{\(\) => atkwaitGo\(\)\}/.test(src), "「先に宣言しますか？」の「処理する」は atkwaitGo を通る");
 ok(/const atkwaitGo = \(\) => \{[\s\S]{0,400}atkWaitRepool\([\s\S]{0,300}nextWait\(pool\)/.test(src), "atkwaitGo：待機に戻したら nextWait（2つ以上なら順番を選ぶ）");
 // ④ ジャストダイバー：宣言なしで出た時に効く。出た時の能力がトリガーしない（相手のキーナリー等：noCip）・能力が無視されているときは効かない
-ok(/has\("ジャストダイバー"\) && !c\.noCip && !s4IgnoreBy\(id, "creature"\)\) c\.jd = true/.test(src), "ジャストダイバー：出た時の能力が無効のときは付かない（公式Q&A 40533・40534）");
+ok(/has\("ジャストダイバー"\)(?: \|\| jdGiven\(s, id\)\))? && !c\.noCip && !s4IgnoreBy\(id, "creature"\)\) c\.jd = true/.test(src), "ジャストダイバー：出た時の能力が無効のときは付かない（公式Q&A 40533・40534）");
 const kn = findCard("終末縫合王 ザ＝キラー・キーナリー");
 const S4 = await import(new URL("../src/fx/s4.js", import.meta.url).href);
 ok(!!S4.s4CipLock(kn), "キーナリー：相手のクリーチャーの出た時の能力をトリガーさせない（noCip の元）");

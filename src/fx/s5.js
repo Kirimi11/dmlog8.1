@@ -300,7 +300,7 @@ const HEADS = [
   // 全カード点検 fc：封魔ガルプルス（どちらのグランド・デビルでも）・手札で働く アンヤク夜叉・ヤッタレ仙人（サイキック・チャンス）
   [/^グランド・デビルが攻撃する時/, () => ({ ev: "atk", any: true, oppToo: true, raceAny: "グランド・デビル" })],
   [/^手札で名前に《([^》]+)》とある自分のクリーチャーが破壊された時/, (m) => ({ ev: "destroyed", what: `名前に《${m[1]}》とあるクリーチャー`, zone: "hand" })], // 全カード点検 fc：灼熱連鎖 テスタ・ロッサ
-  [/^手札でクリーチャーの攻撃に合わせる時/, () => ({ ev: "atk", any: true, oppToo: true, zone: "hand", handAtk: true, needCiv: ["闇", "火"] })],
+  [/^手札でクリーチャーの攻撃に合わせる時/, () => ({ ev: "atk", any: true, oppToo: true, zone: "hand", handAtk: true })],
   [/^手札で自然のクリーチャーの攻撃に合わせる時/, () => ({ ev: "atk", what: "自然のクリーチャー", zone: "hand", handAtk: true })],
   [/^クリーチャーが攻撃する時、それがこのターン最初の攻撃なら/, () => ({ ev: "atk", any: true, nth: 1 })], // 手が空いた時の点検 3：罠金乱舞・邪王来混沌三眼鬼（手が空いた時の点検 A：相手のターンの最初の攻撃（oatk）でも）
   [/^クリーチャーが攻撃する時/, (m, l, once, x) => ((x && x.pfx) || /^クリーチャーが攻撃する時、相手は自身のタップされていないクリーチャーを1体選び、マナゾーンに置く。?$/.test(l) /* 五邪王 ニガ＝ヴェルムート */ || /^クリーチャーが攻撃する時、カードを1枚引いてもよい。?$/.test(l) /* 全カード点検 ga：芸魔香車 マンカラダイル */ ? { ev: "atk", any: true, oppToo: true } : null)], // 手が空いた時の点検 A：メテオバーンの「クリーチャーが攻撃する時」（魔皇バルパス：どちらのクリーチャーでも）
@@ -491,7 +491,7 @@ export function s5Watchers(card) {
       steps = parseBody(`バトルゾーンに自分の${bm13[1]}が1体もなければ、このクリーチャーを自分の手札からバトルゾーンに出してもよい。`);
       d.zone = "hand"; // 手札で働く（熱血逆転 バトライオウ DX）
     } else if (d.ev === "atk" && d.nth === 1 && /^【D6:BOT2TOP:2】。自分の山札の上から2枚を表向きにする。その中から、コスト5以下の進化クリーチャーを最大1体とコスト5以下のタマシードを最大1枚出す。その後、残りを墓地に置く。?$/.test(body))
-      steps = [{ k: "fxd6", op: "bot2top", n: 2, text: "山札の下から2枚を山札の上へ（このあと表向きにする）" }, { k: "look", n: 2, may: false, open: true }, { k: "pick", from: "look", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { max: 5, evo: true, type: "進化" }, cond: "コスト5以下の進化クリーチャー（最大1体）" }, { k: "pick", from: "look", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { max: 5, word: "タマシード" }, cond: "コスト5以下のタマシード（最大1枚）" }, { k: "rest", to: "grave", bottom: false, shuffle: false }]; // 邪王来混沌三眼鬼（2種類を別々に選ぶ）
+      steps = [{ k: "fxd6", op: "bot2top", n: 2, text: "山札の下から2枚を山札の上へ（このあと表向きにする）" }, { k: "look", n: 2, may: false, open: true }, { k: "pick", from: "look", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { max: 5, word: "タマシード" }, cond: "コスト5以下のタマシード（最大1枚）" }, { k: "pick", from: "look", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { max: 5, evo: true, type: "進化" }, cond: "コスト5以下の進化クリーチャー（最大1体）" } /* 41182：先にタマシードを出すので、その上に重ねられる */, { k: "rest", to: "grave", bottom: false, shuffle: false }]; // 邪王来混沌三眼鬼（2種類を別々に選ぶ）
     // 続き13：ブロックした・された時に相手のシールドをブレイクする（レイ・ソレイユ・桃天守閣・トルネード・ムーン・ネオ・スレッジハンマー・カーボナイト・ビートル）
     else if ((bm13 = body.match(/^(?:その(?:クリーチャー|ジャイアント)は)?相手のシールドを(\d)(?:枚|つ)ブレイクする。?$|^相手のシールドが1枚でもあれば、そのうちの(1)枚をブレイクする。?$/))) steps = [{ k: "oact", who: "me", zone: "shield", n: +(bm13[1] || bm13[2]), upTo: false /* Q&A 35858：必ずブレイクする */, may: false, to: "hand", brk: true, f: {}, tapf: null, cond: "", text: `相手のシールドを${bm13[1] || bm13[2]}つブレイクする` }];
     // 続き13：出来事のクリーチャー・呪文（that）と比べる・動かすもの（onThat：src を that に／thatPick）
@@ -635,7 +635,8 @@ export function s5Hits(prev, n, ctx) {
   const shOut = outOf("shield"); // 手が空いた時の点検 3
   const nd2h = into("hand").filter((id) => !(prev.z.deck || []).includes(id) && Object.values(prev.z || {}).some((zz) => (zz || []).includes(id)) && n.cards[id] && n.cards[id].c && /呪文/.test(n.cards[id].c.t || "") && !isCr(n.cards[id].c)); // 手が空いた時の点検 3
   const disc = into("grave").filter((id) => (prev.z.hand || []).includes(id)); // 中途半端の点検 29：手札から直接墓地へ（唱えた呪文は使うゾーンを通るので入らない）
-  const b2db = outOf("battle").flatMap((id) => [id, ...((prev.cards[id] || {}).under || [])]) /* Q&A 31661：進化元も1枚ずつ数える */.filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && !(prev.z.deck || []).includes(id) && !dk.slice(i + 1).some((y) => (prev.z.deck || []).includes(y)); }); // 中途半端の点検 29：バトルゾーンから山札の下へ
+  const b2dbY = n.b2dbX && (!prev || prev.b2dbX !== n.b2dbX) ? n.b2dbX.filter((id) => !(prev && prev.b2dbX || []).includes(id)) : []; // 31662：山札の下を経て超次元ゾーンなどへ戻ったカード
+  const b2db = [...outOf("battle").flatMap((id) => [id, ...((prev.cards[id] || {}).under || [])]) /* Q&A 31661：進化元も1枚ずつ数える */.filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && !(prev.z.deck || []).includes(id) && !dk.slice(i + 1).some((y) => (prev.z.deck || []).includes(y)); }), ...b2dbY]; // 中途半端の点検 29：バトルゾーンから山札の下へ
   const zAll = (s) => Object.values(s.z || {}).flat();
   const underG = into("grave").filter((id) => !zAll(prev).includes(id) && prev.cards[id] && prev.cards[id].c); // 中途半端の点検 29：クリーチャーの下から墓地へ
   const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap && !(n.glTap !== prev.glTap && (n.glTap || []).includes(id)));
@@ -664,6 +665,8 @@ export function s5Hits(prev, n, ctx) {
     out.push({ w, name: c ? c.n : "カード", steps, that, d });
   };
   const undP = new Set((((prev || {}).z || {}).battle || []).flatMap((b) => ((prev.cards || {})[b] || {}).under || []));
+  // 32439：《ヤッタレ総長》自身が山札の下に置かれた時も働く
+  b2db.forEach((x) => { const c = prev.cards[x]; if (prev.z.battle.includes(x) && c && c.c && c.up !== false) s5Watchers(c.c).forEach((d, i) => { if (d.ev === "b2db" && !d.zone) push(x, d, i, x, prev); }); });
   sources(n).forEach(({ w, z }) => {
     s5Watchers(n.cards[w].c).forEach((d, i) => {
       if (!zoneMatch(d, z) && !(z === "battle" && d.ev === "destroyed" && !d.zone)) return;
@@ -703,7 +706,7 @@ export function s5Hits(prev, n, ctx) {
         case "destroyed":
           if (z === "battle" && undP.has(w)) break; // Q&A 43345：離れる直前まで下にあったカードは、まだ能力がない
           if ((z === "grave" || z === "hand") && !((prev.z || {})[z] || []).includes(w)) break; // 全カード点検 gc：同時に墓地に置かれたもの（公式Q&A 34315）
-          (d.what && !/クリーチャー|カード|エレメント|タマシード/.test(d.what) ? destroyedA : destroyed).forEach((x) => { // Q&A 41067：「ドラゴンが破壊された時」のように種族だけなら、タマシード（ヴィオラの黒像）も
+          (d.what === "カード" ? [...destroyedA, ...underG] /* 46844・46843：「自分のカードが破壊された時」は、下のカードも1枚ずつ */ : d.what && !/クリーチャー|カード|エレメント|タマシード/.test(d.what) ? destroyedA : destroyed).forEach((x) => { // Q&A 41067：「ドラゴンが破壊された時」のように種族だけなら、タマシード（ヴィオラの黒像）も
             if (d.other && x === w) return;
             const pc = prev.cards[x];
             if (d.notName && pc.n === d.notName) return;

@@ -1,5 +1,5 @@
 # まとめて公開 release-1226c（12-26 夕方の分）
-- 公開した版：main @@（1つのコミット）。戻す時の版：e452c78b（昼の release-1226b）
+- 公開した版：main 11f12f35（1つのコミット）。戻す時の版：e452c78b（昼の release-1226b）
 - 入れた枝：opp-hand 88586c82、start-from-scene e6dc0f30、mat-adjust 0710feb0、qa-sweep-3b 952bbdec、qa-sweep-5 2d771b04、qa-trigger-replace 2d88fd38、qa-fuse-evo 4260342、combo-sweep 1d32c1d3 と combo-release 94d735ef、qa-battle-seal fbd9c99。合わせた枝は claude/release-1226c
 
 ## 入れた物

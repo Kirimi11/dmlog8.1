@@ -13,6 +13,7 @@ import { isMultiCard } from "./twin.js"; // 担当 twin
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, selfReductions, enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers } from "../effects.js";
 import { destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3 } from "./b3.js";
+import { oppLossC3 } from "./c3.js";
 import { shieldLeaveWatchers, oppLossWatchers, drawWatchers } from "./e.js";
 import { selfShieldWatchers } from "./a2.js";
 import { ordNgGC, entNthGC } from "./gc.js";
@@ -108,7 +109,7 @@ function handledElsewhere(l) {
   if (doneCache.has(l)) return doneCache.get(l);
   let r = STATE_DONE.some((re) => re.test(l));
   const c = { n: "", t: "クリーチャー", e: l };
-  const fns = [enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers, destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3, shieldLeaveWatchers, oppLossWatchers, drawWatchers, selfShieldWatchers, allyEnterOppC4];
+  const fns = [enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers, destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3, shieldLeaveWatchers, oppLossWatchers, drawWatchers, selfShieldWatchers, allyEnterOppC4, oppLossC3 /* 死神の邪蹄ベル・ヘル・デ・ガウル：ここでも読んで、2回働いていた（12-26 combo） */];
   for (const fn of fns) {
     if (r) break;
     try {
@@ -293,7 +294,7 @@ function bodySteps(body0, opp) {
     }
     // 「それ」「その」を使う手順は、どのカードかわからないので手で処理する
     // 続き13：選んだクリーチャー・表向きにしたカードを指す「その」「それ」は、出来事のカードではない（絶頂神話 カツムゲン・ベル・ヘル・デ・ガウル）
-    const refTxt = sents.join("").replace(/(選(?:ぶ|び|んで)[^。]*。)そのクリーチャー/g, "$1").replace(/(表向きにする。)それ(?:が|は)/g, "$1").replace(/それ以外なら/g, "");
+    const refTxt = sents.join("").replace(/(選(?:ぶ|び|んで)[^。]*。)そのクリーチャー/g, "$1").replace(/(表向きにする。)(?:それ|そのカード)(?:が|は)/g, "$1").replace(/それ以外なら/g, "");
     if (!st.length || (opp && /それ|その(?:カード|クリーチャー|呪文)/.test(refTxt)) || (opp && st.some((y) => y.k === "manual"))) st = [{ k: "manual", text: sents.join("") }];
     out.push(...st);
   }
@@ -506,7 +507,8 @@ export function s1Hits(prev, n, ctx) {
   (prev.z.battle || []).forEach((w) => {
     const pu = (prev.cards[w] && prev.cards[w].under) || [];
     const nu = (n.cards[w] && n.cards[w].under) || [];
-    pu.forEach((u) => !nu.includes(u) && !(n.z.battle || []).includes(u) && underOut.push({ w, u }));
+    const whole = !(n.z.battle || []).includes(w); // 46870：元ごと離れた時は「下を離れた」にならない。「進化クリーチャーの下にあるカードが墓地に置かれた時」（ドリッピー・アルト・コロニス）は1枚ずつ働く（35939）
+    pu.forEach((u) => (whole || !nu.includes(u)) && !(n.z.battle || []).includes(u) && underOut.push({ w, u, whole }));
   });
   const sealOut = [];
   (prev.z.battle || []).forEach((w) => ((prev.cards[w] && prev.cards[w].seal) || []).forEach((u) => (n.z.grave || []).includes(u) && !((n.cards[w] && n.cards[w].seal) || []).includes(u) && sealOut.push(u)));
@@ -567,7 +569,8 @@ export function s1Hits(prev, n, ctx) {
             if (x === w && !d.self && !d.selfOnly) return;
             if (x !== w && d.selfOnly) return;
             if (x === w && d.other && !d.self) return;
-            if (x !== w && !fOk(d.f, n.cards[x].c)) return;
+            if (x !== w && entered.indexOf(w) > entered.indexOf(x)) return; // Q&A 34916・36512：1体ずつ出るので、後から出たクリーチャーは、先に出た分では誘発しない
+            if (x !== w && !fOk(d.f, ctx && ctx.fitC && d.f && d.f.kw ? ctx.fitC(d.f, x, n) : n.cards[x].c)) return;
             if (x !== w && d.f && !Object.keys(d.f).length && /クリーチャー/.test(d.what || "") && !isCr(n.cards[x].c)) return;
             const from = zoneIn(prev, x);
             if (d.how === "召喚して" && from !== "use" && !n.cards[x].sumd) return; // 担当 tsweep（12-24）：手札から召喚したクリーチャーは use を通らないので、召喚の印 sumd で見る（前は「自分の〜を召喚した時」が働かなかった）
@@ -593,7 +596,7 @@ export function s1Hits(prev, n, ctx) {
           break;
         case "disc": {
           const hit = disc.filter((x) => fOk(d.f, n.cards[x].c));
-          if (d.each) hit.forEach((x) => push(w, d, i, x, `:${x}`));
+          if (d.each || (d.n == null && !d.first)) hit.forEach( /* Q&A 45463・39439：「手札を捨てた時」は、1枚捨てるたびに1回トリガーする */ (x) => push(w, d, i, x, `:${x}`));
           else if (d.n != null ? hit.length >= d.n : hit.length) push(w, d, i, hit[0], `:${hit[0]}`);
           break;
         }
@@ -663,7 +666,8 @@ export function s1Hits(prev, n, ctx) {
           });
           break;
         case "under":
-          underOut.forEach(({ w: h, u }) => {
+          underOut.forEach(({ w: h, u, whole }) => {
+            if (whole && !d.evoHost) return;
             if (d.selfOnly && h !== w) return;
             if (d.toGrave && !(n.z.grave || []).includes(u)) return;
             if (d.evoHost && !/進化/.test((prev.cards[h] && prev.cards[h].c && prev.cards[h].c.t) || "")) return; // 担当 tail1

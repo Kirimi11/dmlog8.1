@@ -9,6 +9,7 @@ main への push はそのまま本番公開になる。次の順で進める。
 
 1. 許可：2026-12-20 のユーザー指示で確認は不要（支払い以外はすべて任されている）。下の 2〜3 が通れば自分の判断で反映する。通らないときは反映せず、直してからやり直す。
 2. テスト：dm-tester か自分で `node tools/run-tests.mjs`（失敗0本）と `npm run build 2>&1 | tail -15`。効果・対戦・CPU の変更は dm-reviewer で「反映してよい」も。
+   カードの読み取り（src/effects.js・src/fx）やカードのデータが変わっていたら、`node tools/cardidx/build.mjs --read`（約1分）で仕分け表も作り直していっしょに入れる。
 3. 回帰：変更が対戦・CPU・効果処理に関わるときは、ブラウザでの回帰確認（一人回しのデッキ一通り・2人対戦・CPU対戦で止まり・エラーがないか）を行う。手順やボットのスクリプトを作ったら tools/ に保存して次から使い回す（毎回作り直すとトークンが大きい）。
    人どうしの対戦：`npx vite build` のあと `PW=/tmp/pw node tools/pvp/run.mjs --seed 1` と `--seed 2 --a デモニオ --b 生徒会`（画面2つで始めから決着まで。約3分ずつ・同時に流してよい）。「pvp ALL OK」でなければ反映しない。くわしくは docs/features/cpumatch.md。
 4. 反映：作業ブランチを main に入れて push する。Vercel API で dmlog8-1 の最新デプロイが READY になったことを確かめる。

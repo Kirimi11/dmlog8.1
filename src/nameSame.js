@@ -25,3 +25,16 @@ function calc(c, name, yomi) {
   if (cs.length !== ys.length || ps.length !== py.length) return kana(c.y).includes(kana(yomi));
   return ps.every((p, i) => !KANJI.test(p) || cs.some((t, k) => t.includes(p) && kana(ys[k]).includes(kana(py[i]))));
 }
+// 「名前が異なる」カードを選ぶ時の名前（Q&A 47473）：ツインパクトは、条件に合うどちらの側の名前としても選べる（場のクリーチャーを選ぶ時は使わない）
+export function difNames(c, f) {
+  if (!c || !c.n) return ["?"];
+  if (!/／/.test(c.n) || !(c.b || []).length) return [c.n];
+  const w = f && (f.word || f.type), fs = [c, ...c.b], ns = c.n.split("／");
+  const ok = ns.filter((_, i) => !w || !fs[i] || [fs[i].t, fs[i].type, ...(fs[i].r || [])].some((t) => String(t || "").includes(w)));
+  return ok.length ? ok : [c.n];
+}
+// lists：カードごとの名乗れる名前。1枚ずつちがう名前を割り当てられるか
+export function difNameOk(lists, used = new Set()) {
+  if (!lists.length) return true;
+  return lists[0].some((n) => !used.has(n) && difNameOk(lists.slice(1), new Set([...used, n])));
+}

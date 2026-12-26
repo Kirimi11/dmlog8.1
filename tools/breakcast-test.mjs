@@ -33,7 +33,7 @@ ok(brkSolo(null, 0).n == null && !brkSolo(null, 0).cancel, "決めていなけ�
 
 // SoloPlay の流れ（文字列で確認）
 const src = readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
-ok(/t: "brkq", n: ids.length, idx/.test(src) && /m\.t === "brkq"/.test(src) && /t: "brkgo"/.test(src) && /m\.t === "brkgo"/.test(src), "対戦：brkq（シールドを決めた）→ brkgo（ブレイクの前の能力が終わった）");
+ok(/t: "brkq", n: ids.length(?: \+ \(a\.saved \|\| 0\))?, idx/.test(src) && /m\.t === "brkq"/.test(src) && /t: "brkgo"/.test(src) && /m\.t === "brkgo"/.test(src), "対戦：brkq（シールドを決めた）→ brkgo（ブレイクの前の能力が終わった）");
 ok(/pre: 1/.test(src) && /breakerExtras\(s0, s0\.atk, opS, true\)/.test(src), "攻撃にブレイクの前の能力があるかを送る");
 ok(/const vsDefer = vs && s0\.atk\.target === "player"/.test(src), "対戦ではブロックの後まで待つ");
 ok(/live\.current\.atk \|\| brkPreRef\.current/.test(src), "ブレイクの前の能力で相手に送った効果も待つ");

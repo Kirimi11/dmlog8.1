@@ -41,7 +41,7 @@ export function extraHB(s0) {
   if (s === "【HBSUSP】") {
     const cast = { k: "ocast", h2: "cast", all: true, names: [], may: true, by: "", text: "墓地に置いたカードの中の呪文を、コストを支払わずに唱える（任意）" };
     const ha = (n) => ({ k: "oact", who: "rand", zone: "hand", n, to: "grave", f: {}, cond: "", text: `相手の手札を${n}枚見ないで選び、捨てさせる。` });
-    const sh = (n) => ({ k: "oact", who: "me", zone: "shield", n, upTo: false, may: false, to: "grave", f: {}, tapf: null, h2Sh: true, cond: "シールド", text: `相手のシールドを${n}つ選び、墓地に置く` });
+    const sh = (n) => ({ k: "oact", who: "me", zone: "shield", n, upTo: false, may: false, to: "grave", f: {}, tapf: null, h2Sh: true, oneSh: true /* Q&A 36627：束の中の1枚 */, cond: "シールド", text: `相手のシールドを${n}つ選び、墓地に置く` });
     return [{ k: "modes", n: 1, rep: false, text: "どこから2枚選ぶか", options: [
       { text: "手札から2枚", steps: [ha(2), cast] },
       { text: "手札から1枚・シールドから1枚", steps: [ha(1), cast, sh(1), cast] },

@@ -19,6 +19,6 @@ export const oppZone = (o, k, oppCard, handN) => {
 export const zoneTabs = (cnt) => ZONES.filter(([k]) => (k !== "hyper" && k !== "dt") || cnt[k] > 0).map(([k, l, col]) => ({ k, l, col, n: cnt[k] || 0 }));
 // 相手が今していること（12-25）：相手の画面から送られる短い印を字にする。カードの名前や、S・トリガーがあるかどうかは送らない
 export const DOING = { shield: "シールドを選んでいます", brk: "ブレイクされたシールドを見ています", atk: "攻撃のしかたを選んでいます", def: "攻撃を受けるか選んでいます", fx: "効果を処理しています", think: "考え中" };
-export const doingOf = ({ trig, fx, oppAtk, atk, oppSh }) => (trig ? "brk" : fx ? "fx" : oppAtk ? "def" : atk ? (atk.target === "player" && oppSh > 0 ? "shield" : "atk") : "");
+export const doingOf = ({ trig, fx, tell, oppAtk, atk, oppSh }) => (trig ? "brk" : fx ? (tell ? `fx|${tell}` : "fx") /* 12-26：| の後ろは「どのカードの分か」 */ : oppAtk ? "def" : atk ? (atk.target === "player" && oppSh > 0 ? "shield" : "atk") : "");
 // マナを置いていない自分の番か（置き忘れの光）
 export const canCharge = ({ my, turn, ended, hand, done, busy, atkN }) => !!my && turn > 0 && !ended && hand > 0 && !done && !busy && !atkN;

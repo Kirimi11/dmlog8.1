@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target } from "lucide-react";
+import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target,
+  Users,
+} from "lucide-react";
 import { UNLOCKS } from "./unlockList.js";
 import { matchHit } from "./ideas/matchSearch.js"; // 案1
 import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
@@ -13,6 +15,8 @@ import { recentFirst } from "./ideas/recentNames.js"; // 案5
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
 import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
 import { SameAsLast } from "./ideas/SameAsLast.jsx"; // 案6
+import FriendHost from "./friend/FriendHost.jsx"; // 12-27：フレンド
+import { isFrPass, useFriend, frRoomClear } from "./friend/client.js";
 import WatchBtn from "./WatchBtn.jsx"; // 12-26：人との対戦の観戦
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { VsNote } from "./ideas/VsNote.jsx"; // 案7
@@ -24,6 +28,7 @@ import { CpuSkipOff } from "./ideas/CpuSkip.jsx"; // 案38
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
 import { keepDraft, DraftBar } from "./ideas/formDraft.jsx"; // 案9
 const SceneHost = React.lazy(() => importRetry(() => import("./SceneHost.jsx"))); // 好きな盤面で練習・リプレイの途中から
+const FriendScreenLazy = React.lazy(() => importRetry(() => import("./friend/FriendScreen.jsx")));
 const MatSettingsLazy = React.lazy(() => importRetry(() => import("./MatSettings.jsx")));
 import { UndoToast } from "./ideas/UndoToast.jsx"; // 案10
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
@@ -2624,6 +2629,7 @@ export default function BattleRecord() {
   };
   const [deckVsPass, setDeckVsPass] = useState(""); // 対戦：合言葉（入れ終わったら deckVsReady）
   const [deckVsReady, setDeckVsReady] = useState(false);
+  const [friendOpen, setFriendOpen] = useState(false), friend = useFriend(), friendGoRef = useRef(false); // 12-27：フレンド
   // 対戦で使った合言葉（新しい順に5つまで）。前回のものを最初から入れておく
   const [vsPasses, setVsPasses] = useState(() => {
     try {
@@ -2660,10 +2666,11 @@ export default function BattleRecord() {
   });
   // デッキタブを開き直したら選ぶ画面から
   useEffect(() => {
-    if (screen === "deck") {
+    if (screen === "deck" && !friendGoRef.current) {
       setDeckHub("home");
       setDeckVsReady(false);
     }
+    friendGoRef.current = false;
   }, [screen]);
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const d = new Date();
@@ -5572,7 +5579,7 @@ export default function BattleRecord() {
         setMemoMessage({ error: true, text: "対戦記録を読み取れませんでした。手動で入力してください。" });
         return;
       }
-      // 過去に入力履歴のある対戦相手名がデッキ名欄などに含まれていたら、対戦相手欄に移す（例：「リースバイク duo」→ 相手=duo、デッキ=リースバイク）
+      // 過去に入力履歴のある対戦相手名がデッキ名欄などに含まれていたら、対戦相手欄に移す（例：「見本デッキ みほん」→ 相手=みほん、デッキ=見本デッキ）
       const knownOpponents = (suggestOpponentNames || [])
         .filter((n) => typeof n === "string" && n.trim().length >= 2)
         .sort((a, b) => b.length - a.length);
@@ -6911,8 +6918,26 @@ export default function BattleRecord() {
     }
   };
 
+  // フレンドとの部屋に入る（招待を受けた・受けてもらった）：デッキを選ぶ画面へ
+  const friendGo = ({ pass }) => {
+    if (!deckOk || !isFrPass(pass)) return;
+    setFriendOpen(false);
+    friendGoRef.current = screen !== "deck";
+    goTab("deck");
+    setMatOpen(false);
+    setCpuChatOpen(false);
+    setReviewOpen(false);
+    setTrainOpen(false);
+    setCsOpen(false);
+    setDeckVsPass(pass);
+    setDeckHub("vs");
+    setDeckVsReady(true);
+  };
+
   return (
     <div style={styles.page}>
+      {deckOk && <FriendHost onGo={friendGo} onOpen={() => setFriendOpen(true)} open={friendOpen} />}
+      {friendOpen && deckOk && <React.Suspense fallback={null}><FriendScreenLazy onClose={() => setFriendOpen(false)} /></React.Suspense>}
       <style>{(GAME_THEME ? "@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap');\n" : "") + fontImport}</style>
 
       {/* 案36：横向きのスマホでは、上の帯を細くして中身を広く */}
@@ -7038,13 +7063,14 @@ export default function BattleRecord() {
         const back = (
           <button
             onClick={() => {
+              if (deckHub === "vs" && deckVsReady && isFrPass(deckVsPass)) { setDeckVsPass(""); frRoomClear(); setDeckVsReady(false); return setDeckHub("home"); } // フレンド対戦をやめる
               if (deckHub === "vs" && deckVsReady) return setDeckVsReady(false);
               setDeckHub("home");
                     }}
             style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: "6px 10px 6px 4px", marginBottom: 8, border: "none", borderRadius: 8, background: "transparent", color: th("#8a7a5c"), fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
           >
             <ChevronLeft size={18} />
-            {deckHub === "vs" && deckVsReady ? "合言葉に戻る" : "もどる"}
+            {deckHub === "vs" && deckVsReady && !isFrPass(deckVsPass) ? "合言葉に戻る" : "もどる"}
           </button>
         );
         if (deckHub === "home") {
@@ -7058,7 +7084,7 @@ export default function BattleRecord() {
             if (k === "scene") setSceneRun(null);
             setDeckHub(k);
             setDeckVsReady(false);
-            if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
+            if (k === "vs" && (!deckVsPass || isFrPass(deckVsPass))) setDeckVsPass(vsPasses[0] || "");
           };
           const big = [...(labOk ? [["cpu", "CPUと対戦", "前と同じデッキですぐ", Bot]] : []), ["vs", "人と対戦", "合言葉でつなぐ", Swords]];
           const groups = [
@@ -7176,6 +7202,7 @@ export default function BattleRecord() {
                   デッキを選ぶ
                 </button>
                 <WatchBtn pass={deckVsPass} style={{ color: th("#b5432e") }} />
+                <button data-friend="open" onClick={() => setFriendOpen(true)} style={{ width: "100%", marginTop: 10, padding: "11px 0", borderRadius: 10, border: "1px solid currentColor", background: "transparent", color: th("#b5432e"), fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>フレンドを招待する</button>
               </div>
             </section>
           );
@@ -7211,7 +7238,7 @@ export default function BattleRecord() {
           return (
             <section style={{ margin: "12px 16px" }}>
               {back}
-              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={saveDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} onVsRecord={recordVsMatch} onExit={() => setDeckHub("home")} />
+              <DeckBuilder key={isFrPass(deckVsPass) && deckHub === "vs" ? deckVsPass : "deck"} styles={styles} lists={deckLists} matches={matches} onSave={saveDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} onVsRecord={recordVsMatch} onExit={() => setDeckHub("home")} />
             </section>
           );
         // デッキ作成：デッキリストの作成とカード検索を切り替える
@@ -7345,6 +7372,7 @@ export default function BattleRecord() {
           {[
             // [キー, 名前, 説明, 絵, 開いているか, 押した時, 見出し]（見出しは同じ物が続く間、1回だけ出す）
             ["data", "引き継ぎ・書き出し・容量", "ほかの端末へ移す・ファイルの読み込み・自動の控え", Database, dataManageOpen, () => togglePanel("data"), ""],
+            ...(deckOk ? [["friend", "フレンド", friend.req.length ? `申請が${friend.req.length}件届いています` : "フレンドの登録・一覧・対戦への招待", Users, false, () => setFriendOpen(true), ""]] : []),
             ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => togglePanel("deckdb"), "記録とデッキ"],
             ["meta", "外部の使用率データ", "自動の取り込み・画像・記事・表", PieChartIcon, metaInputOpen, () => togglePanel("meta"), "記録とデッキ"],
             ["links", "リンク集", "", LinkIcon, linksOpen, () => togglePanel("links"), "便利・見た目"],

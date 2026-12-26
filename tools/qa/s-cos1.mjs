@@ -31,7 +31,7 @@ export default [
   { q: 37036.1, t: "シャックル・アーマ2体：相手は2多く", A: { hand: [LF], mana: X(4, LF) }, B: { battle: ["封魔聖者シャックル・アーマ", "封魔聖者シャックル・アーマ"] }, opt: PM, go: ["wait 1", "use フェアリー"], end: (a, b, x) => mt(x) === 4, v: 1 },
   { q: 37161, t: "アイラ：自分のコスト1も破壊", A: { hand: [N("開眼爆剣")], battle: ["ホップ・チュリス"] }, go: ["put 開眼"], end: (a) => (console.log(a.b), no(a.b, "ホップ")), v: 1 },
   { q: 37157, t: "バトライ・フィンガー：相手がいなくても唱えられる", A: { hand: [N("バトライ・フィンガー")], battle: [F] }, go: ["use 必殺"], a: ["クルト"], end: (a) => a.g.length === 1, v: 1 },
-  { q: 38040, t: "ウォズレックでチャージャーを唱えたら、マナへ行く", A: { hand: [N("サイバー・K・ウォズ")], grave: ["ダッシュ・チャージャー"], deck: X(6, BS) }, go: ["put サイバー"], a: ["チャージャー", "no"], end: (a) => (console.log(a.m, a.d.length), a.m.length === 1), v: 1 },
+  { q: 38040, t: "ウォズレックでチャージャーを唱えたら、マナへ行く", A: { hand: [N("サイバー・K・ウォズ")], grave: ["ダッシュ・チャージャー"], deck: X(6, BS) }, go: ["put サイバー"], a: ["自分の墓地から2枚", "チャージャー"], end: (a) => (console.log(a.m, a.d.length), a.m.length === 1), v: 1 },
   { q: 38009.1, t: "ブレイン×ブレイン：S能力でもう一度唱える", A: { battle: [F, J] }, B: { shield: ["ブレイン×ブレイン"] }, go: ["atk 予言者"], b: ["/宣言する/", "クルト", YES, "ジェニー"], end: (a, b) => a.b.length === 0 && has(b.g, "ブレイン"), v: 1 },
   { q: 38009.2, t: "終の鬼術 死刀露：もう一度唱えるのは1回だけ", A: { hand: ["終の鬼術 死刀露"], shield: 2 }, B: { shield: 2 }, go: ["use 終の鬼術"], a: [YES, "=/^する$/"], end: (a, b, x) => a.g.length === 1 && x.A.st().castT.n === 2, v: 1 },
 ];
