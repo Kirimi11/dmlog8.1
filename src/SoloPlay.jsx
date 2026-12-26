@@ -11981,7 +11981,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       else if (!f.i && !skipKeep(f)) nextWait([f, ...(f.wait || [])].filter((e) => e && e.steps && e.steps.length));
     } else if (m.t === "ocgone") {
       // Q&A 48755：相手（～世紀末の善悪～など）が先に唱えた呪文の「捨てられた時、墓地から唱えてもよい」は、もう使えない
-      const bad = (e) => e && e.src != null && live.current.cards[e.src] && live.current.cards[e.src].n === m.n && live.current.z.grave.includes(e.src) && !e.i && e.steps && e.steps[0] && (e.steps[0].k === "ask" || e.steps[0].op === "recast");
+      const bad = (e) => e && e.src != null && live.current.cards[e.src] && live.current.cards[e.src].n === m.n && live.current.z.grave.includes(e.src) && !e.i && e.steps && e.steps[0] && (e.steps[0].k === "ask" || e.steps[0].op === "recast" || (e.steps[0].k === "self" && e.steps[0].to === "cast"));
       const p0 = pendRef.current.length;
       pendRef.current = pendRef.current.filter((e) => !bad(e));
       const f = fxRef.current, hit = p0 !== pendRef.current.length || bad(f) || !!(f && (f.wait || []).some(bad));
@@ -18853,8 +18853,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           fxRef.current = { ...fxRef.current, heldK: more ? all : null };
           if (more) return fxNext([], false);
           const zz = (z) => all.filter(([w]) => w === z).flatMap(([, l]) => l), hd = zz("hand");
-          if (all.some(([, l]) => l.length)) change(`効果：残りの${[["shield", "シールド"], ["hand", "手札"], ["battle", "クリーチャー"]].filter(([w]) => zz(w).length).map(([w, n]) => `${n}${zz(w).length}枚`).join("・")}をまとめて墓地へ`, (s) => { if (simByNow() && zz("shield").length) s.simSh = { t: s.turn, by: simByNow(), pre: 1, ids: [...zz("shield")] }; /* Q&A 45910：いっしょに置かれるシールドを、クリーチャーのエスケープで選べる */ ["battle", "shield", "hand"].forEach((w) => zz(w).forEach((id) => s.z[w].includes(id) && place(s, id, "grave"))); });
-          return fxNext([], false, hd.length && opt.auto ? discardTrig(hd) : []);
+          if (all.some(([, l]) => l.length)) change(`効果：残りの${[["shield", "シールド"], ["hand", "手札"], ["battle", "クリーチャー"]].filter(([w]) => zz(w).length).map(([w, n]) => `${n}${zz(w).length}枚`).join("・")}をまとめて墓地へ`, (s) => { if (simByNow() && zz("shield").length) s.simSh = { t: s.turn, by: simByNow(), pre: 1, ids: [...zz("shield")] }; /* Q&A 45910：いっしょに置かれるシールドを、クリーチャーのエスケープで選べる */ ["battle", "shield"].forEach((w) => zz(w).forEach((id) => s.z[w].includes(id) && place(s, id, "grave"))); });
+          if (hd.length) applyAct(hd, "hand", { ...x, from: "hand", zone: "hand" }, `相手の《${fx.name || "カード"}》`); // Q&A 46609：捨てる時の「かわりに出してもよい」（アナザー・ワールド）も使える
+          return fxNext();
         }
       }
       applyAct(ids, x.from, x, `相手の《${fx.name || "カード"}》`);
