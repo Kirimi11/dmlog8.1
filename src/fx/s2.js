@@ -236,6 +236,7 @@ const selOk = (s, how) => {
   // 「呪文によって」「呪文の効果によって」：呪文の時だけ
   const sp = /呪文(?:の効果)?によって|呪文で/.test(s) && !/クリーチャーの能力または呪文/.test(s);
   if (sp && !how.spell) return false;
+  if (how.gz && /クリーチャーの能力/.test(s)) return false; // Q&A 39639
   let m;
   if ((m = s.match(/コスト(\d+)以下の/)) && !(how.cost != null && how.cost <= +m[1])) return false;
   if ((m = s.match(/(光|水|闇|火|自然)以外の呪文/)) && (how.civs || []).includes(m[1])) return false;
