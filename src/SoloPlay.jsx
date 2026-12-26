@@ -1279,6 +1279,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     ...((st.b7R || []).some((r) => r.kind === "raceHand" && r.k === `${st.turn}:${room.ot ? "o" : "m"}`) ? { b7Rw: st.b7R.filter((r) => r.kind === "raceHand" && r.k === `${st.turn}:${room.ot ? "o" : "m"}`).map((r) => ({ kind: r.kind, w: r.w, by: r.by })) } : {}), // 担当 idle-B：ポキラ（相手のクリーチャーにも効く置換。いまのターンの記録だけ＝b7Key と同じ印）
     b7: b7Snap(st), // このターンの出来事の記録（シールドが離れた・手札を捨てた数。担当b 6回目：src/fx/b7.js）
     deck: deckN(st), // 担当 orderwait（12-25）：山札の上から見ている・表向きにしているカードも、まだ山札にある（公式Q&A 38718・34235）
+    ...([...st.z.look, ...st.z.use].some((id) => c(id).shL) ? { shL: [...st.z.look, ...st.z.use].filter((id) => c(id).shL).length } : {}), // Q&A 48473
     lk: st.reveal && st.z.look.length ? st.z.look.map((id) => c(id).n) : undefined, // 公開中の山札のカード（相手も見られる）
     rv: st.rv || undefined, // 最後に公開したカード
     rva: st.rva && st.rva.length ? st.rva : undefined, // 担当 reveal：手札に加える時に見せたカード（この対戦の分。CPUの見えたカードに入れる）
@@ -1614,7 +1615,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   if (oppSnapRef.current !== oppSnap) IGN_OPP = null;
   oppSnapRef.current = oppSnap;
   const oppShPrevRef = useRef(null); // 全カード点検 fa：相手のシールドゾーン（1つ前の盤面の送り）
-  useEffect(() => { // 表向きのカードが相手のシールドゾーンから離れた時（コンゴウノ裁徒）・カードが相手のシールドゾーンを離れた時（BAKUONSOOO8th）
+  useEffect(() => {
+    if (oppSnap && oppSnap.shL) return; // Q&A 48473：相手がシールドを見ている・シールドゾーンから唱えている間は、まだ離れていない
+    // 表向きのカードが相手のシールドゾーンから離れた時（コンゴウノ裁徒）・カードが相手のシールドゾーンを離れた時（BAKUONSOOO8th）
     const p = oppShPrevRef.current;
     const q = oppSnap && Array.isArray(oppSnap.shield) ? Object.assign(oppSnap.shield.slice(), { sb: oppSnap.sb, ad: oppSnap.ad }) : null;
     oppShPrevRef.current = q;
@@ -2465,7 +2468,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oppShieldRef.current = null;
       return;
     }
-    const nowN = oppSnap.shield.length;
+    const nowN = oppSnap.shield.length + (oppSnap.shL || 0); // shL：Q&A 48473
     const was = oppShieldRef.current;
     oppShieldRef.current = nowN;
     if (was == null || nowN >= was) return;
@@ -2773,9 +2776,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     STAT_CACHE.delete(s);
   };
+  // Q&A 48473：シールドを見ている間と、シールドゾーンから直接唱えている間（《ラッキー・ダーツ》）は、まだシールドゾーンを離れていない（shL）。離れたカードはここで数える
+  const shLv = (prev, n) => { const st0 = (t, id) => t.cards[id] && t.cards[id].shL && (t.z.look.includes(id) || t.z.use.includes(id)); return [...prev.z.shield, ...[...prev.z.look, ...prev.z.use].filter((id) => st0(prev, id))].filter((id) => !n.z.shield.includes(id) && !st0(n, id)); };
+  const shLMark = (prev, n) => {
+    prev.z.shield.forEach((id) => { if (n.z.look.includes(id) && !n.z.shield.includes(id)) n.cards[id] = { ...n.cards[id], shL: 1 }; });
+    const kp = new Set([...n.z.look, ...n.z.use].map(String));
+    Object.keys(n.cards).forEach((id) => { const x = n.cards[id]; if (x && x.shL && !kp.has(String(id))) { n.cards[id] = { ...x }; delete n.cards[id].shL; } });
+  };
   const hyperCheck = (prev, n) => {
     // Zラッシュ：お互いどちらかのシールドが離れたとき（一人回しでは相手のシールドの数が減ったとき）
-    if (!prev.z.shield.some((id) => !n.z.shield.includes(id)) && !(!vs && n.opp < prev.opp)) return;
+    if (!shLv(prev, n).length && !(!vs && n.opp < prev.opp)) return;
     // Q&A 49851：シールドが離れる時に能力が無視されていれば（ゲンムエンペラー）、Zラッシュは働かない
     const hit = n.z.battle.filter((id) => n.cards[id].up && n.cards[id].hp && n.cards[id].hp.zrush && !n.cards[id].hy && !sIg(n.cards[id]));
     if (!hit.length) return;
@@ -2915,7 +2925,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         setTimeout(() => flash(done.length ? `${kn}の効果：ツインパクトカードをマナゾーンに置いたので、${done.map((id) => `《${n.cards[id].n}》`).join("")}をアンタップしました` : `${kn}の効果：ツインパクトカードをマナゾーンに置いた（タップしているマナがないので、アンタップするカードはありません）`, 4000), 50);
       }
     }
-    const left = prev.z.shield.filter((id) => !n.z.shield.includes(id));
+    const left = shLv(prev, n);
     if (!vs && opt.auto && n.opp < prev.opp) { const ol = oppShieldLeftC5(n, prev.opp - n.opp).map((d) => mkEff(d.src, d.name, d.steps, "oppshleave")); if (ol.length) late(() => queueRef.current && queueRef.current(ol)); } // 担当 c（4回目）：一人回しで相手のシールドが減った時（src/fx/c5.js）
     // 担当 c（4回目）：城が要塞化していたシールドが離れたら、その城を墓地へ（src/fx/c5.js）
     { const fl = fortLeftC5(n, left); if (fl.length) setTimeout(() => change(`要塞化していたシールドが離れたので、${fl.map((id) => `《${n.cards[id].n}》`).join("")}を墓地に置く`, (s) => fl.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave"))), 0); }
@@ -3503,6 +3513,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ids = toBottom.filter((t) => s1.z.battle.includes(t.id));
         if (ids.length) change(`${ids.map((t) => `《${t.by}》の効果で、《${s1.cards[t.id].n}》を山札の下へ`).join("・")}`, (s) => ids.forEach((t) => place(s, t.id, "deck", { bottom: true, noMeta: true })));
       }, 0);
+    shLMark(prev, n);
     leaveCheck(prev, n);
     jingiCheck(prev, n);
     hyperCheck(prev, n);
@@ -10241,6 +10252,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       effs.push(mkEff(a.src, (s0.cards[a.src] && s0.cards[a.src].n) || "効果", [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: { type: "クリーチャー", nameIn: [nm] }, tapf: null, cond: `《${nm}》`, text: `《${nm}》を持ち主の山札の一番下に置く`, src: a.src }], "oppenter", { name: nm, opp: true }));
     }));
     effs.push(...oppEvFx("enter", all || names)); // 担当 silent
+    // Q&A 40249：革命0トリガーで出て、すぐ《ボルシャック・ドギラゴン》などの下に入ったクリーチャー：「そのクリーチャー」は、いまはその束（上のカード）
+    ((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((b) => b && b.r0 && names.includes(b.r0) && !oppSnapRef.current.battle.some((q) => q && q.n === b.r0)).forEach((b) => effs.forEach((e) => (e.steps = e.steps.map((y) => (y.f && Array.isArray(y.f.nameIn) && y.f.nameIn.includes(b.r0) ? { ...y, f: { ...y.f, nameIn: [...y.f.nameIn, b.n] }, r0ci: b.ci } : y)))));
     if (effs.length) queue(effs);
   };
   oppEnterRef.current = oppEnterFx;

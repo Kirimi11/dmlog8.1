@@ -195,7 +195,8 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
   const oppMana = (snap.mana || []).length;
   let crSeenD = 0; // 並列 D
   for (const e of ent) {
-    if (!tops.includes(e.n)) continue; // 進化の下などに置かれたカードは「出た」に数えない
+    const r0b = tops.includes(e.n) ? null : (snap.battle || []).find((x) => x && x.r0 === e.n); // Q&A 40249：革命0トリガーで出て、すぐ下に入ったクリーチャーも出ている。「そのクリーチャー」はその束
+    if (!tops.includes(e.n) && !r0b) continue; // 進化の下などに置かれたカードは「出た」に数えない
     const oc = ctx.findCard ? ctx.findCard(e.n) : null;
     if (!oc) continue;
     const faces = [oc, ...(oc.b || [])];
@@ -227,7 +228,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (!steps.length || hasMan(steps)) continue;
         if (d.that) {
           const y = steps[0];
-          steps = [{ ...y, f: { name: e.n }, cond: `《${e.n}》`, text: String(y.text || "").replace(/^相手のクリーチャーを1体(?:まで)?選(?:び|んでもよい)、?(?:。)?/, `出た《${e.n}》を`).replace(/その選んだクリーチャー/, `《${e.n}》`) }, ...steps.slice(1)];
+          steps = [{ ...y, f: { name: r0b ? r0b.n : e.n }, cond: `《${e.n}》`, text: String(y.text || "").replace(/^相手のクリーチャーを1体(?:まで)?選(?:び|んでもよい)、?(?:。)?/, `出た《${e.n}》を`).replace(/その選んだクリーチャー/, `《${e.n}》`) }, ...steps.slice(1)];
         }
         out.push({ w: me.w, n: me.n, name: e.n, steps });
       }
