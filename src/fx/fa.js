@@ -594,7 +594,7 @@ export function lastShieldFa(s0, parse) {
 }
 
 // 究極進化・究極進化MAX のクリーチャーか（大勇者「銀河の誘発」）
-export const isUltFa = (c) => /(?:^|\n)\s*[■●]?\s*究極進化/.test(nk(c && c.e));
+export const isUltFa = (c, only) => (only ? /(?:^|\n)\s*[■●]?\s*究極進化(?!MAX)/ : /(?:^|\n)\s*[■●]?\s*究極進化/).test(nk(c && c.e));
 // 効果で得た「シールドをブレイクする時、手札に加えるかわりに〜」（鬼無双・カイザー「真剣」）・「パワーN以下のクリーチャーにブロックされない」（超次元パワード・ホール）
 export const tmpKwFa = (tmp, id, rx) => (tmp || []).filter((t) => t && t.id === id).flatMap((t) => t.kws || []).map((k) => nk(k).match(rx)).filter(Boolean);
 

@@ -128,7 +128,7 @@ export function extra_b6(s0, ctx) {
   }
   // 「その後、その枚数と同じ数の自分のクリーチャーをバトルゾーンから選ぶ」（メガ・ブラスター）：直前に墓地に置いた手札の枚数
   if (/^その後、その枚数と同じ数の自分のクリーチャーをバトルゾーンから選ぶ。?$/.test(s) && prev && prev.k === "pick" && prev.from === "hand")
-    return [{ k: "pick", from: "battle", n: 1, dynN: { moved: true, w: "" }, upTo: true, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー（墓地に置いた枚数と同じ数）" }];
+    return [{ k: "pick", from: "battle", n: 1, dynN: { moved: true, w: "" }, upTo: false, allOr0: true /* Q&A 35064：同じ数を選べないなら、効果なし */, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー（墓地に置いた枚数と同じ数）" }];
   // 「このクリーチャーは、こうしてマナゾーンに置いたカード1枚につきシールドをさらに1つブレイクする」（ドギラゴン・フォーエバー）
   if (/^このクリーチャーは、こうしてマナゾーンに置いたカード1枚につきシールドをさらに1つブレイクする。?$/.test(s) && prev && prev.k === "pick" && prev.to === "mana")
     return [{ k: "grant", target: "self", f: null, until: "turn", text: "このクリーチャーは、マナゾーンに置いたカード1枚につきシールドをさらに1つブレイクする", power: 0, kws: [], bplus: 0, dynPow: { per: { moved: true, w: "" }, n: 0, b: 1 } }];

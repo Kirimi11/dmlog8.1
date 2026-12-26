@@ -91,6 +91,11 @@ export function fxaRun(x, api) {
   const s0 = api.s0;
   const moved = (x.ids || (api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
   switch (x.op) {
+    case "dblAsk": // 「1度のかわりに2度トリガーしてもよい」：先に出た方で使っていたら、もう聞かない（Q&A 31654）
+      return x.fst || api.dblMay(x.d) ? x.g.map((y) => ({ ...y, src: x.src })) : [];
+    case "dblMark":
+      api.dblMark(x.d);
+      return [];
     case "mcapT": {
       // 担当 常在2：「次の相手のターンのはじめに、相手はマナゾーンのカードをN枚までしかアンタップできない」：対戦の盤面の mcap（この自分のターンの数のあいだ）
       api.change(`効果：${x.text}`, (s) => {
@@ -306,7 +311,7 @@ export function fxaRun(x, api) {
     case "memoCnt": {
       // 461：数えた枚数を覚える（perCount の memoCnt で使う）：myGrave＝自分の墓地、oppGrave＝相手の墓地
       const o = api.oppSnap;
-      const n = x.of === "myGrave" ? s0.z.grave.length : x.of === "oppHand" ? (o ? (Array.isArray(o.hand) ? o.hand.length : +o.hand || 0) : 0) /* Q&A 40653：セブ・シュテロン */ : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
+      const n = x.of === "myGrave" ? s0.z.grave.length : x.of === "myHand" ? s0.z.hand.length : x.of === "oppHand" ? (o ? (Array.isArray(o.hand) ? o.hand.length : +o.hand || 0) : 0) /* Q&A 40653：セブ・シュテロン */ : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
       // Q&A 48749：相手の墓地が離れないなら（自分の《若き大長老 アプル》など）、「こうして山札の下に置かれた」のは0枚
       const lockO = x.of === "oppGrave" && o && (s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && zoneLocks(s0.cards[b].c).some((r) => r.who !== "me" && r.zones.includes("grave"))) || (o.battle || []).some((b) => b && b.n && !b.sl && api.oppCard && zoneLocks(api.oppCard(b.n)).some((r) => r.who !== "opp" && r.zones.includes("grave"))));
       if (api.setMemo) api.setMemo("cnt", lockO ? 0 : n);

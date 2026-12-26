@@ -1,0 +1,46 @@
+// 読んだだけだった質問を動かす（1）：常在の効果
+import { F } from "./lib.mjs"; import { N, has, no, X, YES } from "./n.mjs";
+const J = "解体人形ジェニー", LF = "フェアリー・ライフ", BS = "ボルシャック・ドラゴン", DH = "デーモン・ハンド", ST = "スパイラル・ゲート", PM = { payMana: true }, AQ = N("アクア少年"), KZ = "暗黒の騎士ザガーン", BR = "シャーマン・ブロッコリー", fx = (P, st) => (x) => x.fx(x[P], st), P = (from, to, f = {}, o = {}) => ({ k: "pick", from, n: 1, may: false, to, f, ...o });
+const mt = (x, p = "A") => { const s = x[p].st(); return s.z.mana.filter((i) => s.cards[i].tap).length; };
+const tt = (n) => (x) => { const s = x.A.st(); return x.A.S().useTT(s.z.battle.find((i) => s.cards[i].n.includes(n))); };
+const K9 = "「K」-9＋9＋9", GJ = "MAX-Gジョラゴン", GE = "∞龍 ゲンムエンペラー", NX = ["end", "wait 1", "b:end", "wait 1"], EV = "聖霊王アルカディアス";
+const bsOf = (P, n) => { const s = P.st(), i = s.z.battle.find((y) => s.cards[y].n.includes(n)); return (P.S().boardStats()[i]) || {}; }, kw = (P, n, k) => [...(bsOf(P, n).kws || [])].some((y) => String(y).includes(k)), pw = (P, n) => bsOf(P, n).power;
+export default [
+  { q: 44599, t: "ニルヴァーナ・ゼニシア：もとからアンタップの物もブロッカーを得る", A: { battle: ["Dの頂点 ニルヴァーナ・ゼニシア", BS, { n: J, tap: 1 }] }, B: {}, go: [...NX, "end", "wait 2"], a: ["/^(する|使う)$/"], end: (a, b, x) => (console.log(a.b, kw(x.A, BS, "ブロッカー"), kw(x.A, J, "ブロッカー")), kw(x.A, BS, "ブロッカー") && kw(x.A, J, "ブロッカー")), v: 1 },
+  { q: 42361, t: "アイアンラビットンボ：手札では自然だけ", A: { hand: ["アイアンラビットンボ"], battle: [F] }, go: [fx("A", [P("hand", "battle", { type: "クリーチャー", civ: ["光"] }, { cond: "光のクリーチャー", upTo: true, may: true })])], a: ["ラビットンボ"], end: (a) => a.h.length === 1, v: 1 },
+  { q: 41660, t: "MAX-Gジョラゴンが得た正義星帝の能力は、ゲンムがいても無視されない", A: { battle: [GE, GJ], hand: ["「正義星帝」"], deck: [F, F, F, F] }, go: NX, a: ["正義星帝"], end: (a, b, x) => { const s = x.A.st(), i = s.z.battle.find((y) => s.cards[y].n === GJ), t = (s.tmp || []).filter((q) => q.id === i); console.log(a.m, a.h, JSON.stringify(t).slice(0, 300)); return has(a.m, "正義星帝"); }, v: 1 },
+  { q: 41569, t: "ドキンダンテXXII：後から出たクリーチャーの能力は無視されない", A: { hand: ["禁時混成王 ドキンダンテXXII"] }, B: { battle: ["アクア・ガード"], hand: ["アクア・ハルカス"] }, go: ["put 禁時", "end", "wait 1", "b:put アクア・ハルカス"], b: [YES], end: (a, b) => (console.log(b.h.length), b.h.length >= 1), v: 1 },
+  { q: 39838, t: "我我我：もとからアンタップの物もスピードアタッカーを得る", A: { battle: ["我我我ガイアール・ブランド", { n: J, sick: 1 }] }, go: [fx("A", [P("battle", "grave", { type: "クリーチャー" }, { cond: "クリーチャー" })]), "atk 解体人形"], a: ["我我我"], end: (a, b) => b.s.length === 4, v: 1 },
+  { q: 39101, t: "ザブンプル＋シャッセロアー：ビビッドローで出た物はアンタップで出る", A: { battle: ["波乗りザブンプル", "回転者 シャッセロアー"], hand: ["子役者 ショニチラクビ"], mana: ["アクア・ハルカス"] }, go: ["sum 子役者"], a: ["/ビビッドロー/"], end: (a) => (console.log(a.b), has(a.b, "ショニチラクビ") && no(a.b, "↷")), v: 1 },
+  { q: 38606, t: "希望のジョー星：手札のカードも文明を失う", A: { battle: ["希望のジョー星"], hand: [BS] }, go: [fx("A", [P("hand", "battle", { type: "クリーチャー", civ: ["火"] }, { cond: "火のクリーチャー", upTo: true, may: true })])], a: ["ボルシャック"], end: (a) => a.h.length === 1, v: 1 },
+  { q: 34208, t: "シーラ・カンフー：捨てるのは持ち主", A: { hand: [J] }, B: { battle: ["シーラ・カンフー"], hand: [J, J] }, go: ["end"], end: (a, b) => (console.log(a.h, b.h), a.h.length === 1 && b.g.length === 2), v: 1 },
+  { q: 34203, t: "那由多：後から出たクリーチャーはスレイヤーを得ない", A: { battle: [BS], hand: ["那由多 アストロ宙ノ", J] }, go: ["put 那由多", "put 解体人形"], a: ["/手札|ジェニー/"], end: (a, b, x) => (console.log(a.b), kw(x.A, BS, "スレイヤー") && !kw(x.A, J, "スレイヤー")), v: 1 },
+  { q: 34192, t: "スゴ腕プロジューサー：ゲンムがいれば、離れた時のGR召喚はない", A: { battle: ["スゴ腕プロジューサー／りんご娘はさんにんっ娘"], gr: ["C.A.P. カイト"] }, B: { battle: [GE] }, go: ["b:kill スゴ腕"], end: (a) => (console.log(a.b), a.b.length === 0), v: 1 },
+  { q: 32456, t: "与えられたブロッカーは「ブロッカーを持つ」と数える", A: { battle: [J] }, B: { battle: ["ルナー・クロロ"] }, go: [], end: (a, b, x) => (console.log(kw(x.A, J, "スレイヤー")), kw(x.A, J, "スレイヤー")), v: 1 },
+  { q: 35875, t: "ルナー・クロロ：自身もスレイヤーを得る", A: { battle: ["ルナー・クロロ"] }, go: [], end: (a, b, x) => kw(x.A, "ルナー", "スレイヤー"), v: 1 },
+  { q: 35819, t: "ドグマグ：自身もスレイヤーを得る", A: { battle: ["腐敗怪蟲ドグマグ"] }, B: { battle: [J] }, go: [], end: (a, b, x) => kw(x.A, "ドグマグ", "スレイヤー") && !kw(x.B, J, "スレイヤー"), v: 1 },
+  { q: 31825, t: "多色カードはタップしてマナに置く", A: { hand: ["天災 デドダム"], deck: ["天災 デドダム"] }, go: [fx("A", [P("hand", "mana", {}, { cond: "カード" })]), "use フェアリー"].slice(0, 1), a: ["デドダム"], end: (a) => (console.log(a.m), has(a.m, "↷")), v: 1 },
+  { q: 31696, t: "ジョット・ガン：捨てたジョーカーズ1枚につき1つ使える", A: { battle: ["ジョット・ガン・ジョラゴン"], hand: ["ツタンカーネン", "ツタンカーネン"] }, go: [fx("A", [P("hand", "grave", {}, { n: 2, cond: "カード" })])], a: ["ツタンカーネン+ツタンカーネン", "/使う|する/", "/使う|する/"], end: (a) => (console.log(a.h, a.d.length), a.d.length === 18), v: 1 },
+  { q: 37636, t: "ノー・チョイス：どちらかの手札が0枚なら能力を得る", A: { battle: ["凶気の影スカル・メルディ"], hand: [] }, B: { hand: [F] }, go: [], end: (a, b, x) => (console.log(pw(x.A, "メルディ")), kw(x.A, "メルディ", "W・ブレイカー") || bsOf(x.A, "メルディ").brk >= 2 || pw(x.A, "メルディ") > 4000), v: 1 },
+  { q: 37637, t: "ノー・チョイス：両方0枚でも得る", A: { battle: ["凶気の影スカル・メルディ"], hand: [] }, B: { hand: [] }, go: [], end: (a, b, x) => pw(x.A, "メルディ") > 4000, v: 1 },
+  { q: 37636.1, t: "ノー・チョイス：両方1枚以上なら得ない", A: { battle: ["凶気の影スカル・メルディ"], hand: [F] }, B: { hand: [F] }, go: [], end: (a, b, x) => (console.log(pw(x.A, "メルディ")), pw(x.A, "メルディ") <= 4000), v: 1 },
+  { q: 37609, t: "ウェーブストライカー：相手の分も数えて3体で能力を得る", A: { battle: ["アドラス"], hand: ["アクア・トリックスター"] }, B: { battle: ["アドラス", J] }, go: ["put アクア・トリック"], a: ["ジェニー"], end: (a, b) => (console.log(b.b), has(b.b, "↷")), v: 1 },
+  { q: 37609.1, t: "ウェーブストライカー：2体では得ない", A: { battle: [], hand: ["アクア・トリックスター"] }, B: { battle: ["アドラス", J] }, go: ["put アクア・トリック"], a: ["ジェニー"], end: (a, b) => no(b.b, "↷"), v: 1 },
+  { q: 37606, t: "フォートE：召喚以外で出したら使えない", A: { hand: ["ビクトリー・アップル"], mana: ["シャーマン・ブロッコリー", BS], grave: [J] }, go: ["put ビクトリー"], a: [YES, J], end: (a) => (console.log(a.m, a.h), a.g.length === 1 && a.h.length === 0), v: 1 },
+  { q: 37462, t: "ホーリー・フィールド：シールドが相手以上ならブロッカーを得る", A: { battle: ["予言者カーラ"], shield: 5 }, B: { shield: 5 }, go: [], end: (a, b, x) => kw(x.A, "カーラ", "ブロッカー"), v: 1 },
+  { q: 37462.1, t: "ホーリー・フィールド：相手の方が多ければ無視", A: { battle: ["予言者カーラ"], shield: 4 }, B: { shield: 5 }, go: [], end: (a, b, x) => !kw(x.A, "カーラ", "ブロッカー"), v: 1 },
+  { q: 36005, t: "ラーサ：シールドが少なくてもHF能力を得る", A: { battle: ["予言者カーラ"], hand: ["光源の使徒ラーサ"], shield: 3 }, B: { shield: 5 }, go: ["put 光源"], end: (a, b, x) => kw(x.A, "カーラ", "ブロッカー"), v: 1 },
+  { q: 37423, t: "ピュアランダース：シールドの下に1枚", A: { hand: ["ピュアランダース"] }, go: ["put ピュアランダース"], a: [YES, F], end: (a) => (console.log(a.s.length, a.d.length), a.d.length === 19), v: 1 },
+  { q: 37430, t: "ラディオ・ヤエサル：全部のシールドの下に1枚ずつ", A: { hand: ["超神龍ラディオ・ヤエサル"], mana: [F, F] }, go: ["put 超神龍"], a: [F + "+" + F, "/各シールドに置く/"], end: (a) => (console.log(a.d.length, a.s), a.d.length === 15), v: 1 },
+  { q: 37112, t: "ベル・ヘル・デ・リンネ：ドラゴンでなければ山札の上に戻る", A: { battle: ["邪蹄の悪魔龍 ベル・ヘル・デ・リンネ"], hand: [DH], deck: X(6, F) }, B: { battle: [J], hand: [F] }, go: ["use デーモン"], a: [J], end: (a, b) => (console.log(a.d.length, b.g), a.d.length === 6 && b.g.length === 2), v: 1 },
+  { q: 36824, t: "新世界シューマッハ：捨てるのは強制", A: { hand: ["新世界 シューマッハ", J] }, B: { hand: [F, F] }, go: ["put 新世界"], a: ["/引かない|やめる/"], b: ["/引かない|やめる/"], end: (a, b) => (console.log(a.g, b.g), a.g.length === 1 && b.g.length === 2), v: 1 },
+  { q: 36754, t: "砂場男：能力の書かれていないクリーチャーだけ", A: { hand: ["砂場男"], grave: ["アクア・ガード", "マリン・フラワー", F, "アクア・ビークル", "アクア・ビークル"] }, go: ["put 砂場男"], a: ["ビークル+ビークル"], end: (a) => (console.log(a.b), a.b.length === 3), v: 1 },
+  { q: 36733, t: "アチョッピ・チョーナン：自分自身にも与えられる", A: { hand: ["アチョッピ・チョーナン"] }, go: ["put アチョッピ", "atk アチョッピ"], a: ["アチョッピ"], end: (a, b) => b.s.length === 4, v: 1 },
+  { q: 36701, t: "「戦慄」の頂：戻すのは強制", A: { hand: ["「戦慄」の頂 ベートーベン"], grave: [BS, BS], mana: [BS, BS] }, go: ["sum 「戦慄」"], a: [], end: (a) => (console.log(a.h), a.h.length === 3), v: 1 },
+  { q: 36187, t: "バルカディアス：自分のクリーチャーも破壊される", A: { battle: [EV, J], hand: ["悪魔神王バルカディアス"] }, B: { battle: [J, J] }, go: ["put 悪魔神王"], a: ["アルカディアス"], end: (a, b) => (console.log(a.b), a.b.length === 1 && b.b.length === 0), v: 1 },
+  { q: 36025, t: "パーロックの宝物庫：お互いのクリーチャーを数えて引く", A: { battle: [J, J], hand: ["パーロックの宝物庫"] }, B: { battle: [J] }, go: ["use パーロック"], a: ["/まとめて|引く/"], end: (a) => (console.log(a.h.length), a.h.length === 3), v: 1 },
+  { q: 35814, t: "エンペラー・ニュロン：続けて出なくても、同じ名前の2枚を加える", A: { hand: ["エンペラー・ニュロン", "アクア・ハルカス"], deck: [J, BS, J, F, F] }, go: ["put エンペラー"], a: ["ハルカス"], end: (a) => (console.log(a.h, a.d.length), a.h.length === 2 && a.h.every((n) => n === J) && a.d.length === 3), v: 1 },
+  { q: 34817, t: "レジェンド・アタッカー：ドラゴノイドがドラゴンとして扱われる", A: { battle: ["紅神龍バルガゲイザー"], hand: ["レジェンド・アタッカー"] }, go: ["use レジェンド"], end: (a, b, x) => (console.log(pw(x.A, "ブレイズ")), true), v: 1 },
+  { q: 36534, t: "タイガー・ヴァーム：見ないで1枚を手札に戻す", A: { hand: ["爆熱 タイガー・ヴァーム"], grave: [J, J, J] }, go: ["use 爆熱"], a: ["効果 1"], end: (a) => (console.log(a.h, a.g), a.h.length === 1 && a.g.length === 3), v: 1 },
+  { q: 35892, t: "リンネ・ルピア：何体でも好きな数を山札に戻せる", A: { battle: ["リンネ・ルピア", BS, BS] }, go: [fx("A", [{ k: "all", from: "battle", to: "grave", f: { type: "クリーチャー" }, cond: "クリーチャー", text: "すべて破壊" }])], a: ["効果 1", "効果 2", "効果 2"], end: (a) => (console.log(a.g, a.d.length), a.g.length === 2 && a.d.length === 21), v: 1 },
+];

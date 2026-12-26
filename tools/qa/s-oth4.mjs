@@ -18,7 +18,7 @@ export default [
   { q: 39791, t: "ダラク：山札を見られないなら何も起こらない", A: { hand: ["ダラク 丙-二式"] }, B: { battle: [QX] }, go: ["put ダラク"], a: [YES], end: (a) => a.g.length === 0 && a.d.length === 20, v: 1 },
   { q: 39670, t: "輝羅がいても、新世壊の下に魔導具呪文を置ける", A: { battle: ["検問の守り 輝羅", "卍 新世壊 卍"], hand: ["堕呪 バレッドゥ"] }, go: ["spell 堕呪"], a: [YES, YES], end: () => true, v: 1 },
   { q: 39615, t: "ザハ・エルハ：ギャラクシールドは、シールドから出られない", A: { battle: ["極幻空 ザハ・エルハ"], shield: [{ n: "「蒼刀の輝将」", up: 1 }, F] }, go: ["end", "b:end"], end: (a) => a.s.length === 2 && no(a.b, "蒼刀") && a.h.length === 1, v: 1 },
-  { q: 39142, t: "イドコロガワリ：アンタップの後なので、破壊されない", A: { battle: [{ n: "球遊者 イドコロガワリ", tap: 1 }] }, go: ["end", "b:end"], end: (a) => has(a.b, "イドコロ") && a.h.length === 1, v: 1 },
+  { q: 39142, t: "イドコロガワリ：ターンのはじめにタップしていれば、アンタップした後に破壊される", A: { battle: [{ n: "球遊者 イドコロガワリ", tap: 1 }] }, go: ["end", "b:end"], end: (a) => no(a.b, "イドコロ") && a.h.length === 3, v: 1 },
   { q: 39098, t: "獄鬼夜城の鬼タイム：絶十は表向きにして戻す", A: { battle: [GN], hand: ["煌メク聖戦 絶十"], shield: 2 }, B: { shield: 2 }, go: ["put 煌メク"], end: (a) => a.d.length === 20 && a.s.length === 2, v: 1 },
   { q: 38752, t: "ザンボロン：ムゲンクライムのクリーチャーが出た後で引く", opt: PM, A: { battle: ["戯具 ザンボロン", F, F, F], hand: ["無量大龍 ヌンラーン"], mana: X(3, DH) }, go: ["use 無量"], a: ["/ムゲンクライム/", "ザンボロン+予言者クルト+予言者クルト"], end: (a, b, x) => has(a.b, "ヌンラーン") && a.h.length === 1 && x.A.S().hist.entries.findIndex((e) => /カードを1枚引く/.test(e.label)) > x.A.S().hist.entries.findIndex((e) => /ヌンラーン》をムゲンクライム/.test(e.label)), v: 1 },
   { q: 38670, t: "ガルザ：墓地に4体いなければ、破壊を置き換えられない", A: { battle: ["歓楽龍 ガルザ・ガルザ・ガルザ"], grave: X(3, "悪魔 フッシ-1") }, B: {}, go: ["b:kill 歓楽"], a: [YES], end: (a) => has(a.g, "ガルザ"), v: 1 },

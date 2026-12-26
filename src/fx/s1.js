@@ -293,7 +293,7 @@ function bodySteps(body0, opp) {
     }
     // 「それ」「その」を使う手順は、どのカードかわからないので手で処理する
     // 続き13：選んだクリーチャー・表向きにしたカードを指す「その」「それ」は、出来事のカードではない（絶頂神話 カツムゲン・ベル・ヘル・デ・ガウル）
-    const refTxt = sents.join("").replace(/(選(?:ぶ|び|んで)[^。]*。)そのクリーチャー/g, "$1").replace(/(表向きにする。)それ(?:が|は)/g, "$1").replace(/それ以外なら/g, "");
+    const refTxt = sents.join("").replace(/(選(?:ぶ|び|んで)[^。]*。)そのクリーチャー/g, "$1").replace(/(表向きにする。)(?:それ|そのカード)(?:が|は)/g, "$1").replace(/それ以外なら/g, "");
     if (!st.length || (opp && /それ|その(?:カード|クリーチャー|呪文)/.test(refTxt)) || (opp && st.some((y) => y.k === "manual"))) st = [{ k: "manual", text: sents.join("") }];
     out.push(...st);
   }

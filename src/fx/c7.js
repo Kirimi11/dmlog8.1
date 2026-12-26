@@ -799,7 +799,7 @@ export function fxc7Run(x, api) {
       if (!n) return flash(`${x.op === "megamake" ? `${x.w}ではない自分のクリーチャー` : `自分の${x.w}`}がいないので、山札はめくりません`);
       api.change(`効果：${gone.map((id) => nm(s0, id)).join("")}を${x.op === "letsduel" ? "山札の下に置く" : "破壊する"}`, (s) => gone.forEach((id) => api.place(s, id, x.op === "letsduel" ? "deck" : "grave", x.op === "letsduel" ? { bottom: true } : {})));
       const s1 = api.live();
-      const { hits, all } = revealUntil(s1.z.deck, s1.cards, (c) => api.isCreature(c.c) && !isEvo(c.c) && new RegExp(w).test(words(c.c)), n);
+      const { hits, all } = revealUntil(s1.z.deck, s1.cards, (c) => (api.isCreature(c.c) || !/クリーチャー/.test(w)) /* Q&A 33704：「進化ではないドラゴン」はクリーチャーとは限らない */ && !isEvo(c.c) && new RegExp(w).test(words(c.c)), n);
       const rest = all.filter((i) => !hits.includes(i));
       api.change(`効果：山札の上から${all.length}枚をめくる（${all.map((i) => nm(s1, i)).join("")}）。進化ではない${w}${hits.length}体を出し、残りを${x.op === "ryuso" ? "山札に戻してシャッフル" : "墓地に置く"}`, (s) => {
         hits.forEach((i) => api.place(s, i, "battle"));

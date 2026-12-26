@@ -14,7 +14,7 @@ export const F = "予言者クルト";
 const KILL = { kill: "デーモン・ハンド", bounce: "スパイラル・ゲート", tomana: "ナチュラル・トラップ", killall: "アポカリプス・デイ" }; // 本物の呪文で動かす
 let uid = 0;
 // 暗い選ぶ画面のカードに、カードの番号と名前の目印を付けて読む
-globalThis.__srcPatch = (f, s) => (/DuelBoard\.jsx$/.test(f) ? s.replace("data-tcard={", 'data-tk={String(x.k)} data-tn={x.n || (x.c && x.c.n) || ""} data-ton={x.on ? "1" : "0"} data-tok={x.can ? "1" : "0"} data-tcard={') : null);
+globalThis.__srcPatch = (f, s) => (process.env.QA_FLASH && /SoloPlay\.jsx$/.test(f) ? s.replace("const flash = (m, ms = 2000) => {", "const flash = (m, ms = 2000) => {\n    (globalThis.__fl = globalThis.__fl || []).push(String(m));") : /DuelBoard\.jsx$/.test(f) ? s.replace("data-tcard={", 'data-tk={String(x.k)} data-tn={x.n || (x.c && x.c.n) || ""} data-ton={x.on ? "1" : "0"} data-tok={x.can ? "1" : "0"} data-tcard={') : null);
 const ZONES = { deck: 20, hand: 0, shield: 5, mana: 0 };
 const norm = (s) => String(s || "").normalize("NFKC").replace(/\s/g, "");
 export function setBoard(T, P, o) {
@@ -42,7 +42,7 @@ export function setBoard(T, P, o) {
 const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|ドロー|\?|×|閉じる|自動|手札|墓地|マナ|山札|記録|投了|ループ|チャット)/;
 const cloneSt = (s) => { const q = structuredClone({ ...s, cards: {} }); for (const [i, x] of Object.entries(s.cards)) q.cards[i] = { ...x, under: [...(x.under || [])] }; return q; };
 export async function scene(o, V = 0) {
-  const dk = {};
+  const dk = {}, gd = {};
   if (globalThis.__dmlogRooms && !(o.T && o.T.ok)) globalThis.__dmlogRooms.clear();
   if (process.env.QA_CPU) o = { ...o, cpu: true }; // QA_CPU=1：B をCPUが動かす（答えの b は使わない）
   // o.T：同じ2画面を続けて使う（tools/qa/combo.mjs。o.T.ok があれば、始めた時の盤面にもどしてから使う）
@@ -118,6 +118,7 @@ export async function scene(o, V = 0) {
       if (a[0] === "=") { if (i) break; a = a.slice(1); } // "=答え"：前の答えを全部使ってからでないと使わない
       if (/^~\d/.test(a)) { const n = +a.slice(1); if (i) break; if (n < 1) { q.splice(i, 1); return true; } q[i] = "~" + (n - 1); return true; } // "~5"：相手の画面が届くまで少し待つ（1で約0.2秒）
       if (a.startsWith("数:")) { const st = P.step(); if (!st || st.k !== "declare") { if (i) break; continue; } const el = doc(P).querySelectorAll("input").find((e) => e.props["data-num"] === "declare"); if (!el) return false; el.props.onChange({ target: { value: a.slice(2) } }); await T.run(0.2); q.splice(i, 1); say(P, `数字 ${a.slice(2)}`); press(P, /^(決定|OK|この数字|次へ|選ぶ|宣言)/); return true; } // 数字を選ぶ
+      if (/^探:/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const o = P.S().modeFind(st, a.slice(2))[0]; if (!o) return false; P.S().modeAdd(o); say(P, a); await T.run(0.2); q.splice(i, 1); const b = doc(P).querySelectorAll("button").find((e) => DEC.test(e.textContent.trim())); if (b) b.click(); return true; } // 一覧にない名前・種族を探して選ぶ
       if (/^＋\d$/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const el = doc(P).querySelectorAll("button").filter((e) => e.textContent.trim() === "＋")[+a.slice(1) - 1]; if (!el) return false; el.click(); say(P, a); await T.run(0.2); q.splice(i, 1); return true; } // 「2回選ぶ。同じものを選んでもよい」：上から何番目の＋か
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|引かない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { const re = new RegExp(a.slice(1, -1).replace(/（マナ$/, "$")); if (press(P, re)) { q.splice(i, 1); return true; }
@@ -141,7 +142,7 @@ export async function scene(o, V = 0) {
     if (++idle[P.k] < (o.patience || 6)) return true;
     if (P.S().pay && o.opt) { // 支払いの画面：文明を満たすように、選べるマナから払う（o.opt = { payMana: true } の場面だけ）
       const S = P.S(), y = S.pay, k = S.payInfo(y).cost, s = P.st(), c0 = s.cards[y.id].c, c1 = y.mode === "spell" && !/呪文/.test(c0.t) ? (c0.b || []).find((f) => /呪文/.test(f.t || "")) || c0 : c0, cv = (y.reds || []).some((r) => r.free && y.on && y.on[r.key]) ? [] : (y.alt && y.alt.civs) || (c1.c || c0.c || []).filter((v) => v !== "無色");
-      const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => s.cards[m].c.c || [], got = [];
+      const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => (S.mCivs ? S.mCivs(s, m) : s.cards[m].c.c || []), got = [];
       const rec = (i) => { if (i >= cv.length) return true; for (const m of M) if (!got.includes(m) && cs0(m).includes(cv[i])) { got.push(m); if (rec(i + 1)) return true; got.pop(); } return false; };
       const ok = rec(0), ch = [...got, ...M.filter((m) => !got.includes(m))].slice(0, Math.max(k, got.length));
       if (!y._qa) { say(P, `支払い《${s.cards[y.id].n}》コスト${k}${ok ? "" : "（文明が足りない）"}`); (P.paid = P.paid || []).push(k); S.setPay({ ...y, chosen: ch, _qa: 1 }); return true; }
@@ -149,6 +150,11 @@ export async function scene(o, V = 0) {
     } // 画面が落ち着くのを少し待つ（相手の答えを待つ時も）
     idle[P.k] = 0;
     if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
+    if (o.greedy && st && st.k === "top") for (let i = 9; i > 0; i--) if (press(P, new RegExp(`^${i}枚`))) return true;
+    if (o.greedy) { // 使えるものは全部使う（tools/qa/smoke.mjs：カードの効果を広く動かす時）
+      if (press(P, /^(する|使う|はい|唱える|召喚|出す|[0-9]+枚まとめて引く|宣言する)/)) return true;
+      if (cs.length && st) { const g = (gd[P.k] = gd[P.k] && gd[P.k].st === st ? gd[P.k] : { st, i: 0 }); if (g.i < Math.min(cs.length, 8)) { const k = cs[g.i++]; say(P, `全部 ${k.n}`); k.e.click(); await T.run(0.1); idle[P.k] = 9; return true; } if (press(P, DEC)) return true; }
+    }
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
     if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|引かない|ブロックしない|宣言しない|出さない|唱えない|リンクしない|これで終わり)/)) return true;
     if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
