@@ -6,6 +6,7 @@
 import { mergeAsk } from "./cpuAskLimit.js";
 import { mergeLater } from "./cpuLater.js";
 import { mergeLoops } from "./loopFind.js"; // 担当 loop2：保存したループ
+import { mergeTrash, mergePins } from "./deckKeep.js"; // 最近消したデッキ・デッキの固定
 import { mergeBuildTeach } from "./build/buildTeach.js"; // CPUと構築する：組み方の教え
 import { mergeBuildLearn } from "./build/buildLearn.js"; // CPUと構築する：直しの記録
 
@@ -446,6 +447,10 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
     }
     case "dmlog_build_learn": // CPUと構築する：直しの記録（セッションは両方、点の調整は大きいほう）
       return J(mergeBuildLearn(jp(cur, null), jp(inc, null)));
+    case "dmlog_deck_trash": // 最近消したデッキ（id ごとに新しいほう。消した印は残る）
+      return JSON.stringify(mergeTrash(cur, inc));
+    case "dmlog_deck_pins": // デッキの固定（id ごとに新しいほう）
+      return JSON.stringify(mergePins(cur, inc));
     case "dmlog_build_teach": // CPUと構築する：組み方の教え（両方を残す。消した物は戻さない）
       return J(mergeBuildTeach(jp(cur, null), jp(inc, null)));
     case "dmlog_build_owned": {

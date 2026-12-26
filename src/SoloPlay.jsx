@@ -54,6 +54,7 @@ import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./
 import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, deckRisk, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
+import { pinSort } from "./deckKeep.js";
 import { isRealList, randPool, pickRand, randName, loadRand, saveRand, RAND_NAME, RAND_HINT } from "./cpuRandom.js"; // CPUのデッキ：ランダムな環境デッキ
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
 import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
@@ -10932,7 +10933,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 保存しているデッキ（デッキ一覧）からも選べる
     let saved = [];
     try {
-      saved = (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).filter(isRealList);
+      saved = pinSort((JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).filter(isRealList)); // 固定したデッキが先
     } catch {
       saved = [];
     }
