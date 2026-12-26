@@ -42,5 +42,5 @@ export default [
   { q: 35814, t: "エンペラー・ニュロン：続けて出なくても、同じ名前の2枚を加える", A: { hand: ["エンペラー・ニュロン", "アクア・ハルカス"], deck: [J, BS, J, F, F] }, go: ["put エンペラー"], a: ["ハルカス"], end: (a) => (console.log(a.h, a.d.length), a.h.length === 2 && a.h.every((n) => n === J) && a.d.length === 3), v: 1 },
   { q: 34817, t: "レジェンド・アタッカー：ドラゴノイドがドラゴンとして扱われる", A: { battle: ["紅神龍バルガゲイザー"], hand: ["レジェンド・アタッカー"] }, go: ["use レジェンド"], end: (a, b, x) => (console.log(pw(x.A, "ブレイズ")), true), v: 1 },
   { q: 36534, t: "タイガー・ヴァーム：見ないで1枚を手札に戻す", A: { hand: ["爆熱 タイガー・ヴァーム"], grave: [J, J, J] }, go: ["use 爆熱"], a: ["効果 1"], end: (a) => (console.log(a.h, a.g), a.h.length === 1 && a.g.length === 3), v: 1 },
-  { q: 35892, t: "リンネ・ルピア：何体でも好きな数を山札に戻せる", A: { battle: ["リンネ・ルピア", BS, BS] }, go: [fx("A", [{ k: "all", from: "battle", to: "grave", f: { type: "クリーチャー" }, cond: "クリーチャー", text: "すべて破壊" }])], a: ["効果 1", "効果 2", "効果 2"], end: (a) => (console.log(a.g, a.d.length), a.g.length === 2 && a.d.length === 21), v: 1 },
+  { q: 35892, t: "リンネ・ルピア：何体でも好きな数を山札に戻せる", A: { battle: ["リンネ・ルピア", BS, BS] }, go: [fx("A", [{ k: "all", from: "battle", to: "grave", f: { type: "クリーチャー" }, cond: "クリーチャー", text: "すべて破壊" }])], a: ["効果 1", "no", "no"], end: (a) => (console.log(a.g, a.d.length), a.g.length === 2 && a.d.length === 21), v: 1 },
 ];
