@@ -3,6 +3,7 @@ import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, 
 import { UNLOCKS } from "./unlockList.js";
 import { matchHit } from "./ideas/matchSearch.js"; // 案1
 import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
+import { byDay, DayHead } from "./ideas/DayHead.jsx"; // 案2
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
@@ -5154,7 +5155,7 @@ export default function BattleRecord() {
               note: note.trim(),
               keyCards,
               myDeckList: matchDeckList || null,
-              date: new Date(dateBase).toISOString(),
+              date: toDateInputValue(m.date) === matchDate ? m.date : new Date(dateBase).toISOString(), // 日付を変えていなければ、回戦の順番をくずさない
             }
           : m
       );
@@ -6804,7 +6805,7 @@ export default function BattleRecord() {
 
   // recent streak (last 10, chronological)
   const streak = useMemo(() => {
-    return (matches || []).slice(0, 10);
+    return byDay(matches || []).slice(0, 10);
   }, [matches]);
 
   if (matches === null) {
@@ -10930,13 +10931,15 @@ export default function BattleRecord() {
         ) : (
           <ul style={styles.list}>
             {/* ふだんは2行だけ。押すと、すぐ下にくわしい中身と 編集・削除（2026-12-24 画面の整理） */}
-            {searchedMatches.slice(0, logShow).map((m) => {
+            {byDay(searchedMatches).slice(0, logShow).map((m, i, rows) => {
               const on = openRow === m.id;
               const hasList = m.myDeckList && Array.isArray(m.myDeckList.cards) && m.myDeckList.cards.length > 0;
               const cardsN = Array.isArray(m.keyCards) ? m.keyCards : [];
               const sub = [m.opponentDeck ? m.opponent : "", m.turnOrder ? TURN_ORDERS[m.turnOrder].label : "", formatDate(m.date, m.round), m.tournament].filter(Boolean).join("・");
               return (
-              <li key={m.id} style={{ ...styles.row, display: "block", padding: 0 }}>
+              <React.Fragment key={m.id}>
+              <DayHead m={m} prev={rows[i - 1]} all={matches} color={th("#8a7a5c")} first={!i} />
+              <li style={{ ...styles.row, display: "block", padding: 0 }}>
                 <button onClick={() => setOpenRow(on ? null : m.id)} aria-expanded={on} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 54, padding: "9px 12px", border: "none", background: "transparent", color: "inherit", fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
                   <span style={{ ...styles.resultBadge, color: rCol(m.result), background: rBg(m.result) }}>{RESULTS[m.result].short}</span>
                   <span style={styles.rowBody}>
@@ -10966,6 +10969,7 @@ export default function BattleRecord() {
                   </div>
                 )}
               </li>
+              </React.Fragment>
               );
             })}
             {searchedMatches.length > logShow && (
