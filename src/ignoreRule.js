@@ -4,6 +4,7 @@
 //   ・2つがお互いの能力を無視しあう時は、先にバトルゾーンに出ていた方が働く（総合ルール 608.5、公式Q&A 49544・49545）
 //   ・3つ以上で輪になって、どう決めても合わない時は stuck（公式Q&A 45929：ゲームを進められない）。そうなる動きは SoloPlay が前もって止める
 import { s4Ignore, s4Ignored } from "./fx/s4.js";
+import { nameHas } from "./nameSame.js"; // Q&A 44103：「選んだ名前を持つ」はルビも見る
 
 export const IGN_NAME_RE = /選んだ名前を持つクリーチャーの能力をすべて無視する/;
 const nk = (t) => String(t || "").normalize("NFKC");
@@ -19,7 +20,7 @@ export function ignNodes(me, opp, find, civN) {
   const out = [], add = (side, k, n, c, dn, at) => {
     if (!c) return;
     const g = s4Ignore(c), nm = dn && IGN_NAME_RE.test(String(c.e || "")) ? dn : null;
-    if (g || nm) out.push({ k, side, at: at || 0, n, c, ...(nm ? { dn: nm } : {}), ...(g ? { g, ...(isCr(c) && s4Ignored(g, c, civN(c)) ? { only: k } : {}) } : {}) }); // 自分の能力まで無視したら（49550）、ほかのクリーチャーは無視しない
+    if (g || nm) out.push({ k, side, at: at || 0, n, c, ...(nm ? { dn: nm, dy: ((find && find(nm)) || {}).y } : {}), ...(g ? { g, ...(isCr(c) && s4Ignored(g, c, civN(c)) ? { only: k } : {}) } : {}) }); // 自分の能力まで無視したら（49550）、ほかのクリーチャーは無視しない
   };
   const eff = (tg, by, at) => { const c = by && find && find(by); out.push({ k: `e${tg}:${by || ""}`, at: at || 0, n: by || "効果", tg, sp: spFace(c, by) }); };
   if (me && me.z && me.cards) {
@@ -37,7 +38,7 @@ const kills = (a, b, civN) => {
   if (a === b) return false;
   if (a.tg != null) return a.tg === b.k;
   if (b.tg != null) return !!(a.g && a.only == null && b.sp && s4Ignored(a.g, b.sp, civN(b.sp)));
-  if (a.dn && isCr(b.c) && [b.c, ...(b.c.b || [])].some((f) => f && f.n === a.dn)) return true;
+  if (a.dn && isCr(b.c) && ([b.c, ...(b.c.b || [])].some((f) => f && f.n === a.dn) || nameHas(b.c, a.dn, a.dy))) return true;
   return !!(a.g && a.only == null && isCr(b.c) && s4Ignored(a.g, b.c, civN(b.c)));
 };
 // 働いている印と、決められない輪があるか
