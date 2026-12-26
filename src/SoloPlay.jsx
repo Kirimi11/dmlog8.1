@@ -77,6 +77,7 @@ import { mark, markBg, KW_ABBR } from "./markDefs.js"; // 12-24：印の色・�
 import { TurnLines, TurnPanel } from "./TurnCount.jsx";
 import { turnNeeds, tallyOf, castAdd, useAdd, castNow, usedOf } from "./turnCount.js"; // 12-25：このターンの回数
 import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク解説 // 12-24：混み合ったカードの印
+import { NumIn, NumDeclare, RacePick } from "./NumPad.jsx";
 import { usePlaymats, MATS, matLoad } from "./playmat.js"; // 選ぶ所は「デッキ」のタブ（src/MatSettings.jsx）
 import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldView, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
 import { fitRows, rowWidth, zoneH as bzH, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
@@ -1586,7 +1587,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [matMt, setMatMt] = useState("", NK); // 相手に見せるマットの番号（柄の名前か、公式のマットの番号。自分の画像の時は空）
   useEffect(() => {
     let alive = true;
-    matLoad()
+    matLoad(opt.matPic)
       .then((d) => alive && setMatImg(d))
       .catch(() => {});
     return () => {
@@ -3659,6 +3660,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`宣言：数字「${v}」`, () => {});
     setF({ ...cur, steps: numFill(cur.steps, cur.i, v), num: null, declNum: /^\d+$/.test(v) ? +v : v }); // 続き9：宣言した数字を覚える（a_run の declHandBattle）
     fxNext();
+  };
+  // 12-26：宣言しそうな数と種族（画面の中のボタンに先に出す）
+  const nearN = (l, max) => { const m = new Map(); l.forEach((k) => m.set(k, (m.get(k) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1] || (a[0] > b[0] ? 1 : -1)).slice(0, max); };
+  const numNear = () => {
+    const o = (vs && oppSnapRef.current) || null, costs = (l) => (l || []).flatMap((b) => { const n = b && (typeof b === "string" ? b : !b.sl && b.n), c = n && cardDb && findCard(cardDb, n); return c ? [...new Set(String(c.k || "").match(/\d+|∞/g) || [])].map((k) => (k === "∞" ? k : +k)) : []; });
+    if (o) { const f = nearN(costs(o.battle), 6); return [{ label: "相手の場のコスト", list: f }, { label: "相手の墓地とマナに多いコスト", list: nearN(costs([...(o.grave || []), ...(o.mana || [])]), 9).filter(([k]) => !f.some((y) => y[0] === k)).slice(0, 4) }]; }
+    const s = live.current; return [{ label: "自分の場のコスト", list: nearN(s.z.battle.flatMap((id) => (String((s.cards[id].c || {}).k || "").match(/\d+/g) || []).map(Number)), 6) }];
+  };
+  const raceNear = () => {
+    const s = live.current, rs = (c) => (c && c.r) || [], z = (k, w) => s.z[k].flatMap((id) => Array(w).fill(rs(s.cards[id].c)).flat()), o = (vs && oppSnapRef.current) || {};
+    return nearN([...z("battle", 5), ...z("hand", 3), ...z("grave", 2), ...z("mana", 1), ...(o.battle || []).flatMap((b) => (b && b.n && !b.sl && cardDb ? rs(findCard(cardDb, b.n)) : []))], 16).map((x) => x[0]);
   };
   // 待機から始めた効果で、まとめて宣言できる数（ループでためた同じ効果の残り＋いまの1つ）。印（lp）がなければ 0
   const numBulkMax = (f) => {
@@ -24566,7 +24578,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   fxNext();
                 };
                 const CIVS = ["光", "水", "闇", "火", "自然"];
-                const races = x.what === "種族" ? [...new Set([...st.z.battle, ...st.z.hand, ...st.z.grave /* 並列 G：ゾンビ・カーニバル（墓地の種族も候補に） */].flatMap((id) => (st.cards[id].c && st.cards[id].c.r) || []))].slice(0, 12) : [];
+                const races = x.what === "種族" ? raceNear() : [];
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>{x.what}を1つ選んでください</div>
@@ -24580,19 +24592,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </div>
                     ) : (
                       <>
-                        <div style={{ display: "flex", gap: 4, marginTop: 6, flexWrap: "wrap" }}>
-                          {races.map((r2) => (
-                            <button key={r2} onClick={() => go(r2)} style={sbtn(false, { padding: "4px 10px" })}>
-                              {r2}
-                            </button>
-                          ))}
-                        </div>
-                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                          <input value={val} placeholder="種族名" onChange={(e) => setFx({ ...fx, word: e.target.value })} onKeyDown={(e) => e.key === "Enter" && go(val)} style={{ flex: 1, padding: "8px 10px", fontSize: 16, borderRadius: 8, border: `1.5px solid ${P.line}`, background: P.card, color: P.text, fontFamily: "inherit" }} />
-                          <button onClick={() => go(val)} style={sbtn(true)}>
-                            決定
-                          </button>
-                        </div>
+                        <RacePick near={races} onPick={go} P={P} sbtn={sbtn} />
                       </>
                     )}
                   </>
@@ -24744,25 +24744,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const go = () => numGo(val);
                 body = (
                   <>
-                    <div style={{ fontSize: 13 }}>数字を1つ選んで宣言してください（コストの数字）</div>
-                    <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min="0"
-                        value={val}
-                        placeholder="数字"
-                        onChange={(e) => setFx({ ...fx, num: e.target.value })}
-                        onKeyDown={(e) => e.key === "Enter" && go()}
-                        style={{ width: 90, padding: "8px 10px", fontSize: 16, borderRadius: 8, border: `1.5px solid ${P.line}`, background: P.card, color: P.text, fontFamily: "inherit" }}
-                      />
-                      <button onClick={go} disabled={val === ""} style={sbtn(true, { opacity: val === "" ? 0.4 : 1 })}>
-                        宣言する
-                      </button>
-                      <button data-numinf="1" onClick={() => numGo("∞")} title="コスト∞のカード（《∞龍 ゲンムエンペラー》など）にだけ効きます" style={sbtn(false, { fontSize: 18, minWidth: 48 })}>
-                        ∞
-                      </button>
-                    </div>
+                    <NumDeclare v={val} onV={(n) => setFx({ ...fx, num: n })} onGo={go} near={numNear()} P={P} sbtn={sbtn} />
                     {many > 1 && (
                       <button data-numask="1" onClick={() => setNumPlan({ from: "fx", name: fx.name, max: many, v: "" })} style={sbtn(true, { width: "100%", marginTop: 8 })}>
                         数字をまとめて宣言する（あと{many}回分）
@@ -26242,7 +26224,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {t}回
               </button>
             ))}
-            {!oneOnly(loopDone) && <><input value={loopAsk.n} onChange={(e) => setLoopAsk({ n: e.target.value.replace(/[^0-9]/g, "").slice(0, 5) })} inputMode="numeric" pattern="[0-9]*" placeholder={`回数（${LOOP_MAX}まで）`} aria-label="行う回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
+            {!oneOnly(loopDone) && <><NumIn P={P} value={loopAsk.n} onChange={(e) => setLoopAsk({ n: e.target.value.replace(/[^0-9]/g, "").slice(0, 5) })} placeholder={`回数（${LOOP_MAX}まで）`} aria-label="行う回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
             <button onClick={() => +loopAsk.n >= 1 && loopDoRun(+loopAsk.n)} disabled={!(+loopAsk.n >= 1)} style={sbtn(true, { opacity: +loopAsk.n >= 1 ? 1 : 0.5 })}>
               この回数で行う
             </button></>}
@@ -26326,7 +26308,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 ループとして{t}回
               </button>
             ))}
-            {!hitOne && !hitRnd && <><input value={loopTimes} onChange={(e) => setLoopTimes(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} inputMode="numeric" pattern="[0-9]*" placeholder={`回数（${LOOP_MAX}まで）`} aria-label="ループの回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
+            {!hitOne && !hitRnd && <><NumIn P={P} value={loopTimes} onChange={(e) => setLoopTimes(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} placeholder={`回数（${LOOP_MAX}まで）`} aria-label="ループの回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
             <button onClick={() => +loopTimes >= 1 && (loopDeclare(+loopTimes), setLoopTimes(""))} disabled={!(+loopTimes >= 1)} style={sbtn(false, { opacity: +loopTimes >= 1 ? 1 : 0.5 })}>
               この回数で
             </button></>}
