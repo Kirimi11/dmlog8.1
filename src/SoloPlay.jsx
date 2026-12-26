@@ -14745,12 +14745,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const recastEff = (id, may) => {
     const c = live.current.cards[id];
     if (!c) return null;
-    let st = stepsFor(id, "spell").filter((y) => !(y.k === "fxa" && y.op === "recast") && !y.recastDrop);
-    st = st.filter((y) => !(y.k === "if" && y.g != null && !st.some((z) => z !== y && (z.ig === y.g || z.og === y.g))));
-    if (!st.length) return null;
-    const G = 9e8 + (keyRef.current % 1e6);
-    const head = may ? [{ k: "ask", neg: false, text: "この呪文を墓地からコストを支払わずにもう一度唱える", g: G, src: id }] : [];
-    return mkEff(id, c.n, [...head, ...st.map((y) => (may && y.ig == null && y.og == null ? { ...y, ig: G } : y))], "spell");
+    if (!stepsFor(id, "spell").length) return null;
+    // Q&A 38009（12-26）：もう一度唱えるのも、墓地から呪文を唱えること（唱えた数・「呪文を唱えた時」・唱えられない制限も、普通に唱えた時と同じ）。前は手順だけをくり返していた
+    const both = bothSpells(c.c._sw || c.c);
+    return mkEff(id, c.n, [{ k: "self", to: "cast", byFx: true, may: !!may, src: id, ...(both ? { side: c.c._sw ? 1 : 0 } : isSpell(c.c) ? {} : { spellSide: true, side: -1 }), text: `《${c.n}》を墓地からコストを支払わずにもう一度唱える` }], "recast");
   };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
@@ -14818,7 +14816,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
   Object.assign(KIND, { tapdraw: "自分のクリーチャーがタップした時" }); // 常在2：浄化ノ正裁Z
   if (!KIND.draw) KIND.draw = "カードを引く時"; // 常在2：世界の果て ターミネーター
-  Object.assign(KIND, { h2last: "相手のターン中、手札を捨てる時", h2rep: "手札を捨てる時（墓地に置くかわりに）" }); // 担当 handes2
+  Object.assign(KIND, { recast: "もう一度唱える", h2last: "相手のターン中、手札を捨てる時", h2rep: "手札を捨てる時（墓地に置くかわりに）" }); // 担当 handes2
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
   KIND.magnum = "マナをタップせずに出した・唱えた時"; // 担当 magnum
   Object.assign(KIND, { a16draw: "1枚目のカードを引く時", a16god: "ゴッドとリンクした時" }); // 担当 a16
@@ -14849,6 +14847,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = live.current.cards[id];
     let r = c && effectsOf(c.c, mode);
     if (c && mode === "spell") { const cy = cycloneFC(live.current, sIg); if (cy.length) r = { ...(r || {}), steps: [...((r && r.steps) || []), ...cy] }; } // 全カード点検 fc：封魔ラベリーズ
+    // 「この呪文を手札から唱えた後、墓地からもう一度唱える」は、手札から唱えた時だけ（墓地から唱えた2回目には働かない）
+    if (r && c && mode === "spell" && c.uFrom && c.uFrom !== "hand" && r.steps.some((y) => y.op === "recast" || y.k === "selfrecast")) r = { ...r, steps: ((l) => l.filter((y) => !(y.k === "if" && y.g != null && !l.some((z) => z !== y && (z.ig === y.g || z.og === y.g)))))(r.steps.filter((y) => y.op !== "recast" && y.k !== "selfrecast" && !y.recastDrop)) };
     const evolved = !!evoNow || !!(c && (c.under || []).length);
     return r && r.steps.length ? r.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && (!x.noSum || sumRef.current !== id) && (!x.handOnly || fromHandNow(id)) && (!x.viaOnly || viaRef.current[id] === x.viaOnly) && odOk(id, x)).map((x) => ({ ...x, src: id })) : [];
   };
