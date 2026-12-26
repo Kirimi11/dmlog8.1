@@ -203,7 +203,7 @@ const polY = (nt) => { const M = { a: { last: "", same: 0, key: "", used: new Se
   if (st && st.k === "crossto") return press(P, /^《/) || null;
   if (st && st.k === "choosew") { const b = bs.filter((x) => !SKIP.test(x.textContent.trim()) && !/すべての手順|^ほか$/.test(x.textContent))[0]; if (b) { say(P, `［${b.textContent.trim().slice(0, 30)}］`); b.click(); await T.run(0.2); return true; } return null; }
   if (st && st.k === "declare") { if (!m.used.has("数")) { m.used.add("数"); return press(P, /^\d+枚$/) || press(P, /^[3-5]$/) || null; } return press(P, /^(宣言|決定|OK)/) || null; }
-  if (st && st.k === "modes") { if (dec()) return true; if (m.used.size) return null; const e = cs.filter((c) => /^効果/.test(c.n))[0]; if (e) return tap(e); return press(P, /^＋$/) || null; }
+  if (st && st.k === "modes") { if (dec()) return true; const nm = (c) => c.n.replace("✓", ""), k = [...m.used].filter((x) => /^M/.test(x)).length; if (k && m.same < 3 && press(P, DEC)) return true; const e = cs.filter((c) => /^効果/.test(c.n) && !/✓/.test(c.n) && !m.used.has("M" + nm(c)))[0]; if (e && k < 3) { m.used.add("M" + nm(e)); say(P, `先頭 ${e.n}`); e.e.click(); await T.run(0.3); return true; } if (k) return null; return press(P, /^＋$/) || null; }
   if (st && st.k === "aura") { const e = cs.filter((c) => !c.n.startsWith("シールド"))[0]; return e && !m.used.size ? tap(e) : press(P, /付け|GR召喚/) || dec() || null; }
   if (m.used.size && dec()) return true;
   const w = (x) => (x.startsWith("シールド") ? 3 : x.startsWith(NO + "ボル") ? 0 : x.startsWith(NO) ? 1 : 2), l = (nt ? [...cs].sort((p, q) => w(p.n) - w(q.n) || (p.n < q.n ? -1 : p.n > q.n ? 1 : 0)) : cs).filter((c) => !m.used.has(c.n + "#" + cs.indexOf(c)) && !(c.n.startsWith("シールド") && !(st && /shield/.test(st.from || st.k))));

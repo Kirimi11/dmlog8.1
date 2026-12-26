@@ -2087,7 +2087,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!c || !c.up || !c.c || !c.c.e || sIg(c)) continue;
       for (const l of cleanText(c.c.e).split("\n")) {
         const m = l.trim().normalize("NFKC").match(/^(.{2,60}?)(?:であれば|あれば|なら)、(?:自分は)?ゲームに勝つ。?$/);
-        const cond = m && parseIf(m[1]);
+        const cond = m && !/(?:はじめ|終わり)に、|(?:時|とき)、/.test(m[1]) && parseIf(m[1]); // 12-26 combo：「自分のターンのはじめに、〜4体以上あれば、ゲームに勝つ」（《終末縫合王 ミカドレオ》）は誘発なので、ここでは見ない（前は、出した瞬間に勝っていた）
         if (!cond || !(ifOk(cond) || (shPkRef.current !== st.shPk && st.shPk && st.shPk.n > st.z.shield.length && ifOk(cond, { ...st, z: { ...st.z, shield: Array(st.shPk.n).fill(st.z.shield[0]) } })))) continue;
         if (vs && winBlockRef.current.has(`${c.n}:${st.turn}`)) continue;
         return { c, m };
