@@ -44,7 +44,7 @@ import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { selfHeld } from "./cpuQuiet.js";
-import { modePick, discWant, numPick, namePick, borrowVal } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
+import { denyPick, modePick, discWant, numPick, namePick, borrowVal } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
 import { N as CZN, czDeck, czNew, step as czStep, declare as czDeclare } from "./cpuCaesar.js"; // 担当 cpureal：シーザー
 import { GY, gyDeck, gyPlan, gyReady, GY_ATK, gyCastle, gyOrder, gyNext, gyModes, gyFoe, gyFight, gyPut, gyBreak, gyMill, gyWant, gyHold } from "./cpuKit3.js"; // 担当 cpureal：逆転龍神ループ
 import { introOf, introReady, DIGS, introHold, introNext, introGet, introWant, introPut, JAS, EM } from "./cpuIntro.js"; // 担当 cpureal：ループの導入
@@ -1662,6 +1662,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nioDrawRef = useRef(false); // 答えが来てから、まだ画面を描き直していない
   nioDrawRef.current = false;
   const nioNulRef = useRef({}, NK); // 使えるカードがない問い合わせ（オラマッハ・ザ・ジョニー）に、もう返事をするところか
+  const nioOffRef = useRef({}); // 「このターンは、もう聞かない」を押した自分のカード（カード名 → ターンの印）
   const nioAnsRef = useRef({}); // 自分が最後に答えたもの（同じ問い合わせがもう一度来たら、同じ答えを返す）
   const [nioW, setNioW] = useState(null); // 待っている表示 { by, names }
   const [nioQ, setNioQ] = useState(null); // 相手からの問い合わせ { k, by, names }
@@ -7784,7 +7785,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     while (nioLaterRef.current.length && !nioRef.current) { const [f, a] = nioLaterRef.current.shift(); nioFnsRef.current[f](...a); }
   };
   // 聞かれた側（《ア：ニーオ：マクア》の持ち主）の答え
-  const nioAnswer = (q, pick) => {
+  const nioOffKey = () => `${live.current.turn}:${vsTurnRef.current}`;
+  const nioCanOff = (x) => !!x && !x.raw && !x.gd && (!x.bs || !!x.nb); // 使うかどうかだけの問い合わせ（1つを必ず選ぶ物には出さない）
+  // 12-27：CPU が、相手の「出た時」の能力や呪文を止めるか（消王ケシカスなど）。効果の重さと、払う物の重さを比べる（前は、相手のコストが5以上なら必ず使っていた）
+  const cpuDeny = (m) => {
+    const s = live.current, os = oppSnapRef.current || {}, bs = boardStats(s), ks = m.x.dn;
+    const q = { foe: s.z.battle.filter((b) => s.cards[b].up !== false && s.cards[b].c).map((b) => ({ p: (bs[b] || {}).power || 0, cost: costOf(s.cards[b].c) || 0, blk: !!cardTags(s.cards[b].c).blocker, tap: !!s.cards[b].tap, cre: isCreature(s.cards[b].c) })), ohand: s.z.hand.length, osh: s.z.shield.length, hand: oppHandN(os) || 0, sh: (os.shield || []).length, deck: typeof os.deck === "number" ? os.deck : (os.deck || []).length || 20, mana: (os.mana || []).length, turn: s.turn, mine: vsTurnRef.current === "opp", my: (os.battle || []).length, ready: (os.battle || []).filter((b) => b && !b.tap).length, cand: {} };
+    const tx = (m.names || []).map((n) => { const c = oppCard(n) || {}; return ks === "cip" ? cipAbilities(c).map((a) => a.text || "").join("。") : String((isSpell(c) ? c : spellFaceOf(c) || c).e || ""); });
+    return denyPick(ks, tx, q, (m.names || []).map((n) => { const c = oppCard(n) || {}; return costOf(ks === "cip" || isSpell(c) ? c : spellFaceOf(c) || c) || 0; }));
+  };
+  const nioAnswer = (q, pick, off) => {
+    if (off) nioOffRef.current[q.by] = nioOffKey();
     nioAnsRef.current = { k: q.k, pick };
     setNioQ(null);
     vsSend({ t: "nioa", k: q.k, pick });
@@ -12875,7 +12886,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 12-25：相手がクリーチャーを出すところ。自分の《ア：ニーオ：マクア》を使うか（CPU は、いちばんコストの大きいものに使う）
       if (nioAnsRef.current.k === m.k) vsSend({ t: "nioa", k: m.k, pick: nioAnsRef.current.pick });
       else if (m.x && m.x.nul) nioNulRef.current.k !== m.k && ((nioNulRef.current = { k: m.k }), setTimeout(() => nioAnswer(m, -1), 1200 + Math.floor(Math.random() * 2300))); // 使えるカードがない：窓は出さず、考えているくらいの間をおいて返す（聞き直しには1回だけ）
-      else if (cpuMode && m.x) nioAnswer(m, m.x.cp != null ? m.x.cp : m.x.no ? -1 : 0); // 12-26：「かわりに〜してもよい」
+      else if (nioOffRef.current[m.by] === nioOffKey() && nioCanOff(m.x)) nioAnswer(m, -1);
+      else if (cpuMode && m.x) nioAnswer(m, m.x.cp != null ? m.x.cp : m.x.dn && !cpuFlags().xnoon ? cpuDeny(m) : m.x.no ? -1 : 0); // 12-26：「かわりに〜してもよい」
       else if (cpuMode) nioAnswer(m, nioCpuPick((m.names || []).map((n) => costOf(oppCard(n) || {}) || 0)));
       else setNioQ({ k: m.k, by: m.by, names: m.names || [], x: m.x });
     } else if (m.t === "nioa") {
@@ -15337,7 +15349,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 12-27：呪文の効果を失わせる相手の「〜してもよい」（超神星マーキュリー・ギガブリザード、王来文具ケシキング、オラマッハ・ザ・ジョニー）も、使うかを相手に聞く（前は、使えるなら必ず使っていた）
     if (mode === "spell" && vs && opt.auto && rpA.ig === undefined) {
       const g = oppNoSpell(id);
-      if (g && !(g.w === "mb" && alt && alt.noCounter)) return void rpAsk({ by: g.n, names: [live.current.cards[id].n], x: { t: `相手が《${live.current.cards[id].n}》を唱えます。《${g.n}》の効果で、${g.t}`, b: g.b, ...(g.nul ? { nul: 1 } : {}), ...(g.w !== "jk" && g.k < 5 ? { no: 1 } : {}) } }, (pick) => {
+      if (g && !(g.w === "mb" && alt && alt.noCounter)) return void rpAsk({ by: g.n, names: [live.current.cards[id].n], x: { t: `相手が《${live.current.cards[id].n}》を唱えます。《${g.n}》の効果で、${g.t}`, b: g.b, dn: g.w, ...(g.nul ? { nul: 1 } : {}), ...(g.w !== "jk" && g.k < 5 ? { no: 1 } : {}) } }, (pick) => {
         if (pick < 0 && g.w !== "jk" /* 手札に使えるカードがあったことになるので、書かない */) change(`相手は《${g.n}》の効果を使わない`, () => {});
         doUse(id, to, mode, mana, { ...(alt || {}), rpA: { ...rpA, ig: pick >= 0 } });
       });
@@ -16006,7 +16018,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ents.length) {
         const ns = [...new Set(ents.map((e) => e.name))], nm = ns.map((x) => `《${x}》`).join("");
         list = list.filter((e) => !ents.includes(e));
-        rpAsk({ by: kn, names: ns, x: { t: `相手の${nm}の「出た時」の能力がトリガーします。《${kn}》を破壊して、トリガーしないようにしますか？（ノーン!!）`, b: "「ノーン!!」で止める", ...(ents.some((e) => (costOf(s0.cards[e.src].c) || 0) >= 5) ? {} : { no: 1 }) } }, (pick) => {
+        rpAsk({ by: kn, names: ns, x: { t: `相手の${nm}の「出た時」の能力がトリガーします。《${kn}》を破壊して、トリガーしないようにしますか？（ノーン!!）`, b: "「ノーン!!」で止める", dn: "cip", ...(ents.some((e) => (costOf(s0.cards[e.src].c) || 0) >= 5) ? {} : { no: 1 }) } }, (pick) => {
           const k2 = pick >= 0 ? kAt() : -1;
           if (k2 < 0) return change(`相手は《${kn}》の効果を使わない`, () => {}), queue(ents.map((e) => ({ ...e, noonA: true })));
           flash(`相手の《${kn}》：「ノーン!!」と叫んで破壊され、《${ns[pick]}》の出た時の能力はトリガーしない`, 4000);
@@ -30752,6 +30764,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {!(nioQ.x && ((nioQ.x.bs && !nioQ.x.nb) || nioQ.x.raw === 1)) && (
                 <button onClick={() => nioAnswer(nioQ, -1)} style={sbtn(false, { minHeight: 44 })}>
                   {(nioQ.x || {}).raw ? "これで決める" : "使わない"}
+                </button>
+              )}
+              {nioCanOff(nioQ.x) && ( // 何度も聞かれるカードを、このターンだけ止める
+                <button data-niooff onClick={() => nioAnswer(nioQ, -1, true)} style={sbtn(false, { minHeight: 44, fontSize: 13 })}>
+                  使わない（このターンは、もう聞かない）
                 </button>
               )}
             </div>
