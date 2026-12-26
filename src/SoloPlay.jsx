@@ -18178,7 +18178,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.k === "self" && x.to === "cast" && x.auto && x.byFx && live.current.cards[x.src]) {
         const r = useTrigger(x.src, x.spellSide, x.side, true).map((y) => ({ ...y, src: y.src != null ? y.src : x.src }));
         if (x.spellSide || (r[0] && ((r[0].k === "modes" && r[0].face) || (r[0].k === "self" && (r[0].to === "battle" || r[0].nioIds))))) steps.splice(i + 1, 0, ...r);
-        else if (live.current.z.battle.includes(x.src)) wait.push(...trigIn([effFor(x.src, "creature")]));
+        else if (live.current.z.battle.includes(x.src)) wait.push(...trigIn([sumEtb(x.src)]));
         i++;
         continue;
       }
@@ -18587,7 +18587,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const j1 = j >= 0 && /唱えた後|かわりに/.test(cur.steps[j].text || ""), idsX = ids.filter((id) => !noExecRef.current.has(id) && !(j1 && castNgRef.current.has(id)) /* 43455：「選んだ呪文を唱え、その後、山札の下に置く」は、唱えられなくても置く */); // Q&A 49426：実行が置き換えられたカードは「唱えた」ではない（「唱えた後、エレメント側を出す」で出ない）
         fxRef.current = { ...cur, moved: idsX, steps: cur.steps.map((y, k) => (k === j || k === ji ? { ...y, ids: idsX } : y)) };
       }
-      const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean);
+      const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => sumEtb(id)).filter(Boolean);
       // 見ているカードから使ったとき（メクレイド・ガチャンコなど）：残りのカードは、使ったカードの処理（呪文の効果・面の選択・進化）が終わるまで置いておく
       // （その間の山札を見る・引く効果で混ざらないように、見ているカードから外す。処理のあとの unhold で戻し、続く「残りを〜」で動かす）
       const holdIds = x.from === "look" && ins.length ? live.current.z.look.filter((id) => !ids.includes(id)) : [];
@@ -18844,7 +18844,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const L1 = live.current;
         const inl = x.spellSide || !L1.cards[id] || isSpell(L1.cards[id].c) || !L1.z.battle.includes(id) || (r[0] && ((r[0].k === "modes" && r[0].face) || (r[0].k === "self" && (r[0].to === "battle" || r[0].nioIds))));
         if (inl || !x.byFx) return fxNext(r);
-        return fxNext([], false, [effFor(id, "creature")].filter(Boolean));
+        return fxNext([], false, [sumEtb(id)].filter(Boolean));
       }
       const from = zoneOf(st, id);
       if (x.to === "battle" && fx.evoNo) return (fxRef.current = { ...fxRef.current, evoNo: false }), fxNext(); // 担当 evozone2：進化元がないので出さない
@@ -19584,6 +19584,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (kind === "creature" && !keep && sp && sp.id === id && sp.effs.length) return sp.effs;
     // 12-25：stg＝相手の画面が、この呪文が終わるまで待つ（turnwait.js の sqBusy）。use＝どちらの面で使うか・進化元を選ぶところ。出し終わるまでがS・トリガーなので、ほかの宣言した物・効果の続きより先（Q&A 40962・46851）
     return [{ ...mkEff(id, name, st, kind), ...(own ? { ...(kind === "spell" || keep ? { stg: true } : {}), ...(keep && st[0].k !== "crossto" ? { use: true } : {}) } : {}) }];
+  };
+  // Q&A 39320：効果で「コストを支払わずに召喚」して出したクリーチャーの「出た時」（「召喚によって出た時」も使う）
+  const sumEtb = (id) => {
+    const sm0 = sumRef.current;
+    if (isCreature(live.current.cards[id].c)) sumRef.current = id;
+    try { return effFor(id, "creature"); } finally { sumRef.current = sm0; }
   };
   const useTrigger = (id, spellSide, side, byFx) => {
     // 両面とも呪文のツインパクト：先にどちら側を唱えるか選ぶ
@@ -25140,12 +25146,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 使うのは能力を使ったクリーチャー（公式Q&A 49408）なので、そのクリーチャーが次の自分のターンのはじめまで選ばれず、攻撃されない
                 const jdOk = (c) => !!c && keywordsOf(c).has("ジャストダイバー");
                 const jdUser = x.src != null ? x.src : fx.src;
-                const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && (usableCip(st.cards[id].c).length || jdOk(st.cards[id].c)));
+                const bwAbs = (c) => usableCip(c).map((ab, k) => ({ ab, k })).filter(({ ab }) => !(x.ex || []).includes(ab.text)); // x.ex：もう使った能力
+                const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && (bwAbs(st.cards[id].c).length || (jdOk(st.cards[id].c) && !x.ex)));
                 const miss = prev && !cands.length;
                 const bwRun = (id, ab) => {
                                   if (x.once) onceRef.current.add(x.once);
                                   change(`《${st.cards[id].n}》の「出た時」の能力を使う`, () => {});
-                                  fxNext(ab.steps.map((y) => ({ ...y, src: id })));
+                                  const more = x.all && bwAbs(st.cards[id].c).length > 1 ? [{ ...x, ref: "list", ids: [id], ex: [...(x.ex || []), ab.text] }] : []; // Q&A 39846：「その能力を使ってもよい」（1つ、と書いていない）は、2つ以上あれば好きな順番で1回ずつ使える
+                                  fxNext([...ab.steps.map((y) => ({ ...y, src: id })), ...more]);
                 };
                 const bwJd = (id) => {
                                   if (x.once) onceRef.current.add(x.once);
@@ -25156,7 +25164,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                   fxNext();
                 };
                 if (optOn) return optOne({ title: `使う「出た時」の能力を1つ選んでください${x.may ? "（使わなくてもよい）" : ""}`, note: prev ? "" : x.ref === "battle" ? "バトルゾーンのカードから選びます" : "手札・墓地・バトルゾーン・マナゾーンのカードから選びます", no: cands.length && prev && x.ifPrev && !x.may ? null : { l: !cands.length ? "次へ" : x.may ? "使わない" : "使わない（手で処理）" },
-                  list: cands.flatMap((id) => { const c = st.cards[id]; return [...usableCip(c.c).map((ab, k) => ({ k: `${id}:${k}`, title: `《${c.n}》`, text: ab.text, card: c, run: () => bwRun(id, ab) })), ...(jdOk(c.c) ? [{ k: `${id}:jd`, title: `《${c.n}》`, text: `ジャストダイバー（${st.cards[jdUser] ? `《${st.cards[jdUser].n}》` : "能力を使ったクリーチャー"}は次の自分のターンのはじめまで、相手に選ばれず、攻撃されない）`, card: c, run: () => bwJd(id) }] : [])]; }) });
+                  list: cands.flatMap((id) => { const c = st.cards[id]; return [...bwAbs(c.c).map(({ ab, k }) => ({ k: `${id}:${k}`, title: `《${c.n}》`, text: ab.text, card: c, run: () => bwRun(id, ab) })), ...(jdOk(c.c) ? [{ k: `${id}:jd`, title: `《${c.n}》`, text: `ジャストダイバー（${st.cards[jdUser] ? `《${st.cards[jdUser].n}》` : "能力を使ったクリーチャー"}は次の自分のターンのはじめまで、相手に選ばれず、攻撃されない）`, card: c, run: () => bwJd(id) }] : [])]; }) });
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>
@@ -25172,7 +25180,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 12, fontWeight: 700 }}>《{st.cards[id].n}》</div>
-                            {usableCip(st.cards[id].c).map((ab, k) => (
+                            {bwAbs(st.cards[id].c).map(({ ab, k }) => (
                               <button
                                 key={k}
                                 data-borrow={`${id}:${k}`}

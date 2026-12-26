@@ -3142,7 +3142,7 @@ function parseSentenceCore(s0, ctx) {
     const om = s.match(/^自分の他の(.*?)(?:1体)?の、/);
     if (cm || om || /^(?:その|それ)/.test(s)) {
       const cond = cm ? cm[1] : om ? om[1] : "";
-      return [{ k: "borrow", ref: om ? "battle" : "prev", may: /てもよい/.test(s), f: cond ? parseFilter(cond) : {}, cond }];
+      return [{ k: "borrow", ref: om ? "battle" : "prev", may: /てもよい/.test(s), f: cond ? parseFilter(cond) : {}, cond, ...(om && !/1つ/.test(s) ? { all: true } : {}) }];
     }
   }
   if (/^Jトルネード(?:して|する)(?:もよい)?。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, may: /てもよい/.test(s), to: "hand", f: parseFilter("ジョーカーズ"), cond: "自分の他のジョーカーズ（Jトルネード）", other: true }];
@@ -5993,7 +5993,7 @@ export function breakOpts(kws, power, ctx = {}) {
   o.push(...s3BreakOpts(kws, ctx)); // 担当 s3：H・バラエティ・ドラゴン・ワールド・ブレイカー
   if (!o.length) o.push({ k: "", n: 1 });
   const seen = new Set();
-  return o.sort((a, b) => b.n - a.n).filter((x) => !seen.has(x.n) && seen.add(x.n));
+  return o.sort((a, b) => b.n - a.n || /^マスター/.test(b.k) - /^マスター/.test(a.k) /* Q&A 41470：同じ数なら、もらったマスター・W・ブレイカーのほうを使う */).filter((x) => !seen.has(x.n) && seen.add(x.n));
 }
 
 // ---- ハイパー化／ハイパーモード ----

@@ -500,7 +500,7 @@ export function looseFC(x, env) {
   }
   const refOf = (w, self) => {
     if (/攻撃している/.test(w)) return env.atk; // Q&A 42052：「攻撃しているクリーチャーと同じコスト」は、いま攻撃しているクリーチャー
-    if (self && /^この/.test(self)) return env.atk && x.atk ? env.atk : env.src;
+    if (self && /^この/.test(self)) return env.atk && x.atk ? (env.atkT !== undefined ? env.atkT : env.atk) /* Q&A 34245：入れ替わったら、はじめに攻撃していたクリーチャー */ : env.src;
     if (/選んだ/.test(w)) return (env.oppSel && env.oppSel[0]) || (env.moved && env.moved[0]) || env.that;
     if (/破壊した|捨てた|置いた/.test(w)) return (env.moved && env.moved[0]) || env.that;
     return env.that || env.used || (env.moved && env.moved[0]) || (env.oppSel && env.oppSel[0]) || (env.atkT !== undefined ? env.atkT : env.atk);
