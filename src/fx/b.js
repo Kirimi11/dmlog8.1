@@ -325,7 +325,7 @@ function counted(s, ctx) {
     const p = countOf(m[1].replace(/の(?:枚数|数)$/, ""), ctx);
     if (!p) return null;
     ctx.src = "look";
-    return [{ k: "look", n: 1, per: p, may: may(s) }];
+    return [{ k: "look", n: 1, per: p, may: may(s), ...(/表向き/.test(s) ? { open: true } : {}) }];
   }
   // 「同じ枚数のカードを山札の上から取り、裏向きのままシールドに加える」
   if ((m = s.match(/^(?:(.+?)と)?同じ(?:枚数|数)の?(?:カードを)?、?(?:自分の)?山札の上から(?:取り、)?(?:カードを)?(?:自分の)?(マナゾーン|墓地|シールドゾーン|手札)に(タップして)?置(く|いてもよい)。?$/))) {
@@ -749,7 +749,7 @@ function misc(s, ctx) {
   // 「自分の山札の一番下から5枚を墓地に置いてもよい」
   if ((m = s.match(/^自分の山札の一番下から(\d+)枚を墓地に置(く|いてもよい)。?$/))) return [{ k: "deckbot", n: +m[1], to: "grave", may: may(s) }];
   // 「自分の山札の上から1枚目を見せ、山札の一番下に置く」
-  if (/^自分の山札の上から1枚目を(?:見せ|表向きにし)、山札の(?:一番)?下に置く。?$/.test(s)) return [{ k: "look", n: 1 }, { k: "rest", to: "deck", bottom: true, shuffle: false }];
+  if (/^自分の山札の上から1枚目を(?:見せ|表向きにし)、山札の(?:一番)?下に置く。?$/.test(s)) return [{ k: "look", n: 1, open: true }, { k: "rest", to: "deck", bottom: true, shuffle: false }];
   // 「自分の山札の上から1枚目を表向きにし、それを手札に加える」
   if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を表向きにし、(?:それ|それら)を(?:自分の)?(手札に加え|マナゾーンに置|墓地に置)(る|く)。?$/))) return [{ k: "top", n: +m[1], up: true, tap: false, to: dOf(m[2]).to, may: false }];
   // 「自分の山札の上から3枚を墓地に置き、その後、その中から1枚を手札に戻す」

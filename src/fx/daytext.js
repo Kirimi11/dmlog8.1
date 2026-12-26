@@ -55,7 +55,7 @@ export function soulSync(n) {
     } else if (cd.c._sxB) n.cards[id] = { ...cd, c: base };
     // bz：バトルゾーンにある印（名前を選んで能力を無視する効果は、バトルゾーンのクリーチャーだけに効く）
     const b = inB.has(isNaN(+id) ? id : +id) || inB.has(id);
-    if (b && !n.cards[id].bz) n.cards[id] = { ...n.cards[id], bz: true };
+    if (b && !n.cards[id].bz) n.cards[id] = { ...n.cards[id], bz: Date.now() };
     else if (!b && n.cards[id].bz) { const x = { ...n.cards[id] }; delete x.bz; n.cards[id] = x; }
   }
 }

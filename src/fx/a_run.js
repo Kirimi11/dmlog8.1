@@ -197,10 +197,10 @@ export function fxaRun(x, api) {
         delete s.heartKeep;
         ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "deck"));
       });
-      return [api.mkEff(api.src, "ジョーカーズの心絵", [{ k: "fxa", op: "heartSh", d0, text: "山札に加えた枚数だけシールド化する" }], "oppfx")];
+      return [api.mkEff(api.src, "ジョーカーズの心絵", [{ k: "fxa", op: "heartSh", d0, ids, text: "山札に加えた枚数だけシールド化する" }], "oppfx")];
     }
     case "heartSh": {
-      const n = s0.z.deck.length - x.d0;
+      const n = s0.z.deck.length - x.d0 + (x.ids || []).filter((id) => s0.z.gr.includes(id) || s0.z.hyper.includes(id)).length; // Q&A 48120：オーラの付いたGRクリーチャーは、オーラと合わせて2枚（GRクリーチャーはそのあと超GRへ）
       if (n > 0) api.change(`効果：山札をシャッフルし、上から${n}枚をシールド化`, (s) => {
         for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
         for (let k = 0; k < n && s.z.deck.length; k++) api.place(s, s.z.deck[0], "shield", { noExl: true });
@@ -257,6 +257,7 @@ export function fxaRun(x, api) {
       const top = s0.z.deck[0];
       if (sid == null || top == null) return api.flash("入れ替えるシールドか山札のカードがありません", 3000), [];
       api.change(`効果：見たシールドと山札の上から1枚目を入れ替える`, (s) => {
+        s.shSw = [top, sid]; // 置けなければ入れ替えない（change の shieldBanUndo の後で見る）
         api.place(s, top, "shield");
         api.place(s, sid, "deck");
       });
@@ -426,7 +427,7 @@ export function fxaRun(x, api) {
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {
-        s.mcT = { t: s.turn, until: x.until };
+        s.mcT = { t: s.turn, until: x.until, k: ((s.mcT && s.mcT.k) || 0) + 1 };
       });
       return [];
     }

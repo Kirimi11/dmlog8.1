@@ -293,7 +293,7 @@ export function startReplay(K, o) {
 }
 const pwOf = (K, st) => { const l = K.pw && K.pw.get(st); if (!l) return null; const o = {}; (st.z.battle || []).forEach((id, i) => { if (l[i] && l[i].p != null) o[id] = l[i].p; }); return o; };
 // 勝ち負けが決まった：すぐに1回書く（このあと待合画面に戻る時にもう1回）
-export function endReplay(r) { if (cur && r) { cur.end = { win: !!r.win, reason: r.reason || "", turn: r.turn || 0, at: Date.now() }; cur.dirty = true; if (cur.go) cur.go(); } }
+export function endReplay(r) { if (cur && r) { cur.end = { win: !!r.win, ...(r.draw ? { draw: 1 } : {}), reason: r.reason || "", turn: r.turn || 0, at: Date.now() }; cur.dirty = true; if (cur.go) cur.go(); } }
 
 // ---- 見返す時：書いた物 → 1手ずつの盤面 ----
 // 返り値 { names, steps: [{ who:した人 "me"|"cpu", t, l:文, at, a:自分の盤面, b:CPUの盤面, mv:動いたカード（"a:c3"）, th・say:その手の前の考え, tw・tn:だれの何ターン目か, ts:番の始まり }] }。効果の処理は何もしない（書いてある盤面を並べるだけ）

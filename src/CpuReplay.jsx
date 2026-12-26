@@ -13,7 +13,7 @@ import DeckPick, { Bottom } from "./DeckPick.jsx";
 import { labOn } from "./cpuLock.js";
 import { loadOdd, canOdd, markOdd, unmarkOdd, exportOdd } from "./cpuOdd.js";
 
-export const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
+export const REASON = { direct: "とどめ", deckout: "山札切れ", bothdeck: "お互いの山札が同時になくなった", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
 const day = (at) => { const d = new Date(at), p = (x) => String(x).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const foe = (m) => (m.vs ? "相手" : "CPU");
 const SPEED = [1300, 400]; // 1手を見せる長さ（ふつう・早送り）
@@ -72,7 +72,7 @@ export default function CpuReplay({ list, onList, onClose, start = null /* 開�
               <div key={m.id} style={{ display: "flex", alignItems: "stretch", gap: 4, marginBottom: 8, border: `1px solid ${P.line}`, borderRadius: 12, background: P.card, overflow: "hidden" }}>
                 <button data-replay="row" onClick={() => open(m)} disabled={!!busy} style={{ flex: 1, minWidth: 0, textAlign: "left", padding: "10px 12px", border: "none", background: "transparent", color: P.text, fontFamily: "inherit", cursor: "pointer", opacity: busy && busy !== m.id ? 0.5 : 1 }}>
                   <span style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 12, color: P.sub }}>
-                    <b style={{ fontSize: 14, whiteSpace: "nowrap", flexShrink: 0, color: m.end && m.end.win ? P.accent : P.text }}>{m.end ? (m.end.win ? "勝ち" : "負け") : "途中まで"}</b>
+                    <b style={{ fontSize: 14, whiteSpace: "nowrap", flexShrink: 0, color: m.end && m.end.win ? P.accent : P.text }}>{m.end ? (m.end.draw ? "両方負け" : m.end.win ? "勝ち" : "負け") : "途中まで"}</b>
                     <span>{m.prac ? "練習・" : m.vs ? "人との対戦・" : "CPU対戦・"}{day(m.at)}・{(m.end && m.end.turn) || m.turn}ターン目{m.end && REASON[m.end.reason] ? `・${REASON[m.end.reason]}` : ""}</span>
                   </span>
                   <span style={{ display: "block", fontSize: 13, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.me || "あなた"}</span>
@@ -225,7 +225,7 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
         </div>
       )}
       {!m.vs && canOdd(s) && <OddBox key={i} P={P} m={m} R={R} i={i} odd={odd} onOdd={onOdd} onStop={() => setRun(0)} draft={draft} />}
-      {i === max && <div style={{ marginTop: 8, fontSize: 13, fontWeight: 800 }}>{m.end ? `ここで${m.end.win ? "あなたの勝ち" : `${foe(m)}の勝ち`}${REASON[m.end.reason] ? `（${REASON[m.end.reason]}）` : ""}` : m.cut ? "長い対戦なので、ここまでしか残っていません" : "ここで対戦をやめました"}</div>}
+      {i === max && <div style={{ marginTop: 8, fontSize: 13, fontWeight: 800 }}>{m.end ? `ここで${m.end.draw ? "両方負け" : m.end.win ? "あなたの勝ち" : `${foe(m)}の勝ち`}${REASON[m.end.reason] ? `（${REASON[m.end.reason]}）` : ""}` : m.cut ? "長い対戦なので、ここまでしか残っていません" : "ここで対戦をやめました"}</div>}
     </div>
   );
   const b = btnOf(P, false, { padding: 0, flex: 1 });

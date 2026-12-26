@@ -46,7 +46,7 @@ async function match(seed, a, b, rec, tag) {
   return o;
 }
 // 盤面を、見返す時と同じ形で比べる
-const seen = (st) => JSON.stringify([Object.entries(st.z).filter(([k]) => k !== "deck").map(([k, l]) => [k, l.map((id) => [id, st.cards[id].n, !!st.cards[id].tap, !!st.cards[id].up, (st.cards[id].under || []).join()])]).sort(), st.z.deck.length]);
+const seen = (st) => JSON.stringify([Object.entries(st.z).filter(([k]) => k !== "deck" && k !== "mg" /* 合体後のカードの置き場は見せないので書かない */).map(([k, l]) => [k, l.map((id) => [id, st.cards[id].n, !!st.cards[id].tap, !!st.cards[id].up, (st.cards[id].under || []).join()])]).sort(), st.z.deck.length]);
 const seen2 = (s, names) => JSON.stringify([Object.entries(s.z).map(([k, l]) => [k, l.map((id) => { const c = X.cardOf(s, id, names); return [id, c.n, c.tap, c.up, c.un.join()]; })]).sort(), s.d]);
 let sample = null;
 for (const [seed, i, j] of [[3, 0, 1], [8, 4, 5]]) {

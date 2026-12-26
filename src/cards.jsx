@@ -7,7 +7,7 @@ import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
-import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
+import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, deckZone, isMerged, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
 import { KEEP_EV, isPinned, setPinned, pinSort, trashList, revive, purgeDeck, TRASH_DAYS } from "./deckKeep.js"; // デッキの固定・最近消したデッキ
 import { labOn, deckOn } from "./cpuLock.js";
@@ -366,7 +366,14 @@ export function findCard(db, name) {
   const tw = twinsOf(db, k);
   if (tw) { const e = liteName(name), x = tw.find((y) => liteName(y.n) === e); if (x) return x; }
   const c = db.byName.get(k);
-  return c && !(c.b && /WDフィールド/.test(c.t || "") && k !== c._n) ? c : faceOfFC(db, k) || c || null;
+  return c && !(c.b && /WDフィールド/.test(c.t || "") && k !== c._n) ? c : faceOfFC(db, k) || c || cellNameOf(db, name);
+}
+// 「境界主クゥオーン・ゲルド／久遠の本質の光芒」のように、合体後のカードとセルを並べた書き方 → デッキに入るセルのほう
+function cellNameOf(db, name) {
+  const p = String(name).split(/[/／]/).map((x) => db.byName.get(normCard(x))).filter(Boolean);
+  if (p.length < 2) return null;
+  const cell = p.filter((c) => !isMerged(c));
+  return p.some(isMerged) && cell.length === 1 ? cell[0] : p.every((c) => c === p[0]) ? p[0] : null;
 }
 // 全カード点検 fc：両方の面がクリーチャー（フィールド）のカードの、もう1つの面の名前（《龍波弩級戦艦 エビデックス》など）→ その面を表にしたカード
 function faceOfFC(db, k) {
@@ -552,7 +559,7 @@ export function comboPartners(name) {
 }
 // デッキの中身から決めたフォーマット（deckrules.js の autoFormat）。db はカードの一覧（ゾーンを見るため）
 function autoOpt(db) {
-  return { zoneOf: (n) => cardZone(findCard(db, n)), regOf: regulationOf, combos: reg.combos || [], norm: normCard };
+  return { zoneOf: (n) => { const z = deckZone(findCard(db, n)); return z === "merged" ? "main" : z; } /* 合体後のカードは、フォーマットに関係ない */, regOf: regulationOf, combos: reg.combos || [], norm: normCard };
 }
 export function autoFormatOf(cards, db) {
   return autoFormat(cards, autoOpt(db));
@@ -1532,7 +1539,7 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
   // stack：同じカードは1枚にまとめて「×4」と書く。そうでなければ1枚ずつ並べる
   // メイン・超次元・超GR・特殊のゾーンごとに分けて並べる
   const sections = ZONES.map((z) => {
-    const zr = rows.filter((x) => cardZone(x.c) === z.id);
+    const zr = rows.filter((x) => deckZone(x.c) === z.id);
     const cards = stack ? zr.map((x) => ({ ...x, _art: x.c && x.c.i ? copyArt(x.c, x, 0) : null })) : zr.flatMap((x) => Array.from({ length: x.q }, (_, k) => ({ ...x, _art: x.c && x.c.i ? copyArt(x.c, x, k) : null })));
     const gridRows = Math.ceil(cards.length / COLS);
     return { label: `${z.label}（${zr.reduce((s, x) => s + x.q, 0)}枚）`, cards, gridH: gridRows * ch + Math.max(0, gridRows - 1) * GAP };
@@ -2133,7 +2140,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                     id: l.id,
                     name: l.name || "名前のないデッキ",
                     total: (l.cards || []).reduce((n, x) => n + x.q, 0),
-                    main: (l.cards || []).filter((x) => cardZone(findCard(db, x.n)) === "main").reduce((n, x) => n + x.q, 0),
+                    main: (l.cards || []).filter((x) => deckZone(findCard(db, x.n)) === "main").reduce((n, x) => n + x.q, 0),
                     preview: [...(l.cards || [])].sort((a, b) => b.q - a.q).slice(0, 3),
                   }))
                 : null
@@ -3403,7 +3410,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     if (active) setResultsOpen(true);
   }, [active]);
 
-  const zoneOfName = (n) => cardZone(findCard(db, n));
+  const zoneOfName = (n) => deckZone(findCard(db, n));
   const zoneTotal = (z) => cards.filter((x) => zoneOfName(x.n) === z).reduce((s, x) => s + x.q, 0);
   const total = zoneTotal("main");
   // フォーマットとゾーンを考えた、同名カードの上限
@@ -3412,7 +3419,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     const z = zoneOfName(n);
     if (z === "gr" && !manyGr.has(n)) m = Math.min(m, 2); // 担当 s4：2枚より多く超GRに入れられるカード
     if (z === "special") m = Math.min(m, 1);
-    if (z !== "main" && !fmt.extra) m = 0;
+    if (z !== "main" && z !== "merged" && !fmt.extra) m = 0;
     return m;
   };
   // デュエパーティー：パートナーの文明に入らないカード
@@ -3440,6 +3447,10 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     const n = physicalName(db, raw);
     if (n !== raw) showToast(`《${raw}》は《${n}》の裏の面なので、表の面の名前で入れます`);
     const z = zoneOfName(n);
+    if (z === "merged") {
+      const f = findCard(db, n), cells = [...(/合体前⇒((?:《[^》]+》、?)+)/.exec(String((f && f.e) || "")) || ["", ""])[1].matchAll(/《[^》]+》/g)].join("");
+      return void showToast(`《${n}》は、${cells || "合体前のセル"}をデッキに入れれば出せます。このカードを入れる必要はありません`);
+    }
     const zdef = ZONES.find((x) => x.id === z);
     if (z !== "main" && !fmt.extra) {
       bumpFlash(n, "使えません");
@@ -3494,7 +3505,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     if (sortMode !== "mine") setSortMode("mine");
   };
   const lay = reorder ? "stack" : view;
-  const groups = ZONES.map((z) => ({ ...z, rows: rows.filter((x) => cardZone(x.c) === z.id) })).filter((g) => g.rows.length);
+  const groups = ZONES.map((z) => ({ ...z, rows: rows.filter((x) => deckZone(x.c) === z.id) })).filter((g) => g.rows.length);
   // 今のデッキで気になる点（フォーマットを変えたときなど）
   const problems = [];
   if (db) {

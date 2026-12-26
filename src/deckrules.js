@@ -52,16 +52,25 @@ export const ZONES = [
   { id: "hyper", label: "超次元ゾーン", max: 8, per: 4 },
   { id: "gr", label: "超GRゾーン", max: 12, per: 2 },
   { id: "special", label: "特殊（ゲーム開始時に置くカード）", per: 1 },
+  { id: "merged", label: "合体後のカード（枚数に数えない・入れなくても出せる）", per: 4 },
 ];
 
 function typesOf(c) {
   return c ? [c, ...(c.b || [])].map((f) => f.t || "") : [];
 }
 
+// 合体後のカード（キング・クリーチャー、ディメンジョン・スーパー・クリーチャー、《新世界秩序》）：現実ではセルの裏面で、独立したカードではない（総合ルール 812・Q&A 49932）。
+// 超次元ゾーンの枚数に数えず、対戦では専用の置き場（s.z.mg）に入れる。セルがデッキにそろっていれば自動で用意する（SoloPlay の setup）
+export const isMerged = (c) => !!c && (typesOf(c).some((t) => /^(?:キング・クリーチャー|ディメンジョン・スーパー・クリーチャー)$/.test(t)) || (c.n === "新世界秩序" && !c._cell));
+
+// デッキの画面での置き場（合体後のカードは、どのゾーンの枚数にも数えない）
+export const deckZone = (c) => (isMerged(c) ? "merged" : cardZone(c));
+
 export function cardZone(c) {
+  if (isMerged(c)) return "hyper";
   const ts = typesOf(c);
   if (ts.some((t) => /GRクリーチャー/.test(t))) return "gr";
-  if (ts.some((t) => /サイキック|ドラグハート|^キング・クリーチャー$|^ディメンジョン・スーパー・クリーチャー$/.test(t))) return "hyper"; // 並列 H：キング・クリーチャーはゲーム開始時に超次元ゾーン（キング・セルを合体させて召喚する）
+  if (ts.some((t) => /サイキック|ドラグハート|デュエルメイト|^キング・クリーチャー$|^ディメンジョン・スーパー・クリーチャー$/.test(t))) return "hyper"; // 並列 H：キング・クリーチャーはゲーム開始時に超次元ゾーン（キング・セルを合体させて召喚する）
   // 禁断機関 VV-8・ドキンダム・アポカリプス・FORBIDDEN SUNRISE などのマナコストのあるカードはふつうにメインデッキに入れる
   // （禁断の鼓動の裏の面〔fr のあるもの〕・コスト99以上・マナコストなしだけがゲーム開始時に置く特殊なカード）
   if (c && !c.fr && /^\d+$/.test(String(c.k || "")) && +c.k < 99 && ts.some((t) => /^(?:禁断クリーチャー|禁断フィールド)$/.test(t))) return "main";

@@ -102,7 +102,7 @@ export function extra_a10(s0) {
     const st = { k: "all", from: "grave", to: "hand", bottom: false, tap: false, may: false, wasU: true, f, cond: "下にあったカード" };
     if (m[1] === "HAND") return [st];
     // 離れた時：下にあったカードは、このクリーチャーと同じゾーン（墓地・マナゾーン・シールド）に行っている
-    return [st, { ...st, from: "mana" }, { ...st, from: "shield" }];
+    return [st, { ...st, from: "mana" }, { ...st, from: "hyper" /* Q&A 38683 */ }, { ...st, from: "shield", upOnly: true /* Q&A 38684・38686：表向きのシールドだけ。裏向きなら加えられない */ }];
   }
 
   // 英知メフィスター

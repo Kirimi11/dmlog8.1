@@ -316,6 +316,7 @@ export function fxb5Run(x, api) {
       if (h == null || d == null) return api.flash(`${x.text}：${h == null ? "見たシールドがない" : "山札がない"}ので、入れ替えません`, 3000), [];
       if ((s0.cards[h].under || []).length) return api.flash(`${x.text}：見たシールドが束になっているので、手で処理してください`, 3500), [];
       api.change("効果：見たシールドと山札の上から1枚目を入れ替える", (s) => {
+        s.shSw = [d, h];
         s.z.shield = s.z.shield.map((id) => (id === h ? d : id));
         s.z.deck = [h, ...s.z.deck.slice(1)];
         s.cards[d] = { ...s.cards[d], up: false, tap: false };

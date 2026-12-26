@@ -403,6 +403,10 @@ export function faRun(x, api, send) {
       ANS.ids = ids.slice();
       return api.insert([askStep(`${x.text}（相手が選ぶ）`, ids.map((id, i) => (x.from === "shield" ? (s0.cards[id].up ? `${i + 1}番目のシールド${nmF(s0, id)}` : `${i + 1}番目のシールド（裏向き）`) : nmF(s0, id))))]);
     }
+    case "faMz": // Q&A 47491：攻撃先を相手が選ぶ（ミヅハノメノカミ）
+      ANS.v = null;
+      ANS.ids = null;
+      return api.insert([askStep(x.text, x.opts.map((o, i) => `${o.n}${i ? "に変える" : "（いまの攻撃先）"}`))]);
     case "faTodai": { // 東大センセー：見せた1枚か、見せなかった残りのどちらかを相手が選ぶ
       const shown = ((api.cur && api.cur.moved) || []).find((id) => s0.z.look.includes(id));
       ANS.v = null;

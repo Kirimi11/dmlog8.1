@@ -35,7 +35,7 @@ export default [
   { q: 46139, t: "バーベナの呪文側：引くのは2枚、出すのは1体", A: { hand: ["魔力妖精バーベナ／「これは…失われし記憶」", AG, AG] }, go: ["spell バーベナ"], a: [AG], end: (a) => a.d.length === 18 && has(a.b, AG) && a.h.length === 3, v: 1 },
   { q: 46130, t: "オルゲイト：バズレンダを1回だけ使う", A: { hand: ["眼鏡妖精コモリ"], mana: X(5, LF).concat([AG]) }, B: { battle: [OG] }, opt: PM, go: ["sum コモリ"], b: [YES, "バズ"], end: () => true, v: 1 },
   { q: 46073, t: "ジャシン帝：アビスラッシュに2コストは使えない（別の召喚の仕方）", opt: PM, A: { battle: ["アビスベル＝ジャシン帝"], grave: [FA, J, J, J, J, J], mana: X(8, DH) }, go: [opt("ファウン", "grave")], end: () => true, v: 1 },
-  { q: 46062, t: "立ち上がる：次の自分のターンのはじめまで無視、相手ターンのはじめのシャコガイルはトリガーする", A: { battle: ["水上第九院 シャコガイル"] }, B: { hand: [TA] }, go: ["end", "wait 2", "b:spell ♪立ち", "wait 2", (x) => x.B.S().nextTurn(), "wait 3", "end", "wait 3"], b: ["数:9"], end: (a) => a.d.length < 18, v: 1 },
+  { q: 46062, t: "立ち上がる：次の自分のターンのはじめまで無視、相手ターンのはじめのシャコガイルはトリガーする", A: { battle: ["水上第九院 シャコガイル"] }, B: { hand: [TA] }, go: ["end", "wait 2", "b:spell ♪立ち", "wait 2", "b:end", "wait 3", "end", "wait 3"], b: ["数:9"], end: (a, b, x) => a.d.length < 18 && x.A.S().vsTurn !== "me", v: 1 },
   { q: 46061, t: "立ち上がる：ハイパーモードのパワーはそのまま、能力は無視", A: { battle: ["超霊淵 ヤバーダン＝ロウ", AG] }, B: { hand: [TA] }, go: [(x) => 0, "end", "wait 2", "b:spell ♪立ち"], b: ["数:5"], end: () => true, v: 1 },
   { q: 45938, t: "オルゲイト：ヨビニオンも使える（基準はオルゲイトのコスト）", A: { hand: ["ヨビニオン・マルル"] }, B: { battle: [OG], deck: [DR, ...X(9, F)] }, go: ["sum マルル"], b: [YES, YES], end: (a, b) => b.b.length === 2, v: 1 },
   { q: 45936, t: "メルキウス2体：ハイパーエナジー2つ。同じコスト4の2体を1体ずつタップ", opt: PM, A: { battle: ["陽炎の精霊メルキウス", "陽炎の精霊メルキウス"], hand: ["ヘブンズ・ゲート"], mana: [F, F] }, go: ["use ヘブンズ"], a: ["メルキウス+メルキウス"], end: (a, b, x) => (x.A.paid || [])[0] === 2, v: 1 },
