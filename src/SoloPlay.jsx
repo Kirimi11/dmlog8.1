@@ -2266,7 +2266,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const t = setTimeout(() => {
       try {
         const e = hist.entries[hist.idx];
-        localStorage.setItem(VS_RESUME, JSON.stringify({ room: vs.room, seat: vs.seat, first: vs.first, g: gameNo, since: vsSince.current, turn: vsTurn, at: Date.now(), dn: deckName, e: { label: e.label, turn: e.turn, st: e.st, at: e.at }, ol: oppLog.slice(-60) }));
+        localStorage.setItem(VS_RESUME, JSON.stringify({ room: vs.room, seat: vs.seat, first: vs.first, g: gameNo, since: vsSince.current, turn: vsTurn, pa: passAfterRef.current ? 1 : 0, at: Date.now(), dn: deckName, e: { label: e.label, turn: e.turn, st: e.st, at: e.at }, ol: oppLog.slice(-60) }));
       } catch { /* 入りきらないときは覚えない */ }
     }, 400);
     return () => clearTimeout(t);
@@ -5670,13 +5670,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } finally { batDry.current = false; }
   };
   // 聞いている間に、同じ事がもう一度来たら（自動の進み・ボタン）何もしない。別の事は、答えのあとで順に行う
-  const batBusy = useRef(null, NK);
+  const batHold = useRef(null, NK);
   const batAsk = (run, key) => {
-    if (batBusy.current) { const l = batBusy.current; if (key !== l.key && !l.later.some((y) => y[1] === key)) l.later.push([run, key]); return undefined; }
+    if (batHold.current) { const l = batHold.current; if (key !== l.key && !l.later.some((y) => y[1] === key)) l.later.push([run, key]); return undefined; }
     try { const r = run(); batAns.current = new Map(); return r; } catch (e) {
       if (!e || !e.askQ) throw e;
-      askBox(e.askQ, { title: "バトルの前に使える能力", card: e.card, ok: "使う", no: "使わない" }).then((v) => { const l = (batBusy.current && batBusy.current.later) || []; batBusy.current = null; batAns.current.set(e.askQ, v); batAsk(run, key); l.forEach((y) => batAsk(y[0], y[1])); });
-      batBusy.current = { key, later: [] };
+      askBox(e.askQ, { title: "バトルの前に使える能力", card: e.card, ok: "使う", no: "使わない" }).then((v) => { const l = (batHold.current && batHold.current.later) || []; batHold.current = null; batAns.current.set(e.askQ, v); batAsk(run, key); l.forEach((y) => batAsk(y[0], y[1])); });
+      batHold.current = { key, later: [] };
       return undefined;
     }
   };
@@ -11010,6 +11010,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             setGameNo(sv.g);
             setVsPhase("game");
             setVsTurn(sv.turn || null);
+            passAfterRef.current = !!(sv.pa && sv.turn === "me" && sv.e.st.ended); // 12-26：ターンの終わりの効果を選んでいる間に読み直したら、番を渡す所から（前は、お互いに「相手のターン」のまま止まった）
             setVsResult(null);
             vsResultRef.current = null;
             setOppLog(Array.isArray(sv.ol) ? sv.ol : []);
