@@ -46,7 +46,7 @@ export default function MatSettings({ onClose }) {
       <span style={{ display: "block", marginTop: 3, fontSize: 11, lineHeight: 1.35, minHeight: 15 }}>{m.label}</span>
     </button>
   );
-  const grid = (min, list, h) => <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: 6 }}>{list.map((m) => cell(m, h))}</div>;
+  const grid = (min, list, h) => <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: 6, alignItems: "start" }}>{list.map((m) => cell(m, h))}</div>;
   const head = (t, sub) => <div style={{ margin: "18px 2px 7px" }}><b style={{ fontSize: 13.5 }}>{t}</b>{sub && <span style={{ marginLeft: 8, fontSize: 11.5, color: P.sub }}>{sub}</span>}</div>;
   const bt = (main) => ({ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "6px 16px", boxSizing: "border-box", borderRadius: 10, border: `1px solid ${main ? P.accent : P.line}`, background: main ? P.accent : P.card, color: main ? "#fff" : P.text, fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
   return (

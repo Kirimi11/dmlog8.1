@@ -35,7 +35,7 @@ function Box({ q, ok, no, title, card, danger, end }) {
 
 let chain = Promise.resolve(); // 2つ重なったら、順番に聞く
 export function askBox(q, o = {}) {
-  if (window.__dmAsk) return Promise.resolve(!!window.__dmAsk(q)); // 自動の試験
+  if (window.__dmAsk) return Promise.resolve(window.__dmAsk(q)).then((v) => !!v); // 自動の試験
   const one = () => new Promise((res) => {
     const el = document.createElement("div"); measureIn().appendChild(el);
     const r = createRoot(el); let done = false;

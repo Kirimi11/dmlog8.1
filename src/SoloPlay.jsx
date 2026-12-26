@@ -5669,10 +5669,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!cake) { const u = fcOf(s0, id, foeP); if (u) batYes(fcQ(s0, id, u), u.w); }
     } finally { batDry.current = false; }
   };
-  const batAsk = (run) => {
+  // 聞いている間に、同じ事がもう一度来たら（自動の進み・ボタン）何もしない。別の事は、答えのあとで順に行う
+  const batBusy = useRef(null, NK);
+  const batAsk = (run, key) => {
+    if (batBusy.current) { const l = batBusy.current; if (key !== l.key && !l.later.some((y) => y[1] === key)) l.later.push([run, key]); return undefined; }
     try { const r = run(); batAns.current = new Map(); return r; } catch (e) {
       if (!e || !e.askQ) throw e;
-      askBox(e.askQ, { title: "バトルの前に使える能力", card: e.card, ok: "使う", no: "使わない" }).then((v) => (batAns.current.set(e.askQ, v), batAsk(run)));
+      askBox(e.askQ, { title: "バトルの前に使える能力", card: e.card, ok: "使う", no: "使わない" }).then((v) => { const l = (batBusy.current && batBusy.current.later) || []; batBusy.current = null; batAns.current.set(e.askQ, v); batAsk(run, key); l.forEach((y) => batAsk(y[0], y[1])); });
+      batBusy.current = { key, later: [] };
       return undefined;
     }
   };
@@ -9930,7 +9934,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (atkBxRef.current !== atkKeyOf(s0)) breakerExtras(s0); // 担当 atkorder：ふつうは resolveAttack が先に入れている
     const { id, target } = s0.atk;
     const c = s0.cards[id];
-    if (vs && c && zoneOf(s0, id) === "battle") return target === "player" || cpuMode ? vsAttack(s0, c) : batAsk(() => { const s1 = live.current; if (!s1.atk || s1.atk.id !== id) return; const o = oppSnapRef.current && (oppSnapRef.current.battle || [])[s1.atk.tidx]; batQs(id, o ? o.p : null, false); return vsAttack(s1, s1.cards[id]); });
+    if (vs && c && zoneOf(s0, id) === "battle") return target === "player" || cpuMode ? vsAttack(s0, c) : batAsk(() => { const s1 = live.current; if (!s1.atk || s1.atk.id !== id) return; const o = oppSnapRef.current && (oppSnapRef.current.battle || [])[s1.atk.tidx]; batQs(id, o ? o.p : null, false); return vsAttack(s1, s1.cards[id]); }, "atk");
     if (!vs && target !== "player" && c && zoneOf(s0, id) === "battle" && hasBwin(id, s0)) flash(`《${c.n}》がバトルに勝ったら、カードのメニューの「バトルに勝った時の能力を使う」で能力を使えます`, 5000);
     const lk = brkLockRef.current && brkLockRef.current.key === atkKeyOf(s0) ? brkLockRef.current.n : null; // 担当 breakcast
     brkLockRef.current = null;
@@ -13192,12 +13196,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return vsSend({ t: "atkres", battle: true });
       }
       return batAsk(() => {
+        const o1 = live.current.oppAtk; if (!o1 || !o1.vs || o1.by !== a.by || !live.current.z.battle.includes(myId)) return undefined;
         batQs(myId, a.ap, true);
         const r = myId ? vsBattle(myId, a) : null;
         if (r) return vsSend({ t: "atkres", battle: true, ...r });
         change(`相手の《${a.by}》の攻撃を受けた（バトルは手で処理）`, (s) => void (s.oppAtk = false));
         vsSend({ t: "atkres", battle: true });
-      });
+      }, "take");
     }
   };
   const oppShield = (d) => change(`相手のシールドを${d > 0 ? "1枚増やす" : "1枚減らす"}`, (s) => (s.opp = Math.max(0, s.opp + d)));
@@ -17769,7 +17774,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const o = { ownSel, hyperGo, setHyPick, altPick, vsResultRef, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, altOptions, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
-  const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0))); // 12-25：1周の手順として覚える（loopMacro.js）
+  const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0), "fx")); // 12-25：1周の手順として覚える（loopMacro.js）
   const fxDo_ = (ids, cnt, f0) => {
     let fx = f0 || fxRef.current; // 担当 常在2：let（装備先とのバトルで src を変える）
     let x = fx.steps[fx.i];
