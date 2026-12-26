@@ -471,9 +471,9 @@ function extra(s0, ctx) {
     const r = wf(m[3] || "");
     if (r) {
       const n = +m[4];
-      const one = (to) => ({ k: "pick", from: "battle", n: 1, upTo: false, may: /してもよい/.test(s) /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, ...(m[1] ? {} : { either: true }), to, ...(m[2] ? { other: true } : {}), f: r.f, cond: `${m[2] ? "他の" : ""}${m[3] || ""}クリーチャー` });
-      const mode = { k: "modes", n: 1, rep: false, text: `${m[1] ? "自分の" : ""}${m[2] ? "他の" : ""}${m[3] || ""}クリーチャーを1体選び、タップまたはアンタップする`, options: [{ text: "タップする", steps: [one("tap")] }, { text: "アンタップする", steps: [one("untap")] }] };
-      return Array.from({ length: n }, () => mode);
+      const one = (to, i) => ({ k: "pick", from: "battle", n: 1, upTo: false, ...(i ? { pr2: 1 } : {}) /* Q&A 43918：2体目は《同期の妖精》でなくてもよい */, may: /してもよい/.test(s) /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, ...(m[1] ? {} : { either: true }), to, ...(m[2] ? { other: true } : {}), f: r.f, cond: `${m[2] ? "他の" : ""}${m[3] || ""}クリーチャー` });
+      const mode = (i) => ({ k: "modes", n: 1, rep: false, text: `${m[1] ? "自分の" : ""}${m[2] ? "他の" : ""}${m[3] || ""}クリーチャーを1体選び、タップまたはアンタップする`, options: [{ text: "タップする", steps: [one("tap", i)] }, { text: "アンタップする", steps: [one("untap", i)] }] });
+      return Array.from({ length: n }, (_, i) => mode(i));
     }
   }
   // 「クリーチャー1体を選んでもよい。それがアンタップしているならタップし、タップしているならアンタップする」
