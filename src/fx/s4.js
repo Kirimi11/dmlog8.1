@@ -81,6 +81,7 @@ export function s4Repl(card) {
   if (cache.has(key)) return cache.get(key);
   const out = [];
   for (const [i0, s0] of sentences(card).entries()) {
+    if (/かわりにこのクリーチャーの禁断コアを/.test(s0)) continue; // Q&A 45062：ドルマゲドンXの禁断コアは SoloPlay の place で数える（ここで読むと手で処理になり、終わらなくなっていた）
     const once1 = /^この能力は、?各ターン1度しか使えない/.test(sentences(card)[i0 + 1] || ""); // 全カード点検 fb：真実の精霊ヴァルペキュラ・霊魂と怨念のドライバー（前は何度でも使えた）
     const civCost = s0.startsWith("【文明数以下】"); // 続き5：ラ・フランシス（倒れるクリーチャーのコストがマナの文明の数以下）
     const s = s0.replace(/^【文明数以下】/, "").replace(/^バトルゾーンにある(?=(?:相手|自分)の)/, "") // 担当 常在2：ストラトバッグ
