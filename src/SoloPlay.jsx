@@ -22765,7 +22765,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       <div ref={bzEl} data-zone="battle" data-rows={fit.rows} style={{ position: "relative", flex: yoko ? "1.2 1 0" : tFix ? "none" : 1, ...(tFix ? { height: tMeH, boxSizing: "border-box" } : {}), minHeight: yoko || tFix ? 0 : tate ? bzH(bw, fit.rows, tPad) : Math.round(bw * 1.4) + 26, borderRadius: 8, padding: yoko ? "3px 6px" : tate ? (tShort ? "14px 6px 6px" : "16px 6px 8px") : "17px 6px 7px", background: GM ? `radial-gradient(circle at 50% 55%, transparent 0 46px, rgba(${ME_TINT},.16) 47px 49px, transparent 50px), rgba(${ME_TINT},.05)` : `rgba(${ME_TINT},.04)`, border: ids.length ? `1px solid rgba(${ME_TINT},.18)` : `1.5px dashed rgba(${ME_TINT},.22)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
         {duel && <SideRing k={puls.all} />}
         {!yoko && <span style={{ position: "absolute", left: 10, top: 2, fontSize: 10, color: P.sub, pointerEvents: "none" }}>バトルゾーン {ids.length}</span>}
-        {tate && effTags("me", "row", { w: fieldW - 92, style: { right: 6, top: -6 } })}
+        {tate && effTags("me", "row", { w: fieldW - 16, style: { left: 6, bottom: -13 } }) /* 12-26：上の段のカードと攻撃の印に重ならないよう、場とシールドのさかいに置く */}
         <div style={{ display: "flex", gap: BZ_GAP, flexWrap: "wrap", justifyContent: "center", alignItems: "center", rowGap: BZ_ROW, ...(fit.rows > 1 ? { width: fit.max + 1, maxWidth: "100%", margin: "0 auto" } : {}) }}>
           {ids.map((id) => [
             <div key={id} style={{ position: "relative" }}>
