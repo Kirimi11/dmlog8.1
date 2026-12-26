@@ -13967,7 +13967,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const l = [{ k: "look", n: 3 }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { max: 8, word: "ジャイアント", face: true }, cond: "コスト8以下のジャイアント", rpl: 1 }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }].map((y) => ({ ...y, src: id }));
     const no = (to, t) => ({ text: t, steps: [{ k: "fxa", op: "mek8no", src: id, name: ln, i: li, ...(to ? { to } : {}), text: `バトルに負けた《${ln}》を${to ? "手札に戻す" : "破壊する"}` }] });
     if (battleLoseTo(live.current.cards[id].c) === "mek8h") return vs && ln ? [{ k: "modes", src: id, n: 1, must: true, text: `バトルに勝ちました。《${ln}》を墓地に置くかわりに、持ち主の手札に戻しますか？`, options: [no("", `戻さない（《${ln}》を破壊する）`), no("hand", "手札に戻す")] }] : [];
-    return vs && ln ? [{ k: "modes", src: id, n: 1, must: true, text: `バトルに勝ちました。《${ln}》を破壊するかわりに、ジャイアント・メクレイド8をしますか？`, options: [{ text: "ジャイアント・メクレイド8をする", steps: l }, no("", `しない（《${ln}》を破壊する）`)] }] : l;
+    return vs && ln ? [{ k: "modes", src: id, n: 1, must: true, text: `バトルに勝ちました。《${ln}》を破壊するかわりに、ジャイアント・メクレイド8をしますか？`, options: [{ text: "ジャイアント・メクレイド8をする", steps: l }, no("", `《${ln}》をそのまま破壊する`)] }] : l;
   };
   const mek8Fx = (id, ln, li) => queueRef.current && queueRef.current([mkEff(id, live.current.cards[id].n, mek8St(id, ln, li), "battle")]);
   // 効果によるバトルのあと、自分のクリーチャー id の誘発。r：{ win, lost, sl（バトルの後に破壊）, end }、fn・fc：相手のカード、own：自分のクリーチャーどうし
