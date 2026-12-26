@@ -4837,6 +4837,7 @@ export function matchCond(f, c, zone) {
       const g = f.wc && f.wc[w];
       if (g && ((g.min != null && !(k >= g.min)) || (g.max != null && !(k <= g.max)))) return false;
       if (w === "クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || ""));
+      if (w === "無色クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || "")) && !cv.some((v) => v !== "無色"); // Q&A 36769：アタック・チャンス：無色クリーチャー（前は一度も使えなかった）
       if (w === "進化クリーチャー") return /進化/.test(c.t || "");
       if (/^進化./.test(w)) return /進化/.test(c.t || "") && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w.slice(2)))); // 全カード点検 fb：「進化コマンド」（SSS級侵略 カリスマゾーン）
       if (w === "カード") return true;
