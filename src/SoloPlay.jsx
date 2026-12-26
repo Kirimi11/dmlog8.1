@@ -351,6 +351,8 @@ const expireTmp = (tmp, when) =>
   });
 // 続き14：「このクリーチャーはその選んだクリーチャーになる」（become）の期限：expireTmp と同じ切れ方で元のカードに戻す
 // 続き14：山札をシャッフルしたら横向き（sw）のカードは縦に戻る（《Q.Q.QX.》の横向き）
+// 1枚のブレイクを防いだ後の、残りのブレイクの数。シールドの数より多く数えない（Q&A 37701・35989：ワールド・ブレイカーをシールド・セイバーで1枚守ったら、その1枚は残る。前は全部ブレイクされていた）
+const brkLess = (s) => Math.max(0, Math.min(s.oppAtk.breaks == null ? 1 : s.oppAtk.breaks, s.z.shield.length) - 1);
 const swOff = (s, deck) => (deck.forEach((id) => s.cards[id] && s.cards[id].sw && (s.cards[id] = { ...s.cards[id], sw: undefined })), deck);
 const expireCopies = (s, when) =>
   (s.z.battle || []).forEach((id) => {
@@ -17132,7 +17134,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (x.k === "if") {
         // 「それ」は、この処理の中でいま動かした（見せた）カード（自動で進めた手順が fxRef に書いたもの）
-        const itNo = x.c && x.c.ref === "it" && i > 0 && steps[i - 1] && steps[i - 1].may && steps[i - 1].skipped; // 全カード点検 gc：「〜してもよい。それが〜なら」：しなかったら「それ」がない（グレンモルト剣・ヴェイダー・サムライト）
+        const itNo = x.c && x.c.ref === "it" && i > 0 && steps[i - 1] && steps[i - 1].may && steps[i - 1].skipped && !(steps[i - 1].from === "look" && steps[i - 1].f && steps[i - 1].f.word && live.current.z.look.length === 1) /* Q&A 35984：ソウルバーン・ドラゴン「それがファイアー・バードであれば出してもよい。それがドラゴンであれば」は、見せたカードのこと */; // 全カード点検 gc：「〜してもよい。それが〜なら」：しなかったら「それ」がない（グレンモルト剣・ヴェイダー・サムライト）
         const ok = itNo ? false : ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : { ...f, moved: (fxRef.current && fxRef.current.moved) || f.moved, movedTo: (fxRef.current && fxRef.current.movedTo) || f.movedTo });
         if (!ok) flash(`条件「${x.text}」を満たしていないので、その続きは飛ばします`, 3000);
         if (ok && x.c && !steps.slice(i + 1).some((y) => y && y.k === "if" && y.ifPrev && y.c && y.c.gameOnce === x.c.gameOnce) /* 並列 G：あとの「使った」の手順で記録する */ && x.c.gameOnce && x.c.neg) change(`このゲームで「${x.c.gameOnce}」を使った`, (s) => void (s.gOnce = { ...(s.gOnce || {}), [x.c.gameOnce]: true })); // 続き14：ファイナル・ドロン（ゲーム中1回）
@@ -17474,7 +17476,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       i++;
     }
     if (i < steps.length) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, memo: fxRef.current.memo, steps, i, sel: [], all: false, wait }); // memo：手順のあいだで覚えておく値（担当 a 12回目：卍夜の降凰祭のドルスザク）
-    if (qa7LookLeft(steps, live.current)) change(`見ているカード${live.current.z.look.length}枚を山札の上に戻す（効果の終わり）`, qa7LookBack); // 担当 qa7：総合ルール401.5（キング・マニフェストの公式Q&A 2020.6.26）
+    if (qa7LookLeft(steps, live.current)) change(`見ているカード${live.current.z.look.length}枚を山札の上に戻す（効果の終わり）`, qa7LookBack);
+    else if (live.current.z.look.length && !(live.current.lookHold || []).length && steps.some((y) => y && y.k === "pick" && y.from === "deck" && y.to === "look")) change("選んだカードを使わなかったので、山札に戻してシャッフルする", (s) => { qa7LookBack(s); s.z.deck = swOff(s, shuffle(s.z.deck)); }); // Q&A 35964：山札から選んだ呪文を唱えない時（オペレーションθ・マリアンナ・アマテ・ラジアル。前は見ているカードのまま残っていた）
+    ; // 担当 qa7：総合ルール401.5（キング・マニフェストの公式Q&A 2020.6.26）
     const mdNg = steps.find((y) => y.k === "md" && y.ok === false);
     const ifNg = steps.find((y) => y.k === "if" && y.ok === false);
     if (f.name && ifNg && !mdNg) flash(`《${f.name}》：条件「${ifNg.text}」を満たしていないので、その部分は飛ばしました`, 4000);
@@ -25394,7 +25398,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         onClick={() => {
                           change(`シールド・セイバー：《${st.cards[id].n}》を破壊して、シールド1枚のブレイクを防ぐ`, (s) => {
                             place(s, id, "grave");
-                            s.oppAtk = { ...s.oppAtk, breaks: Math.max(0, (s.oppAtk.breaks == null ? 1 : s.oppAtk.breaks) - 1), saved: (s.oppAtk.saved || 0) + 1 };
+                            s.oppAtk = { ...s.oppAtk, breaks: brkLess(s), saved: (s.oppAtk.saved || 0) + 1 };
                           });
                         }}
                         style={sbtn(true)}
@@ -25435,7 +25439,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           onClick={() => {
                             if (!ok) return;
                             change(`《${st.cards[id].n}》：${what}、シールド1枚のブレイクを防ぐ`, (s) => {
-                              s.oppAtk = { ...s.oppAtk, breaks: Math.max(0, (s.oppAtk.breaks == null ? 1 : s.oppAtk.breaks) - 1), saved: (s.oppAtk.saved || 0) + 1 };
+                              s.oppAtk = { ...s.oppAtk, breaks: brkLess(s), saved: (s.oppAtk.saved || 0) + 1 };
                               if (sv.nemes && s.z.deck.length) (s.nemesT = tkN), place(s, s.z.deck[0], "shield");
                             });
                             if (!sv.nemes) queue([mkEff(id, st.cards[id].n, [sv.tap ? { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "tap", f: { type: "クリーチャー" }, cond: "タップする自分のクリーチャー", src: id } : { k: "pick", from: "hand", n: dn, upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札", src: id, noRp: true /* Q&A 41148：置き換えは連鎖しない */ }], "discsave")]);

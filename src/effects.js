@@ -4411,8 +4411,14 @@ export function effectsOf(card, mode) {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     return face && face.e ? optTx(parseFace(face.e, "spell")) : null;
   }
-  return card.e ? shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature"))) : null; // 全カード点検 fa：ランダムに選ぶ
+  const r = card.e ? shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature"))) : null; // 全カード点検 fa：ランダムに選ぶ
+  return r && /(?:^|\n)\s*(?:地獄)?返霊\s*\d/.test(String(card.e).normalize("NFKC")) ? gateHR(r) : r;
 }
+// 返霊：墓地のカードを山札に戻さなければ、HR能力は1文目だけでなく全部使わない（Q&A 36043：終末の覇王アザファウスト。前は戻さなくても自分のシールドをブレイクしていた）
+const gateHR = (r) => {
+  const g = (l) => (l && l[0] && l[0].k === "pick" && l[0].from === "grave" && l[0].to === "deck" && l[0].may && l[0].exact ? l.map((x, i) => (i && x.ig == null && !x.ifPrev ? { ...x, ifPrev: true } : x)) : l);
+  return { ...r, steps: g(r.steps), ...(Array.isArray(r.abil) ? { abil: r.abil.map((a) => (a && a.steps ? { ...a, steps: g(a.steps) } : a)) } : {}) };
+};
 
 // G・ストライク：シールドから手札に加わる時、表向きにして、相手のクリーチャー1体を選んでもよい（そのターン、攻撃できない）
 export function hasGStrike(card) {
