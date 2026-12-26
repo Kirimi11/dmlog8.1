@@ -9,6 +9,6 @@ export async function resolve(s,c,n){if(s==='react')return{url:RX,shortCircuit:t
 export async function load(u,c,n){
  if(u==='virt:lucide')return{format:'module',shortCircuit:true,source:`import R from '${RX}';`+[...names].map(x=>`export const ${x}=(p)=>R.createElement('svg',{'data-i':'${x}',width:p.size,color:p.color,style:p.style});`).join('')};
  if(u==='virt:recharts')return{format:'module',shortCircuit:true,source:`import R from '${RX}';`+'ResponsiveContainer BarChart CartesianGrid XAxis YAxis Tooltip Bar Cell PieChart Pie Legend LineChart Line ReferenceLine LabelList AreaChart Area ComposedChart'.split(' ').map(x=>`export const ${x}=(p)=>R.createElement('div',{'data-c':'${x}'},Array.isArray(p.children)||(p.children&&typeof p.children==='object')?p.children:null);`).join('')};
- if(u==='virt:dom')return{format:'module',shortCircuit:true,source:'export default {createRoot(){return{render(){}}}};export const createPortal=(x)=>x;'};
+ if(u==='virt:dom')return{format:'module',shortCircuit:true,source:'export default {createRoot(){return{render(){}}}};export const createPortal=(x)=>x;export const createRoot=()=>({render(){},unmount(){}});'};
  if(u.startsWith(ROOT+'src/')){let t=fs.readFileSync(fileURLToPath(u),'utf8');if(u.endsWith('.jsx'))t=conv(t);t=t.replace(/import\.meta\.env/g,'({BASE_URL:"/",PROD:false,DEV:true})');return{format:'module',shortCircuit:true,source:t}}
  return n(u,c)}

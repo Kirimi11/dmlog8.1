@@ -35,7 +35,7 @@ ok(pickArt(A, ["a-002"]) === "a-003", "行の a（配列）がそのまま来て
 ok(copyArt(A, { n: "A", q: 3, a: [null, "a-002", "b-001"] }, 1) === "a-002" && copyArt(A, { n: "A", q: 3, a: [null, "a-002", "b-001"] }, 2) === "a-003", "1枚ずつの絵柄：別のカードの画像IDの枚は使わない");
 ok(/export function cardImageUrl\(card, img\) \{\s*const i = pickArt\(card, img\)/.test(cardsSrc), "画像のURLは pickArt で選ぶ");
 ok(/const artOrImg = \(card, img\) => pickArt\(card, img\)/.test(cardsSrc), "読み直し（公式から直接）も同じ選び方");
-ok(/export function CardZoom\(\{ card, name, onClose, footer, img \}\)/.test(cardsSrc) && /<CardImage card=\{card\} name=\{name\} img=\{img\}/.test(cardsSrc), "拡大表示は渡された絵柄を出す");
+ok(/export function CardZoom\(\{ card, name, onClose, footer, img(?:, note)? \}\)/.test(cardsSrc) && /<CardImage card=\{card\} name=\{name\} img=\{img\}/.test(cardsSrc), "拡大表示は渡された絵柄を出す");
 ok(/<CardZoom card=\{zoom\.c\} name=\{zoom\.n\} img=\{zoom\.c \? copyArt\(zoom\.c, zoom, 0\)/.test(cardsSrc), "デッキリストの拡大もデッキの絵柄");
 ok(/img=\{zoom\.c \? copyArt\(zoom\.c, cards\.find\(\(x\) => x\.n === zoom\.n\), zoom\.i \|\| 0\)/.test(cardsSrc), "デッキ編集の拡大は、今のデッキの行の i 枚目の絵柄");
 
