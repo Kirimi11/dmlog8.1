@@ -111,7 +111,7 @@ import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
 import { textLen } from "./optFit.js";
 import { dcName, dcDo, dcOf, dcGroup } from "./atkDecl.js"; // 12-26：攻撃の時・攻撃を受ける時の、まとめての宣言
 import { oniOk, oniSplit } from "./oniEnd.js"; // 12-25：鬼エンド
-import { sealHost, sealOk, upPool, upHost, killUp, upCpuVal, smaxOn, cardLv, withUps, allUps, moveSel, topOff, cameIn } from "./upCards.js"; // 12-25：表向きのカードを1枚ずつ破壊・S-MAX進化が2体以上
+import { sealHost, sealOk, sealsOf, upPool, upHost, killUp, upCpuVal, smaxOn, cardLv, withUps, allUps, moveSel, topOff, cameIn } from "./upCards.js"; // 12-25：表向きのカードを1枚ずつ破壊・S-MAX進化が2体以上
 import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
 import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs, battleFace } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
@@ -1094,6 +1094,7 @@ const ignNames = () => {
   if (IGN_CACHE.me === me && IGN_CACHE.opp === opp) return IGN_CACHE.set;
   const R = ignResolve(ignNodes(me, opp, find, ignCiv), ignCiv); // 12-26：お互いに無視しあう時は先に出た方（608.5）、効果で付いた「能力をすべて無視する」も数える（src/ignoreRule.js）
   const set = new Set(R.on.filter((o) => o.dn).map((o) => o.dn)), ids = new Set(R.on.filter((o) => o.tg != null).map((o) => o.tg));
+  if (me && me.z && me.cards) me.z.battle.forEach((b) => { const h = me.cards[b] && me.cards[b].aura; if (h != null && me.cards[h] && (me.cards[h].seal || []).length) ids.add(b); }); // Q&A 33701：封印されたクリーチャーに付いているオーラも無視される
   // Q&A 45583・41413・40608：「コスト5以下の、クリーチャーの能力と呪文の効果を無視する」（∞龍 ゲンムエンペラー・切札電融 モモムゲン）：常在の能力・与えられた能力も働かない
   const rules = R.on.filter((o) => o.g).map((o) => ({ ...o.g, nm: o.n, ...(o.only != null ? { only: o.side === "me" ? o.only : "opp" } : {}) }));
   IGN_CACHE = { me, opp, set, rules, ids, on: R.on };
@@ -2876,7 +2877,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const joe = qa5JoeOn(s0, vs ? oppSnapRef.current : null), ovr = joe && s0.z.battle.some((b) => { const x = s0.cards[b]; return x && x.up !== false && x.c && !sIg(x) && /バトルゾーンと山札にある自分のカードを、?すべての文明のカードとして扱う/.test(String(x.c.e || "").normalize("NFKC")) && qa6OverJoe(s0, b, true, vs && qa5JoeOn(null, oppSnapRef.current)); });
       const cc = joe ? (ovr ? ["光", "水", "闇", "火", "自然"] : []) : civsOf(s0.cards[cid].c), cf = joe ? [] : raw(cid);
       // 最終禁断フィールド（FORBIDDEN STAR）の封印は、各ターン1つだけ、闇か火のコスト5以上のコマンドを召喚か侵略ZEROで出したときだけ外せる（効果で出したときは外せない）
-      const fsOk = (sumIds.includes(cid) || /侵略ZERO/.test(viaRef.current[cid] || "")) && (costOf(s0.cards[cid].c) || 0) >= 5 && (cf.some((v) => v === "闇" || v === "火") || (cc.length === 5 && s0.cards[cid].ent === "deck") /* 39969 */) && s0.fsT !== s0.turn;
+      // Q&A 38649：バトルゾーンに出てから種族にコマンドが足されたもの（宇宙 タコンチュ）は、召喚した時はコマンドではない
+      const oc0 = cardDb && findCard(cardDb, s0.cards[cid].n), cmd0 = !oc0 || [oc0, ...(oc0.b || [])].some((f) => ((f && f.r) || []).some((r) => /コマンド/.test(r)));
+      const fsOk = cmd0 && (sumIds.includes(cid) || /侵略ZERO/.test(viaRef.current[cid] || "")) && (costOf(s0.cards[cid].c) || 0) >= 5 && (cf.some((v) => v === "闇" || v === "火") || (cc.length === 5 && s0.cards[cid].ent === "deck") /* 39969 */) && s0.fsT !== s0.turn;
       // 相手の《終焉の禁断 ドルマゲドンX》：相手（自分）は自身のクリーチャーに付いている封印を墓地に置けない
       const xLock = vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) && oppSnapRef.current.battle.some((b) => b && b.n === "終焉の禁断 ドルマゲドンX");
       const fsF = s0.z.battle.some((id) => fsField(s0.cards[id])); // Q&A 45054：FORBIDDEN STAR があれば、自分の封印はどれも、その条件でしか外せない
@@ -2902,8 +2905,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const c = s.cards[id];
       const top = c.seal[k];
       s.cards[id] = { ...c, seal: c.seal.filter((_, i) => i !== k), ...(c.cor ? { cor: c.cor.filter((_, i) => i !== k) } : {}) };
-      s.z.grave.push(top);
       s.cards[top] = { ...s.cards[top], up: true };
+      place(s, top, "grave", { top1: true, und: true }); // Q&A 32478：「どこからでも墓地に置かれる時」は封印からでも働く（フォーエバー・プリンセス）
       if (t.fs || s.z.battle.some((b) => fsField(s.cards[b]))) s.fsT = s.turn;
     });
     if (!cr || !opt.auto) return [];
@@ -5132,6 +5135,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const shieldCheck = (prev, n) => {
     if (!opt.auto) return;
     const added = n.z.shield.filter((id) => !prev.z.shield.includes(id));
+    // Q&A 37205：城・シールド・プラスのカードも「シールドゾーンに置かれた」
+    { const inSh = (s) => [...s.z.shield.flatMap((h) => (s.cards[h] && s.cards[h].under) || []), ...s.z.battle.filter((b) => s.cards[b] && s.cards[b].fort != null && /城/.test(String((s.cards[b].c || {}).t || "")))], was = new Set([...inSh(prev), ...prev.z.shield]); inSh(n).forEach((id) => !was.has(id) && !added.includes(id) && added.push(id)); }
     const upAdded = SH_IGN_H ? [] : added.filter((id) => n.cards[id].up); // Q&A 33426：シールドを表向きにするのは、置いたことにならない
     if (!added.length && !upAdded.length) return;
     const effs = [];
@@ -6001,7 +6006,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       for (const e0 of [...s4Repl(x.c), ...(x.mine ? s7Repl(x.c) : [])]) { // 担当 s7：「破壊される時、かわりにマナゾーンに置く」（主語なし）・「このクリーチャーまたは自分の他の X」など
         // 12-24 ユーザーの答え：《空神のD ドッコイ》「かわりに手札に戻すかマナゾーンに置く」：いったん手札に戻し、そのあと1体ずつ「マナゾーンに置く」かを選ぶ（CPUは自動）
         const e = !e0.dest && /^手札に戻すかマナゾーンに置く$/.test(e0.cost || "") ? { ...e0, dest: { to: "hand" }, orMana: true } : e0;
-        if (!e.dest || (only && !only.test(e.text || ""))) continue;
+        if (!e.dest || (only && !only.test(e.text || "") && !(und && x.self && /どこからでも/.test(e.text || "")))) continue; // 後ろは Q&A 32478（封印から墓地へ）
         if (rp && rp.text && !(x.w === rp.w && e.text === rp.text)) continue;
         if (rp && e.may && (x.mine ? rp.no : rp.oq === "n")) continue;
         if (list && !e.may) continue;
@@ -6319,7 +6324,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (zl) {
         const uf = s.cards[id].uFrom;
         s.exlMsg = [...(s.exlMsg || []), `《${zl.n}》の効果で、《${s.cards[id].n}》は${uf === "grave" ? "墓地" : "マナゾーン"}を離れない`];
-        if (to === "battle") noEnterRef.current.add(id);
+        if (to === "battle") { noEnterRef.current.add(id); if (o.summon) sumMissRef.current.add(id); /* Q&A 34243：召喚はしたので、最終禁断フィールドの封印は外せる */ }
         return place(s, id, uf, { force: true });
       }
     }
@@ -6327,6 +6332,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const zl = zoneLockOf(s, from);
       if (zl) {
         s.exlMsg = [...(s.exlMsg || []), `《${zl.n}》の効果で、《${s.cards[id].n}》は${from === "grave" ? "墓地" : "マナゾーン"}を離れない`];
+        if (to === "battle" && o.summon) sumMissRef.current.add(id); // Q&A 34243
         return;
       }
     }
@@ -16294,6 +16300,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const crOnly = x.from === "battle" && !clA && !ncOkC(x) && /クリーチャー/.test(`${x.cond || ""}${x.text || ""}${(x.f && x.f.type) || ""}`); // クリーチャーではないカード（フィールド・禁断の鼓動など）は対象外
         let ids = pextKeep(s0, s0.z[x.from].filter((id) => matchFilter(fA, kwC(fA, id, s0), x.from) && (!x.upOnly || s0.cards[id].up) /* 319：表向きのシールドだけ */ && (!x.newT || s0.cards[id].bt === s0.turn) && (!crOnly || isCreature(s0.cards[id].c)) && pwOk(id) && !(x.f && x.f.other && id === x.src) && tapOk(s0, id, x.tapf || (x.f && x.f.tapS)) && (!x.only || x.only.includes(id))), x.f);
         if (clA) ids = allUps(s0, ids, (u) => (x.only ? x.only.includes(u) : matchFilter(fA, s0.cards[u].c, "battle")), x.only ? null : fA || {});
+        if (clA && !x.only && sealOk(fA || {})) live.current.z.battle.forEach((b) => !s0.z.battle.includes(b) && ids.push(...sealsOf(live.current, b))); // Q&A 31711：封印されたクリーチャーは無視されるが、付いている封印のカードは「カードをすべて」に入る
         // 「相手は自分のシールドを2つ選ぶ」：相手が見ないで選ぶので、ランダムに選ぶ（ゴルド＝ゴルドラン）
         if (x.rnd) { const all = ids; ids = [...ids].sort(() => Math.random() - 0.5).slice(0, x.rnd); if (all.length > ids.length) autoNote(`相手が選ぶ${x.from === "shield" ? "シールド" : "カード"}（ランダム）`, x.from === "shield" ? ids.map((y) => `左から${s0.z.shield.indexOf(y) + 1}つ目`) : ids.map((y) => s0.cards[y].n), x.from === "shield" ? [] : all.map((y) => s0.cards[y].n)); }
         if (!ids.length) {
