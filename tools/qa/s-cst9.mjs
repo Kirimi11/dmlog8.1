@@ -4,7 +4,7 @@ const J = "解体人形ジェニー", DR = "ボルシャック・ドラゴン", 
 const PM = { payMana: true }, tp = (a) => a.m.filter((n) => n.startsWith("↷")).length, paid = (x, n) => (x.A.paid || [])[0] === n;
 const opt = (n, z) => (x) => { const S = x.A.S(), id = x.find(x.A, n, [z]); x.alt = (z === "hand" ? S.altOptions(id) : S.zoneOpts(id, z)).filter((o) => z === "hand" || !S.zoneNg(o, id)).map((o) => o.title); x.log.push("K " + x.alt.join(" | ")); };
 const VZ = "Volzeos-Balamord", K1 = "新世界王の権威", K2 = "新世界王の思想", K3 = "新世界王の闘気", SH = "ボルシャック・スーパーヒーロー／超英雄タイム", SK = "卍 新世壊 卍", TK = "テック団の波壊Go！", ZB = "邪眼の祈祷師ザビ・ミラIV世", LB = "追憶人形ラビリピト", FO = "煉獄の悪魔龍 フォーエバー・オカルト", GT = "煉獄魔弾グレイテスト・ゲート", ZE = "「絶対の楯騎士」", CG = "龍装艦 チェンジザ／六奇怪の四 〜土を割る逆瀧〜", GD = "大樹王 ギガンディダノス", UL = "戦霊混成 ウルボランス";
-const king = (P) => (x) => { const p = x[P], id = p.st().z.hyper[0], o = p.S().zoneOpts(id, "hyper"); if (o[0]) o[0].run(); };
+const king = (P) => (x) => { const p = x[P], id = p.st().z.mg[0], o = p.S().zoneOpts(id, "mg"); if (o[0]) o[0].run(); };
 export default [
   { q: 41066, t: "メンデルスゾーン：ヴィオラの黒像（ドラゴンの種族）もマナへ", A: { hand: ["メンデルスゾーン"], deck: ["ヴィオラの黒像", F, F, F] }, go: ["spell メンデル"], end: (a) => has(a.m, "ヴィオラ") && a.g.length === 2, v: 1 },
   { q: 40950, t: "ロジック・キューブ：キング・セルは手札に加えられない", A: { hand: ["ロジック・キューブ"], deck: ["新世界王の創造", LF, F, F, F, F] }, go: ["spell ロジック"], a: [LF], end: (a) => no(a.h, "創造") && has(a.h, LF), v: 1 },
