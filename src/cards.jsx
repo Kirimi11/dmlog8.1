@@ -11,6 +11,7 @@ import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, dec
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
 import { KEEP_EV, isPinned, setPinned, pinSort, trashList, revive, purgeDeck, TRASH_DAYS } from "./deckKeep.js"; // デッキの固定・最近消したデッキ
 import { labOn, deckOn } from "./cpuLock.js";
+import { isFrPass, frRoomName } from "./friend/client.js"; // 12-27：フレンドとの部屋
 import { FoldSection } from "./Fold.jsx";
 import { loadTier, importTier, sampleToDeck, TIER_EVENT } from "./tierSamples.js";
 import { markTwinVersions, placeTwinsAfter, twinHints, swapToTwin } from "./fx/kernel.js"; // 担当 kernel
@@ -2198,7 +2199,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         <div style={{ ...styles.deckDbHeader, display: "block" }}>
           <span style={styles.deckDbTitle}>{mode === "vs" ? "対戦に使うデッキを選ぶ" : mode === "cpu" ? "CPUと対戦する自分のデッキを選ぶ" : "一人回しするデッキを選ぶ"}</span>
           {mode === "cpu" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>{allLists.length ? "次の画面から対戦の待合画面に進み、使うデッキを変えられます" : "まずデッキを作ってください（「デッキ作成」から）"}</div>}
-          {mode === "vs" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>合言葉「{vsPass}」の部屋に入ります</div>}
+          {mode === "vs" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>{isFrPass(vsPass) ? `「${frRoomName(vsPass) || "フレンド"}」さんとの部屋に入ります` : `合言葉「${vsPass}」の部屋に入ります`}</div>}
         </div>
       )}
       {!pickMode && (<>

@@ -9,6 +9,7 @@
 //  ・サーバーが使えない（置き場がない・手元の開発）時は、今までどおり端末だけで動く
 import { isSyncedKey, decide, mergeValue, hashOf, splitValue, makeCode, normCode } from "./syncCore.js";
 import { setCloud, getCloud } from "./state.js";
+import { noteMove, tellMove } from "../friend/move.js"; // フレンドも、引き継ぎコードについていく
 
 const API = "/api/sync";
 const CODE_KEY = "dmlog_sync_code";
@@ -415,7 +416,9 @@ export async function enterCode(input) {
   }
   if (!r.ver) return { ok: false, error: "notfound" };
   await queue.catch(() => {});
+  await noteMove(code, false);
   rawSet.call(ls(), CODE_KEY, c);
+  tellMove();
   await useCode(c);
   base = {}; // この端末では、はじめてのコード：全部まとめる
   ver = 0;
@@ -435,7 +438,9 @@ export async function enterCode(input) {
 export async function renewCode() {
   await queue.catch(() => {});
   const c = makeCode((b) => crypto.getRandomValues(b));
+  await noteMove(code, true);
   rawSet.call(ls(), CODE_KEY, c);
+  tellMove();
   await useCode(c);
   base = {};
   ver = 0;
