@@ -670,7 +670,8 @@ export function s5Hits(prev, n, ctx) {
       switch (d.ev) {
         case "evo":
           // ot：場から場へ重ねた印（S級侵略）。「出た」ではないが「重ねた時」は働く（Q&A 40531。前は、下にカードがあるデッドダムドを場から重ねると働いていなかった）
-          [...entered, ...(n.z.battle || []).filter((x) => !entered.includes(x) && n.cards[x] && prev.cards[x] && n.cards[x].ot && n.cards[x].ot !== prev.cards[x].ot)].forEach((x) => {
+          // 32144：上のカードが移って出てきた下のデッドダムドは、「重ねた」のではない（undP）
+          [...entered.filter((x) => !undP.has(x)), ...(n.z.battle || []).filter((x) => !entered.includes(x) && n.cards[x] && prev.cards[x] && n.cards[x].ot && n.cards[x].ot !== prev.cards[x].ot)].forEach((x) => {
             const c = n.cards[x];
             if (!isEvo(c.c) || !(c.under || []).length) return;
             if (d.selfOnly && x !== w) return;
