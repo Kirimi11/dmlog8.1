@@ -8979,7 +8979,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const rs = myRules(!!(ig && ig.opp));
     const pre = kind === "attack" || kind === "block" ? declFresh(rs, id) : () => true; // 担当 qa2：宣言した数字の制限は解決した時にいたクリーチャーだけ
     const myTurnB = !vs || vsTurnRef.current !== "opp";
-    const hit = rs.find((r) => (!r.paid || paid) && (!r.free || paid === false) && (!r.ownTurn || myTurnB) && restrictHits(r, card, kind) && (r.limit == null || (r.sum ? (s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0) + (s0.putT && s0.putT.t === s0.turn ? s0.putT.n : 0) : used) >= r.limit) && pre(r)); // 担当 常在2：paid＝コストを支払って使う時だけの制限
+    const crN = (r) => { const c9 = r.put || !/召喚/.test(r.text || "") ? s0.putT : s0.sumN; return c9 && c9.t === s0.turn ? c9.n : 0; }; // Q&A 34247：「1回しか召喚できない」は、効果で出したクリーチャーを数えない（「1体しか出せない」は数える）
+    const hit = rs.find((r) => (!r.paid || paid) && (!r.free || paid === false) && (!r.ownTurn || myTurnB) && restrictHits(r, card, kind) && (r.limit == null || (r.sum ? (s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0) + crN(r) : kind === "creature" ? crN(r) : used) >= r.limit) && pre(r)); // 担当 常在2：paid＝コストを支払って使う時だけの制限
     return hit ? hit.text : null;
   };
   // 呪文側（ツインパクト）は下面のコスト・文明で調べる
@@ -12062,7 +12063,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else if (m.to === "abyss") place(s, id, "abyss", { force: true, noRedir: true, noExl: true }); // 深淵送りは妨げられない
         else place(s, id, m.to, { ...o1, bottom: m.bottom, ...(m.tap && m.to === "mana" ? { tap: true } : {}) /* 全カード点検 ga：タップして持ち主のマナゾーンへ */, ...(m.faceUp ? { faceUp: true } : {}) /* 304：表向きのままシールドに */, ...(m.bl ? { bl: true } : {}) /* 担当 frev：バトルに負けた破壊（状況起因処理） */, ...(from === "hand" && m.to === "grave" ? { h2opp: true, ...(m.h2l ? { h2ok: "last" } : {}) } : {}) /* 担当 handes2：相手の効果で捨てる（ラストルはもう聞いた） */, ...(m.faceUp ? { faceUp: true } : {}), ...(m.faceDown ? { faceDown: true } : {}), ...(m.noStay ? { noStay: true } : {}) /* 担当 leftover-b：相手の鬼槍の一撃の鬼タイム */ });
         if (m.noEnt && m.to === "battle" && s.z.battle.includes(id)) s.cards[id] = { ...s.cards[id], noCip: s.cards[id].noCip || "fx" }; // 続き12：出ることによって起こる効果を無視する（ジャストアイデア・ステートメント）
-        if (m.shtop && m.to === "shield" && s.z.shield.includes(id)) { const tg = s.z.shield.find((x) => x !== id); if (tg != null) stackOnShield(s, id, tg, "top", true); } // 担当 qa6：表向きでシールド1つの上に（煌龍 サッヴァーク）
+        if (m.shtop && m.to === "shield" && s.z.shield.includes(id)) { const tg = s.z.shield.find((x) => x !== id); if (tg != null) {
+          // Q&A 38684：下に重ねてあったカードも、同じく表向きで同じシールドの上に置く（クレバスのように下のカードを手札に加える物は、すぐ手札へ行くので表向きにするだけ）
+          const us = (s.cards[id].wasU || []).filter((u) => s.z.shield.includes(u)), toH = /このクリーチャーが離れた時、下にあったカード/.test(String((s.cards[id].c && s.cards[id].c.e) || ""));
+          const tg1 = us.includes(tg) ? s.z.shield.find((x) => x !== id && !us.includes(x)) : tg;
+          us.forEach((u) => (toH ? (s.cards[u] = { ...s.cards[u], up: true }) : tg1 != null && stackOnShield(s, u, tg1, "top", true)));
+          if (tg1 != null) stackOnShield(s, id, tg1, "top", true);
+        } } // 担当 qa6：表向きでシールド1つの上に（煌龍 サッヴァーク）
       });
       if (m.shuf && (m.to === "deck" || from === "deck")) s.z.deck = swOff(s, shuffle(s.z.deck)); // 常在2：山札から選んだ後のシャッフル（ギガザンダ）
       for (let k = 0; k < (m.draw || 0) && s.z.deck.length; k++) place(s, s.z.deck[0], "hand");

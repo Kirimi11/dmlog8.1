@@ -22,7 +22,7 @@ export default [
   { q: 34256, t: "ライジン天：父なる大地で、マナに置くのは持ち主・出すのは唱えた側が選ぶ", A: { hand: ["父なる大地"], shield: 3 }, B: { battle: ["「迅雷」の鬼 ライジン天", F], mana: [J, DR], shield: 3 }, go: ["spell 父なる"], a: [DR], b: [F], end: (a, b) => has(b.b, "ライジン") && has(b.b, DR) && b.m.length === 2, v: 1 },
   { q: 34249, t: "パンサーベア：出る前に唱えた呪文も数える", A: { hand: [DH, F] }, B: { battle: ["インフェル龍樹"], mana: [PB] }, go: ["spell " + DH, ban("A", F, "creature")], a: ["インフェル"], b: [PB], end: (a, b, x) => has(b.b, "パンサー") && !!x.ban, v: 1 },
   { q: 34247, t: "パンサーベア：効果で出したザロストは召喚に数えない", A: { battle: [F], hand: [F] }, B: { battle: [PB], grave: ["暗黒鎧 ザロスト"], hand: [J] }, go: ["end", (x) => 0], b: [YES], end: () => true },
-  { q: 34247.1, t: "パンサーベア：ザロストを出した後も召喚できる", A: { grave: ["暗黒鎧 ザロスト"], hand: [J] }, B: { battle: [PB] }, go: ["end", "b:end", ban("A", J, "creature")], a: [YES], end: (a, b, x) => has(a.b, "ザロスト") && !x.ban, v: 1 },
+  { q: 34247.1, t: "パンサーベア：ザロストを出した後も召喚できる", A: { grave: ["暗黒鎧 ザロスト"], hand: [J] }, B: { battle: [PB] }, go: ["end", "b:end", ban("A", J, "creature")], a: [F], end: (a, b, x) => has(a.b, "ザロスト") && !x.ban, v: 1 },
   { q: 34240, t: "ヤッタレマンがいても、キリフダッシュ0は0のまま", opt: PM, A: { battle: ["ヤッタレマン", DR], hand: ["キタカゼマンA"], mana: X(2, CA) }, go: ["atk ボルシャック"], a: ["/^召喚/"], end: (a) => has(a.b, "キタカゼ") && tp(a) === 0, v: 1 },
   { q: 34231, t: "エナジー・フレイム：シールド0でも2枚引く", A: { hand: ["エナジー・フレイム"], shield: 0 }, go: ["spell エナジー"], a: ["/2枚まとめて/"], end: (a) => a.h.length === 2, v: 1 },
   { q: 34215, t: "鬼槍の一撃（鬼タイム）：セイバーは使えず2体とも破壊", A: { hand: [OY], shield: 3 }, B: { battle: [SN, SN], shield: 3 }, go: ["spell " + OY], end: (a, b) => b.b.length === 0, v: 1 },
