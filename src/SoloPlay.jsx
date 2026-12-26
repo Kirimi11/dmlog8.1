@@ -6689,7 +6689,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           break;
         }
         // Q&A 40968：置き換えはターン・プレイヤーの物が先で、連鎖しない。タップして出るのを《弩闘！桃天守閣》でアンタップにした時は、相手の《「修羅」の頂 VAN・ベートーベン》などは働かない
-        if (hit && !w.mine && !nonCre && myTurn && untapIn(s) && (o.tap || entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id, from))) continue;
+        if (hit && !w.mine && !nonCre && myTurn && untapIn(s) && o.tap /* 39413：「タップして出る」（メイ様など）は状態を決めるだけなので、置き換えが先 */) continue;
         if (hit) {
           s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : hit.to === "hyper" ? "超次元ゾーン" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない${hit.to === "hyper" ? "。次の自分のターンのはじめにバトルゾーンに出る" : ""}）`];
           if (hit.onceName) s.emOnce = { ...(s.emOnce || {}), [w.n]: `${s.turn}:${vs ? whoseT() : "me"}` }; // 続き8
