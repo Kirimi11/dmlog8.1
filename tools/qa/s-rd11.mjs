@@ -1,0 +1,24 @@
+// 読んだだけだった質問を動かす（11）：その他・コストと使い方の残り
+import { F } from "./lib.mjs"; import { N, has, no, X, YES } from "./n.mjs";
+const J = "解体人形ジェニー", LF = "フェアリー・ライフ", BS = "ボルシャック・ドラゴン", ST = "スパイラル・ゲート", DH = "デーモン・ハンド", KZ = "暗黒の騎士ザガーン", DD = "天災 デドダム", AH = "アクア・ハルカス", BR = "シャーマン・ブロッコリー", fx = (P, st) => (x) => x.fx(x[P], st), P = (from, to, f = {}, o = {}) => ({ k: "pick", from, n: 1, may: false, to, f, ...o });
+const CR = { type: "クリーチャー" }, tapd = (l, n) => l.some((y) => y.includes("↷") && y.includes(n));
+const die = fx("A", [P("battle", "grave", CR, { cond: "クリーチャー" })]), hyp = fx("A", [P("hyper", "battle", {}, { cond: "サイキック" })]);
+const NX = ["end", "wait 1", "b:end", "wait 1"], pw = (P, n) => { const s = P.st(), i = s.z.battle.find((y) => s.cards[y].n.includes(n)); return (P.S().boardStats()[i] || {}).power; };
+const PM = { opt: { payMana: true } }, tp = (a) => a.m.filter((n) => n.includes("↷")).length, FZ = N("氷牙フランツI世"), GG = "封魔ゴーゴンシャック";
+export default [
+  { q: 42662, t: "ロマティックダム：ほかのクリーチャーの EXライフのシールドが離れても働く", A: { battle: [{ n: "不敬合成王 ロマティックダム・アルキング", under: ["暗黒の騎士ザガーン", "暗黒の騎士ザガーン"] }], hand: ["アイアンラビットンボ"], deck: 20 }, B: { battle: [J, BS] }, go: ["put アイアン", die], a: ["アイアン", "アイアン"], end: (a, b) => (console.log(a.b, a.g), has(a.b, "アイアン") && a.s.length === 5 && a.b.filter((n) => n === KZ).length === 1), v: 1 },
+  { q: 32418, t: "ジャ悪ペンドラ：重なったシールドも1枚と数える", A: { battle: [BS], hand: [] }, B: { shield: [{ n: F, under: [F, F] }, F, F], hand: [F, F, F, F] }, go: ["atk ボルシャック"], end: (a, b) => (console.log(b.h.length, b.s.length), b.h.length === 8 && b.s.length === 1), v: 1 },
+  { q: 32398, t: "ニンジャ・ストライク：先に場を離れたら、ターンの終わりに山札の下には置かれない", A: { battle: [BS] }, B: { hand: ["光牙忍ハヤブサマル"], mana: X(4, F), battle: [] }, go: ["atk ボルシャック", "tomana ハヤブサマル", "end"], b: ["宣:ハヤブサマル", "ハヤブサマル"], a: ["相:ハヤブサマル"], end: (a, b) => (console.log(b.b, b.m.length, b.g, b.d.length), b.m.length === 5), v: 1 },
+  { q: 31799, t: "“轟轟轟”ブランド：手札1枚の時、出してから G・G・G", A: { hand: ["“轟轟轟”ブランド"], mana: X(1, BS) }, ...PM, go: ["use 轟轟轟"], end: (a) => (console.log(a.b, a.h, tp(a)), has(a.b, "轟轟轟")), v: 1 },
+  { q: 31735, t: "ガ・リュザーク：デスマッチ・ビートルとのバトルに負けて離れたら、相手は普通にアンタップ", A: { battle: ["堕魔 ドゥリンリ"], grave: X(5, "堕魔 ドゥリンリ"), hand: ["卍月 ガ・リュザーク 卍／卍・獄・殺"] }, B: { battle: ["デスマッチ・ビートル"], mana: X(6, { n: LF, tap: 1 }) }, go: ["end", "wait 2"], a: ["宣:リュザーク"], b: [], end: (a, b) => (console.log(a.b, b.b, b.m), no(b.m, "↷") === no(a.b, "リュザーク")), v: 1 },
+  { q: 31654, t: "ソニック・IV・ワン：使わないこともできる", A: { battle: ["ソニック・IV・ワン"], hand: [AH, AH] }, go: ["put アクア・ハルカス", "put アクア・ハルカス"], a: ["ハルカス", "/この効果を処理する/", YES, "効果 2", "ハルカス", "/この効果を処理する/", YES, "効果 1", YES], end: (a) => (console.log(a.h.length, a.d.length), a.h.length === 3), v: 1 },
+  { q: 37922, t: "ベイB ジャック：場でタップしても1マナだけ", A: { battle: ["大革命のD ワイルド・サファリ・チャンネル", "ベイB ジャック"], hand: [J], mana: [F] }, ...PM, go: ["use ジェニー"], end: (a) => (console.log(a.b, a.h), true), v: 1 },
+  { q: 37836, t: "ドギラゴン剣：手札とマナから合わせて出せる", A: { battle: [N("メガ・マナロック・ドラゴン")], hand: ["蒼き団長 ドギラゴン剣", DD], mana: ["龍覇 グレンアイラ"] }, B: { battle: [J] }, go: ["atk メガ・マナロック"], a: ["宣:ドギラゴン剣", "デドダム+グレンアイラ"], end: (a) => has(a.b, "デドダム") && has(a.b, "グレンアイラ"), v: 1 },
+  { q: 37206, t: "ダイシャリン：相手の呪文は相手のマナへ", A: { battle: ["龍素記号Cg ダイシャリン", "復活の竜炎 ボルメテウス・サイクル"] }, B: { hand: [LF] }, go: ["b:spell フェアリー"], a: [YES], end: (a, b) => (console.log(a.m, b.m, b.g, a.g), a.m.length === 1 && b.m.length === 2 && has(b.m, "フェアリー")), v: 1 },
+  { q: 372062, t: "捨てさせたチャージャー呪文を自分が唱えたら、相手のマナへ", A: { battle: ["復活の竜炎 ボルメテウス・サイクル"], hand: [J] }, B: { hand: ["エナジー・チャージャー"] }, go: ["put ジェニー"], a: ["ジェニー", "エナジー", "エナジー"], end: (a, b) => (console.log(a.m, b.m, b.g, b.h), has(b.m, "エナジー") && !b.g.length), v: 1 },
+  { q: 36507, t: "ゴーゴンシャック＋フランツI世：コスト1の呪文は2で唱えられる", A: { battle: [FZ], hand: ["ドンドン打つべしナウ"], mana: [LF, AH] }, B: { battle: [GG] }, ...PM, go: ["use ドンドン"], end: (a) => (console.log(tp(a), a.g), has(a.g, "ドンドン") && tp(a) === 2), v: 1 },
+  { q: 36783, t: "バック・トゥ・ザ・オレ：呪文が1枚なら相手が選んで墓地へ", A: { hand: ["「十尾」の頂 バック・トゥ・ザ・オレ"], deck: [LF, J, F, F] }, go: ["sum 「十尾」"], a: ["フェアリー"], end: (a) => (console.log(a.g, a.m), has(a.g, "フェアリー") && !a.m.length), v: 1 },
+  { q: 36313, t: "ハピネス・ベル：シールドが1枚しかなければ、それを手札へ", A: { hand: ["ハピネス・ベル"], shield: [], deck: [F, F, F, F, F] }, B: { battle: [BS] }, go: ["spell ハピネス", "end", "wait 1", "b:atk ボルシャック", "b:end", "wait 1"], end: (a) => (console.log(a.s.length, a.h.length), a.s.length === 0), v: 1 },
+  { q: 37790, t: "ギョギョウ：革命2でコスト1", A: { battle: ["青銅の鎧"], hand: ["革命目 ギョギョウ"], mana: [LF], shield: 2 }, ...PM, go: ["use 革命目"], a: ["青銅の鎧"], end: (a) => (console.log(a.b, tp(a)), has(a.b, "ギョギョウ")), v: 1 },
+  { q: 37146, t: "オカルト：コストで離れたクリーチャーの「出た時」の能力は使えない（ダーク・ルピアなど）", A: { battle: [J, J, "衝撃機装エスケープ・フィアット"], hand: ["煉獄の悪魔龍 フォーエバー・オカルト"], mana: X(2, J) }, ...PM, go: ["use 煉獄"], a: ["/破壊/", "ジェニー+ジェニー+フィアット", YES], end: (a) => a.h.length === 0 && has(a.b, "オカルト"), v: 1 },
+];

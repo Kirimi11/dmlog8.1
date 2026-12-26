@@ -193,9 +193,11 @@ export function fxb4Run(x, api) {
           api.change(`効果：相手のターンの残りをとばす（${nm(x.src)}）`, (s) => void (s.oppAtk = false));
           api.flash(`${nm(x.src)}：相手のターンの残りをとばします（一人回しでは、相手の攻撃をここで終えます）`, 4000);
         }
+        if (!x.afterAtk && api.skipDrop) api.skipDrop();
         return [];
       }
       api.skipRest(x.src);
+      if (!x.afterAtk && api.skipDrop) api.skipDrop(true);
       api.flash(`${nm(x.src)}：このターンの残りをとばします（処理中の効果が終わったら、ターンの終わりの効果を使わずにターンを終えます）`, 4500);
       return [];
     }

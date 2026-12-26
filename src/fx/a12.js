@@ -107,7 +107,7 @@ export function ifA12(c, s0, src, o) {
 
 // ---------- 数える ----------
 export function perA12(p, s0, src) {
-  if (p.a12 === "sumKill") return (src != null && s0.cards[src] && s0.cards[src].sumKill) || 0;
+  if (p.a12 === "sumKill") { const x = src != null && s0.cards[src]; return x ? Math.max(0, (x.sumKill || 0) - (x.sumKillL || []).filter((h) => s0.z.battle.includes(h)).length) : 0; } // Q&A 45900：置き換えで残ったクリーチャーは「破壊された」に数えない（コストの軽減は選んだ数のまま）
   return 0;
 }
 
@@ -153,20 +153,10 @@ export function fxa12Run(x, api) {
     case "a12evoTop": {
       // 自分の進化クリーチャー（下にカードがあるもの）の一番上のカードだけを置き、すぐ下のカードが残る
       // 中途半端の点検 C：self＝このクリーチャーだけ（超獣軍隊 フォックスリー「このクリーチャーの一番上のカードを手札に戻す」）
-      const ids = s0.z.battle.filter((id) => (!x.self || id === x.src) && s0.cards[id].up !== false && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "") && (s0.cards[id].under || []).length);
+      const ids = s0.z.battle.filter((id) => (!x.self || id === x.src) && s0.cards[id].up !== false && /進化|NEO/.test((s0.cards[id].c && s0.cards[id].c.t) || "") && (s0.cards[id].under || []).length);
       if (!ids.length) return api.flash(x.self ? "下にカードがないので、一番上のカードだけを動かせません" : "自分の進化クリーチャーはありません", 2500), [];
       api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}の一番上のカードを${x.to === "hand" ? "手札に戻す" : "マナゾーンに置く"}`, (s) =>
-        ids.forEach((id) => {
-          const [next, ...rest] = s.cards[id].under || [];
-          const at = s.z.battle.indexOf(id);
-          s.cards[id] = { ...s.cards[id], under: [] };
-          s.z.battle.splice(at, 1, next);
-          s.cards[next] = { ...s.cards[next], under: rest, tap: !!s.cards[id].tap, bt: s.cards[next].bt != null ? s.cards[next].bt : s.cards[id].bt, up: true }; // 担当 neosick：残るカードは自分がバトルゾーン（下を含む）に来たターン
-          s.z.battle.push(id);
-          s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next }));
-          s.z.battle.forEach((g) => s.cards[g].aura === id && (s.cards[g] = { ...s.cards[g], aura: next }));
-          api.place(s, id, x.to || "mana", { noExl: true });
-        })
+        ids.forEach((id) => api.place(s, id, x.to || "mana", { top1: true })) // 12-26：ほかの「一番上のカードだけ」と同じ処理
       );
       return [];
     }

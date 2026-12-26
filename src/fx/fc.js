@@ -23,7 +23,7 @@ const FC_RULES = [
   [/(^|\n)バトルゾーンに(自分の[^、。\n]{1,12}?クリーチャーがあれば、)このクリーチャーはブロックされず、種族に([^、。\n]{1,20}?)を追加する。/g, "$1バトルゾーンに$2このクリーチャーはブロックされない。\nバトルゾーンに$2このクリーチャーは種族に$3を追加する。"],
   [/を得、シールドをもう1枚ブレイクする/g, "を得、シールドをさらに1枚ブレイクする"], // ファイナル・ドラグアーマー
   // 2つの対象を1文で書いているもの（後ろや前の条件が消えていた）→ 文を分ける
-  [/相手は自身の手札を1枚と、バトルゾーンにある自身のクリーチャーを1体選び、マナゾーンに置く/g, "相手は自身の手札を1枚選び、マナゾーンに置く。相手は自身のクリーチャーを1体選び、マナゾーンに置く"], // ライマー・サーベラ
+  [/相手は自身の手札を1枚と、バトルゾーンにある自身のクリーチャーを1体選び、マナゾーンに置く/g, "相手は自身のクリーチャーを1体選び、マナゾーンに置く。相手は自身の手札を1枚選び、マナゾーンに置く"], // ライマー・サーベラ。同時に置くので（Q&A 33628）、置いた手札でマナ武装が変わらないよう、クリーチャーを先に動かす
   [/相手のシールドを1つブレイクし、自分の他のクリーチャーを1体アンタップする/g, "相手のシールドを1つブレイクする。自分の他のクリーチャーを1体アンタップする"], // ツイン“LES”ポール
   [/カードを1枚引き、自分の山札の上から1枚目をマナゾーンに置き、自分の墓地からクリーチャーを1体手札に戻し、その後、/g, "カードを1枚引く。自分の山札の上から1枚目をマナゾーンに置く。自分の墓地からクリーチャーを1体手札に戻す。その後、"], // オール・オーバー・ザ・ワールド
   [/自分の山札の上から1枚目を墓地に置き、その後、自分の墓地から/g, "自分の山札の上から1枚目を墓地に置く。その後、自分の墓地から"], // 「アビサール」・フェアリーの闇の子祭
@@ -125,7 +125,7 @@ const FC_RULES = [
   // 爆双カエン・ウンゼン（MT 能力）
   [/(^|\n)\(MT\)自分の山札から最もコストの大きい、「マナ爆誕」を持つクリーチャー1枚をマナゾーンに置く。その後、山札をシャッフルする。(?:\([^()\n]*\)|（[^（）\n]*）)?このターン、自分の「マーシャル・タッチ」を持つクリーチャーは「スピードアタッカー」を得る。/g, "$1MT-【FCカエン】。このターン、自分の「マーシャル・タッチ」を持つクリーチャーすべてに「スピードアタッカー」を与える。"],
   // 砕界の左手 スミス
-  [/自分の手札をすべて山札に加えてシャッフルし、その後、自分の山札の上から5枚を手札に加える。/g, "自分の手札をすべて山札の下に置く。山札をシャッフルする。自分の山札の上から5枚を手札に加える。"],
+  [/自分の手札をすべて山札に加えてシャッフルし、その後、自分の山札の上から5枚を手札に加える。/g, "【FCスミス】。"],
   // 「パーフェクト！パーフェクト!!」（魔神頂上 “密愛流”9th）
   [/相手のクリーチャーを2体まで選ぶ。または自分の墓地に呪文が4枚以上あれば、相手のクリーチャーを4体まで選ぶ。選ばれたクリーチャーを相手の手札に戻す。/g, "【FCパーフェクト】。"],
   // ミラクル・ルンバ
@@ -277,7 +277,7 @@ const BODY_FC = {
   "【RIRIN】": () => [PK({ from: "grave", n: 99, upTo: true, may: true, to: "battle", sumMax: 5, wasU: true, f: { type: "クリーチャー" }, cond: "下にあったクリーチャー（コストの合計5以下）" }), PK({ from: "grave", n: 99, upTo: true, may: true, to: "hand", wasU: true, cond: "下にあった残りのカード" })],
   "【ZENTO:opp】": () => [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [PK({ from: "hand", from2: "battle", to: "grave", cond: "手札またはバトルゾーンの自分のカード" })], f: {}, tapf: null, cond: "", text: "相手は自身の手札またはバトルゾーンにあるカードを1枚選び、墓地に置く" }],
   "【FCマナから召喚】": () => [{ k: "fxa", op: "zsT", n: 1, mf: true, text: "このターン、クリーチャーを1体、自分のマナゾーンから召喚してもよい（そのターン「マッハファイター」）" }],
-  "【FCアンヤク】": (b) => [{ k: "self", to: "deck", bottom: true, may: true, text: "手札のこのクリーチャーを表向きにし、山札の下に置く（相手のパワー3000以下のクリーチャーを1体破壊）" }, ...b("相手のパワー3000以下のクリーチャーを1体選び、破壊する。").map((x) => ({ ...x, ifPrev: true }))],
+  "【FCアンヤク】": (b) => { const g = "yk"; return [{ k: "if", g, text: "自分のマナゾーンに闇文明と火文明があれば", c: { fb: { k: "manaCivs", civs: ["闇", "火"] }, neg: false } }, { k: "self", to: "deck", bottom: true, may: true, ig: g, text: "手札のこのクリーチャーを表向きにし、山札の下に置く（相手のパワー3000以下のクリーチャーを1体破壊）" }, ...b("相手のパワー3000以下のクリーチャーを1体選び、破壊する。").map((x) => ({ ...x, ig: g, ifPrev: true }))]; }, // Q&A 39093：マナは解決する時に見る（同時に誘発した能力でマナがそろえば使える）
   "【FCヤッタレ】": () => [{ k: "self", to: "hyper", may: true, text: "手札のこのカードを超次元ゾーンに置く（攻撃しているクリーチャーのパワー+4000）" }, { k: "grant", target: "self", f: null, until: "turn", power: 4000, kws: [], bplus: 0, text: "このターン、そのクリーチャーのパワーを+4000する", onThat: true, ifPrev: true }],
   "【FC脈動】": () => [{ k: "if", c: { fc: { k: "atkF", w: "水または闇のクリーチャー" } }, text: "攻撃先が水または闇のクリーチャーなら", g: 98707 }, { k: "grant", target: "self", f: null, until: "turn", power: 3000, kws: [], bplus: 0, text: "このターン、このクリーチャーのパワーを+3000する", og: 98707 }, { k: "fxa", op: "later", text: "ターンの終わりに：このクリーチャーをアンタップする", steps: [{ k: "tapself", tap: false, may: false }], og: 98707 }],
   "【ZENTO:me】": () => [PK({ from: "hand", from2: "battle", to: "grave", cond: "手札またはバトルゾーンの自分のカード" })],
@@ -321,6 +321,8 @@ const SENT_FC = {
     { k: "oact", who: "opp", zone: "mana", n: 1, dynN: "fc:oppNoCiv", upTo: false, may: true, to: "tap", f: {}, tapf: "untapped", cond: "マナゾーンのカード", text: "相手は、自身のマナゾーンにない文明の数だけ、マナゾーンのカードをタップしてもよい（しなければ攻撃は中止）", ig: 98750 },
     { ...stop, elsePrev: true, ig: 98750 },
     { k: "if", c: { fc: { k: "miraNo" } }, text: "相手がタップできないなら", g: 98751 }, { ...stop, ig: 98751 }]; },
+  // Q&A 40862・40863：超次元ゾーンに置いた時だけ、手札を山札に加えて5枚引く（前は「使わない」でも5枚引いていた）
+  "【FCスミス】": () => [{ k: "all", from: "hand", to: "deck", bottom: true, tap: false, may: false, f: {} }, { k: "shuffle", ifPrev: true }, { k: "top", n: 5, up: false, tap: false, to: "hand", may: false, ifPrev: true }],
   "【FCルナ・ミステリー】": () => [PK({ from: "battle", either: true, to: "hand", f: { dynMax: "manaW:「M・ソウル」を持つクリーチャー" }, cond: "マナゾーンの「M・ソウル」を持つクリーチャーの数以下のコストのカード（どちらのものでも）" })],
   "【FC周到な踏襲】": () => [{ k: "fxa", op: "later", oselFC: true, text: "ターンの終わりに：相手はそのクリーチャーを自身の超次元ゾーンから出す", steps: [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [PK({ from: "hyper", to: "battle", f: { name: "【OSEL】" }, cond: "超次元ゾーンに置かれたクリーチャー" })], text: "相手の画面で相手が：超次元ゾーンに置かれたクリーチャーを出す" }] }],
   "【FCランドショルド】": () => [PK({ from: "look", n: 99, to: "hand", f: { any: [{ civ: ["水"] }, { word: "侵略者" }, { word: "???" }, { word: "ジ・アンサー" }] }, cond: "水のカード・侵略者・???・ジ・アンサー（すべて）" }), { k: "rest", to: "deck", bottom: true, shuffle: true, ordered: false }],
@@ -526,7 +528,7 @@ export function looseFC(x, env) {
     if (!r) return null;
     if (/多色/.test(m[2] || "") && r === env.atk && env.mf && !env.mf(env.parseFilter("多色クリーチャー"), r)) return null; // Q&A 44829：進化して多色でなくなったら、コストを見る相手がいない
     const self = m[3] && /^この/.test(m[3]) && r === env.src;
-    const add = rel[1](env.usedSpell && r === env.used ? env.usedCost : env.costOf(r) || 0, self && env.srcPow != null ? env.srcPow : env.powOf(r), rel[0], r);
+    const add = rel[1](env.usedSpell && r === env.used ? env.usedCost : env.costOf(r) || 0, self && env.srcPow != null ? env.srcPow : r === env.atk && env.atkPow != null ? env.atkPow : env.powOf(r), rel[0], r);
     const note = add.costAny ? `コスト${add.costAny[0]}` : add.max != null ? `コスト${add.max}以下` : add.pmax != null ? `パワー${add.pmax}以下` : add.nameEq ? `《${add.nameEq}》` : `《${r.n}》と同じ種族`;
     return done({ ...f, ...add }, note);
   }
@@ -607,7 +609,8 @@ export function cycloneFC(s0, dead) {
 }
 // 自分の超次元ゾーンに置かれた時の能力を持つカードのうち、いま置かれたもの（パンドラ・シフトなど）
 export function hyperPutFC(prev, n) {
-  return ((n.z && n.z.hyper) || []).filter((id) => !((prev.z && prev.z.hyper) || []).includes(id) && n.cards[id] && n.cards[id].c && /このカードが自分の超次元ゾーンに置かれた時/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
+  const und = new Set((((prev || {}).z || {}).battle || []).flatMap((b) => (prev.cards[b] && prev.cards[b].under) || [])); // 43244：離れる直前に下にあったカードの能力は使えない
+  return ((n.z && n.z.hyper) || []).filter((id) => !((prev.z && prev.z.hyper) || []).includes(id) && !und.has(id) && n.cards[id] && n.cards[id].c && /このカードが自分の超次元ゾーンに置かれた時/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
 }
 // 《魅惑のロイヤル・エイリアン》「自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい」：いま出たエイリアンがいて、超次元ゾーンにある（同じ名前は1枚だけ）
 export function hyperEnterFC(prev, n) {
@@ -774,7 +777,7 @@ export function redCountFC(r, s0, id, env) {
     case "useSpT": return used.filter((x) => asSp(x) || /タマシード/.test(ty(cd(x)))).length;
     case "useSpC": return used.filter((x) => asSp(x) || /クリーチャー/.test(ty(cd(x)))).length;
     case "useSp1": return used.some(asSp) ? 1 : 0;
-    case "types": return new Set(own.flatMap((x) => ty(x.c).split("/").map((t) => (t.match(/クリーチャー|タマシード|クロスギア|ウエポン|フォートレス|フィールド|オーラ|城|Artifact/) || [t])[0]))).size;
+    case "types": return new Set(own.flatMap((x) => [x.c, ...((x.under || []).map(cd).filter(Boolean).flatMap((c) => [c, ...(c.b || [])]))] /* 40918：下のカードも数える */).flatMap((c) => ty(c).split("/").map((t) => (t.match(/クリーチャー|タマシード|クロスギア|ウエポン|フォートレス|フィールド|オーラ|城|Artifact/) || [t])[0]))).size;
     case "ent": return new Set((s0.entT || []).filter((x) => x !== id && cd(x) && /クリーチャー|タマシード/.test(ty(cd(x))) && env.civsOf(cd(x)).includes(r.civ))).size;
     case "disc": return r.w ? (s0.discLFC && s0.discLFC.t === s0.turn ? s0.discLFC.ids : []).filter((x) => cd(x) && env.fit(r.w, cd(x))).length : s0.discT || 0;
     case "turn": return s0.turn || 0;

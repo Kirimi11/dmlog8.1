@@ -67,7 +67,7 @@ await press(A.el, /^対戦開始$/); await press(B.el, /^対戦開始$/);
 for (let i = 0; i < 40 && !(SA().vsPhase === "game" && SB().vsPhase === "game"); i++) await tick(100);
 for (let i = 0; i < 60 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(100);
 await tick(800);
-if (SA().vsTurn !== "me" && process.env.ETAMA) { SB().endTurn(); for (let i = 0; i < 80 && SA().vsTurn !== "me"; i++) await tick(150); await tick(800); } // 12-24 夜：ETAMA は先攻でなくても B のターンを終えて続ける
+if (SA().vsTurn !== "me") { /* 12-26：どの使い方でも。先攻は通信の早い方で決まるので、混んでいると B が先になり、何も動かさずに終わっていた */ SB().endTurn(); for (let i = 0; i < 80 && SA().vsTurn !== "me"; i++) await tick(150); await tick(800); for (let i = 0; i < 50 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(200); } // 12-24 夜：ETAMA は先攻でなくても B のターンを終えて続ける
 if (SA().vsTurn !== "me") { L("A is not first"); process.exit(4); }
 let KN = 0;
 const mkC = (n, extra = {}) => ({ n, c: withText(n), tap: false, up: true, under: [], bt: 0, ...extra });
@@ -117,6 +117,8 @@ const count = () => (w.__dmlogSweepLog || []).filter((e) => e.src === X).length;
 const lines = (card) => [card.e, ...((card.b || []).map((f) => f.e))].join("\n").replace(/（[^）]*）/g, "").split("\n");
 // 試す型：［名前, 文の形, カードを置く側, 置き方, 動かし方］
 const ER = {};
+// 12-26：A のターンが本当に始まる（「Nターン目へ」まで進む）のを待つ。混んでいるパソコンでは、始まる前に盤面を作り直して、攻撃できずに 0回になることがあった（《ギガント・テキサリス》がたまに NG）
+const started = async () => { for (let i = 0; i < 100; i++) { const l = SA().hist.entries.map((e) => e.label), t = l.findLastIndex((x) => /ターン目へ/.test(x)); if (SA().vsTurn === "me" && t >= 0 && t > l.lastIndexOf("相手のターンの終わり") && !SA().fxRef.current) { await tick(300); return true; } await tick(200); } return false; };
 // 12-24 夜：データだけで確かめていたカードを2画面で動かす（VSC=盤面の JSON・NAMES=カード）。A が自分のターンで動き、カード（X）は xs の側に置く
 // { 名前: { xs: "A"|"B", xz: ゾーン, xe: 追加, a: [[ゾーン, 名前, 追加]], b: [[…]], go: [[やること, …]], exp } }
 // やること（A が行う）：sum 名前・spell 名前・atk 名前 [相手の名前]・fx 手順 名前（A の効果で A のカードを選ぶ）・oact 手順 名前（A の効果で B のカードを選ぶ）・end（A のターンを終える）
@@ -126,7 +128,7 @@ if (process.env.VSC) {
   for (const nm of (process.env.NAMES || "").split(",").filter(Boolean)) {
     const sp = SPEC[nm]; const card = withText(nm);
     if (!sp || !card) continue;
-    if (XN) { SA().endTurn(); for (let i = 0; i < 30 && SA().vsTurn === "me"; i++) await tick(200); await tick(600); await settle({}); SB().endTurn(); for (let i = 0; i < 30 && SA().vsTurn !== "me"; i++) await tick(200); await tick(800); await settle({}); } // カードごとに新しいターン（このターンの数えを残さない）
+    if (XN) { SA().endTurn(); for (let i = 0; i < 30 && SA().vsTurn === "me"; i++) await tick(200); await tick(600); await settle({}); SB().endTurn(); for (let i = 0; i < 30 && SA().vsTurn !== "me"; i++) await tick(200); await tick(800); await settle({}); await started(); } // カードごとに新しいターン（このターンの数えを残さない）
     X = `x${++XN}`;
     clearSide(SA); clearSide(SB);
     w.__dmlogSweepPut = { side: sp.xs, X, card };

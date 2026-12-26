@@ -799,10 +799,10 @@ export function fxc7Run(x, api) {
       if (!n) return flash(`${x.op === "megamake" ? `${x.w}ではない自分のクリーチャー` : `自分の${x.w}`}がいないので、山札はめくりません`);
       api.change(`効果：${gone.map((id) => nm(s0, id)).join("")}を${x.op === "letsduel" ? "山札の下に置く" : "破壊する"}`, (s) => gone.forEach((id) => api.place(s, id, x.op === "letsduel" ? "deck" : "grave", x.op === "letsduel" ? { bottom: true } : {})));
       const s1 = api.live();
-      const { hits, all } = revealUntil(s1.z.deck, s1.cards, (c) => api.isCreature(c.c) && !isEvo(c.c) && new RegExp(w).test(words(c.c)), n);
+      const { hits, all } = revealUntil(s1.z.deck, s1.cards, (c) => (api.isCreature(c.c) || !/クリーチャー/.test(w)) /* Q&A 33704：「進化ではないドラゴン」はクリーチャーとは限らない */ && !isEvo(c.c) && new RegExp(w).test(words(c.c)), n);
       const rest = all.filter((i) => !hits.includes(i));
       api.change(`効果：山札の上から${all.length}枚をめくる（${all.map((i) => nm(s1, i)).join("")}）。進化ではない${w}${hits.length}体を出し、残りを${x.op === "ryuso" ? "山札に戻してシャッフル" : "墓地に置く"}`, (s) => {
-        hits.forEach((i) => api.place(s, i, "battle"));
+        revPut(s, all, hits, api);
         if (x.op === "ryuso") s.z.deck = sh(s.z.deck);
         else rest.forEach((i) => api.place(s, i, "grave"));
       });
@@ -864,7 +864,7 @@ function ownRevDo(s0, api, how, cost, by, movedId) {
   if (how === "isekai") {
     const { hits, all } = revealUntil(s0.z.deck, s0.cards, (c) => api.isCreature(c.c) && costN(c.c) < cost, 1);
     api.change(`${by}：コスト${cost}より小さいクリーチャーが出るまで山札をめくる（${all.map((i) => nm(s0, i)).join("")}）${hits.length ? `。${nm(s0, hits[0])}を出し、山札をシャッフル` : "。出なかったので山札をシャッフル"}`, (s) => {
-      hits.forEach((i) => api.place(s, i, "battle"));
+      revPut(s, all, hits, api);
       s.z.deck = sh(s.z.deck);
     });
     return hits.map((i) => api.effFor(i, "creature")).filter(Boolean);
@@ -1087,4 +1087,11 @@ export function fxc7Recv(m, api) {
     default:
       return fl(m.text || "");
   }
+}
+// Q&A 40401：表向きにした山札のカードは、出す間の「EXライフ」などでシールドに置かれない（表向きのカードは山札から分けておき、出した後に戻す）
+function revPut(s, all, hits, api) {
+  const rest = all.filter((i) => !hits.includes(i));
+  s.z.deck = s.z.deck.filter((i) => !all.includes(i));
+  hits.forEach((i) => ((s.z.deck = [i, ...s.z.deck]), api.place(s, i, "battle")));
+  s.z.deck = [...rest, ...s.z.deck];
 }

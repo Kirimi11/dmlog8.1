@@ -6,7 +6,7 @@ const me = fileURLToPath(import.meta.url), [, , file, ...rest] = process.argv, V
 const N = +(process.env.N || 4);
 const { default: S } = await import(path.resolve(path.dirname(me), file.replace(/\.mjs$/, "") + ".mjs"));
 if (!nums.length && !sh) {
-  const out = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((done) => { const p = spawn(process.execPath, [me, file, "@" + i, ...(V ? ["-v"] : [])], { stdio: ["ignore", "pipe", "pipe"] }); let t = "", e = ""; p.stdout.on("data", (d) => (t += d)); p.stderr.on("data", (d) => (e += d)); p.on("exit", (c) => done(t + (c ? `\n!! 組${i} が落ちた ${e.slice(-600)}` : ""))); })));
+  const out = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((done) => { const p = spawn(process.execPath, [me, file, "@" + i, ...(V ? ["-v"] : [])], { stdio: ["ignore", "pipe", "pipe"] }); let t = "", e = ""; p.stdout.on("data", (d) => (t += d)); p.stderr.on("data", (d) => (e += d)); p.on("close", (c) => done(t + (c ? `\n!! 組${i} が落ちた ${e.slice(-600)}` : ""))); })));
   const t = out.join("\n"), ok = (t.match(/^OK /gm) || []).length, ng = (t.match(/^NG .*/gm) || []);
   console.log(t.split("\n").filter((l) => l && !/^OK /.test(l)).join("\n")); console.log(`== ${file}：${S.length}件  OK ${ok}・NG ${ng.length}`);
   process.exit(ng.length || ok < S.length ? 1 : 0);

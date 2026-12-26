@@ -8,7 +8,7 @@ const FRZ = /(?:^|\n)\s*(?:ダブル・)?フリーズ(?:\s*[(\n]|\s*$)/;
 // 攻撃したクリーチャー自身のもの（player：相手プレイヤーへの攻撃）
 export const ublSelf = memo((c, player) => { const t = N(c); return player ? ANY.test(t) || FRZ.test(t) : CRE.test(t); });
 const okW = (w) => w && w.c && w.up !== false && !(w.seal || []).length;
-export const ublHas = (s, id, player) => s.z.battle.some((b) => okW(s.cards[b]) && ublSelf(s.cards[b].c, player)) || s.z.hand.some((h) => s.cards[h].c && /バイオ・K/.test(N(s.cards[h].c)) && ublSelf(s.cards[h].c, player));
+export const ublHas = (s, id, player) => s.z.battle.some((b) => okW(s.cards[b]) && (ublSelf(s.cards[b].c, player) || (s.tmp || []).some((t) => t && t.id === b && (t.dc || []).some((c) => ublSelf(c, player))) /* ダイナモで加えられた分 */)) || s.z.hand.some((h) => s.cards[h].c && /バイオ・K/.test(N(s.cards[h].c)) && ublSelf(s.cards[h].c, player));
 // 守る側の「相手のクリーチャーが（自分を）攻撃してブロックされなかった時」
 const FOE = memo((c, player) => new RegExp(`相手の?クリーチャーが${player ? "(?:自分を)?" : ""}攻撃して、?ブロックされなかった(?:時|とき)`).test(N(c)));
 export const ublFoe = (s, player) => s.z.battle.some((b) => okW(s.cards[b]) && FOE(s.cards[b].c, player));

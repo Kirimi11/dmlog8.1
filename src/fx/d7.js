@@ -189,7 +189,7 @@ export function fxd7Run(x, api) {
       const name = ((api.cur && api.cur.oNames) || [])[0];
       if (!api.oppSnap) return api.flash("相手のクリーチャーと同じ名前のクリーチャーの破壊は、相手が処理します（一人回しでは省略）", 3000), [];
       if (!name) return [];
-      api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f: { type: "クリーチャー" }, nameIn: [name], tapf: null, cond: "クリーチャー", text: `《${name}》と同じ名前の相手のクリーチャーをすべて破壊する` }, (s0.cards[src] && s0.cards[src].n) || "");
+      api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f: { type: "クリーチャー" }, nameIn: api.selNames ? api.selNames([name]) : [name], tapf: null, cond: "クリーチャー", text: `《${name}》と同じ名前の相手のクリーチャーをすべて破壊する` }, (s0.cards[src] && s0.cards[src].n) || "");
       return [];
     }
     default:

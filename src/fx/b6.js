@@ -128,7 +128,7 @@ export function extra_b6(s0, ctx) {
   }
   // 「その後、その枚数と同じ数の自分のクリーチャーをバトルゾーンから選ぶ」（メガ・ブラスター）：直前に墓地に置いた手札の枚数
   if (/^その後、その枚数と同じ数の自分のクリーチャーをバトルゾーンから選ぶ。?$/.test(s) && prev && prev.k === "pick" && prev.from === "hand")
-    return [{ k: "pick", from: "battle", n: 1, dynN: { moved: true, w: "" }, upTo: true, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー（墓地に置いた枚数と同じ数）" }];
+    return [{ k: "pick", from: "battle", n: 1, dynN: { moved: true, w: "" }, upTo: false, allOr0: true /* Q&A 35064：同じ数を選べないなら、効果なし */, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー（墓地に置いた枚数と同じ数）" }];
   // 「このクリーチャーは、こうしてマナゾーンに置いたカード1枚につきシールドをさらに1つブレイクする」（ドギラゴン・フォーエバー）
   if (/^このクリーチャーは、こうしてマナゾーンに置いたカード1枚につきシールドをさらに1つブレイクする。?$/.test(s) && prev && prev.k === "pick" && prev.to === "mana")
     return [{ k: "grant", target: "self", f: null, until: "turn", text: "このクリーチャーは、マナゾーンに置いたカード1枚につきシールドをさらに1つブレイクする", power: 0, kws: [], bplus: 0, dynPow: { per: { moved: true, w: "" }, n: 0, b: 1 } }];
@@ -195,15 +195,15 @@ export function fxb6Run(x, api) {
       const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].n === name && s0.cards[id].c && api.isCreature(s0.cards[id].c));
       if (mine.length) api.change(`効果：《${name}》と同じ名前の自分のクリーチャー${mine.length}体を手札に戻す`, (s) => mine.forEach((id) => api.place(s, id, "hand")));
       if (api.vs && api.oppSnap) {
-        const has = (api.oppSnap.battle || []).some((b) => b && b.n === name);
-        if (has) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "hand", f: { type: "クリーチャー", nameEq: name }, tapf: null, cond: `《${name}》`, text: `《${name}》と同じ名前のクリーチャーをすべて、持ち主の手札に戻す` });
+        const ns = api.selNames ? api.selNames([name]) : [name], has = (api.oppSnap.battle || []).some((b) => b && (ns.includes(b.n) || (b.gn || []).some((g) => ns.includes(g))));
+        if (has) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "hand", f: { type: "クリーチャー" }, nameIn: api.selNames ? api.selNames([name]) : [name], tapf: null, cond: `《${name}》`, text: `《${name}》と同じ名前のクリーチャーをすべて、持ち主の手札に戻す` });
       } else if (!api.vs) api.flash(`相手の《${name}》も、すべて持ち主の手札に戻ります`, 3000);
       return [];
     }
     case "backTop": {
       const rest = [...s0.z.look];
       if (!rest.length) return [];
-      const od = moved.filter((id) => rest.includes(id)), l = [...od, ...rest.filter((id) => !od.includes(id))];
+      const l = rest; // Q&A 34248：表向きにした順のまま（唱える順に選んだ順ではない）
       api.change(`効果：唱えられなかった${l.length}枚を山札の上へ戻す`, (s) => {
         s.z.look = [];
         l.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));

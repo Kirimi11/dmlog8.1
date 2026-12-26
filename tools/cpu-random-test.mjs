@@ -120,7 +120,7 @@ ok("「続きから」の画面にも名前は出ない", /途中の対戦があ
 click(/^続きから/); await wait(); await run(2); await wait(); await run(8, () => A.w.__dmlogKeep && all("button").length > 5);
 ok("続きから：同じデッキのまま", lsJob().tier === t1 && tier.decks.find((x) => x.id === t1).cards.every((x) => cpuCards().includes(x.n)));
 all("button").find((b) => /メニュー/.test(b.textContent + b.getAttribute("aria-label"))).click(); await run(0.5);
-const tile = all('[data-menu="cpudeck"]')[0]; ok("メニュー：押すまでは名前が出ない", !!tile && !txt().includes(n1)); tile.click(); await run(0.5);
+const tile = all('[data-menu="cpudeck"]')[0]; ok("メニュー：押すまでは名前が出ない", !!tile && !txt().replace(/《[^》]*》/g, "").includes(n1) /* 12-26：デッキ名が「ジョーカーズ」の時、相手が使った《ジョジョジョ・ジョーカーズ》の名前に当たって、たまに NG になっていた */); tile.click(); await run(0.5);
 ok("メニュー：押すと名前が出る", txt().includes("CPUのデッキ：" + n1));
 click(/^閉じる/); await run(0.5);
 const resign = async () => { all("button").find((b) => /メニュー/.test(b.textContent + b.getAttribute("aria-label"))).click(); await run(0.5); if (!click(/^投了/)) return false; return run(20, () => !!btn(/^CPUだけ別のランダムなデッキにする/)); };
