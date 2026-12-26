@@ -46,6 +46,7 @@ import { resultText, copyText } from "./ideas/resultText.js"; // 案18
 import { dropNewEmpty } from "./deckTools.js"; // 空の新しいデッキは保存しない
 import { RowHead } from "./ideas/RowHead.jsx"; // 案19
 import { openReport } from "./report/source.js"; // 不具合の報告
+import { MedalSection } from "./ideas/Medals.jsx"; // 案32
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
 import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js"; // 田園補完計画の週間使用率を、毎週自動で足す
@@ -9466,6 +9467,8 @@ export default function BattleRecord() {
           )}</LazyCharts>
         </FoldSection>
       )}
+
+      {filter === "all" && <MedalSection points={tournamentPoints} styles={styles} icon={Award} open={!!folds.medal} onToggle={() => toggleFold("medal")} hintColor={thA()} colors={{ sub: th("#8a7a5c"), line: th("#ece5d2") }} />}
 
       {/* Unified deck win-rate chart (mine + opponents', combined) */}
       {(matches || []).some((m) => (m.myDeck || "").trim() || (m.opponentDeck || "").trim()) && filter === "all" && (
