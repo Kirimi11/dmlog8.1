@@ -290,6 +290,18 @@ export function fxc8Run(x, api) {
       });
       return [];
     }
+    case "across": { // 十四番龍 アクロスラピュタズ
+      const bid = x.opp ? null : moved.find((i) => s0.z.battle.includes(i));
+      const o = x.opp && cur.oppSelC && cur.oppSelC[0], bn = x.opp ? (cur.oppSel || [])[0] : bid != null ? s0.cards[bid].n : null, c = bid != null ? s0.cards[bid].c : bn && api.oppCard ? api.oppCard(bn) : null;
+      if (!c || (x.opp && !o)) return flash("入れ替えるエレメントがわかりませんでした");
+      const f = { max: costN(c) - 1, elem: true }, cond = `コスト${costN(c) - 1}以下のエレメント（《${bn}》と入れ替える）`;
+      if (x.opp) return api.insert([pickC8("mana", 1, "across", f, cond, `相手の《${bn}》と、相手のマナゾーンのカードを入れ替える`, { tc: o })]);
+      return api.insert([{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "sel", f, cond }, { k: "fxc8", op: "acrossGo", bid, ifPrev: true, text: "入れ替える" }]);
+    }
+    case "acrossGo": {
+      const mid = moved.find((i) => s0.z.mana.includes(i));
+      return mid == null ? [] : api.swapEl(x.bid, mid, "") || [];
+    }
     case "overcost": {
       const id = moved.find((i) => s0.z.battle.includes(i));
       if (id == null) return [];
@@ -434,6 +446,11 @@ export function fxc8Recv(m, api) {
       const g = s0.z.grave.filter((id) => s0.cards[id].n === m.name && api.isCreature(s0.cards[id].c));
       if (!g.length) return fl(`墓地に《${m.name}》がないので、出せませんでした`);
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { nameEq: m.name }, only: g, cond: `《${m.name}》（同じ名前のクリーチャー）` }], "oppfx")]);
+    }
+    case "across": {
+      const bid = s0.z.battle.find((i) => (m.tc || []).includes(i)), mid = ids.find((i) => s0.z.mana.includes(i));
+      if (bid == null || mid == null) return fl("入れ替えるカードがもうないので、何も起きませんでした");
+      return api.swapEl(bid, mid, `${by}の効果：`);
     }
     case "carol": {
       const id = ids.find((i) => s0.z.battle.includes(i));
