@@ -10431,6 +10431,29 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const D = oniRef.current;
     if (D && !lateRef.current && !fxRef.current && !pendRef.current.length && !(D.side === "me" ? live.current.atk && atkKeyOf(live.current) === D.key : live.current.oppAtk)) oniRef.current = null;
   });
+  const kiriSp = (c0) => { const fs = [c0, ...(c0.b || [])].filter((f) => /キリフダッシュ/.test(String((f && f.e) || "")) || !(c0.b || []).length); return fs.length ? /呪文/.test(fs[0].t || "") : isSpell(c0); };
+  const kiriGo = (h, a, sp) => {
+    const g = actGateNow("use");
+    if (!g.go && g.why === "opp") return flash("相手の処理が終わってから使えます", 2500); // Q&A 39745：先に使ったカードの効果（ゲンムエンペラーを置くなど）が相手に届いてから
+    change("キリフダッシュを使う", (s) => { s.kiriL = (s.kiriL || []).filter((y) => y.h !== h); if (!kiriCards(s).length) s.kiri = null; });
+    useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "キリフダッシュ", cost: a.n, mark: "kfT", markVal: st.turn /* 575 */ });
+  };
+  // バイオ・T：手札から捨てる（《封魔グレミー》は、バトルが始まった時に使うと決めておく）
+  const bioGo = (h) => {
+    const at = st.cards[st.atk.id], b = bioTOfP1(st.cards[h].c);
+    if (b.bounce) { // 並列 H：《封魔グレミー》バトルが始まった時に使うと決めておく（バトルのかわりに、相手の画面で相手のクリーチャーを手札へ・こちらは攻撃しているクリーチャーを手札へ・グレミーを捨てる：battleMods の bsw）
+      const on = grRef.current && grRef.current.h === h;
+      grRef.current = on ? null : { h, aid: st.atk.id };
+      change(on ? `バイオ・T：《${st.cards[h].n}》は使わない` : `バイオ・T：バトルが始まったら《${st.cards[h].n}》を捨てて、《${at.n}》とバトルする相手のクリーチャーをそれぞれ持ち主の手札に戻す`, () => {});
+      return;
+    }
+    change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》は${bioTTextP1(b)}`, (s) => {
+      place(s, h, "grave");
+      const pw = b.perHand ? b.perHand * s.z.hand.length : b.pw || 0; // 並列 E：手札1枚につき（捨てた後の枚数）
+      s.tmp = [...(s.tmp || []), { id: st.atk.id, text: b.kw || `パワー+${pw}`, until: "turn", power: pw, kws: b.kw ? [b.kw] : [], bplus: 0, ref: h, srcName: st.cards[h].n, n: 1 }];
+    });
+    if (b.untapEnd && queueRef.current) { const aid = st.atk.id; queueRef.current([mkEff(aid, st.cards[h].n, [{ k: "fxa", op: "later", steps: [{ k: "tapself", tap: false, may: false, src: aid }], text: "ターンの終わりに：攻撃しているクリーチャーをアンタップする", src: aid }], "bio")]); } // 並列 E：風雲闘機マスターフィンガー
+  };
   const oppAttack = () => {
     change("相手のクリーチャーが攻撃", (s) => (s.oppAtk = dcOn() ? { decl: 1 } : true));
     oppAtkTrig();
@@ -18652,6 +18675,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     resolveAttack();
   };
   // 宣言した物を使う（手順 atkdecl）。条件はここで見る。満たしていなければ使えず、手札に残る（ユーザー 12-26・Q&A 41804）
+  const [pickNo, setPickNo] = useState("", NK); // キリフダッシュ・バイオ・T を選ぶ画面で「盤面を見る」を押した場面（そのあとは帯で選ぶ）
   const [dcAsk, setDcAsk] = useState(""); // D・D・D のコストを払うのをやめた時に、もう一度聞く
   const dcGo = () => {
     const f = fxRef.current, x = f && f.steps[f.i], s0 = live.current;
@@ -25330,20 +25354,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         <b>{st.cards[h].n}</b>
                         <div style={{ color: P.sub }}>バイオ・T：手札から捨てて、攻撃中のクリーチャーは{bioTTextP1(bioTOfP1(st.cards[h].c))}</div>
                       </div>
-                      <button onClick={() => { const b = bioTOfP1(st.cards[h].c);
-                      if (b.bounce) { // 並列 H：《封魔グレミー》バトルが始まった時に使うと決めておく（バトルのかわりに、相手の画面で相手のクリーチャーを手札へ・こちらは攻撃しているクリーチャーを手札へ・グレミーを捨てる：battleMods の bsw）
-                        const on = grRef.current && grRef.current.h === h;
-                        grRef.current = on ? null : { h, aid: st.atk.id };
-                        change(on ? `バイオ・T：《${st.cards[h].n}》は使わない` : `バイオ・T：バトルが始まったら《${st.cards[h].n}》を捨てて、《${at.n}》とバトルする相手のクリーチャーをそれぞれ持ち主の手札に戻す`, () => {});
-                        return;
-                      }
-                      change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》は${bioTTextP1(b)}`, (s) => {
-                        place(s, h, "grave");
-                        const pw = b.perHand ? b.perHand * s.z.hand.length : b.pw || 0; // 並列 E：手札1枚につき（捨てた後の枚数）
-                        s.tmp = [...(s.tmp || []), { id: st.atk.id, text: b.kw || `パワー+${pw}`, until: "turn", power: pw, kws: b.kw ? [b.kw] : [], bplus: 0, ref: h, srcName: st.cards[h].n, n: 1 }];
-                      });
-                      if (b.untapEnd && queueRef.current) { const aid = st.atk.id; queueRef.current([mkEff(aid, st.cards[h].n, [{ k: "fxa", op: "later", steps: [{ k: "tapself", tap: false, may: false, src: aid }], text: "ターンの終わりに：攻撃しているクリーチャーをアンタップする", src: aid }], "bio")]); } // 並列 E：風雲闘機マスターフィンガー
-                      }} style={sbtn(true)}>
+                      <button onClick={() => bioGo(h)} style={sbtn(true)}>
                         {bioTOfP1(st.cards[h].c).bounce ? (grRef.current && grRef.current.h === h ? "使わない" : "バトルが始まったら使う") : "捨てる"}
                       </button>
                     </div>
@@ -25447,7 +25458,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {barOn && <div className="abT"><b>キリフダッシュを使いますか？</b></div>}
               <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札のキリフダッシュを持つカードを、指定のコストで使えます（いくつでも）。</div>
               {kiriCards(st).map(({ h, o }) => {
-                const c0 = st.cards[h].c, fs = [c0, ...(c0.b || [])].filter((f) => /キリフダッシュ/.test(String((f && f.e) || "")) || !(c0.b || []).length), sp = fs.length ? /呪文/.test(fs[0].t || "") : isSpell(c0);
+                const c0 = st.cards[h].c, sp = kiriSp(c0);
                 return (
                   <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
                     <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
@@ -25455,12 +25466,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {o.map((a) => (
                     <button
                       key={a.n}
-                      onClick={() => {
-                        const g = actGateNow("use");
-                        if (!g.go && g.why === "opp") return flash("相手の処理が終わってから使えます", 2500); // Q&A 39745：先に使ったカードの効果（ゲンムエンペラーを置くなど）が相手に届いてから
-                        change("キリフダッシュを使う", (s) => { s.kiriL = (s.kiriL || []).filter((y) => y.h !== h); if (!kiriCards(s).length) s.kiri = null; });
-                        useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "キリフダッシュ", cost: a.n, mark: "kfT", markVal: st.turn /* 575 */ });
-                      }}
+                      onClick={() => kiriGo(h, a, sp)}
                       style={sbtn(true)}
                     >
                       {sp ? "唱える" : isCreature(c0) ? "召喚" : "出す"}（{a.civs.join("/")}
@@ -26319,6 +26325,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
         </div>
       )}
+      {/* 12-26：キリフダッシュ・バイオ・T が2つ以上ある時は、効果を選ぶ画面と同じ形で選ぶ（1つだけの時は、盤面を見ながら押せる細い帯のまま） */}
+      {duel && !cpuMode && !fx && !pay && !evo && !altUse && !trigAsk && !zv && !shView && (() => {
+        const ki = st.kiri && !((g) => !g.go && g.why === "opp")(actGateNow("use")) ? kiriCards(st).flatMap(({ h, o }) => o.map((a) => ({ h, a }))) : [], bi = !ki.length && st.atk && st.atk.decl && !(vs && vsWait) ? bioT(st) : [], key = ki.length > 1 ? `k${st.turn}:${st.atkN || 0}:${st.kiri}` : bi.length > 1 ? `b${atkKeyOf(st)}` : "";
+        if (!key || pickNo === key) return null;
+        const L = ki.length > 1 ? ki.map(({ h, a }) => ({ k: `${h}:${a.n}`, h, go: () => kiriGo(h, a, kiriSp(st.cards[h].c)), tx: `${a.civs.join("/")}(${a.n})を支払って${kiriSp(st.cards[h].c) ? "唱える" : isCreature(st.cards[h].c) ? "召喚する" : "出す"}` })) : bi.map((h) => ({ k: h, h, go: () => bioGo(h), tx: `手札から捨てて、攻撃しているクリーチャーは${bioTTextP1(bioTOfP1(st.cards[h].c))}` }));
+        const cur = L.find((x) => x.k === waitSel) || L[0], sb = (l, go) => <button key={l} onClick={go} style={{ minHeight: 40, padding: "4px 10px", borderRadius: 9, border: "1px solid #6d7ba6", background: "rgba(18,24,44,.96)", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap", cursor: "pointer" }}>{l}</button>;
+        return createPortal(
+          <OptTray
+            tall={vp.h > vp.w} title={ki.length > 1 ? "使うキリフダッシュを選んでください" : "使うバイオ・Tを選んでください"} src={ki.length > 1 ? `《${st.kiri}》がシールドをブレイクした` : `自分の《${st.cards[st.atk.id].n}》の攻撃`}
+            right={<>{sb("盤面を見る", () => setPickNo(key))}{sb("墓地・マナ", zoneBtn.go)}</>}
+            items={L.map((x) => ({ k: x.k, on: x === cur, go: () => setWaitSel(x.k), title: `《${st.cards[x.h].n}》`, card: st.cards[x.h], len: textLen(x.tx) + 14, mark: <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: "1px solid #6d7ba6", color: "#cfd8f5", whiteSpace: "nowrap" }}>任意</span>, text: x.tx }))}
+            foot={<div style={{ display: "flex" }}><button onClick={() => (setWaitSel(null), cur.go())} style={sbtn(true, { minWidth: 140 })}>これを使う</button><button onClick={() => (setWaitSel(null), ki.length > 1 ? change("キリフダッシュを使わない", (s) => (s.kiri = null)) : setPickNo(key))} style={sbtn(false)}>使わない</button></div>}
+            style={{ padding: safePad(6, 8) }}
+          />, rootEl.current || document.body);
+      })()}
       {/* S・トリガー・G・ストライク・S・バックの宣言：ブレイクされたその場で（待機中の効果とは別） */}
       {trigAsk && (() => {
         if (trigAsk.dc) {
