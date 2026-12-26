@@ -42,6 +42,7 @@ const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
 import { useLastWeek } from "./ideas/lastWeek.js"; // 案17
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
 import { dropDead, trashRemoved, revive, mergeTrash, TRASH_KEY, saveTrash } from "./deckKeep.js"; // 最近消したデッキ
+import { resultText, copyText } from "./ideas/resultText.js"; // 案18
 import { dropNewEmpty } from "./deckTools.js"; // 空の新しいデッキは保存しない
 import { openReport } from "./report/source.js"; // 不具合の報告
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
@@ -10577,6 +10578,19 @@ export default function BattleRecord() {
                               </button>
                             );
                           })()}
+
+                          {rowMatches.length > 0 && (
+                            <button
+                              onClick={async () => {
+                                const e = tournamentPoints.find((p) => p.tournament === row.name && p.date === row.date);
+                                noteSaved((await copyText(resultText(row, rowMatches, e))) ? "結果の文をコピーしました" : "コピーできませんでした");
+                              }}
+                              style={styles.addMatchToTournamentBtn}
+                            >
+                              <ListTree size={13} />
+                              結果を文でコピー（XやLINEに貼る用）
+                            </button>
+                          )}
 
                           {rowMatches.length > 0 && (
                             <ul style={styles.list}>
