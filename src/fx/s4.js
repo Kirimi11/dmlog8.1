@@ -116,7 +116,7 @@ export function s4Repl(card) {
       if (dg) { e.dest = dg; out.push(e); continue; }
       const fx = s4CostFB(body); // 全カード点検 fb：裏返す・外す・タップするなど「手で処理」だった払い方
       if (fx && fx.dest) e.dest = fx.dest;
-      else (e.cost = (fx && fx.cost) || body), fx && fx.after && (e.after = fx.after);
+      else (e.cost = (fx && fx.cost) || body), fx && fx.after && (e.after = [...fx.after, ...(/側に裏返す。その後、自分のクリーチャー1体にクロスする/.test(String(card.e || "").normalize("NFKC")) ? [{ k: "crossto", text: "自分のクリーチャー1体に、コストを支払わずにクロスする" }] : [])]); // Q&A 42362：ギガントレット
     }
     out.push(e);
   }
