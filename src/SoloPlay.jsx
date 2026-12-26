@@ -79,7 +79,7 @@ import { OppHand, EffTags, EffDetail, EFF_CSS } from "./EffTags.jsx"; // 12-26�
 import { plEffects, plMore } from "./plEff.js";
 import { nearStep } from "./loopNear.js"; // 12-26：ループしそうな場面の間だけ、ボタンを出す
 import ZoneView from "./ZoneView.jsx";
-import { handFree, handStep, moveStop, MOVE_WAY } from "./moveRule.js"; // 12-27：対戦中は手で直接動かせない
+import { handFree, handStep, moveStop, redByHand, MOVE_WAY } from "./moveRule.js"; // 12-27：対戦中は手で直接動かせない
 import { chargeCount, chargeMax, chargeStop, addCharge } from "./manaCharge.js"; // 12-26：マナチャージは1ターンに1回
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
 import KwText from "./KwText.jsx";
@@ -1347,7 +1347,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [pay, setPay] = useState(null); // { id, to, chosen: [] } マナを選んで使う
   const [showHist, setShowHist] = useState(false, NK);
   const [showSet, setShowSet] = useState(false, NK);
-  const [opt, setOpt] = useState(() => {
+  const [optIn, setOptIn] = useState(() => {
     try {
       if (cpu) return { payMana: true, overlap: false, auto: true, fxDetail: false, simple: true, mat: "none", matVeil: 45 };
       return { payMana: false, overlap: false, auto: true, fxDetail: true, simple: true, mat: "none", matVeil: 45, matOpp: true, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
@@ -1553,6 +1553,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [fxSig]);
   // ---- 対戦（同じ合言葉の2人をつなぐ） ----
   const [vs, setVs] = useState(null); // { room, seat, first } 部屋に入っている
+  // 12-27（ユーザーが選んだ案54）：人との対戦の間は「効果を自動で処理」をいつも入れる。端末の設定（optIn）は変えないので、対戦を抜ければ元に戻る
+  const autoLock = !!vs && !cpu && !String(vs.room).startsWith("cpu-");
+  const opt = useMemo(() => (autoLock && !optIn.auto ? { ...optIn, auto: true } : optIn), [autoLock, optIn]);
   // 担当 loop2：「このループを行う」を出すか（宣言したターンの間、ループの1周のどこかの盤面にいる）・対戦で保存したループを出すか（始めの盤面のカードがそろっている）
   const loopNowZ = useMemo(() => (loopDone ? boardZones(st) : null), [st, loopDone]);
   const loopReady = !!(loopDone && loopNowZ && st.turn === loopDone.turn && loopDone.sigs.includes(JSON.stringify([st.turn, loopNowZ])));
@@ -2660,8 +2663,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
   if (main < 10 && !vs) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
 
-  const saveOpt = (o) => {
-    setOpt(o);
+  const AUTO_WHY = "人との対戦では切れません。切ると、相手の画面と処理がずれるためです。";
+  const saveOpt = (o0) => {
+    const o = autoLock ? { ...o0, auto: optIn.auto } : o0; // 対戦の間だけ入れた分は、保存しない
+    setOptIn(o);
     if (cpuMode) return;
     try {
       localStorage.setItem("dmlog_solo_opt", JSON.stringify(o));
@@ -8026,6 +8031,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const draw = (n = 1) => macOp(() => ({ k: "hand" }), () => draw_(n)); // 12-25：1周の手順として覚える（loopMacro.js）
   // 12-27：いま手で自由に動かしてよいか（一人回し・臨時・手で処理する効果の間など）。だめなら handNo で理由を出して true
   const handOk = () => { const f = fxRef.current; return handFree({ vs: !!vs, game: vsPhase === "game", over: !!vsResultRef.current, cpu: cpuMode, tmp: tmpMvRef.current, auto: !!opt.auto, step: f && f.steps && f.steps[f.i], reqs: vsReqs.length }); };
+  // 12-27（ユーザーが選んだ案55）：「手で軽減」も同じ決まり。《松本大大大先生》（イラストレーターの名前で決まる軽減。カードのデータにない）が場にいる間だけは、対戦中も使える
+  const redHandOk = () => handOk() || live.current.z.battle.some((b) => { const c = live.current.cards[b]; return c && c.up !== false && c.c && !sIg(c) && redByHand(c.c); });
   const handNo = (t) => !handOk() && (flash(`${t}${MOVE_WAY}`, 4500), true);
   const draw_ = (n = 1) => {
     if (actHold("draw")) return; // 担当 turnwait：ドローのボタン（効果の処理中・相手の処理中は押せない。手で処理の依頼のときは押せる）
@@ -8577,7 +8584,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const m = mustAtkS2(c.c);
     if (m === "self" || m === "selfCr") return m;
     if ((st.tmp || []).some((t) => t.id === id && /^可能ならクリーチャーを攻撃する（/.test(t.text || ""))) return "selfCr"; // 320：“不愛闘”倶楽部
-    if (gaialOf(st, id).length) return "self"; // Q&A 39934・39935：我我我ガイアール・ブランド
+    if (gaialOf(st, id).some((a) => !a.nm)) return "self"; // Q&A 39934・39935：我我我ガイアール・ブランド
     if ((st.tmp || []).some((t) => t.id === id && /^可能なら攻撃する（/.test(t.text || ""))) return "self"; // 担当 相手に頼む2：相手の効果で「可能なら攻撃する」（src/fx/oall2.js の型20）
     if (st.z.battle.some((b) => b !== id && st.cards[b].up && st.cards[b].c && !sIg(st.cards[b]) && mustAtkS2(st.cards[b].c) === "teamCr")) return "selfCr"; // 常在2：チョモランマッチョ（自分の他のクリーチャーは可能なら毎ターン、クリーチャーを攻撃する）
     if (vs && oppSnap && oppSnap.mcp && ((boardStats()[id] || {}).power || 0) <= oppSnap.mcp) return "selfCr"; // Q&A 36930：死にたがりの ゼロヨン（表向きのシールド）
@@ -8861,13 +8868,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const n = spec.civs ? new Set(hit.flatMap((x) => (x.zone === "battle" ? bzCivs : civsOf)(x.c))).size /* 担当 twin：ツインパクトは両方の面の文明 */ : spec.distinct ? new Set(hit.map((x) => costOf(x.c))).size : hit.length;
     return { n, unknown };
   };
-  const sympathyCost = (id, a) => {
+  const sympathyCost = (id, a, c = st.cards[id].c) => { // c：ツインパクトの呪文側など、使う面
     if (a.more && a.more.length) { // 重ねて持つシンパシー：下限が大きい物から順に引く
-      const k = costOf(st.cards[id].c) || 0, l = [a, ...a.more].map((x) => { const y = { ...x, more: null, min: -99 }; return { x, r: sympathyCost(id, y) }; }).sort((p, q) => q.x.min - p.x.min);
+      const k = costOf(c) || 0, l = [a, ...a.more].map((x) => { const y = { ...x, more: null, min: -99 }; return { x, r: sympathyCost(id, y, c) }; }).sort((p, q) => q.x.min - p.x.min);
       const cost = l.reduce((c1, { x, r }) => Math.max(Math.min(x.min, c1), c1 - (k - r.cost)), k);
       return { ...l.find(({ x }) => x === a).r, cost };
     }
-    const c = st.cards[id].c;
     if (/^自分の封印$/.test(a.cond)) { const n = st.z.battle.reduce((q, b) => q + ((st.cards[b].seal || []).length || 0), 0); return { cost: Math.max(Math.min(a.min, costOf(c) || 0), (costOf(c) || 0) - n * a.red), n, zone: "seal" }; } // 全カード点検 gb：禁断の邪眼 ドキンダムR（前は数えなかった）
     if (a.spec) {
       const { n, unknown } = countFor(a.spec, live.current, id); // 担当 zonepay2：使うカード自身は数えない
@@ -9220,11 +9226,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         out.push({ key: "mbad", title: `マスターB・A・D（コスト${cost}）`, note: "ターンの終わりに自分のクリーチャーを1体破壊する", free: false, run: () => useCard(id, "battle", "creature", { label: "マスターB・A・D", cost, taizai: true }) });
       }
       // 中途半端の点検 29：《我我我ガイアール・ブランド》《オプティマスプライマル》「コストを3少なくし、さらに、このターン自分の他の火のクリーチャーを召喚していれば、追加で3少なくして召喚してもよい。そうしたら、このターン可能なら攻撃し、その攻撃の後で破壊する」
-      { const gm = zNow === "hand" && !redStop && ce.match(/(?:^|\n)このクリーチャーを、コストを(\d+)少なくし、さらに、このターン自分の他の火のクリーチャーを召喚していれば、追加で(\d+)少なくして召喚してもよい。そうしたら、このターンこのクリーチャーは可能なら攻撃し、その攻撃の後でこのクリーチャーを破壊する/);
+      { const gm = zNow === "hand" && !redStop && ce.match(/(?:^|\n)このクリーチャーを、コストを(\d+)少なくし、さらに、このターン自分の他の火のクリーチャーを召喚していれば、追加で(\d+)少なくして召喚してもよい。そうしたら、このターンこのクリーチャー(は可能なら攻撃し|が攻撃する時)、その攻撃の後でこのクリーチャーを破壊する/); // 12-27：《ブランド ＜ガイアール・ゼロ.Star＞》は「攻撃する時」（攻撃しなくてもよい）
         if (gm) {
           const fired = usedOf(st, turnK(st), id).some((u) => u.as === "クリーチャー" && civsOf(st.cards[u.id].c).includes("火")); // 12-25：効果で召喚した分も数え、呪文側で使った分は数えない
           const cost = Math.max(0, baseK - +gm[1] - (fired ? +gm[2] : 0));
-          out.push({ key: "gaial", title: `コストを${+gm[1] + (fired ? +gm[2] : 0)}少なくして召喚（コスト${cost}）`, note: "このターン可能なら攻撃し、その攻撃の後で破壊する", free: false, run: () => { afterAtkRef.current = [...afterAtkRef.current, { id, to: "graveT", t: st.turn }]; useCard(id, "battle", "creature", { label: "コストを少なくして召喚", cost }); } });
+          out.push({ key: "gaial", title: `コストを${+gm[1] + (fired ? +gm[2] : 0)}少なくして召喚（コスト${cost}）`, note: /^は/.test(gm[3]) ? "このターン可能なら攻撃し、その攻撃の後で破壊する" : "このターン攻撃したら、その攻撃の後で破壊する", free: false, run: () => { afterAtkRef.current = [...afterAtkRef.current, { id, to: "graveT", t: st.turn, ...(/^は/.test(gm[3]) ? {} : { nm: true }) }]; useCard(id, "battle", "creature", { label: "コストを少なくして召喚", cost }); } });
         }
       }
       // マスターG・O・D・S：手札を1枚捨てて唱えてもよい。そうしたら、このターンに捨てた手札1枚につきコストを2少なく（0以下にならない）
@@ -9247,7 +9253,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const setFace = (to) => change(`《${st.cards[id].n}》を《${to.n}》側にする`, (s) => (s.cards[id] = { ...s.cards[id], n: to.n, c: to }));
       if (fu && !(fu.not && st.z.battle.some((b) => st.cards[b].up && st.cards[b].c && new RegExp(fu.not).test(st.cards[b].c.t || "")))) {
         const fc2 = faceCardFC(c);
-        out.push({ key: "face2", title: `《${fu.n}》として${isCreature(fc2) ? "召喚" : "展開"}（コスト${costFor(fc2, "creature")}）`, note: "もう1つの面で使う", free: false, run: () => { setFace(fc2); setTimeout(() => useCard(id, "battle", "creature"), 0); } });
+        out.push({ key: "face2", title: `《${fu.n}》として${isCreature(fc2) ? "召喚" : "展開"}（コスト${costFor(fc2, "creature") - handSymp(id, "creature", fc2).reduce((q, x) => q + x.red, 0)}）`, note: "もう1つの面で使う", free: false, run: () => { setFace(fc2); setTimeout(() => useCard(id, "battle", "creature"), 0); } });
       }
       // Q&A 43953・40946：キング・セル《新世界王の創造》《新世界王の破壊》が手札（1枚はマナゾーンでもよい）に揃えば、合体させて《新世界秩序》を唱えられる（手札のセルは墓地へ、マナゾーンのセルはそのまま）
       const cellSp = /と合体後⇒《([^》]+)》/.exec(String(c.e || "")), cellC = cellSp && cardDb ? findCard(cardDb, cellSp[1]) : null;
@@ -14923,6 +14929,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return [];
     }
   };
+  // 12-27：「シンパシー」のボタンを使わずに、手札からふつうに使う時も、強制の軽減として支払いに入れる。ボタンが出ない「もう1つの面」（ブレイズ・インパクト、破獄の殲滅者ディアボロス Z）もここで入る
+  const handSymp = (id, mode, c) => {
+    const f = mode === "spell" && !isSpell(c) ? spellFaceOf(c) : c;
+    if (!f || (mode === "spell") !== isSpell(f) || (s3CostInfo(id, mode) || {}).stop) return [];
+    return altAbilities({ ...f, b: undefined }).filter((a) => a.k === "sympathy").map((a, i) => { const k = costOf(f) || 0, v = sympathyCost(id, a, f), red = Math.max(0, k - v.cost); return { key: `symh${i}`, type: "toggle", red, floor: Math.min(a.min, k), label: `シンパシー：コストを${red}少なく`, note: `強制・${a.cond}が${v.n}${v.zone === "battle" ? "体" : "枚"}`, on: red > 0 }; }).filter((x) => x.red > 0);
+  };
   // 担当 zonepay：手札以外から使うときの、強制の軽減（はじめから on の行）を入れたコスト。ボタン・印・マナが足りるかの見積もりに使う（支払いの画面と同じ payInfo で計算）
   const zonePayCost = (id, mode, base) => {
     if (!(base > 0)) return base;
@@ -14942,7 +14954,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = st.cards[pay.id];
     const base = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costFor(c.c, pay.mode)) || 0;
     const reds = pay.reds || [];
-    let red = pay.manual || 0;
+    let red = pay.manual && redHandOk() ? pay.manual : 0;
     let inc = 0; // 担当 s3：増えるコスト（red が負の行）
     for (const r of reds) {
       if (r.type === "toggle" && pay.on[r.key]) r.red < 0 ? (inc -= r.red) : (red += r.red);
@@ -15005,7 +15017,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const zp = !fromHand && !!(alt && alt.zp);
     const redsK = (l) => { const kv = l.filter((r) => /^s3kv/.test(r.key || "")); return alt && alt.fix ? [] /* Q&A 42517：レディゴ・カリゾミダーマの[光(2)]は、コストの増減を受けない */ : kv.length ? kv /* Q&A 43362：Kl'avia Tune の「かわりに8になる」も増減を受けない */ : l; };
     const rz0 = cost === 0 && fromHand && mode === "creature" && !(alt && alt.cost != null) ? redsFor(id, mode) : null, red0 = !!rz0 && zeroUp(rz0, Object.fromEntries(rz0.map((r) => [r.key, r.on]))); // 40378
-    const reds0 = redsK((fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0 || red0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)).filter((r) => !(r.free && alt && alt.buzz) && !(alt && alt.galaxy) /* Q&A 33400：ギャラクシールドは召喚ではないので、召喚コストを少なくする能力は使えない */) /* Q&A 43954：コストを支払わずに唱える時は、追加のコスト（バズレンダ）を支払えない */ : fromGrave && cost > 0 ? graveReds(id, mode) : []);
+    const reds00 = redsK((fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0 || red0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)).filter((r) => !(r.free && alt && alt.buzz) && !(alt && alt.galaxy) /* Q&A 33400：ギャラクシールドは召喚ではないので、召喚コストを少なくする能力は使えない */) /* Q&A 43954：コストを支払わずに唱える時は、追加のコスト（バズレンダ）を支払えない */ : fromGrave && cost > 0 ? graveReds(id, mode) : []);
+    const reds0 = fromHand && cost > 0 && reds00.every((r) => !r.free) && !(alt && (alt.cost != null || alt.fix || alt.galaxy || alt.side || alt.buzz)) ? [...reds00, ...handSymp(id, mode, cardC)] : reds00;
     // 続き6：《勝熱龍主 モモキング》このターン、次に使うキリフダッシュのコストを最大N少なく（使ったら消える）
     const kdNow = !!alt && (alt.label === "キリフダッシュ" || alt.mark === "kfT");
     const kdR = live.current.kdRed && live.current.kdRed.k === `${live.current.turn}:${whoseT() || "me"}` ? live.current.kdRed : null;
@@ -29768,7 +29781,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const act = reds.find((r) => r.type === "act");
           const payTap = (m) => setPay({ ...pay, chosen: pay.chosen.includes(m) ? pay.chosen.filter((x) => x !== m) : [...pay.chosen, m] });
           const payNg = [short > 0 ? `マナがあと${short}枚足りません` : "", need.length > 0 ? `${need.join("・")}のカードが入っていません` : ""].filter(Boolean).join("　");
-          const payOn = { ...pay.on }, payWhy = [...whyOf(reds, payOn), ...(pay.manual ? [{ n: "手で軽減", d: -pay.manual, k: 1 }] : [])]; // 何で増減したか
+          const payOn = { ...pay.on }, payWhy = [...whyOf(reds, payOn), ...(pay.manual && redHandOk() ? [{ n: "手で軽減", d: -pay.manual, k: 1 }] : [])]; // 何で増減したか
           const payCost = <>コスト {red ? costArrow({ base, cost, why: payWhy }) : cost}{crys ? `（水晶ソウル${crys}：裏向きのマナは${crys}）` : ""}{payWhy.length > 0 && <span style={{ marginLeft: 8 }}>{costChips(payWhy, duel && !pay.noMana)}</span>}</>;
           const payTurn = turnLines(pay.id, null, (n) => n.why !== "red"); // 軽減の分は、下の軽減の一覧に出ている
           const redPick = reds.filter((r) => r.type === "toggle" && (!redForced(r) || !r.red)); // 選べる軽減だけ並べる。必ず効く分は、コストの横に「何で・いくつ」で出す
@@ -29818,7 +29831,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     })()}
                 </div>
               );
-          const payStep = (
+          const payStep = redHandOk() && (
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
                 <span style={{ color: duel && !pay.noMana ? "#b9c6ea" : P.sub, whiteSpace: "nowrap" }}>手で軽減</span>
                 <button onClick={() => setPay({ ...pay, manual: Math.max(0, (pay.manual || 0) - 1) })} style={{ ...mini, minWidth: 40, minHeight: 34, fontSize: 16 }} aria-label="軽減を減らす">
@@ -31490,7 +31503,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <>
                 <MenuSec P={P} title="処理">
                   <MenuList P={P}>
-                    <SetRow {...row("auto", "効果を自動で処理（試験中）", "出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理します（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）。", true)} {...sw("auto")} />
+                    <SetRow {...row("auto", "効果を自動で処理（試験中）", "出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理します（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）。", true)} {...sw("auto")} {...(autoLock ? { help: `${AUTO_WHY}${optIn.auto ? "" : "対戦が終わると、元の「切」に戻ります。"}`, onToggle: () => setSetHelp("auto") } : {})} />
                     <SetRow {...row("pay", "タップするマナを選ぶ", "手札のカードを使う時に、タップするマナを自分で選びます。足りないマナや文明も知らせます。")} {...sw("payMana")} />
                   </MenuList>
                 </MenuSec>

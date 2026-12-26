@@ -54,6 +54,29 @@ const J = {
     ok(!stop.length, W + "今までどおり、30通り全部動かせる", stop); const n = A.z().hand.length; A.S().draw(1); await T.run(0.5); ok(A.z().hand.length === n + 1, W + "手で引ける");
     A.S().setSel(A.z().hand[0]); await T.run(0.5); ok(/移動する/.test(A.txt()) && !q("[data-handno]").length, W + "カードの画面に移動のボタンが出る");
   }),
+  // 12-27（案54・55）：人との対戦は「効果を自動で処理」がいつも入る。「手で軽減」は臨時の間だけ
+  lock: () => run("mld", "自動を切った人の対戦", { opt: { auto: false, payMana: true } }, async ({ T, A, q, base, cnt, mv, W }) => {
+    const sw = async (P) => { P.click(/メニュー/); await T.run(0.5); return P.w.document.querySelectorAll('[data-setsw="auto"]')[0]; }, saved = () => JSON.parse(A.w.localStorage.getItem("dmlog_solo_opt")).auto;
+    ok(!(await mv("hand", "shield")), W + "手で直接は動かせない");
+    const b = await sw(A); ok(b && b.getAttribute("aria-checked") === "true" || (b && b.props && b.props["aria-checked"] === true), W + "設定は「入」に見える"); b.click(); await T.run(0.5);
+    ok(/人との対戦では切れません/.test(A.txt()) && /元の「切」に戻ります/.test(A.txt()), W + "押すと、切れないわけを出す"); ok(saved() === false, W + "端末の設定は「切」のまま変えない", saved()); A.click(/^閉じる$/); await T.run(0.5); if (/人との対戦では切れません/.test(A.txt())) { A.S().setSel(null); }
+    await base({ hand: ["フェアリー・ライフ", F], mana: Array(5).fill("青銅の鎧"), battle: 0 }); A.S().useCard(A.z().hand[0], "grave", "spell"); await T.run(1);
+    ok(!!A.S().pay && !/手で軽減/.test(A.txt()), W + "支払いの画面に「手で軽減」がない"); const p0 = A.S().pay, c0 = A.S().payInfo(p0).cost; ok(A.S().payInfo({ ...p0, manual: 1 }).cost === c0, W + "前に入れた「手で軽減」も数えない", c0);
+    A.S().setTmpMv(true); await T.run(0.5); ok(/手で軽減/.test(A.txt()) && A.S().payInfo({ ...p0, manual: 1 }).cost === c0 - 1, W + "臨時の間は使える"); A.S().setTmpMv(false); await T.run(0.5); A.S().setPay({ ...p0, chosen: A.z().mana.slice(0, 2) }); await T.run(0.5);
+    A.click(/^(支払う|実行)/); await T.run(5); ok(A.z().mana.length === 6, W + "切っていた人でも、呪文の効果は自動で進む", [cnt(), A.bs().slice(0, 160)]);
+    await base({ battle: ["松本大大大先生"], hand: ["ボルシャック・ドラゴン"], mana: 7 }); A.S().useCard(A.z().hand[0], "battle"); await T.run(1); ok(/手で軽減/.test(A.txt()), W + "自動で数えられない《松本大大大先生》がいる間は使える"); A.S().setPay(null); await T.run(0.5);
+    // 強制の軽減が自動で入る（前は「手で軽減」が要った物）
+    const pay = async (o, m) => { await base({ battle: 0, mana: 6, deck: 6, shield: 3, ...o }); A.S().useCard(A.z().hand[0], m ? "grave" : "battle", m); await T.run(1); const p = A.S().pay, v = p ? [A.S().payInfo(p).cost, p.reds.map((r) => r.label).join()] : null; A.S().setPay(null); await T.run(0.3); return v; };
+    const v1 = await pay({ battle: ["ボルシャック・ドラゴン", "ボルシャック・ドラゴン"], grave: 0, hand: ["幻獣竜機ボルパンサー／ブレイズ・インパクト"] }, "spell"); ok(v1 && v1[0] === 7, W + "《ブレイズ・インパクト》のシンパシーが入る（11→7）", v1);
+    const v2 = await pay({ battle: ["零", "夢幻なる零龍"], grave: 0, hand: ["解体人形ジェニー"] }); ok(v2 && /《零》：コストを1少なく/.test(v2[1]), W + "《零》の軽減が選べる", v2);
+    await base({ battle: ["ボルシャック・ドラゴン"], hand: ["ブランド ＜ガイアール・ゼロ.Star＞"], mana: 6, deck: 6, shield: 3 }); const al = A.S().altOptions(A.z().hand[0]).map((o) => o.title).join(); ok(/3少なくして召喚（コスト7）/.test(al), W + "《ガイアール・ゼロ.Star》を3少なく召喚できる", al);
+    await base({ battle: 0, hand: ["大獄の封殺ディアス Z"], grave: 6, mana: 6, deck: 6, shield: 3 }); const a2 = A.S().altOptions(A.z().hand[0]).map((o) => o.title).join(); ok(/ディアボロス Z》として召喚（コスト10）/.test(a2), W + "《ディアボロス Z》のシンパシーが入る（16→10）", a2);
+  }),
+  // CPU対戦と一人回しは今のまま
+  keep: async () => {
+    await run("mle", "自動を切ったCPU対戦", { cpu: true, opt: { auto: false, payMana: true } }, async ({ A, T, q, base, mv, W }) => { ok(await mv("hand", "shield"), W + "切った時は、今までどおり手で動かせる"); A.click(/メニュー/); await T.run(0.5); ok(!/人との対戦では切れません/.test(A.txt()) && String(q('[data-setsw="auto"]')[0].getAttribute("aria-checked")) === "false", W + "設定は「切」のまま"); });
+    await run("mlf", "一人回しの支払い", { solo: true, opt: { payMana: true } }, async ({ A, T, base, W }) => { await base({ hand: ["フェアリー・ライフ", F], mana: Array(5).fill("青銅の鎧"), battle: 0 }); A.S().useCard(A.z().hand[0], "grave", "spell"); await T.run(1); ok(/手で軽減/.test(A.txt()), W + "「手で軽減」は今までどおり出る"); });
+  },
 };
-for (const k of sh ? [sh] : ["vs", "cpu", "solo"]) await J[k]();
+for (const k of sh ? [sh] : ["vs", "cpu", "solo", "lock", "keep"]) await J[k]();
 console.log(ng ? `${ng} NG` : "すべて OK"); process.exit(ng ? 1 : 0);
