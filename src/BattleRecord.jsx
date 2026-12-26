@@ -7272,6 +7272,12 @@ export default function BattleRecord() {
             placeholder="例：64"
             style={styles.input}
           />
+          {/* 案27：よくある人数をひと押し */}
+          <div style={{ ...styles.chipRow, marginTop: 8 }}>
+            {["16", "32", "48", "64", "96", "128", "256"].map((n) => (
+              <button key={n} aria-pressed={pcPeople === n} onClick={() => setPcPeople(n)} style={{ ...styles.chip, ...(pcPeople === n ? styles.chipActive : {}), minHeight: 34, minWidth: 44 }}>{n}人</button>
+            ))}
+          </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10 }}>
             <span style={{ ...styles.fieldLabel, margin: 0, marginRight: "auto" }}>ジャッジボーナス（×{JUDGE_BONUS_RATE}）</span>
             <button onClick={() => setPcJudge(true)} style={pcJudge ? { ...styles.chip, ...styles.chipActive } : styles.chip}>オン</button>
