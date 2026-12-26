@@ -42,7 +42,7 @@ export function s3Filter(w0) {
     if ((m = p.match(/^(光|水|闇|火|自然)(?:以外|ではない)の(.+)$/))) {
       const f = parseFilter(m[2]);
       if (f.loose) return null;
-      fs.push({ ...f, notCiv: [...(f.notCiv || []), m[1]] });
+      fs.push({ ...f, notCiv: [...[].concat(f.notCiv || []), m[1]] });
       continue;
     }
     if ((m = p.match(/^多色ではない(呪文|クリーチャー|カード)$/))) {

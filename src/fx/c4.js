@@ -216,7 +216,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (d.batuda) { out.push({ w: me.w, n: me.n, name: e.n, steps: batudaFC(e.n) }); continue; }
         if (d.etb && !faces.some((f) => /クリーチャー/.test(f.t || "") && String(f.e || "").normalize("NFKC").split("\n").some((x) => /^\s*(?:[■●]\s*)?このクリーチャーが(?:バトルゾーンに)?出た時/.test(x)))) continue; // 並列 D：黒豆だんしゃく
         if (d.multi && bzCivs(oc).length < 2 /* 担当 twin：出たクリーチャーはクリーチャーの面 */) continue;
-        if (d.gtMana && !(cost > (d.gtMana === "opp" ? oppMana : ctx.myMana || 0))) continue;
+        if (d.gtMana && !(cost > (d.gtMana === "opp" ? (e.em != null ? e.em : oppMana) /* Q&A 34403：出た時の枚数で決める（後から増えていても） */ : ctx.myMana || 0))) continue;
         if (d.how === "notSum" && how.summoned) continue;
         if (d.how === "notSumHand" && (how.summoned || !how.fromHand)) continue; // 並列 G
         if (d.how === "free" && !how.free) continue;

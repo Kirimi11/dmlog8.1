@@ -1,0 +1,43 @@
+// 残り：その他（16）：日付のない古い質問（8つ目）
+import { F } from "./lib.mjs"; import { N, has, no, X, YES } from "./n.mjs";
+const J = "解体人形ジェニー", LF = "フェアリー・ライフ", BS = "ボルシャック・ドラゴン", fx = (P, st) => (x) => x.fx(x[P], st), GO = (P, from, to, f = {}) => fx(P, [{ k: "pick", from, n: 1, may: false, to, f }]);
+const die = (n) => fx("A", [{ k: "pick", from: "battle", n: 1, may: false, to: "grave", f: { name: n } }]);
+const tapd = (x, P, n) => { const s = x[P].st(), id = s.z.battle.find((i) => s.cards[i].n.includes(n)); return id != null && !!s.cards[id].tap; };
+export default [
+  { q: 37996, t: "ストロンガ：スマッシュ・バーストの呪文で自身を破壊できる", A: { battle: [N("ストロンガ")] }, go: ["atk ストロンガ"], a: [YES, "ストロンガ"], end: (a, b) => a.b.length === 0 && b.s.length <= 4, v: 1 },
+  { q: 37705, t: "フリーズ：効果ではアンタップできる", A: { battle: ["凍結の魔天ダイイング・メッセージ"] }, B: { battle: [J] }, go: ["atk ダイイング", "end", "wait 1", fx("B", [{ k: "pick", from: "battle", n: 1, may: false, to: "untap", f: {} }])], a: [YES, "ジェニー"], b: ["ジェニー"], end: (a, b, x) => !tapd(x, "B", "ジェニー"), v: 1 },
+  { q: 36659, t: "ダイイング・メッセージ：次の相手のターンのはじめにアンタップしない", A: { battle: ["凍結の魔天ダイイング・メッセージ"] }, B: { battle: [J] }, go: ["atk ダイイング", "end", "wait 1"], a: [YES, "ジェニー"], end: (a, b, x) => tapd(x, "B", "ジェニー"), v: 1 },
+  { q: 37668, t: "ハンマープライス：ガチンコ・ジャッジは必ずする", A: { battle: [N("ハンマープライス")], deck: [BS, F, F, F, F, F] }, B: { deck: [LF, F, F, F, F] }, go: ["atk ハンマー"], a: ["no"], end: (a) => a.h.length === 0, v: 1 },
+  { q: 37095, t: "チューシャ・ジューシャ：墓地の別の同名を戻せる", A: { battle: [N("チューシャ・ジューシャ")], grave: [N("チューシャ・ジューシャ")] }, go: [die(N("チューシャ・ジューシャ"))], a: ["=チューシャ", "=チューシャ"], end: (a) => has(a.h, "チューシャ"), v: 1 },
+  { q: 37087, t: "コッコ・ドッコ：後から出た時は、先にいるコマンド・ドラゴンで破壊されない", A: { battle: [N("エスポワール")], hand: ["コッコ・ドッコ"] }, go: ["put コッコ"], end: (a) => has(a.b, "コッコ"), v: 1 },
+  { q: 37084, t: "アクア忍者ライヤ：自分しかいなければ自分を戻す", A: { hand: [N("アクア忍者ライヤ")] }, go: ["put アクア忍者"], end: (a) => a.b.length === 0 && a.h.length === 1, v: 1 },
+  { q: 37076, t: "フッシッシ：ターンの終わりに墓地になければ出ない", A: { battle: ["不死身のフッシッシ"] }, go: [die("不死身のフッシッシ"), GO("A", "grave", "hand", { name: "不死身のフッシッシ" }), "end", "wait 2"], a: ["=フッシッシ", "=フッシッシ"], end: (a) => a.b.length === 0 && has(a.h, "フッシッシ"), v: 1 },
+  { q: 37076.1, t: "フッシッシ：墓地にあればターンの終わりに出る", A: { battle: ["不死身のフッシッシ"] }, go: [die("不死身のフッシッシ"), "end", "wait 2"], end: (a) => has(a.b, "フッシッシ"), v: 1 },
+  { q: 37005, t: "トリカブト：自分を破壊してもよい", A: { hand: [N("トリカブト")] }, B: { battle: [J] }, go: ["put 自壊"], a: [YES, "トリカブト"], end: (a, b) => a.b.length === 0 && b.b.length === 0, v: 1 },
+  { q: 37000, t: "胡椒：別の胡椒は戻せる", A: { battle: [N("胡椒")], grave: [N("胡椒")] }, go: [die(N("胡椒"))], a: ["=胡椒", "=胡椒"], end: (a) => has(a.h, "胡椒") && has(a.g, "胡椒"), v: 1 },
+  { q: 37130, t: "デストロキール：相手がいなくても闇のクリーチャーを戻せる", A: { hand: [N("デストロキール")], grave: [J] }, go: ["put 暴君"], a: [YES, "ジェニー"], end: (a) => has(a.h, "ジェニー"), v: 1 },
+  { q: 37131, t: "デストロキール：戻せなければ破壊できない", A: { hand: [N("デストロキール")], grave: [F] }, B: { battle: [J] }, go: ["put 暴君"], a: [YES, "ジェニー"], end: (a, b) => b.b.length === 1, v: 1 },
+  { q: 37158, t: "ティグヌス：相手の呪文で捨てられない", A: { hand: [N("トリカブト"), "ゴースト・タッチ"] }, B: { battle: [N("ティグヌス")], hand: [J] }, go: ["spell ゴースト"], end: (a, b) => b.h.length === 1, v: 1 },
+  { q: 37136, t: "ドロダブル2体：引くたびに交互に2枚引ける（断るまで）", A: { battle: [N("龍素記号Tb")] }, B: { battle: [N("龍素記号Tb")] }, go: [fx("A", [{ k: "draw", n: 1 }])], b: [YES, "/まとめて/"], a: ["no"], end: (a, b) => a.h.length === 1 && b.h.length === 2, v: 1 },
+  { q: 37160, t: "ジャバ・キッド：リキッド・ピープルでなければ山札の上のまま", A: { hand: [N("ジャバ・キッド")], deck: [BS, F, F, F] }, go: ["put アクア少年"], a: [YES], end: (a) => a.h.length === 0 && a.d[0] === BS && a.d.length === 4, v: 1 },
+  { q: 37221, t: "共倒れの刃：自分のクリーチャーがいなくても使える", A: { hand: ["共倒れの刃"] }, B: { battle: [J] }, go: ["spell 共倒れ"], end: (a, b) => b.b.length === 0, v: 1 },
+  { q: 37063, t: "エスポワール：自身も数える", A: { battle: [N("エスポワール")] }, B: { battle: [J, F] }, go: ["atk 天団"], a: ["ジェニー"], end: (a, b, x) => tapd(x, "B", "ジェニー"), v: 1 },
+  { q: 37054, t: "フューチャレス：手札の闇のカードだけ捨てられる", A: { hand: [N("フューチャレス"), J, F] }, B: { hand: [F, F] }, go: ["put 絶望の"], a: ["ジェニー"], end: (a, b) => has(a.g, J) && a.h.length === 1 && b.h.length === 1, v: 1 },
+  { q: 37053, t: "ドラゴ大王：先にいたドラゴンでないクリーチャーはそのまま", A: { battle: [J], hand: [N("ドラゴ大王")] }, B: { battle: [F] }, go: ["put 龍世界"], end: (a, b) => has(a.b, J) && b.b.length === 1, v: 1 },
+  { q: 37025, t: "ブリトニー：効果では何体でもアンタップできる", A: { battle: [N("ブリトニー")] }, B: { battle: [{ n: J, tap: 1 }, { n: F, tap: 1 }] }, go: ["end", "wait 1", fx("B", [{ k: "pick", from: "battle", n: 2, may: false, to: "untap", f: {} }])], b: ["ジェニー+クルト"], end: (a, b, x) => !tapd(x, "B", "ジェニー") && !tapd(x, "B", F), v: 1 },
+  { q: 36898, t: "バウラ伯：墓地に呪文がなければ何も起きない", A: { hand: [N("バウラ伯")], grave: [J] }, go: ["put 魔光王機"], a: [YES], end: (a) => a.h.length === 0 && a.b.length === 1, v: 1 },
+  { q: 36887, t: "アラシ：置いた3枚の中の1枚だけ戻せる", A: { hand: [N("暴剣坊")], grave: [BS], deck: [F, F, J, F, F] }, go: ["put 暴剣坊"], a: [J], end: (a) => a.h.length === 1 && a.h[0] === J && a.g.length === 3, v: 1 },
+  { q: 36860, t: "勇狩の蛮人：相手がいなければ何も起きない", A: { hand: ["勇狩の蛮人"] }, go: ["put 勇狩"], end: (a) => a.b.length === 1, v: 1 },
+  { q: 36816, t: "サイバー・W・スパイラル：選ばなければシャッフルしない", A: { hand: ["サイバー・W・スパイラル"] }, B: { deck: [BS, F, F, F, F] }, go: ["put サイバー"], end: (a, b) => b.d[0] === BS, v: 1 },
+  { q: 36800, t: "ホネンビー：墓地に置かなければ戻せない", A: { hand: ["白骨の守護者ホネンビー"], grave: [J] }, go: ["put 白骨"], a: ["no"], end: (a) => a.h.length === 0 && a.g.length === 1, v: 1 },
+  { q: 36794, t: "ファンク：相手がいなくても山札の上に置ける", A: { battle: ["絆の戦士ファンク"], grave: [J] }, go: ["atk 絆の"], a: ["ジェニー"], end: (a) => a.d[0] === J, v: 1 },
+  { q: 36771, t: "ゼロ・エッグ：墓地が0枚でもシャッフル", A: { hand: ["天頂のゼロ・エッグ"], deck: [BS, ...X(19, F)] }, go: ["put 天頂"], a: [YES], end: (a) => a.d[0] !== BS, v: 1 },
+  { q: 36768, t: "ゼキア・エクス：見ないでシールドに加える", A: { battle: [N("ゼキア・エクス")] }, B: { battle: [J] }, go: ["atk 偽りの"], a: [YES], end: (a) => a.s.length === 6, v: 1 },
+  { q: 36763, t: "アカデミアン：自身を戻せる", A: { hand: [N("アカデミアン")] }, go: ["put 真実の名"], a: ["アカデミアン"], end: (a) => a.b.length === 0 && a.h.length === 1, v: 1 },
+  { q: 36735, t: "アドレナリン・マックス：自身もアンタップ", A: { battle: [N("アドレナリン・マックス"), { n: BS, tap: 1 }] }, go: ["atk 真実の皇帝"], end: (a, b, x) => !tapd(x, "A", "アドレナリン") && !tapd(x, "A", BS), v: 1 },
+  { q: 36712, t: "運命：0枚でも引ける・手札3枚を相手が選ぶ", A: { hand: ["運 命", BS, F, F] }, go: ["spell 運"], a: ["no", BS], end: (a) => has(a.b, BS), v: 1 },
+  { q: 36652, t: "デュアルショック：シールドがなければ何も起きない", A: { hand: ["デュアルショック・ドラゴン"], shield: 0 }, go: ["put デュアル"], end: (a) => a.b.length === 1, v: 1 },
+  { q: 36622, t: "ブレイン・ストーム：手札のどれでも戻せる", A: { hand: ["ブレイン・ストーム", BS, J] }, go: ["spell ブレイン"], a: ["/まとめて|3枚/", "ボルシャック+ジェニー"], end: (a) => a.d.slice(0, 2).sort().join() === [BS, J].sort().join() && a.h.length === 3, v: 1 },
+  { q: 36617, t: "オンバシ・ラオーン：片方だけの種族では破壊されない", A: { battle: ["黒神龍オンバシ・ラオーン"], hand: [N("アカデミアン")] }, go: ["put 真実の名"], a: ["no"], end: (a) => has(a.b, "オンバシ"), v: 1 },
+  { q: 36615, t: "アクア・プロフェッサー：ジャッジは必ず、戻すのは任意", A: { battle: ["アクア・プロフェッサー"], deck: [BS, F, F, F] }, B: { deck: [LF, F, F] }, go: ["atk アクア"], a: ["no"], end: (a) => a.b.length === 1, v: 1 },
+];
