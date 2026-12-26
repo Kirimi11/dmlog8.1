@@ -69,7 +69,7 @@ export function fxaDyn(x, api) {
     // selfPow：「パワーを2倍にする」（いまのパワーをもう一度足す。担当 a 2回目）
     const sp = x.dynPow.selfPow;
     const pw = x.dynPow.tgt === "that" ? x.that /* 全カード点検 gc */ : x.dynPow.tgt === "last" ? ((api.cur && api.cur.moved) || []).find((id) => api.s0.z.battle.includes(id)) : x.src; // 担当 常在2：選んだクリーチャーのパワーを2倍
-    const k = x.dynPow.tgtCiv ? (pw != null && api.s0.cards[pw] && api.s0.cards[pw].c ? new Set(api.s0.cards[pw].c.c || []).size : 0) /* 262：そのクリーチャーが持つ文明ひとつにつき（虹色の霊光） */ : sp ? (pw != null && api.s0.z.battle.includes(pw) ? powOf(api, api.s0, pw) : 0) : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
+    const k = x.dynPow.tgtCiv ? (pw != null && api.s0.cards[pw] && api.s0.cards[pw].c ? new Set(api.s0.cards[pw].c.c || []).size : 0) /* 262：そのクリーチャーが持つ文明ひとつにつき（虹色の霊光） */ : sp ? (pw != null && api.s0.z.battle.includes(pw) ? powOf(api, api.s0, pw) : 0) : x.dynPow.per && x.dynPow.per.moved && x.dynPow.per.w === "カード" && /こうして墓地に置いた/.test(x.text || "") ? ((api.cur && api.cur.moved) || []).filter((id) => api.s0.cards[id] && !["mana", "hand", "shield", "deck", "battle"].some((z) => api.s0.z[z].includes(id))).length /* 42666：置き換えてマナなどへ行ったカードは数えない */ : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
     delete y.dynPow;
     y.power = (x.power || 0) + k * (x.dynPow.n || 0);
     if (x.dynPow.b) y.bplus = (x.bplus || 0) + k * x.dynPow.b;

@@ -93,7 +93,7 @@ export function glinkEnter(s, ids, glOf, hasKw, ig, to) {
 }
 // 1回の出る時に2体以上にリンクできるか（トライ・G・リンク「またはその間」だけ）
 // 12-26：中央G・リンクも、左と右の両方にリンクして出せる（Q&A 43747・43753）
-export const multiLink = (s, id) => /^トライ・G・リンク|^中央G・リンク|その間/.test(glLine(s.cards[id]));
+export const multiLink = (s, id) => /^トライ・G・リンク|^中央G・リンク|その間|^G・リンク《[^》]+》の右横または《[^》]+》の左横/.test(glLine(s.cards[id])); // 37726：五元神は両どなりとリンクできる
 
 // pre：リンクする前のまとまり（Set の配列）。afterId：リンクしたカード（s はリンクした後の盤面）
 export function glinkGroupFx(s, pre, afterId) {

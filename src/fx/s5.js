@@ -699,7 +699,7 @@ export function s5Hits(prev, n, ctx) {
         case "destroyed":
           if (z === "battle" && undP.has(w)) break; // Q&A 43345：離れる直前まで下にあったカードは、まだ能力がない
           if ((z === "grave" || z === "hand") && !((prev.z || {})[z] || []).includes(w)) break; // 全カード点検 gc：同時に墓地に置かれたもの（公式Q&A 34315）
-          (d.what && !/クリーチャー|カード|エレメント|タマシード/.test(d.what) ? destroyedA : destroyed).forEach((x) => { // Q&A 41067：「ドラゴンが破壊された時」のように種族だけなら、タマシード（ヴィオラの黒像）も
+          (d.what === "カード" ? [...destroyedA, ...underG] /* 46844・46843：「自分のカードが破壊された時」は、下のカードも1枚ずつ */ : d.what && !/クリーチャー|カード|エレメント|タマシード/.test(d.what) ? destroyedA : destroyed).forEach((x) => { // Q&A 41067：「ドラゴンが破壊された時」のように種族だけなら、タマシード（ヴィオラの黒像）も
             if (d.other && x === w) return;
             const pc = prev.cards[x];
             if (d.notName && pc.n === d.notName) return;

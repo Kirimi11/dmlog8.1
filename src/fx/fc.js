@@ -604,7 +604,8 @@ export function cycloneFC(s0, dead) {
 }
 // 自分の超次元ゾーンに置かれた時の能力を持つカードのうち、いま置かれたもの（パンドラ・シフトなど）
 export function hyperPutFC(prev, n) {
-  return ((n.z && n.z.hyper) || []).filter((id) => !((prev.z && prev.z.hyper) || []).includes(id) && n.cards[id] && n.cards[id].c && /このカードが自分の超次元ゾーンに置かれた時/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
+  const und = new Set((((prev || {}).z || {}).battle || []).flatMap((b) => (prev.cards[b] && prev.cards[b].under) || [])); // 43244：離れる直前に下にあったカードの能力は使えない
+  return ((n.z && n.z.hyper) || []).filter((id) => !((prev.z && prev.z.hyper) || []).includes(id) && !und.has(id) && n.cards[id] && n.cards[id].c && /このカードが自分の超次元ゾーンに置かれた時/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
 }
 // 《魅惑のロイヤル・エイリアン》「自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい」：いま出たエイリアンがいて、超次元ゾーンにある（同じ名前は1枚だけ）
 export function hyperEnterFC(prev, n) {

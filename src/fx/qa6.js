@@ -46,7 +46,7 @@ export function qa6UndCands(x, list, oppCard, fit) {
     if (!Array.isArray(o.un) || o.sl || o.n === "零龍") return; // 封印・《零龍》の下は選べない（41575・41459）
     o.un.forEach((n, j) => {
       const c = n ? oppCard(n) : null;
-      if (c && (!fit || fit(c))) out.push({ key: `u:${i}:${j}`, i, j, n, c });
+      if (c && (!fit || (/WD/.test(c.t || "") ? [c, ...(c.b || [])] : [c]) /* 47474：下にあるWDフィールドは、両側の特性を見る */.some((f) => fit(f)))) out.push({ key: `u:${i}:${j}`, i, j, n, c });
     });
   });
   return out;
