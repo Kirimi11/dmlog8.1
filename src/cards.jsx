@@ -10,6 +10,7 @@ import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { deckRecord } from "./ideas/deckRecord.js"; // 案21
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, deckZone, isMerged, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
+import { orderLists, OrderPick, readOrder } from "./ideas/DeckOrder.jsx"; // 案22
 import { KEEP_EV, isPinned, setPinned, pinSort, trashList, revive, purgeDeck, TRASH_DAYS } from "./deckKeep.js"; // デッキの固定・最近消したデッキ
 import { labOn, deckOn } from "./cpuLock.js";
 import { FoldSection } from "./Fold.jsx";
@@ -2025,6 +2026,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
     window.addEventListener(KEEP_EV, on);
     return () => window.removeEventListener(KEEP_EV, on);
   }, []);
+  const [listOrder, setListOrder] = useState(readOrder); // 案22
   const pinned = useMemo(() => pinSort(lists), [lists, keepV]); // eslint-disable-line react-hooks/exhaustive-deps
   const allLists = useMemo(() => (samples.length ? [...pinned, ...samples] : pinned), [pinned, samples]);
   const isSample = (id) => samples.some((x) => x.id === id);
@@ -2060,7 +2062,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   // 保存したデッキの絞り込み：デッキ名・カード名（よみも）・フォーマット
   const shown = useMemo(() => {
     const q = normCard(findQ.trim());
-    return pinned
+    return orderLists(pinned, listOrder, isPinned, matches)
       .filter((l) => !findFmt || formatOf(l.format).id === findFmt)
       .map((l) => {
         if (!q) return { l, hitCards: [] };
@@ -2073,7 +2075,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         return { l, hitCards };
       })
       .filter(Boolean);
-  }, [pinned, findQ, findFmt, db]);
+  }, [pinned, findQ, findFmt, db, listOrder, matches]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const newId = () => `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   if (scanning) {
@@ -2249,6 +2251,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 {label}
               </button>
             ))}
+            {lists.length > 3 && <OrderPick value={listOrder} onChange={setListOrder} style={{ ...styles.chip, marginLeft: "auto", height: 32, color: T("#2b2620") }} />}
           </div>
           {(findQ.trim() || findFmt) && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 6 }}>{shown.length}件／{lists.length}件</div>}
         </div>
