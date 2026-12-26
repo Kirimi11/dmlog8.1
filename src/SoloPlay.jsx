@@ -8877,6 +8877,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const os = vs ? qa4TapView(oppSnapRef.current) : null; // 担当 qa4
     const oc = (n) => (n && cardDb ? findCard(cardDb, n) : null);
     const opp = os ? { battle: (os.battle || []).filter((o) => o && o.n).map((o) => ({ c: oc(o.n), tap: !!o.tap })), mana: (os.mana || []).map((o) => ({ c: oc(o && o.n), tap: !!(o && o.tap) })), grave: (os.grave || []).map((n) => ({ c: oc(n) })), shield: (os.shield || []).map((n) => ({ c: oc(n) })), hand: new Array(oppHandN(os) || 0).fill({ c: null }) /* 担当 leftover-b：捨てた後の枚数（レベリオン・クワキリなど） */ } : null;
+    if (per && per.zone === "shield" && /シールドゾーンにあるカード/.test(per.text || "")) { const N = (n) => new Array(n).fill({ c: null }); me.shield.push(...N(s0.z.shield.reduce((n, id) => n + (s0.cards[id].under || []).length, 0) + s0.z.battle.filter((b) => s0.cards[b].fort != null).length)); if (opp) opp.shield.push(...N((os.sb || []).reduce((n, x) => n + (+x || 0), 0) + (os.battle || []).filter((o) => o && o.ft).length)); } // 37458・37429（12-26）：「シールドゾーンにあるカード」は、重ねた分と城も1枚ずつ数える（《命運の守護者ティオス》）
     return s6Count(per, { me, opp, drawT: s0.drawT || 0, oppDrawT: (os && os.dT) || 0 }, src);
   };
   // 担当 s3：相手のカードがこちらのクリーチャーに与える常在の強化・弱体（対戦）、サバイバーの SV−キーワード、「ブレイカー」能力の無視
@@ -13125,6 +13126,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     dkSyncRef.current = s0.deck0NL;
     if (s0.z.battle.some((b) => /山札の最後の1枚を引いたことによって自分がゲームに負ける時/.test(String((s0.cards[b].c || {}).e || "").normalize("NFKC")))) return;
     if (loseSave("deckout", "deck", s0.deck0NL, true)) dkSavedRef.current = s0.deck0NL;
+    else return true; // ここで負けが決まる
   };
   // 「負けるかわりに」の置き換えは、いまの効果の途中でもその場で払う（33717・39304：山札が戻ってから、残りの処理を続ける）
   const loseCut = ([e0]) => {
@@ -13975,6 +13977,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const hm = String(live.current.cards[id].c.e || "").normalize("NFKC").match(/(?:^|\n)\s*このクリーチャーは、?自分の手札が(\d+)枚以下なら召喚できる/);
       if (hm && live.current.z.hand.length > +hm[1]) return flash(`《${live.current.cards[id].n}》は、自分の手札が${hm[1]}枚以下の時だけ召喚できます（いま${live.current.z.hand.length}枚）`, 4000);
     }
+    if (live.current.cards[id] && !live.current.z.shield.length && /(?:^|\s)(?:G|ネオ)?城$/.test(String(live.current.cards[id].c.t || "").trim()) && !/^G城/.test(live.current.cards[id].c.t || "")) return flash(`《${live.current.cards[id].n}》：要塞化する自分のシールドがないので、使えません`, 4000); // 37454（12-26）
     // 進化元に含まれるカードの枚数でコストが下がる（ゴルギーオージャー）：先に進化元を選んでもらう
     // ソウルシフト：進化元のコストだけ少なく（∞ソウルシフトは進化元すべてのコストの合計）。コストは1より少なくならない
     const ssm = String(live.current.cards[id].c.e || "").normalize("NFKC").match(/(?:^|\n)\s*(∞)?ソウルシフト/);
@@ -17586,7 +17589,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 《真気楼と誠偽感の決断》で「実行」を2回選び、1回目の《ペテンズ・ゲート》でブレイクした時：宣言がすべて終わってから、ゲートを山札の下に置き、2回目を選ぶ
       if (trigAskRef.current && !cpuMode) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, memo: fxRef.current.memo, oppSel: fxRef.current.oppSel, oHandN: fxRef.current.oHandN, tried: fxRef.current.tried, steps, i, sel: [], all: false, wait, hold: { skipIf: !!skipIf } });
       // 12-25：効果の途中で割れたシールドのS・トリガーなどは、この効果の続きより先に使う（公式Q&A 40961・40962・49147。src/strigOrder.js）。続きは待機に入れて、あとで同じ所から進める
-      dk0Sync();
+      if (dk0Sync() && !cpuMode && steps[i] && (steps[i].k === "oact" || steps[i].k === "opp") && steps[i].who !== "me" && !/^相手も同じく/.test(steps[i].text || "")) return; // Q&A 36030：自分の山札が先になくなったら、そこで負け（「その後、相手は〜」は行わない。両方負けになるのは、同時に置く時だけ＝42372）
       smaxTake(wait);
       if (cutNow(steps[i], wait)) return nextWait(cutIn({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, memo: fxRef.current.memo, steps, i }, skipIf, wait));
       if (h2HoldRef.current.length) steps.splice(i, 0, ...h2HoldRef.current.splice(0).flatMap(h2StepsOf)); // 担当 handes2：この効果で捨てる時の置き換えは、次の手順の前に選ぶ
@@ -17667,6 +17670,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「〜してもよい」をしなかったときは、続く「そうしたら、」を飛ばす
       // 担当 jagaist：ただし「そうしたら、メクレイドする」で何も使わなかった時も、見たカードは山札の下へ（mekAll：見ているカードがあれば飛ばさない）
       if (x.ifPrev && skipIf && !(x.mekAll && live.current.z.look.length)) {
+        if (x.k === "pick" && x.from === "deck" && !x.from2) for (let j = i + 1; steps[j] && steps[j].k === "shuffle" && !steps[j].elsePrev; j++) steps[j] = { ...steps[j], ifPrev: true }; // 36819（12-26）：「そうしたら、山札を見る。…シャッフルする」：山札を見なかった時は、シャッフルもしない（《復活のメシア マジョラム》）
         steps[i] = { ...x, skipped: true };
         i++;
         continue;
