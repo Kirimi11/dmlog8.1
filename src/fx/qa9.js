@@ -113,5 +113,5 @@ export function postQa9(steps) {
     out.push(x);
   }
   // 「そうしたら（そうした場合）、〜」で自動にした手順の直前が、手で処理する依頼（ギガンデュラ：相手の手札から選んでマナへ）なら、したかどうかわからないので依頼のままにする
-  return out.map((x, j) => (x && x.k === "oact" && x.ifPrev && out[j - 1] && out[j - 1].k === "opp" ? { k: "opp", text: `${x.text}。`, ifPrev: true } : x));
+  return out.map((x, j) => (x && x.k === "oact" && x.brk && out[j - 1] && out[j - 1].mvTo ? { ...x, ifPrev: true } /* Q&A 31568：戻ってきたクリーチャーがブレイクする */ : x && x.k === "oact" && x.ifPrev && out[j - 1] && out[j - 1].k === "opp" ? { k: "opp", text: `${x.text}。`, ifPrev: true } : x));
 }

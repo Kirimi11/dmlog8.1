@@ -87,7 +87,7 @@ function extraC8(s, ctx) {
       { k: "grant", target: "last", f: null, until: "turn", text: `このターン、「${SA}」を得る`, power: 0, kws: [SA], bplus: 0 },
     ];
   // 「その後、それを山札の上からバトルゾーンに戻す」（テキサス・ストーム）
-  if (/^(?:その後、)?それを山札の上からバトルゾーンに戻す$/.test(s)) return [{ k: "top", n: 1, up: false, tap: false, to: "battle", may: false }];
+  if (/^(?:その後、)?それを山札の上からバトルゾーンに戻す$/.test(s)) return [{ k: "top", n: 1, up: false, tap: false, to: "battle", may: false, mvTo: "deck" /* Q&A 31568：離れないクリーチャーを選んだら、山札の上のカードは出さない */ }];
   // 「その後、自分は、こうして表向きにした2枚を手札に加える」（切札ジョー＆ジョラゴン -自由の物語-）
   if (/^(?:その後、)?自分は、こうして表向きにした\d+枚を手札に加える$/.test(s)) return [{ k: "rest", to: "hand", bottom: false, shuffle: false }];
   // 「次の自分のターンのはじめまで、そのシールドに「S・トリガー」を与える」（豪龍の記憶）
