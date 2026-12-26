@@ -15,7 +15,7 @@ const kit = async (tag) => {
   const sel = async (a) => { S().setF({ ...A.fx(), sel: a }); await T.run(0.3); A.click(/^決定$/); await T.run(0.5); };
   const own = async (n) => { await take(W, "destroyo"); await sel([1]); S().fxDo([id("shield", n)]); await T.run(1.2); }; // 自分のシールドをブレイク
   const press = (s) => { const e = q(s)[0]; if (e) e.click(); return !!e; };
-  const mark = async () => { ok(press('[data-loopedge="1"]'), "「ループ開始」を押せる"); await T.run(0.3); }, end = async () => { A.click(/^1周終わり$/); await T.run(0.5); };
+  const mark = async () => { ok(press('[data-loopedge="1"]'), "「ループ開始」を押せる"); await T.run(0.3); if (q("[data-loopnew]").length) { press("[data-loopnew]"); await T.run(0.3); } } /* 宣言したループがある時は一覧が開くので「新しく区切る」を押す */, end = async () => { A.click(/^1周終わり$/); await T.run(0.5); };
   const declare = async (n) => { const r = A.click(new RegExp(`^ループとして${n}回`)); await T.run(1); return r; };
   return { T, A, S, q, id, sum, take, sel, own, press, mark, end, declare };
 };

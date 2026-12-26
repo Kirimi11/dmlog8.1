@@ -26,26 +26,41 @@ export function MacBar({ M, P, sbtn, onStop, onMore, onGo }) {
   );
 }
 
-// 「ループ」ボタンの中身：いまの盤面で使えるループ・マクロ。rows：[{ key, kind:"done"|"saved"|"macro", L, ready, why, lap（先に1周見せる） }]
-export function LoopStart({ rows, P, sbtn, onGo, onClose }) {
-  const on = rows.filter((r) => r.ready), off = rows.filter((r) => !r.ready);
+// 「ループ」「ループ開始」ボタンの中身：新しく始める物と、保存したループ・証明したループの一覧。いま始められる物は明るくして上、始められない物は暗くして下（押すと足りない物を全部出す）
+// rows：[{ key, kind:"done"|"saved"|"macro"|"off", L, ready, why, miss:[足りない物], lap（先に1周見せる） }]。盤面が変わると、開いたままで明るさも変わる
+const needText = (t) => { const m = String(t).match(/^(.+)に(《.+》)が(\d+枚)?ない$/); return m ? `あと${m[2]}が${m[3] || ""}${m[1] === "バトルゾーン" ? "場" : m[1]}に必要` : t; };
+export function LoopStart({ rows, P, sbtn, onNew, onGo, onDel, onClose }) {
+  const [open, setOpen] = useState(null);
+  const on = rows.filter((r) => r.ready), off = rows.filter((r) => !r.ready).sort((a, b) => (a.miss || []).length - (b.miss || []).length);
   const label = (r) => (r.kind === "macro" ? "1周進める" : r.kind === "done" && !r.lap ? "すぐ行う" : "1周を自動で進める");
+  const row = (r) => {
+    const miss = r.miss || [], sel = !r.ready && open === r.key;
+    return (
+      <div key={r.key} data-looprow={r.key} data-ready={r.ready ? "1" : "0"} data-savedloop={r.L.id} role="button" tabIndex={0} onClick={() => (r.ready ? onGo(r) : setOpen(sel ? null : r.key))} style={{ flexShrink: 0, display: "flex", gap: 8, alignItems: "center", padding: "8px 10px", borderRadius: 10, cursor: "pointer", border: `1.5px solid ${r.ready ? "#f2c14e" : P.line}`, background: r.ready ? "rgba(242,193,78,.16)" : "transparent", boxShadow: r.ready ? "0 0 10px rgba(242,193,78,.35)" : "none" }}>
+        <div style={{ flex: 1, minWidth: 0, lineHeight: 1.45, opacity: r.ready || sel ? 1 : 0.55 }}>
+          <b style={{ display: "block" }}>{r.L.name}</b>
+          <span style={{ fontSize: 11.5, color: P.sub }}>{!r.ready ? (miss.length && !sel ? `${needText(miss[0])}${miss.length > 1 ? `　ほか${miss.length - 1}` : ""}` : miss.length ? "足りない物" : r.why) : r.kind === "macro" ? "選ぶ所で止まり、あとは自動で進みます" : r.lap ? `${r.why ? `${r.why}。` : ""}1周して元に戻れば、回数を選べます` : `1周ごとに：${cycleText(r.L)}`}</span>
+          {sel && miss.map((x, i) => <span key={i} data-loopmiss="1" style={{ display: "block", fontSize: 12.5 }}>・{needText(x)}</span>)}
+          {sel && miss.length > 0 && r.why && r.why !== miss[0] && <span style={{ display: "block", fontSize: 11.5, color: P.sub }}>{r.why}</span>}
+          {sel && r.kind !== "done" && onDel && <button data-loopdel={r.L.id} onClick={(e) => (e.stopPropagation(), onDel(r.L))} style={sbtn(false, { minHeight: 32, padding: "3px 10px", marginTop: 6 })}>このループを消す</button>}
+        </div>
+        {r.ready && <button data-loopgo={r.key} onClick={(e) => (e.stopPropagation(), onGo(r))} style={sbtn(true, { minHeight: 44, whiteSpace: "nowrap" })}>{label(r)}</button>}
+        {r.ready && r.kind !== "done" && onDel && <button data-loopdel={r.L.id} aria-label={`「${r.L.name}」を消す`} onClick={(e) => (e.stopPropagation(), onDel(r.L))} style={sbtn(false, { minHeight: 44, padding: "0 10px", color: P.sub })}>消す</button>}
+      </div>
+    );
+  };
   return (
     <div data-loopstart="1" style={box(P, 46)}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
-        <b style={{ flex: 1, fontSize: 15 }}>この盤面で使えるループ</b>
+        <b style={{ flex: 1, fontSize: 15 }}>ループ</b>
         <button onClick={onClose} style={sbtn(false, { minHeight: 38 })}>閉じる</button>
       </div>
-      <div style={{ overflowY: "auto", minHeight: 0, display: "grid", gap: 8 }}>
-        {[...on, ...off].map((r) => (
-          <div key={r.key} data-looprow={r.key} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 10px", borderRadius: 10, border: `1px solid ${r.ready ? P.accent : P.line}` }}>
-            <div style={{ flex: 1, minWidth: 0, lineHeight: 1.5 }}>
-              <b style={{ display: "block" }}>{r.L.name}</b>
-              <span style={{ fontSize: 11.5, color: P.sub }}>{!r.ready ? r.why : r.kind === "macro" ? "選ぶ所で止まり、あとは自動で進みます" : r.lap ? `${r.why ? `${r.why}。` : ""}1周して元に戻れば、回数を選べます` : `1周ごとに：${cycleText(r.L)}`}</span>
-            </div>
-            {r.ready && <button data-loopgo={r.key} onClick={() => onGo(r)} style={sbtn(true, { minHeight: 44, whiteSpace: "nowrap" })}>{label(r)}</button>}
-          </div>
-        ))}
+      {onNew && <button data-loopnew="1" onClick={onNew} style={sbtn(true, { minHeight: 46, width: "100%", marginBottom: 8, justifyContent: "flex-start", textAlign: "left", padding: "6px 12px" })}><span><span style={{ display: "block", fontSize: 13.5 }}>ループ開始</span><span style={{ display: "block", fontSize: 11, fontWeight: 400 }}>ここを始めにして、1周したら「1周終わり」</span></span></button>}
+      <div data-looplist={rows.length} style={{ overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 8, padding: 2 }}>
+        {on.length > 0 && <div style={{ fontSize: 11.5, color: P.sub }}>この盤面で始められる</div>}
+        {on.map(row)}
+        {off.length > 0 && <div style={{ fontSize: 11.5, color: P.sub }}>いまは始められない（押すと足りない物が分かります）</div>}
+        {off.map(row)}
       </div>
     </div>
   );

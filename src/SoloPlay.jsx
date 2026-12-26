@@ -69,6 +69,7 @@ import { MarkChips, MarkList, oppMarks } from "./BattleMarks.jsx";
 import FieldPop, { RecvList } from "./FieldPop.jsx";
 import { OppHand, EffTags, EffDetail, EFF_CSS } from "./EffTags.jsx"; // 12-26：相手の手札の並び・かかっている効果の札
 import { plEffects, plMore } from "./plEff.js";
+import { nearStep } from "./loopNear.js"; // 12-26：ループしそうな場面の間だけ、ボタンを出す
 import ZoneView from "./ZoneView.jsx";
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
 import KwText from "./KwText.jsx";
@@ -1328,7 +1329,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const savedRef = useRef([], NK); // 12-25：登録ずみのループ（同じ動きをした時だけ「ループにしますか」と聞く）
   const loopsOnly = savedLoops.filter((x) => !x.macro); // マクロ（証明できない1周）は、同じ動きを見つける所では使わない
   savedRef.current = loopsOnly;
-  const [loopList, setLoopList] = useState(false);
+  const [loopNear, setLoopNear] = useState(false, NK); // 12-26：ループしそうな場面（src/loopNear.js）
+  const loopNearRef = useRef(null, NK);
   // 12-25：効果をためるループ（src/loopStock.js）。stockPlan：どのクリーチャーにいくつ当てるか選ぶ画面、bulkAsk：まとめて使う数を聞く画面、
   // bulkRef：まとめて使っている途中 { key, name, items:[{ x, xn, n, all }], inUse, snaps, script }（bulkUI はその見せ方）、useRecRef：いま処理している効果で選んだ答え
   const [stockPlan, setStockPlan] = useState(null, NK);
@@ -3386,7 +3388,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const declIn = (qa, qb) => (loopRef.current.decls || []).filter((d, i, l) => d.q >= qa && d.q <= qb && d.turn === live.current.turn && l.findIndex((y) => y.name === d.name && y.q >= qa && y.q <= qb) === i); // 12-25：1周の中で「数字を1つ選ぶ」を使ったカード
   const loopActsIn = (qa, qb) => loopRef.current.acts.filter((a) => a.q > qa && a.q <= qb).map((a) => a.m);
   const loopSnap = (wait) => {
-    if (cpuMode) return; // CPUは前の見つけ方（2周）だけ。宣言はしない
+    if (cpuMode && !(typeof window !== "undefined" && window.__dmlogNear)) return; // CPUは前の見つけ方（2周）だけ。宣言はしない（__dmlogNear：ボタンが出る回数を数えるテストの時だけ）
     const L = loopRef.current;
     const b = loopSnapOf([...(wait || []), ...pendRef.current]);
     b.tr = trOf(L.snaps[L.snaps.length - 1], b); // 12-25：1つの効果をクリーチャー1体に当てただけの区切り（どのクリーチャーにも当てられる、と1回見せた）
@@ -3397,6 +3399,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (macRef.current.run) return; // 12-25：自動で進めている間は、見つけても聞かない
     const r = findCycle(L.snaps, L.labs, L.acts, { skip: L.skipN });
     if (!r) return;
+    L.cyc = { q: b.q, len: r.labels.length, names: [...new Set(r.labels.flatMap((x) => [...x.matchAll(/《([^》]+)》/g)].map((m) => m[1])))] }; // 12-26：盤面が前と同じ形に戻った（ボタンを出す目安）
+    if (cpuMode) return;
     const reg = regLoop(savedRef.current, r.labels); // 12-25：登録ずみのループと同じ動きの時だけ聞く
     if (!reg) return;
     const a = L.snaps[r.i];
@@ -3574,17 +3578,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!cpuMode && L.z && (L.manual || L.untap || L.gain && L.gain.length || L.oppD || L.oppE || (L.acts || []).length)) setSavedLoops((l) => { const nl = addSaved(l, toSaved({ ...loopHit, name }, L.z)); saveLoops(nl); return nl; });
   };
   // 12-25：「ループ開始」「保存したループ」は、効果の窓の中ではなく画面の端に小さく出す（決めるボタンの近くには置かない）
-  const loopEdge = (st0) => {
-    if (cpuMode || !fx || !(fx.wait || []).length) return null;
-    const b = { ...mini, padding: "0 9px", minHeight: 30, fontSize: 11, fontWeight: 700, whiteSpace: "nowrap", ...st0 };
+  // 12-26：ボタンは1つにまとめた。押すと、保存したループがあれば一覧（新しく始める・いま使える物）、なければすぐ「ループ開始」。
+  // 出すのは、待機中の効果を選んでいる時・いまの盤面で使えるループがある時・ループしそうな間（loopNear）だけ
+  const loopEdge = (st0, inFx, slim) => {
+    const list = !!fx && (fx.wait || []).length > 0, rdy = rowsOn.length > 0;
+    if (cpuMode || loopMarked || loopHit || macUI || (inFx ? !list : !(list || rdy || loopNear))) return null;
     return (
-      <>
-        {!loopMarked && <button data-loopedge="1" onClick={loopMarkStart} title="自動で見つからないループを手で区切る：ここを始めにして、1周したら「1周終わり」" style={b}>ループ開始</button>}
-        {!loopMarked && rowsOn.length > 0 && <button data-loopedge="3" onClick={loopBtn} title="いまの盤面で使えるループ" style={{ ...b, borderColor: "#f2c14e", color: "#f2c14e" }}>● ループ</button>}
-        {savedLoops.length > 0 && <button data-loopedge="2" onClick={() => setLoopList(true)} title="保存したループの一覧（見る・消す）" style={b}>保存{savedLoops.length}</button>}
-      </>
+      <button data-loopedge={list ? "1" : undefined} data-loopbtn={rdy ? "1" : undefined} data-loopnear={loopNear ? "1" : undefined} onClick={() => (rdy && !list ? loopBtn() : loopOpen())} title={rdy ? "いまの盤面で使えるループがあります" : "ここをループの始めにして、1周したら「1周終わり」"} style={{ ...mini, padding: "0 9px", minHeight: 32, fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap", ...st0, ...(rdy ? { border: "1px solid #f2c14e", color: "#f2c14e" } : {}) }}>
+        {slim ? "ループ" : rdy ? "● ループ" : "ループ開始"}
+      </button>
     );
   };
+  const loopOpen = () => (savedLoops.length || proved.length ? setLoopPanel(true) : loopMarkStart());
   const loopDoRow = () =>
     loopReady && !cpuMode ? (
       <div data-loopdo="1" style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 8px", marginBottom: 6, borderRadius: 8, background: P.card, border: `2px solid ${P.accent}` }}>
@@ -3600,7 +3605,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ) : null;
   const loopSavedBtn = () =>
     !cpuMode && savedLoops.length ? (
-      <button onClick={() => setLoopList(true)} title="保存したループの一覧（見る・消す）" style={{ ...sbtn(false), padding: "2px 8px", fontSize: 11, whiteSpace: "nowrap" }}>
+      <button onClick={() => setLoopPanel(true)} title="保存したループの一覧（見る・消す）" style={{ ...sbtn(false), padding: "2px 8px", fontSize: 11, whiteSpace: "nowrap" }}>
         保存したループ{savedLoops.length}
       </button>
     ) : null;
@@ -4271,11 +4276,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const miss = missParts(L.parts, s0), stk = (L.inFx || []).filter((k) => !have[k]);
       if (stk.length) miss.unshift(`待機に《${stk[0].split("|")[0]}》の効果がない`);
       const hd = hinder(L.oppB, opp, (n) => (oppCard(n) || {}).e), st1 = (L.inFx || []).length ? inList : free;
-      return { key: `${kind}:${L.id || L.name}`, kind, L, ready: st1 && !miss.length, why: miss[0] || (!st1 ? "効果や攻撃の処理が終わると使えます" : hd.length ? `相手の《${hd[0]}》がいるので、先に1周見せます` : ""), lap: kind === "saved" || hd.length > 0 };
+      return { key: `${kind}:${L.id || L.name}`, kind, L, miss, ready: st1 && !miss.length, why: miss[0] || (!st1 ? "効果や攻撃の処理が終わると使えます" : hd.length ? `相手の《${hd[0]}》がいるので、先に1周見せます` : ""), lap: kind === "saved" || hd.length > 0 };
     };
     const done = proved.filter((x) => x.ops);
     return [...done.map((x) => one(x, "done")), ...savedLoops.filter((x) => x.ops && x.parts && !done.some((y) => y.id === x.id)).map((x) => one(x, x.macro ? "macro" : "saved"))];
   };
+  // 一覧に出す分：いま始められない物（相手のターン・前の版で保存した物など）も、理由を付けて全部
+  const loopAll = () => [...rowsNow, ...savedLoops.filter((x) => !rowsNow.some((r) => r.L.id === x.id)).map((L) => ({ key: `off:${L.id}`, kind: "off", L, miss: L.ops && L.parts ? missParts(L.parts, st) : [], ready: false, why: !(L.ops && L.parts) ? "自動では始められない保存です。1周すると回数を選べます" : vs && vsTurn !== "me" ? "自分のターンに使えます" : "いまは始められません" }))];
+  const loopDel = async (L) => (await askBox(`「${L.name}」を消しますか？`, { ok: "消す", danger: true })) && setSavedLoops((l) => { const nl = l.filter((x) => x.id !== L.id); saveLoops(nl); return nl; });
   const loopGo = (r) => {
     const L = r.L;
     setLoopPanel(false);
@@ -22183,6 +22191,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const hitRnd = !!(loopHit && (loopHit.left || (loopHit.rnd && loopHit.diff))), hitOne = !!(loopHit && !loopHit.diff && oneOnly(loopHit)), hitMac = !!(loopHit && loopHit.ops && loopHit.diff && !loopHit.left); // hitRnd：めくりしだいの1周、hitOne：攻撃から始まるハンデス（ためずに1周ずつ）、hitMac：マクロにできる
   const rowsNow = loopRows(), rowsOn = rowsNow.filter((r) => r.ready);
+  useEffect(() => { // 12-26：ループしそうか（盤面が変わった時だけ見る。保存したループの見方は loopRows と同じ missParts）
+    if (cpuMode && !window.__dmlogNear) return;
+    const L = loopRef.current, nm = (l) => l.map((id) => (st.cards[id] || {}).n), bz = nm(st.z.battle.filter((id) => st.cards[id].up !== false)), mine = !st.ended && st.turn > 0 && (!vs || (vsPhase === "game" && vsTurn === "me")) && !vsResult;
+    const w = (loopNearRef.current = nearStep(loopNearRef.current, { turn: `${gameNo}:${st.turn}`, mine, busy: loopMarked || !!loopHit || !!macUI || !!loopReady, q: L.q, labs: L.labs, cyc: L.cyc, bz, all: [...bz, ...nm([...st.z.hand, ...st.z.grave, ...st.z.mana, ...st.z.hyper, ...st.z.use, ...st.z.look])], saved: mine ? savedLoops.filter((x) => x.ops && x.parts).map((x) => ({ id: x.id, p: x.parts, miss: missParts(x.parts, st) })) : [] }));
+    if (w.on !== loopNear) setLoopNear(w.on);
+    if (window.__dmlogNear) window.__dmlogNear(w, st);
+  }, [st, vsTurn, vsPhase, loopMarked, loopHit, macUI, savedLoops], NK);
   const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || (st.kiri && kiriCards(st).length) || vsWait || vsReqs.length || (turnHold && vs) || (actWait && vs)); // 担当 turnwait
   // シールド1枚：表向きは前の表向きに少し重ねて詰める。あとから増えた裏向きのシールドは色の枠と「追」の印
   const exo = exOwners(st);
@@ -22891,7 +22906,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const tbCpu = !tbSide && opt.simple && cpuRoom();
   const tbPad = tbSide ? { padding: "6px 5px" } : tbCpu ? { padding: "6px 7px" } : opt.simple ? { padding: "6px 9px" } : tbTight ? { padding: "7px 7px" } : {};
   const demoFlip = () => { if (!demoOn) flash("お手本モード：CPUの番になると、CPUのかわりに操作します（もう一度押すとやめる）", 4500); setDemoFlag(!demoOn); };
-  const topBar = () => (
+  const topBar = () => {
+    const slim = (wide ? sideW : boardW) < 380, loopTop = !yoko && !optOn ? loopEdge({ ...sbtn(false), ...tbPad, minHeight: 36, padding: slim ? "0 5px" : "0 8px" }, false, slim) : null; // 12-26：狭い画面は「ループ」だけにして、上の段を2行にしない（盤面を動かさない）
+    return (
     <>
       {/* ターンの表示は「1…」と切らない。ボタンが1行に入らないとき（CPU対戦の幅320pxなど）は、ボタンを右寄せで2行にする */}
       <div style={{ display: "flex", alignItems: "center", flexWrap: yoko ? "nowrap" : "wrap", columnGap: opt.simple ? 4 : 6, rowGap: 4 }}>
@@ -22901,15 +22918,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <div style={{ flex: tbSide ? "1 1 auto" : "1 1 0", display: "flex", flexWrap: yoko ? "nowrap" : "wrap", justifyContent: yoko ? "flex-start" : "flex-end", alignItems: "center", gap: tbSide || tbCpu ? 2 : opt.simple ? 4 : tbTight ? 3 : 6 }}>
         <button onClick={() => setVsOpen(true)} style={sbtn(!!vs, { whiteSpace: "nowrap", ...tbPad })} aria-label="対戦">
           <Swords size={14} />
-          {tbSide || tbCpu ? null : "対戦"}
+          {tbSide || tbCpu || (loopTop && boardW < 330) ? null : "対戦"}
           {vs && <span style={{ width: 7, height: 7, borderRadius: 4, background: oppSnap && !vsErr ? "#3a9a4a" : "#d9a400" }} />}
         </button>
         {/* 12-25：対戦中にあまり使わないボタン（選択・チャット・お手本・ログ・不具合を報告など）はメニューへ。使っている間だけ、やめるボタンをここに出す */}
         {multi && <button onClick={() => setMulti(null)} style={sbtn(true, { whiteSpace: "nowrap", ...tbPad })}>選択をやめる</button>}
         {demoOn && cpuRoom() && <button onClick={demoFlip} style={sbtn(true, { whiteSpace: "nowrap", ...tbPad, background: "#c25b00", borderColor: "#c25b00", color: "#fff" })} aria-label="お手本をやめる">お手本中</button>}
-        {rowsOn.length > 0 && !loopMarked && !loopHit && !macUI && <button data-loopbtn="1" onClick={loopBtn} title="いまの盤面で使えるループ" style={sbtn(false, { position: "relative", whiteSpace: "nowrap", ...tbPad, borderColor: P.accent, color: P.accent, fontWeight: 700 })}>● ループ</button>}
+        {!yoko && !optOn && loopTop /* 12-26：横の画面は左の列 */}
         <button onClick={() => setShowSet(true)} style={sbtn(false, { position: "relative", whiteSpace: "nowrap", ...tbPad })} aria-label="メニュー">
-          <Settings2 size={14} />
+          {loopTop && boardW < 330 ? null : <Settings2 size={14} />}
           メニュー
           {cpuRoom() && <CpuChatDot />}
         </button>
@@ -22923,7 +22940,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       </div>
       {msg && !yoko && <div style={{ fontSize: 12, color: P.accent, marginTop: 4, ...(tate ? { position: "absolute", left: 8, right: 8, top: "100%", zIndex: 6, marginTop: 2, padding: "3px 10px", borderRadius: 9, background: P.card, border: `1px solid ${P.accent}`, pointerEvents: "none" } : {}), ...(opt.simple && wide ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : {}) }}>{msg}</div>}
     </>
-  );
+    );
+  };
   // 横画面の処理パネル・複数選択：中央の右側（右の列の左）。たたんだ時は上の帯の下に細く
   const landPanel = (min) => ({ right: landSz.right + landR + 6, width: min ? "auto" : landDock, boxSizing: "border-box", top: landSz.top + landTop + 4, borderRadius: 10, ...(min ? { maxWidth: landSz.cw * 0.8 } : dockH > 0 || multi ? { bottom: Math.max(4, landSz.bottom) } : {}) });
   // 下の操作ボタンの中身（縦は画面の下に1行、横は右の列）
@@ -23022,6 +23040,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         {effTags("opp", "col")}
         <span style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 4 }}>{!optOn && loopEdge({ width: "100%" })}</span>
         {effTags("me", "col", { end: true })}
+        <span style={{ marginTop: "auto", marginBottom: -4 }} />
         {hasHyper && zonePile(["hyper", "超次元"])}
         {hasGr && zonePile(["gr", "超GR"])}
         {zonePile(["grave", "墓地"])}
@@ -23371,7 +23390,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             >
               {dockMin ? `▲ 処理中の操作をひらく${fx ? `（${fx.name ? `《${fx.name}》の効果` : `待機中の効果${fx.wait.length}件`}）` : ""}` : "▼ たたんで盤面を見る"}
             </button>
-            {!yoko && !(tate && vs && oppSnap) && !optOn && loopEdge()}
+            
           </div>
         )}
         <div ref={(el) => { dockEl.current = el; watchH((h) => setDockH(h > 8 ? h + 22 : 0))(el); }} data-fxmore={fxBig && fxMore === fxBigKey ? "1" : undefined} style={fxBig ? { width: "100%", maxWidth: yoko ? 880 : 560, maxHeight: "100%", overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", display: "flex", flexDirection: "column", borderRadius: 14, border: "1.5px solid #6f86cf", background: "#0d132a", color: "#fff", boxShadow: "0 10px 40px rgba(0,0,0,.6)" } : { display: bulkAuto || (dockMin && !barOn) || cmpOn ? "none" : "block", paddingBottom: 8 }}>
@@ -23487,7 +23506,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       tall={tate}
                       src={fx.name ? `《${fx.name}》の効果${KIND[fx.kind] ? `（${KIND[fx.kind]}）` : ""}` : ""}
                       pic={fx.name && sc && sc.c ? <span style={{ flexShrink: 0, cursor: "pointer" }} title="カードを大きく見る"><CardImage card={sc.c} name={sc.n} img={sc.art} width={32} onClick={() => onZoom({ c: sc.c, n: sc.n, img: sc.art })} /></span> : null}
-                      left={loopMarked ? <>{sb("1周終わり", loopMarkEnd)}{sb("×", () => ((loopRef.current.mark = null), setLoopMarked(false)))}</> : loopEdge({ background: "transparent", color: "#9fb0dc", border: "1px solid #46558a", minHeight: 34 })}
+                      left={loopMarked ? <>{sb("1周終わり", loopMarkEnd)}{sb("×", () => ((loopRef.current.mark = null), setLoopMarked(false)))}</> : loopEdge({ background: "transparent", color: "#9fb0dc", border: "1px solid #46558a", minHeight: 34 }, true)}
                       right={<>{sb("盤面を見る", () => setCmpPeek(optKey))}{sb("墓地・マナ", zoneBtn.go)}{sb("くわしく", () => setCmpOff(optKey))}</>}
                       extra={loopReady ? <div style={{ flexShrink: 0, padding: "0 12px" }}>{loopDoRow()}</div> : null}
                       style={{ padding: `${sf(6, "top")} ${sf(6, "right")} ${sf(8, "bottom")} ${sf(6, "left")}` }}
@@ -25651,7 +25670,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       {[["盤面を見る", () => setDockMin(true)], ["墓地・マナ", zoneBtn.go], ...(back ? [["大きく選ぶ", () => (setCmpOff(null), setCmpPeek(null))]] : []), [more ? "閉じる" : `ほか${wn ? `（待機中${wn}件）` : ""}`, () => setFxMore(more ? null : fxBigKey)]].map(([l, go]) => (
                         <button key={l} data-fxfoot={l} onClick={go} style={{ minHeight: 40, padding: "4px 10px", borderRadius: 9, border: "1px solid #6d7ba6", background: "rgba(18,24,44,.96)", color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>{l}</button>
                       ))}
-                      {loopMarked ? null : loopEdge({ background: "transparent", color: "#9fb0dc", border: "1px solid #46558a", minHeight: 40 })}
+                      {loopMarked ? null : loopEdge({ background: "transparent", color: "#9fb0dc", border: "1px solid #46558a", minHeight: 40 }, true)}
                     </div>
                 );
                 return (
@@ -26749,29 +26768,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
         </div>
       )}
-      {/* 担当 loop2：保存したループの一覧（見る・消す） */}
-      {loopList && (
-        <Sheet peek P={P} onClose={() => setLoopList(false)} z={57}>
-          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>保存したループ</div>
-          <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>「ループ開始」で区切って回数を決めたループです。次の対戦でも、同じカードを同じ順に使って1周すると「ループにしますか」と出て、残りの回数を省略できます。</div>
-          {!savedLoops.length && <div style={{ fontSize: 12, color: P.sub }}>まだありません</div>}
-          {savedLoops.map((sv) => (
-            <div key={sv.id} data-savedloop={sv.id} style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 8px", marginBottom: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
-              <div style={{ flex: 1, minWidth: 0, fontSize: 12 }}>
-                <b>「{sv.name}」</b>（{sv.k}手）
-                <div style={{ fontSize: 11, color: P.sub }}>{sv.macro ? "マクロ：選ぶ所で止まり、あとは自動で1周ずつ進みます" : `1周ごとに：${cycleText(sv)}`}</div>
-                {(() => { const r = rowsNow.find((y) => y.L.id === sv.id); return r ? <div style={{ fontSize: 11, color: r.ready ? P.accent : P.sub }}>{r.ready ? "いま使えます" : `いまは使えません：${r.why}`}</div> : null; })()}
-                <div style={{ fontSize: 10.5, color: P.sub }}>始めの盤面：{(sv.z.battle || []).map((x) => `《${String(x).split("|")[0]}》`).join("")}{sv.at ? `・${new Date(sv.at).toLocaleDateString()}` : ""}</div>
-              </div>
-              <button onClick={async () => (await askBox(`「${sv.name}」を消しますか？`, { ok: "消す", danger: true })) && setSavedLoops((l) => { const nl = l.filter((x) => x.id !== sv.id); saveLoops(nl); return nl; })} style={sbtn(false, { padding: "3px 8px" })}>
-                消す
-              </button>
-            </div>
-          ))}
-        </Sheet>
-      )}
       {macUI && <MacBar M={macUI} P={P} sbtn={sbtn} onStop={() => (macRef.current.run && macRef.current.run.mode === "acts" ? void (macRef.current.run.stop = true) : macStop(`${macUI.macro ? "マクロ" : "ループ"}をやめました。今の盤面から続けられます`))} onMore={() => macAgain()} onGo={() => macAgain(true)} />}
-      {loopPanel && !macUI && <LoopStart rows={rowsNow} P={P} sbtn={sbtn} onGo={loopGo} onClose={() => setLoopPanel(false)} />}
+      {loopPanel && !macUI && <LoopStart rows={loopAll()} P={P} sbtn={sbtn} onNew={!loopMarked && !loopHit && st.z.battle.length > 0 && !(vs && vsTurn !== "me" && !(fx && (fx.wait || []).length)) ? () => (setLoopPanel(false), loopMarkStart()) : null} onGo={loopGo} onDel={loopDel} onClose={() => setLoopPanel(false)} />}
       {partPlan && !macUI && <PartPlan L={partPlan.L} P={P} sbtn={sbtn} onGo={partGo} onClose={() => setPartPlan(null)} />}
       {bulkUI && <BulkBar B={bulkUI} P={P} sbtn={sbtn} onStop={() => bulkEnd("止めました")} />}
       {bulkAsk && !bulkUI && <BulkAsk A={bulkAsk} P={P} sbtn={sbtn} onGo={bulkGo} onClose={() => setBulkAsk(null)} />}
@@ -29242,8 +29240,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {st.z.hand.length > 0 && <MenuTile P={P} id="lhand" label="手札の一覧" sub={st.z.hand.length} onClick={go(() => openList("hand"))} />}
                   {st.turn > 0 && <MenuTile P={P} id="cnt" label="ターンの回数" onClick={go(() => setCntOpen(true))} />}
                   <MenuTile P={P} id="guide" label="マーク解説" onClick={go(() => setGuide(true))} />
-                  {my && !cpuMode && !loopMarked && st.z.battle.length > 0 && <MenuTile P={P} id="loopstart" icon={<RotateCcw size={15} />} label="ループ開始" onClick={go(loopMarkStart)} />}
-                  {savedLoops.length > 0 && <MenuTile P={P} id="loops" label="保存したループ" sub={savedLoops.length} onClick={go(() => setLoopList(true))} />}
+                  {my && !cpuMode && !loopMarked && st.z.battle.length > 0 && <MenuTile P={P} id="loopstart" icon={<RotateCcw size={15} />} label="ループ開始" onClick={go(loopOpen)} />}
+                  {savedLoops.length > 0 && <MenuTile P={P} id="loops" label="保存したループ" sub={savedLoops.length} onClick={go(() => setLoopPanel(true))} />}
                   {cpuRoom() && <MenuTile P={P} id="chat" icon={<span style={{ position: "relative", width: 0 }}><CpuChatDot /></span>} label="CPUとチャット" onClick={go(() => setChatOpen(true))} />}
                   {cpuRoom() && vsPhase === "game" && <MenuTile P={P} id="demo" label={demoOn ? "お手本をやめる" : "お手本を見せる"} on={demoOn} onClick={go(demoFlip)} />}
                   {cpuRoom() && cpuJob && vsPhase === "game" && cpuJobNow().rand && <MenuTile P={P} id="cpudeck" label={cpuKnown ? `CPUのデッキ：${jobName(cpuJobNow())}` : "CPUのデッキ名を見る"} on={cpuKnown} onClick={() => setCpuKnown(true)} />}
