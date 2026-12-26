@@ -268,7 +268,7 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
           {pts.map((x) => (
             <button key={x.i} data-replay="point" onClick={() => { go(x.i); setPtsOn(false); }} style={{ display: "block", width: "100%", minHeight: 58, padding: "8px 12px", marginBottom: 8, borderRadius: 12, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
               <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}><span style={{ fontSize: 12.5, color: P.sub }}>CPUの{x.t}ターン目</span><b style={{ marginLeft: "auto", fontSize: 16, color: x.to > x.from ? "#3f8f55" : P.accent }}>{x.from}%→{x.to}%</b></span>
-              <span style={{ display: "block", fontSize: 13.5, marginTop: 2 }}>{steps[x.i].l}</span>
+              <span style={{ display: "block", fontSize: 13.5, marginTop: 2 }}>{x.pick || steps[x.i].l}</span>
             </button>
           ))}
         </Bottom>

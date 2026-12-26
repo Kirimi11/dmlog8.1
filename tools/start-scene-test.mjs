@@ -1,10 +1,10 @@
 // 決めた盤面から始める対戦（src/startScene.js・2026-12-26）：リプレイの途中の盤面・自分で並べた盤面が、そのとおりに並び、決着まで進むか
-// 使い方：node tools/start-scene-test.mjs　／ N=6 対戦の数を増やす　／ ONLY=番号 その対戦だけ　／ ALL=12 途中から始める手の数
+// 使い方：node tools/start-scene-test.mjs　／ N=6 もとにする対戦の数（ふだんは1）　／ ONLY=番号 その対戦だけ　／ ALL=12 途中から始める手の数
 import { newPair } from "./headless/match.mjs";
 import { DECKS } from "./headless/resume.mjs";
 import { ROOT } from "./headless/hooks.mjs";
-import { Side, openReplay } from "../src/cpuReplay.js";
-import { sceneFromReplay, splitScene, sceneFromBoard, blankBoard, calmAt, turnsOf, turnsPoints } from "../src/startScene.js";
+import { Side, SnapSide, openReplay } from "../src/cpuReplay.js";
+import { sceneFromReplay, splitScene, sceneFromBoard, blankBoard, calmAt, calmBefore, seenNames, deckFit, turnsOf, turnsPoints } from "../src/startScene.js";
 let ng = 0;
 const ok = (t, c, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${t}${c ? "" : " " + x}`); };
 const keep = (P, k) => P.S[k].w.__dmlogKeep;
@@ -12,11 +12,11 @@ const dk = (d) => d.cards.map((x) => [x.n, x.q]);
 let tn = 0;
 const copy = (st) => ({ ...JSON.parse(JSON.stringify({ ...st, cards: undefined })), cards: Object.fromEntries(Object.entries(st.cards).map(([k, c]) => [k, { ...c }])) }); // 始めた時の形（後で中身が書きかわるので写す）
 // 1つの対戦。scene：{ a, b }（job に入れる場面）。返り値に操作の記録
-async function match(seed, a, b, scene = null, first = "a") {
+async function match(seed, a, b, scene = null, first = "a", foe = null) {
   const P = await newPair(`s${++tn}`, { look: false });
   for (const k of ["a", "b"]) (P.S[k].w.__dmlogKeepTest = 1), (P.S[k].w.__histMax = 5000);
   let start = null;
-  const snap = () => { if (scene && !start && ["a", "b"].every((k) => keep(P, k) && keep(P, k).hist && /この盤面から/.test(keep(P, k).hist.entries[0].label))) start = Object.fromEntries(["a", "b"].map((k) => [k, copy(keep(P, k).hist.entries[0].st)])); return false; };
+  const snap = () => { const rm = foe && P.room(); if (rm && rm.snap) foe.read(typeof rm.snap.p2 === "string" ? JSON.parse(rm.snap.p2) : rm.snap.p2, P.C.now + 1); if (scene && !start && ["a", "b"].every((k) => keep(P, k) && keep(P, k).hist && /この盤面から/.test(keep(P, k).hist.entries[0].label))) start = Object.fromEntries(["a", "b"].map((k) => [k, copy(keep(P, k).hist.entries[0].st)])); return false; };
   const r = await P.play({ seed, first, guide: false, a: { ...a, ...(scene ? { scene: scene.a } : {}) }, b: { ...b, ...(scene ? { scene: scene.b } : {}) }, onStep: snap, maxTurn: 60, maxWall: 200 });
   if (process.env.DBG) for (const k of ["a", "b"]) keep(P, k).hist.entries.forEach((e, i) => console.log(k, i, e.turn, ["fxB", "pdB", "taB"].map((q) => (e[q] && !(Array.isArray(e[q]) && !e[q].length) ? q + ":" + JSON.stringify(q === "pdB" ? e[q].map((z) => [z.name, z.kind, z.key, z.st, (z.steps || []).length, Object.keys(z).join()]) : q === "fxB" ? { n: e[q].name, s: (e[q].steps || []).length, w: (e[q].wait || []).length, i: e[q].i, st: e[q].settle } : 1) : "")).join(" "), e.st.atk ? "atk" : "", e.st.oppAtk ? "oa" : "", e.label.slice(0, 70)));
   return { r, start, hist: Object.fromEntries(["a", "b"].map((k) => [k, keep(P, k).hist])), P };
@@ -43,7 +43,7 @@ const dif = (t, s, full) => { // 本当の盤面と、作った盤面の違い
 };
 const m0 = { id: "t", first: 1, me: "A", cpu: "B" };
 const jobs = (sc) => { const s = splitScene(sc); return { a: { side: s.side, first: s.first, mine: s.mine, ...(s.begin ? { begin: 1 } : {}) }, b: s.job }; };
-const pairs = [[3, 0, 1], [8, 4, 5], [5, 3, 6], [7, 2, 7], [11, 8, 0], [13, 1, 4]].filter((_, i) => (process.env.ONLY ? +process.env.ONLY === i : i < +(process.env.N ?? 3)));
+const pairs = [[3, 0, 1], [8, 4, 5], [5, 3, 6], [7, 2, 7], [11, 8, 0], [13, 1, 4]].filter((_, i) => (process.env.ONLY ? +process.env.ONLY === i : i < +(process.env.N ?? 1)));
 for (const [seed, i, j] of pairs) {
   const a = DECKS[i], b = DECKS[j], x = await match(seed, a, b), nm = `${a.name}×${b.name}`;
   if (x.r.why !== "決着") { ok(`${nm} もとの対戦`, false, x.r.why); continue; }
@@ -97,6 +97,34 @@ for (const [seed, i, j] of pairs) {
     ok(`${t}：決着まで進む（${y.r.why} ${y.r.reason || ""} ${y.r.turn}番）`, (y.r.why === "決着" || idle) && !y.r.errs.length, JSON.stringify(y.r.errs.slice(0, 1)).slice(0, 400));
     if (log) ok(`${t}：動き`, log(lab("a"), lab("b")), JSON.stringify(lab("b").slice(0, 12)));
   }
+}
+// ---- 人との対戦のリプレイから（相手の見えないカードは、選んだデッキから入れる） ----
+if (!process.env.ALL) {
+  const a = DECKS[1], b = DECKS[4], names = [], no = (n) => { let k = names.indexOf(n); if (k < 0) k = names.push(n) - 1; return k; };
+  const foe = new SnapSide(no), x = await match(8, a, b, null, "a", foe), A = new Side(no, [], true);
+  A.read(x.hist.a);
+  const a0 = x.hist.a.entries[0].at || 0, shift = (l, f) => l.map((t) => { const o = JSON.parse(t); if (o.a) o.a = f(o.a); return o; });
+  const t0 = Math.min(...A.lines.map((t) => JSON.parse(t).a || Infinity)), f0 = Math.min(...foe.lines.map((t) => JSON.parse(t).a || Infinity)); void a0;
+  const R = openReplay(JSON.stringify({ v: 1, names, dk: { me: [...dk(a)].sort((p, q) => (p[0] < q[0] ? -1 : 1)) }, a: shift(A.lines, (v) => v - t0 + f0), b: shift(foe.lines, (v) => v) }));
+  const m = { ...m0, vs: 1, end: { win: true } }, calm = R.steps.map((_, k) => k).filter((k) => calmAt(R, m, k));
+  ok(`人との対戦：始められる手がある（${calm.length}/${R.steps.length}）`, calm.length > 10);
+  const bad = [];
+  for (const q of [0.35, 0.6, 0.85]) {
+    const k = calm[Math.floor(calm.length * q)], no2 = sceneFromReplay(R, m, k);
+    if (!no2.need || no2.need.me || !no2.need.cpu) bad.push(`手${k} 相手のデッキだけ聞く ${JSON.stringify(no2.need)}`);
+    const seen = seenNames(R, m, k), fit = DECKS.map((d) => deckFit(d.cards, seen));
+    if (Math.max(...fit) !== fit[4]) bad.push(`手${k} 似ているデッキ ${fit}`);
+    const g = sceneFromReplay(R, m, k, { cpu: { name: b.name, cards: dk(b) } }), y = await match(50 + k, a, b, jobs(g.sc)), s = R.steps[k];
+    if (!y.start) { bad.push(`手${k} 始まらない`); continue; }
+    const S = y.start.b, T = y.start.a;
+    if (S.z.hand.length !== s.b.z.hand.length || S.z.deck.length !== s.b.d || S.z.shield.length !== s.b.z.shield.length || S.z.battle.length !== s.b.z.battle.length || T.z.shield.length !== s.a.z.shield.length || T.z.deck.length !== s.a.d) bad.push(`手${k} 枚数が違う ${[S.z.hand.length, s.b.z.hand.length, S.z.deck.length, s.b.d, T.z.deck.length, s.a.d]}`);
+    const cnt = {}; Object.values(S.cards).forEach((c) => (cnt[c.n] = (cnt[c.n] || 0) + 1));
+    b.cards.forEach((c) => { if ((cnt[c.n] || 0) > c.q) bad.push(`手${k} ${c.n} が${cnt[c.n]}枚`); });
+    if (y.r.why !== "決着" || y.r.errs.length) bad.push(`手${k} ${y.r.why} ${JSON.stringify(y.r.errs.slice(0, 1)).slice(0, 300)}`);
+    if (!g.sc.guess) bad.push("予想の印がない");
+  }
+  ok("人との対戦：途中から3回、枚数が合って決着まで", !bad.length, bad.slice(0, 6).join(" ／ "));
+  void calmBefore;
 }
 // ---- 分かれ目 ----
 {

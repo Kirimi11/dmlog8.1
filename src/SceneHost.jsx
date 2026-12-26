@@ -5,6 +5,7 @@ import { palette, useCards, useCardText, findCard, LazyFallback, importRetry } f
 import { askBox } from "./askBox.jsx";
 import { loadBoards, editBoards, listReplays } from "./cpuReplay.js";
 import { splitScene, sceneFromBoard, blankBoard, deckRows } from "./startScene.js";
+import { loadKeep } from "./cpuKeep.js";
 import { askStart, allDecks } from "./sceneGo.js";
 import { btn } from "./DeckPick.jsx";
 const DeckAnalysis = React.lazy(() => importRetry(() => import("./DeckAnalysis.jsx")));
@@ -40,7 +41,7 @@ export default function SceneHost({ run = null, onRun, onClose }) {
     const f = run.from || {};
     onRun(null);
     if (!f.rid) return;
-    const l = await listReplays();
+    const [a, k] = await Promise.all([listReplays(), loadKeep().catch(() => null)]), l = a.filter((x) => x.end || !k || k.key !== x.key); // 続きからできる対戦は出さない（一覧と同じ）
     if (l.some((m) => m.id === f.rid)) setRep({ list: l, start: { id: f.rid, i: f.i } }); else onClose();
   };
   const go = useMemo(() => (run && db ? { rows: deckRows(run.me.deck, (n) => findCard(db, n)), scene: splitScene(run) } : null), [run, db]);

@@ -41,6 +41,7 @@ export default function CpuResume(props) {
       const boot = revive(sv);
       const known = (props.deckChoices || []).some((d) => d.id === sv.info.deckId);
       if (known && props.onPickDeck && props.deckId !== sv.info.deckId) props.onPickDeck(sv.info.deckId);
+      if (props.onTitle) props.onTitle(sv.info.deckName || "デッキ");
       setOn({ boot, rows, info: sv.info });
     } catch (e) {
       console.error("resume", e);
@@ -52,7 +53,7 @@ export default function CpuResume(props) {
   if (props.scene) return <SoloPlay {...props} />; // 決めた盤面から始める（SceneHost.jsx）：途中の対戦は、始める前に聞いてある
   let p = props;
   if (on && !on.off) {
-    const back = () => setOn((o) => (o ? { ...o, off: true } : o));
+    const back = () => (props.onTitle && props.onTitle(""), 0) || setOn((o) => (o ? { ...o, off: true } : o));
     p = { ...props, rows: on.rows, deckId: on.info.deckId, deckName: on.info.deckName, deckVer: on.info.deckVer, keepBoot: on.boot, scene: on.info.scene || null, onPickDeck: props.onPickDeck && ((id) => (back(), props.onPickDeck(id))), onEditDeck: props.onEditDeck && ((id) => (back(), props.onEditDeck(id))) };
   } else if (on) p = { ...props, keepBoot: on.boot, scene: on.info.scene || null };
   if (on) return <Guard key="keep" onBad={() => bad("前の対戦の続きを開けませんでした。新しく始めてください。")}><SoloPlay {...p} /></Guard>;

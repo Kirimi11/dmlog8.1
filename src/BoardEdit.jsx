@@ -1,6 +1,7 @@
 // 好きな盤面で練習：お互いの盤面を並べる画面（2026-12-26 ユーザーの依頼）。指で押すだけで、置く・動かす・重ねる・封印する
 // 盤面（board）の形は src/startScene.js（側・カード）。始めるのは SceneHost.jsx
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { vw, vh } from "./rotate.js";
 import { CardImage, CardZoom, findCard, normCard } from "./cards.jsx";
 import { cardZone } from "./deckrules.js";
 import { flipName, hyperPair } from "./effects.js";
@@ -13,6 +14,7 @@ const FILL = { hand: 1, mana: 1, shield: 1, grave: 1 };
 let seq = 0;
 const uid = () => `b${Date.now().toString(36)}${seq++}`;
 const isSeed = (c) => /禁断の鼓動|最終禁断フィールド/.test((c && c.t) || "");
+const noField = (c) => /呪文/.test((c && c.t) || "") && !(c.b || []).some((f) => /クリーチャー|タマシード/.test((f && f.t) || "")); // 呪文だけのカードは場に置けない
 const isGear = (c) => /クロスギア|ウエポン|オーラ/.test((c && c.t) || "");
 
 export default function BoardEdit({ P, db, board, msg, onStart, onBack }) {
@@ -23,6 +25,8 @@ export default function BoardEdit({ P, db, board, msg, onStart, onBack }) {
   const [deck, setDeck] = useState(false);
   const [zoom, setZoom] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [wide, setWide] = useState(() => vw() > vh() && vh() < 600); // 横向きのスマホ：上の1行にまとめて、並べる所を広くする
+  useEffect(() => { const f = () => setWide(vw() > vh() && vh() < 600); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const side = tab === "how" ? null : b[tab], find = (n) => findCard(db, n);
   const up = (f, w = tab) => setB((x) => ({ ...x, [w]: f(x[w]) }));
   const stop = boardStop(b, find, cardZone);
@@ -84,19 +88,27 @@ export default function BoardEdit({ P, db, board, msg, onStart, onBack }) {
       {row("相手", seg([[0, "CPUが戦う"], [1, "何もしない"]], b.idle ? 1 : 0, (v) => setB((x) => ({ ...x, idle: v })), "相手"), b.idle ? "引いて番を終えるだけで、攻撃もブロックもしません。シールドのS・トリガーは使います。" : "")}
     </div>
   );
+  const tabs = seg([["me", "あなた"], ["cpu", "相手"], ["how", "始め方"]], tab, (k) => { setTab(k); setSel(null); }, "並べる側");
+  const warn = (stop || msg) && <div role="alert" style={{ fontSize: 12.5, color: P.accent, marginBottom: 6, textAlign: "center" }}>{stop || msg}</div>;
+  const start = (o) => <button data-be="start" disabled={!!stop || busy} onClick={() => go(onStart)} style={btn(P, true, { flexShrink: 0, opacity: stop || busy ? 0.5 : 1, ...o })}>この盤面で始める</button>;
   const go = async (f) => { if (busy) return; setBusy(true); try { await f(b); } finally { setBusy(false); } };
   return (
     <div data-scene="edit" style={{ position: "fixed", inset: 0, zIndex: 310, background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px))) calc(var(--sa-right, env(safe-area-inset-right, 0px))) 0 calc(var(--sa-left, env(safe-area-inset-left, 0px)))" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", flexShrink: 0 }}>
         <button onClick={() => go(onBack)} style={btn(P)}>もどる</button>
         <input value={b.name} onChange={(e) => setB((x) => ({ ...x, name: e.target.value.slice(0, 40) }))} placeholder="盤面の名前" aria-label="盤面の名前" style={{ flex: 1, minWidth: 0, minHeight: 44, boxSizing: "border-box", padding: "0 12px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 16, fontWeight: 700, fontFamily: "inherit" }} />
+        {wide && <div style={{ width: 290, flexShrink: 0 }}>{tabs}</div>}
+        {wide && start({ width: 170, minHeight: 44, fontSize: 14 })}
       </div>
-      <div style={{ padding: "0 10px 6px", flexShrink: 0 }}>{seg([["me", "あなた"], ["cpu", "相手"], ["how", "始め方"]], tab, (k) => { setTab(k); setSel(null); }, "並べる側")}</div>
-      <div key={tab} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}><div style={{ maxWidth: 720, margin: "0 auto" }}>{side ? zones : how}</div></div>
-      <div style={{ flexShrink: 0, padding: "8px 12px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 8px)", borderTop: `1px solid ${P.line}`, background: P.card }}>
-        {(stop || msg) && <div role="alert" style={{ fontSize: 12.5, color: P.accent, marginBottom: 6, textAlign: "center" }}>{stop || msg}</div>}
-        <button data-be="start" disabled={!!stop || busy} onClick={() => go(onStart)} style={btn(P, true, { display: "block", width: "100%", maxWidth: 560, margin: "0 auto", minHeight: 48, fontSize: 16, opacity: stop || busy ? 0.5 : 1 })}>この盤面で始める</button>
-      </div>
+      {!wide && <div style={{ padding: "0 10px 6px", flexShrink: 0 }}>{tabs}</div>}
+      {wide && warn}
+      <div key={tab} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}><div style={{ maxWidth: wide ? 900 : 720, margin: "0 auto" }}>{side ? zones : how}</div></div>
+      {!wide && (
+        <div style={{ flexShrink: 0, padding: "8px 12px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 8px)", borderTop: `1px solid ${P.line}`, background: P.card }}>
+          {warn}
+          {start({ display: "block", width: "100%", maxWidth: 560, margin: "0 auto", minHeight: 48, fontSize: 16 })}
+        </div>
+      )}
       {deck && <DeckPick P={P} db={db} title={`${tab === "me" ? "あなた" : "相手"}のデッキ`} onClose={() => setDeck(false)} onPick={(d) => { up((s) => ({ ...s, deck: { id: d.id, name: d.name, cards: d.cards } })); setDeck(false); }} />}
       {pick && side && <Adder P={P} db={db} side={side} z={pick.z} under={pick.under} onAdd={add} onClose={() => setPick(null)} />}
       {cur && !pick && (
@@ -129,14 +141,14 @@ function Adder({ P, db, side, z, under, onAdd, onClose }) {
     const out = [];
     side.deck.cards.forEach(([n, qn]) => {
       const c = findCard(db, n), zn = c ? cardZone(c) : "";
-      if (!c || ((zn !== "main") && z !== "battle" && z !== "grave")) return; // 超次元・GRなどは、場に出すだけ
+      if (!c || ((zn !== "main") && z !== "battle" && z !== "grave") || (z === "battle" && !under && noField(c))) return; // 超次元・GRなどは、場に出すだけ
       out.push({ n: c.n, q: qn, c });
       if (z === "battle" && zn !== "main") { const f = findCard(db, flipName(c, "up") || ""); if (f && f.n !== c.n) out.push({ n: f.n, q: qn, c: f, of: c.n }); } // 覚醒・禁断解放したあとの面
     });
     return out;
-  }, [side.deck, z, db]);
+  }, [side.deck, z, db, under]);
   const k = normCard(q.trim()), hit = (c) => !k || normCard(c.n).includes(k) || !!(c._s && c._s.includes(k));
-  const inDeck = mine.filter((x) => hit(x.c)), more = k.length >= 2 ? db.list.filter((c) => hit(c) && !mine.some((x) => x.n === c.n)).slice(0, 24) : [];
+  const inDeck = mine.filter((x) => hit(x.c)), more = k.length >= 2 ? db.list.filter((c) => hit(c) && !(z === "battle" && !under && noField(c)) && !mine.some((x) => x.n === c.n)).slice(0, 24) : [];
   const cell = (c, left, key) => (
     <button key={key} data-be="pick" data-name={c.n} aria-label={`${c.n}を置く`} onClick={() => onAdd(c.n)} style={{ position: "relative", width: 72, padding: 0, border: "none", background: "transparent", cursor: "pointer", opacity: left != null && left <= 0 ? 0.45 : 1, fontFamily: "inherit", color: P.text }}>
       <CardImage card={c} name={c.n} width={72} />
@@ -147,7 +159,7 @@ function Adder({ P, db, side, z, under, onAdd, onClose }) {
   return (
     <Bottom P={P} title={under ? "下に入れるカード" : `${ZT[z]}に置くカード`} onClose={onClose} tall>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前でさがす（デッキにないカードも）" aria-label="カードをさがす" style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", marginBottom: 6, borderRadius: 10, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
-      <div style={{ fontSize: 12, color: P.sub, marginBottom: 8 }}>押すたびに1枚ずつ置きます。赤い数字は、もう並べた枚数です。</div>
+      <div style={{ fontSize: 12, color: P.sub, marginBottom: 8 }}>押すたびに1枚ずつ置きます。右上の数字は、もう並べた枚数です。</div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 10px" }}>{inDeck.map((x) => cell(x.c, x.q - (used[x.n] || 0) - (x.of ? used[x.of] || 0 : 0), x.n))}</div>
       {more.length > 0 && <><div style={{ fontSize: 12.5, fontWeight: 800, margin: "12px 0 6px" }}>デッキにないカード</div><div style={{ display: "flex", flexWrap: "wrap", gap: "8px 10px" }}>{more.map((c) => cell(c, null, c.n))}</div></>}
       {!inDeck.length && !more.length && <div style={{ fontSize: 13, color: P.sub }}>見つかりません</div>}
@@ -184,7 +196,7 @@ function CardMenu({ P, x, c, z, side, find, step, hasAbyss, onSet, onTo, onDrop,
         </>
       )}
       {hosts.length > 0 && <div style={{ ...wrap, alignItems: "center" }}><b style={{ fontSize: 13.5, width: 92 }}>付ける相手</b>{hosts.map((y) => <button key={y.id} aria-pressed={x.on === y.id} onClick={() => onSet({ on: x.on === y.id ? undefined : y.id })} style={btn(P, x.on === y.id)}>{y.n.split("／")[0]}</button>)}</div>}
-      <div style={wrap}><b style={{ fontSize: 13.5, width: "100%" }}>動かす</b>{ZL.filter(([k]) => k !== z && (k !== "abyss" || hasAbyss)).map(([k, t]) => <button key={k} data-be={`to-${k}`} onClick={() => onTo(k)} style={btn(P)}>{t}</button>)}</div>
+      <div style={wrap}><b style={{ fontSize: 13.5, width: "100%" }}>動かす</b>{ZL.filter(([k]) => k !== z && !(k === "battle" && noField(c)) && (k !== "abyss" || hasAbyss)).map(([k, t]) => <button key={k} data-be={`to-${k}`} onClick={() => onTo(k)} style={btn(P)}>{t}</button>)}</div>
     </div>
   );
 }
