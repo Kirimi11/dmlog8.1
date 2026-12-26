@@ -14,6 +14,9 @@ export const ZN = ["hand", "battle", "mana", "shield", "grave", "hyper", "gr", "
 // ---- 盤面 → 短い形（1枚＝1つの文）。w：場のカードのパワー { id: 数 } ----
 const flag = (c) => (c.tap ? 1 : 0) + (c.up ? 2 : 0) + (c.hy ? 4 : 0) + (c.frz ? 8 : 0);
 // veil：裏向きのシールドの中身を書かない
+// 12-26：プレイヤーにかかっている効果。[持ち主から見てだれに, 文, カード, いつまで, 条件, 良い効果]
+export const effBrief = (l) => JSON.stringify((l || []).slice(0, 12).map((x) => [x.w, x.t, x.s || "", x.u || "", x.c || "", x.g ? 1 : 0]));
+export const effOpen = (e) => { try { return JSON.parse(e || "[]").map(([w, t, s, u, c, g]) => ({ w, t, s, u: u || null, c, ...(g ? { g: 1 } : {}) })); } catch { return []; } };
 export function brief(st, nameNo, w = null, old = null, veil = false) {
   const c = {}, z = {}, C = st.cards || {};
   if (veil) (st.z.shield || []).forEach((id) => { if (C[id] && !C[id].up) c[id] = [nameNo(""), 0, "", "", "", "", ""].join("|"); });
@@ -48,11 +51,12 @@ export function diff(p, n) {
   if (gone.length) o.g = gone;
   if (p.d !== n.d) o.d = n.d;
   if (p.k !== n.k) o.k = n.k;
+  if ((p.e || "[]") !== (n.e || "[]")) o.e = n.e || "[]";
   return o;
 }
 export function apply(p, o) {
   p = p || E0;
-  const n = { z: p.z, c: p.c, d: o.d ?? p.d, k: o.k ?? p.k };
+  const n = { z: p.z, c: p.c, d: o.d ?? p.d, k: o.k ?? p.k, ...(o.e ?? p.e ? { e: o.e ?? p.e } : {}) };
   if (o.z) { n.z = { ...p.z }; for (const i in o.z) { const [a, b, ...x] = o.z[i], l = p.z[ZN[i]].slice(); l.splice(a, b, ...x); n.z[ZN[i]] = l; } }
   if (o.c || o.g) { n.c = { ...p.c, ...o.c }; (o.g || []).forEach((id) => delete n.c[id]); }
   return n;
@@ -60,7 +64,7 @@ export function apply(p, o) {
 
 // ---- 1つの画面（自分／CPU）の操作の記録を、増えた分だけ書き足す ----
 export class Side {
-  constructor(tab, lines = [], veil = false) { this.tab = tab; this.veil = veil; this.base = 0; this.lines = lines; this.at = []; this.enc = []; this.st = null; this.h = null; this.len = 0; lines.forEach((l) => { this.at.push(JSON.parse(l).a || 0); this.len += l.length + 1; }); }
+  constructor(tab, lines = [], veil = false) { this.eff = null; this.tab = tab; this.veil = veil; this.base = 0; this.lines = lines; this.at = []; this.enc = []; this.st = null; this.h = null; this.len = 0; lines.forEach((l) => { this.at.push(JSON.parse(l).a || 0); this.len += l.length + 1; }); }
   last() {
     const n = this.lines.length - 1;
     if (n < 0) return null;
@@ -70,6 +74,7 @@ export class Side {
   back(n) { while (this.lines.length > n) { this.len -= this.lines.pop().length + 1; this.at.pop(); this.enc.length = Math.min(this.enc.length, this.lines.length); this.st = null; } }
   push(e, pw) {
     const p = this.last(), n = brief(e.st, this.tab, pw, p, this.veil);
+    if (this.eff) try { const x = effBrief(this.eff(e.st)); if (x !== "[]" || (p && p.e)) n.e = x; } catch { /* 出せない時は書かない */ }
     const l = JSON.stringify({ a: e.at || 0, t: e.turn || 0, l: e.label || "", ...diff(p, n) });
     this.lines.push(l);
     this.at.push(e.at || 0);
@@ -118,7 +123,8 @@ export class SnapSide {
       c[id] = [x.k, (x.tap ? 1 : 0) + (x.n && !x.dn ? 2 : 0) + (x.hy ? 4 : 0), un.join(","), x.sl || "", "", k === "battle" && x.p != null ? x.p : "", x.art ? this.tab(x.art) : ""].join("|");
       delete x.k;
     }));
-    return { z, c, d: +o.deck || 0, k: "" };
+    const e = effBrief([...(o.rs || []), ...(o.pe || [])]);
+    return { z, c, d: +o.deck || 0, k: "", ...(e !== "[]" || p.e ? { e } : {}) };
   }
   put(o) { const l = JSON.stringify(o); this.lines.push(l); this.last = o; this.len += l.length + 1; }
   read(o, now = Date.now()) {
@@ -218,12 +224,15 @@ export function startReplay(K, o) {
   const read = () => {
     if (!R.ready || R.off || R.cut) return;
     if (o.vs) {
+      A.eff = K.eff || null;
       const p = A.read(K.hist), q = B.read(K.opp);
       if (p || q) R.dirty = true;
       if (A.len + B.len > MAX_ONE) R.cut = 1;
       return;
     }
     const w = o.cpuWin ? o.cpuWin() : cpuWin(), C = w && w.__dmlogKeep;
+    A.eff = K.eff || null;
+    if (C) B.eff = C.eff || null;
     let ch = A.read(K.hist, (st) => pwOf(K, st));
     if (C && C.hist) ch = B.read(C.hist, (st) => pwOf(C, st)) || ch;
     // 攻撃しない・使わないと決めた理由（CPUの画面の確かめ用の控え。いつもは画面に出ない）

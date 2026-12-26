@@ -4,7 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { askBox } from "./askBox.jsx";
 import { createPortal } from "react-dom";
 import { palette, useCards, findCard, CardImage, CardZoom } from "./cards.jsx";
-import { loadReplay, openReplay, favReplay, dropReplay, cardOf, thinkText, MAX_KEEP, MAX_FAV } from "./cpuReplay.js";
+import { loadReplay, openReplay, favReplay, dropReplay, cardOf, thinkText, effOpen, MAX_KEEP, MAX_FAV } from "./cpuReplay.js";
+import { plEffects } from "./plEff.js";
+import { EffTags, EffDetail } from "./EffTags.jsx";
 import { loadOdd, canOdd, markOdd, unmarkOdd, exportOdd } from "./cpuOdd.js";
 
 const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
@@ -164,11 +166,13 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
   const draft = useRef(null); // 「これは変」の書きかけ { i, note }
   goRef.current = (d) => go(i + d);
   useEffect(() => { const f = (e) => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range") return; if (e.key === "ArrowRight") goRef.current(1); else if (e.key === "ArrowLeft") goRef.current(-1); }; window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, []);
+  const [effAt, setEffAt] = useState(null); // 12-26：押した「かかっている効果」の札
+  const effs = useMemo(() => { const x = steps[i]; return plEffects(effOpen(x.a && x.a.e), effOpen(x.b && x.b.e)); }, [steps, i]);
   const turns = useMemo(() => steps.map((x, j) => (x.ts ? j : -1)).filter((j) => j >= 0), [steps]);
   const s = steps[i], mv = new Set(s.mv), cpu = s.who === "cpu";
   const card = (n) => findCard(db, n);
   const land = size[0] > size[1], W = land ? size[0] * 0.62 : size[0];
-  const ctx = { P, foe: foe(m), names, card, mv, W, sh: !land && size[1] < 760, zoom: setZoom, pile: (side, k) => setPile({ side, k }) };
+  const ctx = { P, foe: foe(m), names, card, mv, W, sh: !land && size[1] < 760, zoom: setZoom, effs, effGo: setEffAt, pile: (side, k) => setPile({ side, k }) };
   const say = [...s.say.map((x) => ({ h: x.replace(/^CPU(?:：|の)/, ""), l: [] })), ...thinkText(s.th).filter((x) => !(x.h.startsWith("狙いを決めた") && s.say.some((y) => /狙い/.test(y))))];
   const text = (
     <div data-replay="text" style={{ flex: land ? 1 : "0 0 25%", minHeight: 0, overflowY: "auto", padding: "8px 12px", borderTop: land ? "none" : `1px solid ${P.line}`, background: P.card }}>
@@ -224,6 +228,14 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
   return (
     <>
       {land ? <div style={{ flex: 1, minHeight: 0, display: "flex" }}>{board}<div style={{ width: "38%", display: "flex", flexDirection: "column", minHeight: 0, borderLeft: `1px solid ${P.line}` }}>{text}{ctl}</div></div> : <>{board}{text}{ctl}</>}
+      {effAt && (
+        <div onClick={() => setEffAt(null)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "72%", overflowY: "auto", background: P.bg, borderRadius: "16px 16px 0 0", padding: `12px 14px calc(${safe}bottom, 0px) + 16px)`, boxSizing: "border-box" }}>
+            <EffDetail rows={effs} at={effAt} cardOf={card} onZoom={(x) => setZoom({ n: x.n })} onAll={() => setEffAt(true)} P={P} sbtn={(o, x) => btnOf(P, o, x)} />
+            <button onClick={() => setEffAt(null)} style={{ ...btnOf(P), marginTop: 10 }}>閉じる</button>
+          </div>
+        </div>
+      )}
       {pile && <Pile ctx={ctx} s={pile.side === "a" ? s.a : s.b} k={pile.k} side={pile.side} onClose={() => setPile(null)} />}
       {zoom && <CardZoom card={card(zoom.n)} name={zoom.n} img={zoom.art || undefined} onClose={() => setZoom(null)} />}
     </>
@@ -284,7 +296,8 @@ function Half({ ctx, side, s, act, name, low }) {
       </div>
     </div>
   );
-  return <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{low ? <>{bz}{hand}{head}</> : <>{head}{hand}{bz}</>}</div>;
+  const es = side === "a" ? "me" : "opp", eff = ctx.effs.some((r) => r.side === es) && <EffTags rows={ctx.effs} side={es} mode="row" w={W - 16} still onOpen={ctx.effGo} style={{ position: "relative", flexShrink: 0, margin: "2px 8px" }} />; // 12-26：かかっている効果
+  return <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{low ? <>{eff}{bz}{hand}{head}</> : <>{head}{hand}{bz}{eff}</>}</div>;
 }
 function Pile({ ctx, s, side, k, onClose }) {
   const { P } = ctx;

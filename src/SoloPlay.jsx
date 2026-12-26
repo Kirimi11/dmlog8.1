@@ -67,6 +67,8 @@ import CpuAiPanel from "./CpuAi.jsx"; // 担当 cpurl
 import { AutoMarks, UseTag } from "./PlayMarks.jsx";
 import { MarkChips, MarkList, oppMarks } from "./BattleMarks.jsx";
 import FieldPop, { RecvList } from "./FieldPop.jsx";
+import { OppHand, EffTags, EffDetail, EFF_CSS } from "./EffTags.jsx"; // 12-26：相手の手札の並び・かかっている効果の札
+import { plEffects, plMore } from "./plEff.js";
 import ZoneView from "./ZoneView.jsx";
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
 import KwText from "./KwText.jsx";
@@ -543,7 +545,7 @@ const restrictionsOf = (s0, bs = null) => { // bs：boardStats（中途半端の
       });
   });
   (s0.tmp || []).filter((t) => t.player && !t.wt && !spIgn(t.srcName)).forEach((t) => out.push({ w: t.player, t: (t.hN ? t.text.replace(/コスト\d+以下/, `コスト${s0.z.hand.length}以下`) : t.text).replace(/^[^、]*、/, ""), s: t.srcName, u: t.until, c: "", ...(t.rid ? { i: t.rid } : {}) }));
-  atkOut(s0, s0.atk || (s0.atkHold && s0.atkHold.turn === s0.turn ? s0.atkHold : null)).forEach((x) => out.push(x));
+  atkOut(s0, s0.atk || (s0.atkHold && s0.atkHold.turn === s0.turn ? s0.atkHold : null)).forEach((x) => out.push({ ...x, u: "atk" }));
   // 518：《「　」の頂天 クリス＝タブラ＝デ》「自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない」：いまの裏向きの枚数で決める
   s0.z.battle.forEach((id) => {
     const x = s0.cards[id];
@@ -553,7 +555,7 @@ const restrictionsOf = (s0, bs = null) => { // bs：boardStats（中途半端の
   // 518：《メテヲシャワァ・ヲヲロラシアタァ》「このクリーチャーの攻撃中、自分の手札の枚数以下のコストを持つクリーチャーを、相手はバトルゾーンに出せない」
   if (s0.atk && s0.atk.id != null && s0.cards[s0.atk.id]) {
     const ac = s0.cards[s0.atk.id];
-    if (ac.up && ac.c && !sIg(ac) && /(?:^|\n)\s*このクリーチャーの攻撃中、自分の手札の枚数以下のコストを持つクリーチャーを、相手はバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: `相手はコスト${s0.z.hand.length}以下のクリーチャーをバトルゾーンに出せない`, s: ac.n, u: null, c: "" });
+    if (ac.up && ac.c && !sIg(ac) && /(?:^|\n)\s*このクリーチャーの攻撃中、自分の手札の枚数以下のコストを持つクリーチャーを、相手はバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: `相手はコスト${s0.z.hand.length}以下のクリーチャーをバトルゾーンに出せない`, s: ac.n, u: "atk", c: "" });
   }
   // 担当 常在2：《サファイア・ウィズダム》「相手は、自分の手札の枚数以下のコストを持つクリーチャーまたは呪文を実行できない」：いまの手札の枚数で決める
   s0.z.battle.forEach((id) => {
@@ -592,6 +594,8 @@ const groupRestrictions = (own, theirs) => {
   (theirs || []).forEach((r) => add(r, false));
   return rows;
 };
+// 12-26：リプレイに覚える「この盤面が出している、プレイヤーへの効果」（公開されている情報だけ）
+const effOut = (s) => [...restrictionsOf(s), ...plMore(s, sIg)];
 const SH_ADD = markBg("shadd"); // あとから増えたシールドの印の色
 // EXライフ：どのクリーチャーのシールドかを色で結ぶ（バトルゾーンの並び順で色を決める）
 const EX_COLORS = ["#d9822b", "#7b5cd6", "#d6457a", "#3b82c4", "#5a9e3a", "#b8860b"];
@@ -1194,6 +1198,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     ...(st.atk ? { an: st.atkN || 1 } : {}), // 12-25：いま処理している攻撃の番号
     ...shieldSnap(st), // 12-25：シールドの重なりの中の表向きのカード・城が付いているシールド（どちらも公開情報。裏向きの名前は入れない）
     rs: restrictionsOf(st, room.bs), // この盤面が与えている行動の制限（相手にも見せる）
+    ...((l) => (l.length ? { pe: l } : {}))(plMore(st, sIg)), // 12-26：止めるのとは別の、プレイヤーにかかっている効果（コストの増減など。見せるだけ）
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !sIg(c(b)) && /(?:^|\n)\s*相手は、?自身の山札を見れず/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { ndl: 1 } : {}), // 555：相手は自身の山札を見れない
     ...(wcgOn(st) ? { wcg: 1 } : {}) /* 続き5：ワチャゴナ */,
     ...(st.wstop != null && st.wstop === st.turn ? { wst: 1 } : {}) /* 続き6：ワールド・ストップ */,
@@ -1336,7 +1341,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const candRef = useRef(null, NK);
   const bulkStepRef = useRef(null, NK);
   const [seeView, setSeeView] = useState(null); // 効果で見たシールド（D4に敗北は許されない！など）：確認するまで見せる
-  const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
+  const [rsOpen, setRsOpen] = useState(false); // かかっている効果の中身を開いている（true＝全部、文字＝その札）
+  const [effHit, setEffHit] = useState(null, NK); // 12-26：いま操作を止めた効果 { key, k }（札を揺らす）
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
   const [shView, setShView] = useState(null, NK); // 12-25：シールドの状態を見る画面 [側, 番号]
   const [setHelp, setSetHelp] = useState("", NK); // 12-25：メニューで開いている説明
@@ -2518,6 +2524,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (cpuFast) window.__dmlogFlash = m; // 測る用：CPUの手が通らなかった理由
     const rp = cpuMode ? null : replOf(m); // 案5：置きかわった効果は、いつもカードの絵つきの帯で知らせる
     if (rp) return setReplN(rp);
+    if (!cpuMode && /^行動の制限：/.test(m)) { // 12-26：どのカードの効果のせいかを足して、その札を揺らす
+      const r = ((plC.current && plC.current.v) || []).find((x) => x.side === "me" && x.items.some((i) => m.includes(i.text.replace(/^[^、]*(?:まで|ターン)、/, "")))), sr = r && r.items.flatMap((i) => i.srcs)[0];
+      if (sr) m = `${m}（${sr[1] ? "自分" : "相手"}の《${sr[0]}》の効果）`;
+      if (r) setEffHit({ key: r.key, k: Date.now() }), setTimeout(() => setEffHit((x) => (x && x.key === r.key ? null : x)), 1600, ["-"]);
+    }
     setMsg(m);
     setTimeout(() => setMsg((x) => (x === m ? "" : x)), ms, ["-"]);
   };
@@ -21469,6 +21480,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, []);
   if (keep.on) {
     keep.hist = hist; // リプレイ（src/cpuReplay.js）が読む
+    keep.eff = effOut; // 12-26：かかっている効果も
     keep.since = () => vsSince.current;
     keep.idle = () => { const s = live.current; return !fxRef.current && !pendRef.current.length && !trigAskRef.current && !vsWaitRef.current && !s.atk && !s.oppAtk && !s.z.look.length && !s.z.use.length; }; // 効果も攻撃も動いていない
     // 「かわりに〜」などの選択に付いている関数（loseFnRef）：いまの処理・待機で使うものがある間は覚えない。使い終わった残りは捨ててよい
@@ -21497,7 +21509,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [repOn, vs && vs.room, gameNo]);
   // 人との対戦のリプレイ：自分の画面が知っている事だけ（自分の操作の記録と、届いた相手の盤面）を読む。送る物は何も変えない
   const repVs = React.useRef({}).current; // eslint-disable-line react-hooks/rules-of-hooks
-  Object.assign(repVs, { hist, opp: oppSnap });
+  Object.assign(repVs, { hist, opp: oppSnap, eff: effOut });
   const repVsOn = !!vs && !cpuMode && !cpuRoomAny() && vsPhase === "game";
   React.useEffect(() => {
     if (!repVsOn) return;
@@ -22386,6 +22398,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppChips = (b) => { const L = oppMk(b); return L.length >= (yoko && shortH ? 1 : 2) ? L : null; };
   const oppZoom = (c, b) => (oppChips(b) || (duel && (b.rf || []).length) ? setOppMark({ b, c }) : onZoom({ c, n: b.n }));
   // 12-24：いま場に出ている印（マーク解説の一番上に出す）
+  // 12-26：お互いのプレイヤーにかかっている効果（札にして見せる。止める処理は blockedBy のまま）。盤面が変わった時だけ作り直す
+  const plC = useRef({}, NK);
+  const plRows = (() => {
+    if (cpuMode) return [];
+    const os = vs && oppSnap ? oppSnap : null, C = plC.current;
+    if (C.st !== st || C.os !== os || C.t !== vsTurn) {
+      let v = [];
+      try { v = plEffects(condRules([...restrictionsOf(st, bstats), ...plMore(st, sIg)], true), os ? condRules([...(os.rs || []), ...(os.pe || [])], false) : []); } catch { /* 読めない時は出さない */ }
+      plC.current = { st, os, t: vsTurn, v };
+    }
+    return plC.current.v;
+  })();
+  const effTags = (side, mode, o) => <EffTags key={`eff${side}`} rows={plRows} side={side} mode={mode} hit={effHit} dim={czDark && mode === "row"} onOpen={setRsOpen} {...o} />;
   const marksNow = () => {
     const L = new Set(), sh = st.z.shield.map((id) => st.cards[id]);
     st.z.battle.forEach((id) => { marksFor(id).forEach((m) => L.add(m.k)); if (auraHidden.has(id)) L.add("aura"); const f = statFor(id); if (f && f.srcState) L.add("give"); if (canAttack(id)) L.add("atk"); if (canBlock(id)) L.add("blk"); });
@@ -22456,6 +22481,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               相手の攻撃
             </button>
           )}
+          {tate && effTags("opp", "row", { w: fieldW - 16, style: { left: 6, top: -10 } })}
           {hint}
         </div>
       );
@@ -22511,7 +22537,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
     // 12-24：横画面は上の帯のボタンの右に収まる幅で並べる（足りない時は絵を細く、字を省く）
     const shRoom = landSz.cw - landSz.tw - 12, shN = Math.max(1, o.shield.length);
-    const tShR = fieldW - 62 - (thinking ? 116 : 0) - (vsWait || oppBusyUI ? 130 : 0); // 縦画面で、相手のシールドを並べられる幅
+    const tShR = fieldW - 19 - 32 - Math.round(Math.max(56, Math.min(130, (fieldW - 19) * 0.29))) - 64; // 縦画面で、相手のシールドを並べられる幅（右は相手の手札）。12-26：「考え中」などの字は枠の上に重ねるので、出ても幅は変わらない
     const osw = tate ? Math.max(12, Math.min(tShort ? 17 : 26, Math.floor((tShR - (tShR >= shN * 17 + 78 ? 78 : 24)) / shN) - 3)) : yoko ? Math.max(7, Math.min(landTop >= 44 ? 26 : 22, Math.floor((shRoom - 22) / shN) - 3)) : 20, shLab = tate ? tShR >= shN * (osw + 3) + 76 : !yoko || shRoom >= shN * (osw + 3) + 74;
     const shields = (
       <div data-oppshview="1" onClick={(e) => { if (cpuMode || drag) return; const b = e.target.closest("[data-shi]"); setShView(["opp", b ? +b.dataset.shi : 0]); }} style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 3, justifyContent: "center" }}>
@@ -22551,25 +22577,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
     const graveChip = chip("墓地", o.grave.length, o.grave.length ? () => setZv({ s: "opp", z: "grave" }) : null, yoko ? landChip : tChip);
     const handChip = chip("手札", oppHandN(o), o.ho ? () => setZv({ s: "opp", z: "hand" }) : null, yoko ? landChip : tChip); /* 担当 leftover-b：捨てさせた分が届く前は、捨てた後の枚数。12-24：表向きなら一覧 */
+    const ohGo = o.ho ? () => setZv({ s: "opp", z: "hand" }) : null, ohC = { n: oppHandN(o), onClick: ohGo, line: `rgba(${OPP_TINT},.3)`, bg: P.card, text: P.text, sub: P.sub };
+    // 12-26（ユーザー「手札の表示が枚数だけだと確認漏れがあったりする」）：シールドのように裏向きのカードを並べる。広さは枚数で変えない（多い時は重ねる）
+    const ohTcw = tShort ? 15 : 20, ohTw = Math.round(Math.max(56, Math.min(130, (fieldW - 19) * 0.29))), ohYcw = vp.h < 400 ? 16 : 22;
+    const oppHandEl = yoko ? <OppHand {...ohC} col cw={ohYcw} w={landL - 10} /> : tate ? <OppHand {...ohC} cw={ohTcw} w={ohTw} /> : null;
     const deckChip = chip("山札", o.dt && o.dt[0] ? `${o.deck}・上が表` : o.deck, o.dt && o.dt[0] ? () => setZv({ s: "opp", z: "dt" }) : null, yoko ? landChip : tChip); /* 12-24：表向きの山札の上 */
     if (part && duel && (part === "grave" || part === "mana")) return <div style={{ position: "relative", display: "grid", flex: "0 1 44px", minHeight: part === "mana" ? 48 : 28, ...(part === "mana" ? { flex: "none" } : {}) }}>{part === "grave" ? graveChip : manaChip}<ZonePulse k={puls[part === "grave" ? "og" : "om"]} col={part === "grave" ? "#a35bff" : "#ff9a3d"} /></div>;
-    if (part) return part === "shield" ? <div data-zone="opp" data-oppsh="1" style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end", flexWrap: "nowrap", minWidth: 0, ...(duel && drag && drag.tg && drag.tg.pl ? { borderRadius: 8, background: over ? "rgba(255,211,77,.45)" : "rgba(255,211,77,.18)", boxShadow: `0 0 0 ${over ? 3 : 2}px #ffd34d, 0 0 14px rgba(255,211,77,.8)` } : {}) }}>{shields}</div> : { mana: manaChip, grave: graveChip, hand: handChip, deck: deckChip }[part];
+    if (part) return part === "shield" ? <div data-zone="opp" data-oppsh="1" style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end", flexWrap: "nowrap", minWidth: 0, ...(duel && drag && drag.tg && drag.tg.pl ? { borderRadius: 8, background: over ? "rgba(255,211,77,.45)" : "rgba(255,211,77,.18)", boxShadow: `0 0 0 ${over ? 3 : 2}px #ffd34d, 0 0 14px rgba(255,211,77,.8)` } : {}) }}>{shields}</div> : { mana: manaChip, grave: graveChip, hand: oppHandEl, deck: deckChip }[part];
     return (
       <div ref={oppEl} data-zone="opp" style={yoko ? { ...box, padding: "3px 6px", flex: "1 1 0" /* 12-26：場の枚数で広さを変えない（真ん中の線を動かさない） */, minHeight: 0, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" } : box}>
         {duel && <SideRing k={puls.oall} />}
         {duel && !cpuMode && o.shield.length === 0 && vsPhase === "game" && !vsResult && ((st.atk && st.atk.target === "player") || (vsWait && vsWait.fin) || (drag && drag.tg && drag.tg.pl && over)) && <FinishMark />}
         {yoko && (vsWait || oppBusyUI) && <div style={{ position: "absolute", left: "50%", top: 3, transform: "translateX(-50%)", zIndex: 5 }}>{status}</div>}
         {tate && <>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minHeight: tShort ? 26 : 40 }}>
-            <b style={{ fontSize: 12.5 }}>相手</b>
-            {status}
+          {status && <div style={{ position: "absolute", left: 6, top: -9, zIndex: 5, display: "flex", gap: 4, pointerEvents: "none" }}>{status}</div>}
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minHeight: tShort ? 26 : 40 }}>
+            <b style={{ fontSize: 12.5, flexShrink: 0 }}>相手</b>
             <div data-oppsh="1" style={{ flex: 1, minWidth: 0, padding: "1px 0", ...(drag && drag.tg && drag.tg.pl ? { borderRadius: 8, background: over ? "rgba(255,211,77,.45)" : "rgba(255,211,77,.18)", boxShadow: `0 0 0 ${over ? 3 : 2}px #ffd34d, 0 0 14px rgba(255,211,77,.8)` } : {}) }}>{shields}</div>
-            {!optOn && loopEdge()}
+            {oppHandEl}
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2.9fr) repeat(3, minmax(0, 1fr))", gap: 4, marginTop: 3 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2.4fr) repeat(2, minmax(0, 1fr))", gap: 4, marginTop: 3 }}>
             <div style={{ position: "relative", display: "grid" }}>{manaChip}<ZonePulse k={puls.om} col="#ff9a3d" /></div>
             <div style={{ position: "relative", display: "grid" }}>{graveChip}<ZonePulse k={puls.og} col="#a35bff" /></div>
-            {handChip}
             {deckChip}
           </div>
         </>}
@@ -22646,6 +22675,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           })}
           {!o.battle.length && <span style={{ fontSize: 11, color: P.sub }}>相手のバトルゾーン（なし）</span>}
         </div>
+        {tate && effTags("opp", "row", { w: fieldW - 16, style: { left: 6, bottom: -7 } })}
         {hint}
       </div>
     );
@@ -22657,12 +22687,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const col = opp ? `rgb(${OPP_TINT})` : P.accent;
     return (
       <div data-midline="1" style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, margin: yoko ? "-2px 4px" : "0 4px", pointerEvents: "none" }}>
-        {duel && (() => {
-          const rows = groupRestrictions(restrictionsOf(st), vs && oppSnap ? oppSnap.rs : []);
-          if (!rows.length) return null;
-          const n = (k) => rows.filter((r) => r.side === k).length;
-          return <button data-rschip="1" onClick={() => setRsOpen(true)} aria-label={`行動の制限　あなた${n("me")}　相手${n("opp")}`} style={{ position: "absolute", left: 0, top: "50%", height: 24, marginTop: -12, padding: "0 9px", zIndex: 6, display: "flex", alignItems: "center", gap: 5, borderRadius: 12, border: "1px solid #d0604f", background: "#3a1512", color: "#fff", fontSize: 11, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap", pointerEvents: "auto", cursor: "pointer" }}>⛔ 制限{n("me") > 0 && <span style={{ color: "#ffb9a6" }}>あなた{n("me")}</span>}{n("opp") > 0 && <span style={{ color: "#b9c6ea" }}>相手{n("opp")}</span>}</button>;
-        })()}
         <span style={{ flex: 1, height: 1, background: col, opacity: 0.35 }} />
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: ".06em", color: col, whiteSpace: "nowrap" }}>
           <span style={{ width: 7, height: 7, borderRadius: 4, background: col, transform: opp ? "translateY(-3px)" : "translateY(3px)", transition: "transform .3s" }} />
@@ -22726,6 +22750,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       <div ref={bzEl} data-zone="battle" data-rows={fit.rows} style={{ position: "relative", flex: yoko ? "1.2 1 0" : tFix ? "none" : 1, ...(tFix ? { height: tMeH, boxSizing: "border-box" } : {}), minHeight: yoko || tFix ? 0 : tate ? bzH(bw, fit.rows, tPad) : Math.round(bw * 1.4) + 26, borderRadius: 8, padding: yoko ? "3px 6px" : tate ? (tShort ? "14px 6px 6px" : "16px 6px 8px") : "17px 6px 7px", background: GM ? `radial-gradient(circle at 50% 55%, transparent 0 46px, rgba(${ME_TINT},.16) 47px 49px, transparent 50px), rgba(${ME_TINT},.05)` : `rgba(${ME_TINT},.04)`, border: ids.length ? `1px solid rgba(${ME_TINT},.18)` : `1.5px dashed rgba(${ME_TINT},.22)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
         {duel && <SideRing k={puls.all} />}
         {!yoko && <span style={{ position: "absolute", left: 10, top: 2, fontSize: 10, color: P.sub, pointerEvents: "none" }}>バトルゾーン {ids.length}</span>}
+        {tate && effTags("me", "row", { w: fieldW - 92, style: { right: 6, top: -6 } })}
         <div style={{ display: "flex", gap: BZ_GAP, flexWrap: "wrap", justifyContent: "center", alignItems: "center", rowGap: BZ_ROW, ...(fit.rows > 1 ? { width: fit.max + 1, maxWidth: "100%", margin: "0 auto" } : {}) }}>
           {ids.map((id) => [
             <div key={id} style={{ position: "relative" }}>
@@ -22994,7 +23019,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       <div style={{ display: "flex", flexDirection: "column", gap: 4, minHeight: 0, ...dimS }}>
         {oppBoard("hand")}
         {oppBoard("grave")}
-        <span style={{ flex: "1 0 auto", display: "flex", flexDirection: "column", justifyContent: "center", gap: 4 }}>{!optOn && loopEdge({ width: "100%" })}</span>
+        {effTags("opp", "col")}
+        <span style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 4 }}>{!optOn && loopEdge({ width: "100%" })}</span>
+        {effTags("me", "col", { end: true })}
         {hasHyper && zonePile(["hyper", "超次元"])}
         {hasGr && zonePile(["gr", "超GR"])}
         {zonePile(["grave", "墓地"])}
@@ -23066,7 +23093,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     "@keyframes dmCardInK{0%{opacity:0;transform:translateX(-50px) rotate(-8deg) scale(.8)}14%{opacity:1;transform:translateX(0) rotate(-4deg) scale(1)}100%{opacity:1;transform:rotate(-4deg)}}" +
     "@keyframes dmShineK{0%{transform:translateX(-120%)}40%,100%{transform:translateX(320%)}}" +
     "@keyframes dmBigK{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.04)}20%{transform:scale(1)}78%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}@keyframes dmZpK{0%{opacity:0}15%{opacity:1}55%{opacity:.85}100%{opacity:0}}.dmZp{opacity:0;animation:dmZpK .95s ease-out 1 both}@keyframes dmRunK{from{stroke-dashoffset:0}to{stroke-dashoffset:-150}}@keyframes dmFlowK{to{stroke-dashoffset:-32}}.dmFlow{animation:dmFlowK .7s linear infinite}" +
-    BAR_CSS +
+    BAR_CSS + EFF_CSS + ".dmTagT::after{content:'';position:absolute;inset:-3px -1px}" +
     "@keyframes dmFadeK{from{opacity:0}to{opacity:1}}[data-dockbig]>div>:not([data-fxbox]):not([data-zone=\"look\"]){display:none!important}[data-dockbig=\"only\"]>div>[data-zone=\"look\"],[data-dockbig]>div:not([data-fxmore]) .dmFxStd{display:none!important}[data-dockbig] [data-fxbody] [data-pk=\"list\"]{zoom:var(--fz,1);justify-content:center}[data-dockbig] [data-fxbody]>div{justify-content:center}[data-dockbig] [data-fxbody] div:has(>[data-pk=\"ok\"]){position:sticky;bottom:-12px;padding-bottom:4px;background:#17213f;z-index:2}[data-dockbig] [data-fxbody]>div:first-child{font-size:15.5px!important;font-weight:700;line-height:1.5;text-align:center}[data-dockbig] [data-fxbody] button:not([data-pk=\"list\"] *):not(.dmFxStd *){min-height:46px!important;min-width:96px;padding:7px 16px!important;font-size:14.5px!important;justify-content:center}" + // 12-25：中央に大きく出した処理パネル
     "@keyframes dmBumpK{0%{transform:none}35%{transform:scale(1.75);color:#ffd34d;text-shadow:0 0 10px #ff9a3d}100%{transform:none}}.dmBump{animation:dmBumpK .45s ease-out}" + // 12-25：使えるマナの数が変わった時
     "@keyframes dmRevealK{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}";
@@ -23298,40 +23325,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
         );
       })()}
-      {rsOpen && (() => {
-        const rows = groupRestrictions(restrictionsOf(st), vs && oppSnap ? oppSnap.rs : []);
-        const sec = (side, title) => {
-          const l = rows.filter((r) => r.side === side);
-          return (
-            <div style={{ marginTop: 10 }}>
-              <div style={{ fontWeight: 700, fontSize: 13 }}>{title}（{l.length}）</div>
-              {!l.length && <div style={{ fontSize: 12, color: P.sub, marginTop: 3 }}>制限はありません</div>}
-              {l.map((r) => (
-                <div key={r.key} style={{ padding: "6px 0", borderTop: `1px solid ${P.line}`, fontSize: 12.5, lineHeight: 1.5 }}>
-                  <div>
-                    {r.text}
-                    {r.n > 1 && <b style={{ marginLeft: 6, padding: "0 6px", borderRadius: 8, background: P.accent, color: "#fff", fontSize: 11 }}>×{r.n}</b>}
-                  </div>
-                  <div style={{ fontSize: 11, color: P.sub }}>
-                    {r.until ? `いつまで：${UNTIL_LABEL[r.until]}` : "いつまで：常に（出どころがバトルゾーンにいる間）"}
-                    {r.srcs.length ? `　出どころ：${r.srcs.map((x) => `《${x}》`).join("")}` : ""}
-                    {r.cond === "自動では処理しません" ? "　自動では処理しません：手で確かめてください" : r.cond ? `　条件つき（${r.cond}）：条件を確かめてください` : ""}
-                  </div>
-                </div>
-              ))}
-            </div>
-          );
-        };
-        return (
-          <Sheet P={P} onClose={() => setRsOpen(false)} z={30}>
-            <b>行動の制限</b>
-            <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>同じ内容の制限は1つにまとめています（×の数は重なっている数）</div>
-            {sec("me", "あなたにかかっている制限")}
-            {sec("opp", "相手にかかっている制限")}
-            <button onClick={() => setRsOpen(false)} style={{ ...sbtn(false), marginTop: 10 }}>閉じる</button>
-          </Sheet>
-        );
-      })()}
+      {rsOpen && (
+        <Sheet P={P} onClose={() => setRsOpen(false)} z={30}>
+          <EffDetail rows={plRows} at={rsOpen} cardOf={oppCard} onZoom={onZoom} onAll={() => setRsOpen(true)} P={P} sbtn={sbtn} />
+          <button onClick={() => setRsOpen(false)} style={{ ...sbtn(false), marginTop: 10 }}>閉じる</button>
+        </Sheet>
+      )}
 
       {/* 相手：ここにクリーチャーを動かすと相手プレイヤーを攻撃 */}
       {!vs && !opt.simple && <div data-zone="opp" style={{ marginTop: 8, borderRadius: 8, padding: "5px 8px", border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card, display: "flex", alignItems: "center", gap: 6 }}>
