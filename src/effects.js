@@ -1406,7 +1406,7 @@ export function matchFilter(f, c, zone) {
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
   { const an = zone === "battle" && String(c.e || "").includes("を追加する") && String(c.e || "").normalize("NFKC").match(/バトルゾーンにある間、このクリーチャーは名前に《([^》]+)》を追加する/); if (an) faces.push({ ...c, n: an[1], b: [] }); } // 続き5：ボルメテウス・剣誠・ドラゴン（バトルゾーンでは名前を2つ持つ）
-  const k = costK(c.k);
+  const k = zone === "battle" && /キング・セル|禁断コア/.test(t) && !/\d|∞/.test(String(c.k || "")) ? 0 /* バトルゾーンのセル・禁断コアのコストは0（Q&A 40612） */ : costK(c.k);
   const twK = !!zone && (c.b || []).length > 0; // 担当 twin：バトルゾーン以外のツインパクトは両方の面のコスト
   const kIn = (g, lo, hi) => (twK ? faceCosts(c, g.type, g.word) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi));
   if ((f.max != null || f.min != null) && !kIn(f, f.min, f.max)) return false;

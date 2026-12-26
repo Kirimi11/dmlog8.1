@@ -38,7 +38,9 @@ export function cardLv(x) {
 // バトルゾーンのカードの並び（ids）に、それぞれの下のカードを続けて入れる
 export const withUps = (s, ids) => ids.flatMap((b) => [b, ...upsOf(s, b), ...sealsOf(s, b)]);
 // 「カードをすべて」：条件に合う一番上のカード（tops）と、条件に合う下のカード
-export const allUps = (s, tops, fit, f) => s.z.battle.flatMap((b) => [...(tops.includes(b) ? [b] : []), ...upsOf(s, b).filter(fit), ...(f && sealOk(f) ? sealsOf(s, b) : [])]);
+// キング・クリーチャーは、構成しているキング・セルが全部当てはまれば、クリーチャーごと離れる（離れるかわりの「EXライフ」は1回だけ。Q&A 40612）
+const kingAll = (s, b, tops, fit) => { const c = s.cards[b], un = upsOf(s, b); return un.length && /キング・クリーチャー/.test(String((c.c || {}).t || "")) && (tops.includes(b) || un.every(fit)) ? [b, ...un] : null; };
+export const allUps = (s, tops, fit, f) => s.z.battle.flatMap((b) => kingAll(s, b, tops, fit) || [...(tops.includes(b) ? [b] : []), ...upsOf(s, b).filter(fit), ...(f && sealOk(f) ? sealsOf(s, b) : [])]);
 // 選んだカードを place で動かす前に：同じクリーチャーの上と下を選んでいたら先に切り離す（全部選んだら、そのクリーチャーごと動かす）。返り値の順に place(…, { top1: true })。返り値の whole：そのまま（top1 なしで）動かすクリーチャー
 export function splitSel(s, ids) {
   sealOff(s, ids);
@@ -54,6 +56,7 @@ export function moveSel(s, ids, put) {
   for (const b of L.whole) un[b] = [...s.cards[b].under];
   for (const id of L) {
     put(id, un[id] ? {} : { top1: true, ...(!s.z.battle.includes(id) && upHost(s, id) == null ? { und: true } : {}) }); // und：先に切り離した下のカード
+    if (s.z.battle.includes(id) && /キング・クリーチャー/.test(String((s.cards[id].c || {}).t || ""))) continue; // Q&A 40612：かわりに残ったら、セルを動かそうとした効果はもう何もしない
     for (const u of un[id] || []) if (s.z.battle.includes(u) || upHost(s, u) != null) put(u, { top1: true });
   }
 }

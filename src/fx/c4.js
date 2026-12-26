@@ -191,7 +191,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
   if (!snap || !Array.isArray(ent) || !ent.length) return out;
   const seen = new Set(prev && Array.isArray(prev.log) ? prev.log.map((x) => x && x.i) : []);
   const logs = (Array.isArray(snap.log) ? snap.log : []).filter((x) => x && !seen.has(x.i)).map((x) => String(x.l || ""));
-  const tops = (snap.battle || []).map((x) => x && x.n).filter(Boolean);
+  const tops = (snap.battle || []).map((x) => x && (x.cpn || x.n)).filter(Boolean);
   const oppMana = (snap.mana || []).length;
   let crSeenD = 0; // 並列 D
   for (const e of ent) {
