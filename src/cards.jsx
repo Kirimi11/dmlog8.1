@@ -10,6 +10,7 @@ import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { typoFix } from "./fx/idx1.js"; // 12-27：書き方のゆれ
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { deckRecord } from "./ideas/deckRecord.js"; // 案21
+import { DeckVers } from "./ideas/DeckVers.jsx"; // 案41
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, deckZone, isMerged, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
 import { orderLists, OrderPick, readOrder } from "./ideas/DeckOrder.jsx"; // 案22
@@ -2338,6 +2339,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 </button>
                 </>)}
               </div>
+              {!pickMode && <DeckVers list={l} matches={matches} T={T} style={{ marginTop: 4 }} />}
               {!pickMode && moreFor === l.id && (
               <div style={{ marginTop: 6, borderTop: `1px solid ${T("#ece3cf")}` }}>
                 <button onClick={() => (setPinned(l.id, !isPinned(l.id)), setMoreFor(null), flash(isPinned(l.id) ? `「${l.name}」を上に固定しました` : `「${l.name}」の固定を外しました`))} style={deckMenuBtn()}>

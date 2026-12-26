@@ -44,5 +44,31 @@ if (has("swipe.js")) {
   go(-90, 5), go(90, 5), go(-90, 90), go(10, 0);
   t("33 向き", out.join() === "1,-1");
 }
+if (has("cpuPractice.js")) {
+  const { practiceList, wantCpu, takeWant, practising } = await load("cpuPractice.js");
+  const L = (id, name, q = 40, o = {}) => ({ id, name, cards: [{ n: "A", q }], ...o });
+  const o = { lists: [L("a", "見本デッキ"), L("b", "少ない", 10)], profiles: [{ deckType: "図鑑の名前", deckListId: "a" }], tier: [{ ...L("t", ""), archetype: "青黒見本" }] };
+  t("40 名前", practiceList("見本デッキ", o)?.id === "a" && practiceList("図鑑の名前", o)?.id === "a" && practiceList("青黒見本", o)?.id === "t");
+  t("40 ない", practiceList("少ない", o) === null && practiceList("", o) === null && practiceList("まったく別", o) === null);
+  wantCpu("a");
+  t("40 1回だけ", takeWant() === "list:a" && practising("list:a") && takeWant() === "" && !practising("list:a"));
+}
+if (has("deckVers.js")) {
+  const { addVers, versionRows, mergeVers, diffCards } = await load("deckVers.js");
+  const D = (a, b) => ({ id: "d", name: "見本デッキ", cards: [{ n: "A", q: a }, { n: "B", q: b }] }), H = 3600e3, t0 = Date.parse("2026-05-10T00:00:00Z");
+  const old = D(20, 20), mid = D(20, 19), nw = D(21, 19), nx = D(22, 18);
+  const m = [M({ myDeck: "見本デッキ", date: "2026-05-01T00:00:00Z" }), M({ myDeck: "見本デッキ", date: "2026-05-02T00:00:00Z", result: "lose" }), M({ myDeck: "見本デッキ", date: "2026-05-20T00:00:00Z" })];
+  let v = addVers({}, [old], [mid], m, t0);
+  v = addVers(v, [mid], [nw], m, t0 + 1000);
+  t("41 1枚ずつ", v.d.length === 2 && v.d[0].at === 0);
+  v = addVers(v, [nw], [nx], m.slice(0, 2), t0 + H);
+  t("41 続けて直す", v.d.length === 2 && v.d[1].cards[0].q === 22);
+  const r = versionRows(nx, m, v);
+  t("41 前と後", r.length === 2 && r[0].now && r[0].w === 1 && r[0].l === 0 && r[1].w === 1 && r[1].l === 1 && r[1].r === 50);
+  t("41 違い", r[0].diff.map((x) => x.n + x.d).join() === "A2,B-2" && diffCards([], []).length === 0);
+  const s = versionRows(nx, [...m, M({ myDeckList: { id: "d", cards: old.cards }, date: "2026-05-21T00:00:00Z", result: "lose" })], v);
+  t("41 付けたリスト", s[1].l === 2 && s[0].w === 1);
+  t("41 変わらない時", addVers(v, [nx], [{ ...nx, name: "x" }], m) === v && mergeVers(v, v).d.length === 2);
+}
 console.log(`ideas：OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

@@ -6,6 +6,7 @@
 import { mergeAsk } from "./cpuAskLimit.js";
 import { mergeLater } from "./cpuLater.js";
 import { mergeLoops } from "./loopFind.js"; // 担当 loop2：保存したループ
+import { mergeVers } from "./ideas/deckVers.js"; // 案41
 import { mergeTrash, mergePins } from "./deckKeep.js"; // 最近消したデッキ・デッキの固定
 import { mergeBuildTeach } from "./build/buildTeach.js"; // CPUと構築する：組み方の教え
 import { mergeBuildLearn } from "./build/buildLearn.js"; // CPUと構築する：直しの記録
@@ -435,6 +436,8 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
       return J(mergeUsage(jp(cur, {}), jp(inc, {})));
     case "dmlog_card_art":
       return J(mergeKeys(jp(cur, {}), jp(inc, {})).obj); // 同じカードはいまの端末の絵柄
+    case "dmlog_deck_vers": // 案41：リストの版は両方を残す
+      return J(mergeVers(jp(cur, {}), jp(inc, {})));
     case "dmlog_loops": // 担当 loop2：保存したループは両方を残す（同じループは新しいほう）
       return J(mergeLoops(jp(cur, []), jp(inc, [])));
     case "dmlog_cpu_rl": {
