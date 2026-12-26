@@ -67,7 +67,7 @@ await press(A.el, /^対戦開始$/); await press(B.el, /^対戦開始$/);
 for (let i = 0; i < 40 && !(SA().vsPhase === "game" && SB().vsPhase === "game"); i++) await tick(100);
 for (let i = 0; i < 60 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(100);
 await tick(800);
-if (SA().vsTurn !== "me" && (process.env.ETAMA || process.env.VSC)) { SB().endTurn(); for (let i = 0; i < 80 && SA().vsTurn !== "me"; i++) await tick(150); await tick(800); if (process.env.VSC) await started(); } // 12-24 夜：ETAMA は先攻でなくても B のターンを終えて続ける
+if (SA().vsTurn !== "me") { /* 12-26：どの使い方でも。先攻は通信の早い方で決まるので、混んでいると B が先になり、何も動かさずに終わっていた */ SB().endTurn(); for (let i = 0; i < 80 && SA().vsTurn !== "me"; i++) await tick(150); await tick(800); for (let i = 0; i < 50 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(200); } // 12-24 夜：ETAMA は先攻でなくても B のターンを終えて続ける
 if (SA().vsTurn !== "me") { L("A is not first"); process.exit(4); }
 let KN = 0;
 const mkC = (n, extra = {}) => ({ n, c: withText(n), tap: false, up: true, under: [], bt: 0, ...extra });
