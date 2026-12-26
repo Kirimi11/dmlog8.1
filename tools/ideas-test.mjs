@@ -92,5 +92,14 @@ if (has("bulk.js")) {
   t("44 手で直した分は残す", undoBulk({ ...r, matches: r.matches.map((m) => (m.id === "a" ? { ...m, myDeck: "手" } : m)) }, r.undo).matches[0].myDeck === "手");
   t("44 空は直さない", applyBulk(S, { field: "myDeck", ids: ["a"], to: " " }) === null);
 }
+if (has("preTour.js")) {
+  const { preRows, totalRate, guardCards } = await load("preTour.js");
+  const dist = [{ name: "青", share: 0.3 }, { name: "赤", share: 0.1 }], rate = (a, b) => (b === "青" ? 40 : 80);
+  const r = preRows({ dist, my: "見本A", rate, matches: [M({ myDeck: "見本A", opponentDeck: "青" }), M({ myDeck: "見本A", opponentDeck: "青", result: "lose", turnOrder: "second", note: "x #色事故", keyCards: ["カ"] }), M({ myDeck: "見本B", opponentDeck: "青", result: "lose", note: "#色事故 #相性" })] });
+  t("48 行", r.length === 2 && r[0].w === 1 && r[0].l === 1 && r[0].second.l === 1 && r[0].why[0] === "色事故" && r[0].keys[0] === "カ" && r[1].w === 0);
+  t("48 全体", Math.round(totalRate({ dist, my: "見本A", rate })) === 50);
+  const e = { あ: "S・トリガー（説明）", い: "このクリーチャーが出た時（S・トリガーではない）、その「S・トリガー」は使えない", う: "G・ストライク" };
+  t("48 受け札", guardCards([{ n: "あ", q: 2 }, { n: "い", q: 4 }, { n: "う", q: 3 }], (n) => e[n]).map((x) => x.n).join("") === "うあ");
+}
 console.log(`ideas：OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

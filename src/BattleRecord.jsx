@@ -13,6 +13,7 @@ import { BulkFix } from "./ideas/BulkFix.jsx"; // 案44
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
 import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.js"; // 週間使用率の予想（先週のグラフを土台に、毎週の差から学ぶ）
 import { recentFirst } from "./ideas/recentNames.js"; // 案5
+import { PreTour } from "./ideas/PreTour.jsx"; // 案48
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
 import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
 import { SameAsLast } from "./ideas/SameAsLast.jsx"; // 案6
@@ -9602,6 +9603,18 @@ export default function BattleRecord() {
           <div style={styles.chartHeader}>
             <TrendingUp size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
             <span style={{ ...styles.chartTitle, fontSize: 13 }}>次回の使用候補</span>
+            <PreTour
+              decks={[...new Set([...recommendation.map((r) => r.myDeck), ...(matches || []).slice(0, 60).map((m) => (m.myDeck || "").trim()), ...allMyDeckNames])].filter(Boolean)}
+              dist={oppDist}
+              matches={matches}
+              rate={estimateMatchupRate}
+              listOf={(name) => (cpuDeckMap.opps.find((o) => normDeckName(o.archetype) === normDeckName(name)) || {}).cards}
+              practiceOf={practiceOf}
+              onPractice={startPractice}
+              styles={styles}
+              colors={{ text: th("#2b2620"), sub: th("#8a7a5c"), line: th("#ece5d2"), good: rCol("win"), bad: rCol("lose") }}
+              style={{ marginLeft: "auto" }}
+            />
           </div>
           <div style={styles.recoList}>
             {/* ふだんは上の2つを1行ずつ。くわしい中身は下のボタンで開く（2026-12-24 画面の整理） */}
