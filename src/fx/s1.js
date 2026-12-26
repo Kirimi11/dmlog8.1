@@ -506,8 +506,8 @@ export function s1Hits(prev, n, ctx) {
   (prev.z.battle || []).forEach((w) => {
     const pu = (prev.cards[w] && prev.cards[w].under) || [];
     const nu = (n.cards[w] && n.cards[w].under) || [];
-    if (!(n.z.battle || []).includes(w)) return; // 46870：元ごと離れた時は「下を離れた」にならない
-    pu.forEach((u) => !nu.includes(u) && !(n.z.battle || []).includes(u) && underOut.push({ w, u }));
+    const whole = !(n.z.battle || []).includes(w); // 46870：元ごと離れた時は「下を離れた」にならない。「進化クリーチャーの下にあるカードが墓地に置かれた時」（ドリッピー・アルト・コロニス）は1枚ずつ働く（35939）
+    pu.forEach((u) => (whole || !nu.includes(u)) && !(n.z.battle || []).includes(u) && underOut.push({ w, u, whole }));
   });
   const sealOut = [];
   (prev.z.battle || []).forEach((w) => ((prev.cards[w] && prev.cards[w].seal) || []).forEach((u) => (n.z.grave || []).includes(u) && !((n.cards[w] && n.cards[w].seal) || []).includes(u) && sealOut.push(u)));
@@ -665,7 +665,8 @@ export function s1Hits(prev, n, ctx) {
           });
           break;
         case "under":
-          underOut.forEach(({ w: h, u }) => {
+          underOut.forEach(({ w: h, u, whole }) => {
+            if (whole && !d.evoHost) return;
             if (d.selfOnly && h !== w) return;
             if (d.toGrave && !(n.z.grave || []).includes(u)) return;
             if (d.evoHost && !/進化/.test((prev.cards[h] && prev.cards[h].c && prev.cards[h].c.t) || "")) return; // 担当 tail1
