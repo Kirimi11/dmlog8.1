@@ -57,16 +57,18 @@ export function glinkCands(s, id, gl, hasKw, ig) {
     // Q&A 42633：バトルゾーンにいるゴッドの「G・リンク」が、出るゴッドの名前を書いている時も（極限龍神ヘヴィ「《破壊神デス》…の左横」）
     if (!(gl.names.includes(w.n) || (gl.kws || []).some((k) => hasKw(w.c, k)) || hl.includes(`《${nm0((s.cards[id] || {}).n)}》`))) return false;
     const grp = linkGrp(s, g);
-    if (grp.size < 2) return true;
+    if (grp.size < 2 && mine.size < 2) return true;
     const all = new Set([...grp, ...mine]);
     if (all.size > linkMax(s, all)) return false;
+    if (/^(左|右)G・リンク/.test(hl) && [...mine].some((x) => x !== id && glLine(s.cards[x]).slice(0, 5) === hl.slice(0, 5))) return false; // 同じ側には1枚だけ
     // 中央G・リンクのゴッドがいるまとまりには、その中央のゴッドの横にリンクする（左右のゴッドどうしの外側にはつながない）
     const mid = [...grp].find((x) => /^中央G・リンク/.test(glLine(s.cards[x])));
     return mid == null || mid === g;
   });
 }
 // 1回の出る時に2体以上にリンクできるか（トライ・G・リンク「またはその間」だけ）
-export const multiLink = (s, id) => /^トライ・G・リンク|その間/.test(glLine(s.cards[id]));
+// 12-26：中央G・リンクも、左と右の両方にリンクして出せる（Q&A 43747・43753）
+export const multiLink = (s, id) => /^トライ・G・リンク|^中央G・リンク|その間/.test(glLine(s.cards[id]));
 
 // pre：リンクする前のまとまり（Set の配列）。afterId：リンクしたカード（s はリンクした後の盤面）
 export function glinkGroupFx(s, pre, afterId) {

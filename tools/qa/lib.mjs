@@ -79,6 +79,10 @@ export async function scene(o, V = 0) {
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
   const DEC = /^(決定(?!（0)|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|これで使う|.{2,40}[てで](?:唱える|出す)$|出す$)/;
   const act = async (P) => {
+    { const q = P.S().nioQ; if (q) { // 12-26：相手の「かわりに〜してもよい」を使うか聞かれた："no"／"/使わない/" で使わない。名前か "使う" で使う。書いてなければ使う（答えの列は減らさない）
+      const L = Q[P.k], a = L[0]; let k = 0;
+      if (a === "no" || a === "/使わない/" || a === "使わない") (k = -1), L.shift(); else if (a === "使う") L.shift(); else { const i = a ? q.names.findIndex((n) => norm(n).includes(norm(a))) : -1; if (i >= 0) (k = i), L.shift(); }
+      say(P, `聞かれた《${q.by}》${q.names.join("・")}→ ${k < 0 ? "使わない" : "使う：" + q.names[k]}`); P.S().nioAnswer(q, k); return true; } }
     { // 12-26：宣言の画面：答えの列の先頭4つにある "/侵略する/"・"/革命チェンジ/"・"/唱える/"・"/召喚する/" などを、まとめて宣言する。宣言した物は、順番を選ぶ画面で同じ字の所へ来たら使う（"宣:種類:名前"）
       const ta = P.S().trigAskRef && P.S().trigAskRef.current, d = ta && ta.dc;
       if (d && !(d._n = (d._n || 0) + 1, d._n > 2)) return true;
