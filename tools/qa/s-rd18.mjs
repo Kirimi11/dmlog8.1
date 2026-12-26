@@ -6,7 +6,7 @@ const die = fx("A", [P("battle", "grave", CR, { cond: "クリーチャー" })]),
 const NX = ["end", "wait 1", "b:end", "wait 1"], pw = (P, n) => { const s = P.st(), i = s.z.battle.find((y) => s.cards[y].n.includes(n)); return (P.S().boardStats()[i] || {}).power; };
 const PM = { opt: { payMana: true } }, VA = "ビクトリー・アップル", OP = "アウトロー・ペッパー", KG = N("ケンゴウグレンオー 〜天地鳴動〜"), WK = N("ワンケングレンオー 〜全速前進〜"), TB = "アクア・ツバメガエシ", ZN = "グランドクロス・斬鉄・ドラゴン", IA = "インパクト・アブソーバー", RD = "連唱 フェアリー・ダブルライフ", BC = "ブラッディ・サイクロン", AL = "アーク・リンク・スパーク";
 export default [
-  { q: 37604, t: "フォートE：何体タップしても1回だけ", A: { hand: [VA], mana: [OP, OP], grave: [J, J] }, ...PM, go: ["use " + VA], a: [J], end: (a) => (console.log(a.b, a.m, a.g, a.L), a.g.length === 1 && a.m.length === 8 && a.g.length === 1), v: 1 },
+  { q: 37604, t: "フォートE：何体タップしても1回だけ", A: { hand: [VA], mana: [OP, OP], grave: [J, J] }, ...PM, go: ["use " + VA], a: [J], end: (a) => (console.log(a.b, a.m, a.g, a.L), a.g.length === 1 && a.m.length === 3), v: 1 },
   { q: 37601, t: "フォートE：指定の種族をタップしていなければ働かない", A: { hand: [VA], mana: [LF, LF], grave: [J] }, ...PM, go: ["use " + VA], end: (a) => (console.log(a.m, a.g), a.g.length === 1 && a.m.length === 2), v: 1 },
   { q: 376012, t: "フォートE：コストを支払わずに出した時は働かない", A: { hand: [VA], mana: [OP, OP], grave: [J] }, go: ["put " + VA], end: (a) => (console.log(a.m, a.g), a.g.length === 1), v: 1 },
   { q: 37554, t: "ソウルシフト：進化元のコスト分少なくなる（10−5＝5）", A: { battle: [WK], hand: [KG], mana: X(5, BS) }, ...PM, go: ["use " + KG], a: ["ワンケン"], end: (a) => (console.log(a.b, a.m, a.L), a.b.length === 1 && a.b[0].startsWith("ケンゴウ") && a.m.filter((n) => n.startsWith("↷")).length === 5), v: 1 },
