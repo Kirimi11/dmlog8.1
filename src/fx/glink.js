@@ -46,6 +46,11 @@ export function linkMax(s, ids) {
 
 // gl は glinkOf の結果、hasKw(card, kw) は「右G・リンク」などを持つか
 const nm0 = (n) => String(n || "").normalize("NFKC").replace(/\s+/g, "");
+// 《暗黒破壊神デス・フェニックス》は、G・リンクでは《破壊神デス》としても扱う（Q&A 40118・49107・49026：《極限龍神ヘヴィ》《極限龍神メタル》ともリンクする）
+const asG = (n) => (/^暗黒破壊神デス・フェニックス$/.test(nm0(n)) ? "破壊神デス" : null);
+// 左右（L・R）。中央・トライ・4体神は null
+const sideL = (c) => { const l = glLine(c); return /^(?:中央|トライ)/.test(l) || /その間|上側|下側/.test(l) ? null : /^左|左横/.test(l) ? "L" : "R"; };
+const sideOk = (s, all) => { const d = [...all].map((g) => sideL(s.cards[g])); return d.filter((x) => x === "L").length < 2 && d.filter((x) => x === "R").length < 2 && d.filter((x) => !x).length < 2; };
 export function glinkCands(s, id, gl, hasKw, ig) {
   if (!gl || !inBattle(s, id)) return [];
   const mine = linkGrp(s, id);
@@ -55,10 +60,11 @@ export function glinkCands(s, id, gl, hasKw, ig) {
     const hl = glLine(w);
     if (!hl || (ig && ig(w))) return false; // Q&A 49101・49019：バトルゾーンのゴッドが「G・リンク」を持たない・能力を無視されているなら、リンクできない
     // Q&A 42633：バトルゾーンにいるゴッドの「G・リンク」が、出るゴッドの名前を書いている時も（極限龍神ヘヴィ「《破壊神デス》…の左横」）
-    if (!(gl.names.includes(w.n) || (gl.kws || []).some((k) => hasKw(w.c, k)) || hl.includes(`《${nm0((s.cards[id] || {}).n)}》`))) return false;
+    if (!(gl.names.includes(w.n) || (gl.kws || []).some((k) => hasKw(w.c, k)) || hl.includes(`《${nm0((s.cards[id] || {}).n)}》`) || (asG((s.cards[id] || {}).n) && hl.includes(`《${asG(s.cards[id].n)}》`)) || (asG(w.n) && gl.names.includes(asG(w.n))))) return false;
     const grp = linkGrp(s, g);
-    if (grp.size < 2) return true;
+    if (grp.size < 2 && mine.size < 2) return true;
     const all = new Set([...grp, ...mine]);
+    if (linkMax(s, all) === 3 && !sideOk(s, all)) return false; // 真ん中のゴッドの同じ側には、2体つながらない
     if (all.size > linkMax(s, all)) return false;
     // 中央G・リンクのゴッドがいるまとまりには、その中央のゴッドの横にリンクする（左右のゴッドどうしの外側にはつながない）
     const mid = [...grp].find((x) => /^中央G・リンク/.test(glLine(s.cards[x])));
@@ -66,7 +72,7 @@ export function glinkCands(s, id, gl, hasKw, ig) {
   });
 }
 // 1回の出る時に2体以上にリンクできるか（トライ・G・リンク「またはその間」だけ）
-export const multiLink = (s, id) => /^トライ・G・リンク|その間/.test(glLine(s.cards[id]));
+export const multiLink = (s, id) => /^(?:トライ|中央)・?G・リンク|その間/.test(glLine(s.cards[id])); // 中央G・リンクは、左と右の両方（43753・49098）
 
 // pre：リンクする前のまとまり（Set の配列）。afterId：リンクしたカード（s はリンクした後の盤面）
 export function glinkGroupFx(s, pre, afterId) {
@@ -113,7 +119,7 @@ export function metalRelink(before, goneId) {
   for (const g of grp) {
     const w = before.cards[g];
     const m = txt(w).match(/このクリーチャー、《([^》]+)》、《([^》]+)》の3体がリンクしていて《([^》]+)》がバトルゾーンを離れた時、このクリーチャーを《([^》]+)》とリンクしてもよい/);
-    if (!m || gone.n !== m[3] || grp.size < 3) continue;
+    if (!m || (gone.n !== m[3] && asG(gone.n) !== m[3]) || grp.size < 3) continue;
     const heavy = [...grp].find((x) => before.cards[x] && before.cards[x].n === m[4]);
     if (heavy != null) out.push({ metal: g, heavy });
   }
@@ -123,7 +129,7 @@ export function metalRelink(before, goneId) {
 // 続き19：中央G・リンク「このクリーチャーまたは自分の他のゴッドを出す時、自分の好きな数のゴッドからカードを1枚ずつリンクを外してもよい」
 // centralUnlink(s, id)：id（いま出たゴッド）で外せる時、外せるカードのまとまり [[id…]]（2枚以上のまとまりごと）。外せなければ []
 const isGod = (c) => !!c && !!c.c && (c.c.r || []).some((r) => /ゴッド/.test(r));
-const isCentral = (c) => /^中央G・リンク/.test(glLine(c)) && /リンクを外してもよい/.test(glLine(c));
+const isCentral = (c) => /^中央G・リンク/.test(glLine(c)); // 説明の書き方（「外してもよい」「1枚まで外す」・説明なし）はカードごとにちがう（49098）
 export function centralUnlink(s, id) {
   const me = inBattle(s, id);
   if (!me || !isGod(me)) return [];
@@ -144,3 +150,7 @@ export function unlinkOne(s, x) {
   s.cards[x] = { ...s.cards[x], link: null };
   for (const b of Object.keys(s.cards)) if (s.cards[b] && s.cards[b].link != null && String(s.cards[b].link) === String(x)) s.cards[b] = { ...s.cards[b], link: null };
 }
+
+// リンクしているゴッドは1体のクリーチャー：数える時は、まとまりごとに1つだけ残す（glU＝自分の盤面の id、glUO＝相手の画面の写し）
+export const glU = (s, ids) => { const got = new Set(); return ids.filter((id) => (got.has(id) ? false : (linkGrp(s, id).forEach((g) => got.add(g)), true))); };
+export const glUO = (l) => { const got = new Set(); return l.filter((o) => !o || o.gi == null || (!got.has(o.gi) && got.add(o.gi))); };

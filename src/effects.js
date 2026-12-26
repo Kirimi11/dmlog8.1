@@ -2510,6 +2510,7 @@ function parseSentence(s0, ctx) { // 全カード点検 fa：決まった文を�
   return postHA(s0, sentHA(s0, ctx) || postHB(s0, postGA(s0, postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx)), ctx)), ctx); // ha：src/fx/ha.js・hb：src/fx/hb.js
 }
 function parseSentenceX(s0, ctx) {
+  s0 = String(s0 || "").replace(/^(\s*)このクリーチャーをバトルゾーンから(?=(?:自分の)?超次元ゾーンに置く。?\s*$)/, "$1このクリーチャーを"); // Q&A 48123
   { const y = sentGA(s0); if (y) return y; } // 全カード点検 ga（src/fx/ga.js）
   { const y = sentFC(s0); if (y) return y; } // 全カード点検（src/fx/fc.js）
   { // 続き14：「捨てたカード1枚につきクリーチャーを1体バトルゾーンから選び、持ち主の手札に戻す」（パルタン）：選ぶ数は直前に動かした枚数
@@ -2574,7 +2575,7 @@ function parseSentenceX(s0, ctx) {
   if (/^【LEOLD】。?$/.test(String(s0 || "").trim())) return [{ k: "ask", neg: false, text: "表向きにしたシールドに「S・トリガー」付きのカードが含まれていれば", g: 97301 }, { k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "表向きにしたシールド（墓地へ）", text: "そのシールドを持ち主の墓地に置く", ig: 97301 }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "flip", f: {}, upOnly: true, cond: "表向きにされたシールド（裏向きにする）" }], text: "相手の画面で相手が：表向きにされたシールドを裏向きにする", og: 97301 }]; // 続き9：楯神の賢者レオルド
   if (/^見せた1枚か見せなかった2枚のどちらかを相手に選ばせる。?$/.test(String(s0 || "").trim())) return [{ k: "note", text: "相手に、見せた1枚か見せなかった2枚のどちらかを選んでもらう（相手の答えを次で選ぶ）" }]; // 続き9：東大センセー（相手の答えを人が選ぶ）
   if (/^【COCOA】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: false, may: false, to: "battle", f: { type: "クリーチャー" }, tapf: null, cond: "相手が出すクリーチャー（相手は出さなくてもよい：出さない時は手で戻す（仮））", text: "相手の手札を見てクリーチャーを1体選び、相手はそれを出す" }]; // 続き9：恋葉ココア
-  if (/^その後、サイキック・クリーチャーを1体選び、それを次に大きいか小さいコストの面に裏返してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "flipface", f: { type: "クリーチャー", word: "サイキック" }, cond: "裏返す自分のサイキック・クリーチャー（相手のものは手で（仮））" }]; // 続き9：新世界の覚醒者サイバー・NX・ワールド
+  if (/^その後、サイキック・クリーチャーを1体選び、それを次に大きいか小さいコストの面に裏返してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "flipface", f: { type: "クリーチャー", word: "サイキック" }, kNe: true, cond: "裏返す自分のサイキック・クリーチャー（相手のものは手で（仮））" }]; // 続き9：新世界の覚醒者サイバー・NX・ワールド
     if (/^その後、その選んだクリーチャーよりコストが小さいウエポンまたはクロスギアを1枚、自分の超次元ゾーンから、その選んだクリーチャーに装備またはクロスして出す。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "hyper", n: 1, upTo: false, may: false, to: "xgOnPrev", f: { any: [{ word: "ウエポン" }, { word: "クロスギア" }], dynMax: "movedCostLt" }, cond: "選んだクリーチャーよりコストが小さいウエポンかクロスギア（装備・クロスして出す）" }]; // 続き9：仙界一の天才 ミロク
     if (/^自分の、光のタマシードを1枚含むアンタップしているタマシードを合計3枚、タップしてもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, to: "tap", tapf: "untapped", f: { type: "タマシード", civ: ["光"] }, cond: "タップする光のタマシード（1枚目）" }, { k: "pick", from: "battle", n: 2, upTo: false, may: false, to: "tap", tapf: "untapped", ifPrev: true, f: { type: "タマシード" }, cond: "タップするアンタップしているタマシード（残り2枚）" }]; // 続き9：サッヴァーク-MAX
   // 常在2：いくつかのゾーンから自分のカードを選ぶ（相手が処理する文 h3 を相手から見た形：クライシス・ボーラー・時空の封殺ディアス Z・切札混成 インビンシブル・キング・ジャックポット・燃えるデット・ソード・スカル・チェーンソー）

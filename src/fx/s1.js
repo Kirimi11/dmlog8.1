@@ -501,7 +501,7 @@ export function s1Hits(prev, n, ctx) {
   const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
   const untapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && prev.cards[id].tap && !n.cards[id].tap);
   const manaTapped = (n.z.mana || []).filter((id) => (prev.z.mana || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
-  const flipped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && n.cards[id] && prev.cards[id].n !== n.cards[id].n && n.cards[id].flipFrom);
+  const flipped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && n.cards[id] && prev.cards[id].n !== n.cards[id].n && n.cards[id].flipFrom && !n.cards[id].noAwk);
   const underOut = [];
   (prev.z.battle || []).forEach((w) => {
     const pu = (prev.cards[w] && prev.cards[w].under) || [];

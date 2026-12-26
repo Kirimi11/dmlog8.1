@@ -120,7 +120,7 @@ export async function scene(o, V = 0) {
         say(P, `選ぶ ${a}（${st ? st.k : ""}）`); q.splice(i, 1);
         const cnt = {};
         for (const w of want) { const l = (rv ? cands(P).filter((c) => !c.e.dataset.pcand).reverse() : cands(P)).filter((x) => (w.startsWith("＝") ? norm(x.n) === norm(w.slice(1)) : norm(x.n).includes(norm(w))) && !(x.id && [...((P.fx() || {}).sel || []), ...((P.S().pay || {}).sel || [])].includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
-        const s1 = P.step(); if (!st && f && f.wait && f.wait.length) return press(P, /^この効果を処理する/), true; if ((s1 && s1 === st) || !s1) { if (!press(P, DEC) && s1) say(P, "　決めるボタンが見つからない {" + btns(P).map((b) => b.textContent.trim().slice(0, 30)).join("|") + "}"); }
+        const s1 = P.step(); if (!st && f && f.wait && f.wait.length) return press(P, /^この効果を処理する/), true; if ((s1 && s1 === st) || !s1) { if (!press(P, DEC) && s1) say(P, "　決めるボタンが見つからない " + (process.env.TXT ? JSON.stringify([s1, P.fx().sel, P.fx().evo]) + doc(P).body.textContent.slice(-(+process.env.TXT)) : "") + " {" + btns(P).map((b) => b.textContent.trim().slice(0, 30)).join("|") + "}"); }
         return true;
       }
       if (want.length === 1 && st && st.k === "modes") { const pl = bs.filter((b) => b.textContent.trim() === "＋"), oi = (st.options || []).findIndex((y) => norm(y.text).includes(norm(a))); if (pl.length && pl[oi]) { say(P, `［＋ ${a}］`); pl[oi].click(); q.splice(i, 1); await T.run(0.3); return true; } }
