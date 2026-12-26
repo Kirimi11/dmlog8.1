@@ -9388,6 +9388,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const kws = new Set(grp.flatMap((g) => [...res[g].kws])), bplus = Math.max(...grp.map((g) => res[g].bplus || 0)), noB = grp.some((g) => res[g].noBreaker);
       grp.forEach((g) => (res[g] = { ...res[g], power: sum, kws: new Set(kws), ...(bplus ? { bplus } : {}), ...(noB ? { noBreaker: true } : {}) }));
     });
+    // Q&A 32363・32365・35804・40600（総合ルール 206.3）：「パワーをNにする」（零・超神龍イエス・ヤザリス・零龍）はその数に固定。前や後の増減では変わらない（後から固定した方が勝つ）
+    (s0.tmp || []).forEach((t) => { if (t.pfix != null && res[t.id] && !spIgn(t.srcName)) res[t.id].power = t.pfix; });
     Object.entries(res).forEach(([id, r]) => {
       // マスター・マッハファイター：出たターンの間はマッハファイター
       if (r.kws.has("マスター・マッハファイター") && s0.cards[id] && s0.cards[id].bt === s0.turn) r.kws.add("マッハファイター");
@@ -9696,6 +9698,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return mfNow(id) || k.has("アンタップキラー") || untapLineGB(tx28, { cond: (t) => condEval(t, id), ws: wsActiveNow(st, id), tr: (st.brk || []).some((x) => x !== id) }) /* 全カード点検 gb：（）の説明や「出た時、このターン」の文を、いつでも攻撃できると読んでいた */ /* 全カード点検 fb：WS（サピエント・アーク）はほかにウェーブストライカーが2体以上の時だけ */ || untapAtkS2(st.cards[id].c);
   };
   const lureOk = (id, b, target) => {
+    // Q&A 35822：《ギガジョーカー》「このターン、そのクリーチャーは、可能であれば自分の進化クリーチャーを攻撃する」：攻撃できる進化クリーチャーがいる間は、先にそれを攻撃する
+    if (b && b.n && !(b.sl > 0) && (st.tmp || []).some((t) => t.id === id && /^可能なら相手の進化クリーチャーを攻撃する（/.test(t.text || ""))) { const oc = oppCard(b.n); if (oc && /進化/.test(oc.t || "") && isCreature(oc) && !b.na && !b.qa && !unattackable(oc) && canHitCr(id) && atkTargetOk(id, b, oc)) return true; }
     if (!b || !b.lu || b.na || b.qa || (b.n && oppCard(b.n) && unattackable(oppCard(b.n))) || !canHitCr(id)) return false;
     // アンタップしている誘導のクリーチャーは、攻撃できないので攻撃先は限られない（公式Q&A 2019.9.30 ドンジャングルS7）
     if (!b.tap && !untapHit(id, b, b.n ? oppCard(b.n) : null)) return false;
@@ -12715,7 +12719,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const myNow = vsTurnRef.current === "me";
         if (nk && (myNow || m.until !== "turn")) ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], [nk]: myNow ? s.turn : s.turn + 1 }));
         if (/ブロックもできない|ブロックできない/.test(m.note || "") && !myNow) ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], noBlkT: s.turn })); // 相手（効果を使った側）のターン中のブロックを止める
-        s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: m.tx || m.text || "", until, power: m.powerSet != null ? m.powerSet - ((bs0[id] || {}).power || 0) : m.power || 0, kws: Array.isArray(m.kws) ? m.kws : [] /* 全カード点検 hd */, bplus: 0, ref: null, srcName: m.by || "", n: 1 }))];
+        s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: m.tx || m.text || "", until, power: m.powerSet != null ? m.powerSet - ((bs0[id] || {}).power || 0) : m.power || 0, ...(m.powerSet != null ? { pfix: m.powerSet } : {}), kws: Array.isArray(m.kws) ? m.kws : [] /* 全カード点検 hd */, bplus: 0, ref: null, srcName: m.by || "", n: 1 }))];
         tmpExtraHD(s, ids, m); // 全カード点検 hd：種族の追加・攻撃していたら終わりに破壊
       });
       // パワーが0以下になったクリーチャーは破壊される
