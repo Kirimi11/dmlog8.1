@@ -117,6 +117,7 @@ export function extraGB(s0) {
   if (s === "【GBCONTRO】") return [{ k: "fxfb", op: "gbContro", text: "このクリーチャーと下にあったカードを裏向きにして、1つのシールドにまとめて置く" }];
   if (s === "【GBSEAL】") return [{ k: "fxfb", op: "gbSeal", text: "そのクリーチャーに封印を付ける" }];
   if (s === "このカードを自分の手札から捨てる") return [{ k: "fxfb", op: "gbDisc", text: "このカードを自分の手札から捨てる" }];
+  if (/^このクリーチャーの禁断コアを2枚、?このカードの下に置く$/.test(s)) return [{ k: "fxfb", op: "gbCore", n: 2, text: "このクリーチャーの禁断コアを2枚、このカードの下に置く" }]; // 終焉の禁断 ドルマゲドンX（前は手で処理のままで、対戦が進まなくなっていた。Q&A 39113・46808）
   const m = s.match(/^これに付いているオーラを(\d+)枚、自分の山札の一番下に置く$/);
   if (m) return [{ k: "fxfb", op: "gbAura", n: +m[1], text: `付いているオーラを${m[1]}枚、山札の一番下に置く` }];
   return null;
@@ -130,11 +131,12 @@ export const s4DestGB = (body) => (/^このクリーチャーと自分の墓地�
 // 手札のカードを捨てて、場のクリーチャーを残す：オンセン・無敵タイム・ワイルド・シールド・クライマックス
 export const handSaverGB = (s, cardsOf) => s.z.hand.filter((h) => s.cards[h] && s.cards[h].c && cardsOf(s.cards[h].c).some((e) => e.who === "ally" && /^このカードを自分の手札から捨てる$/.test(e.cost || "")));
 const aurasOn = (s, id) => s.z.battle.filter((g) => s.cards[g] && s.cards[g].aura === id);
-export const fxgbCan = (x, s) => (x.op === "gbAura" ? aurasOn(s, x.src).length >= x.n : x.op === "gbSeal" ? s.z.deck.length > 0 : x.op === "gbDisc" ? s.z.hand.includes(x.src) : true);
+export const fxgbCan = (x, s) => (x.op === "gbAura" ? aurasOn(s, x.src).length >= x.n : x.op === "gbSeal" ? s.z.deck.length > 0 : x.op === "gbDisc" ? s.z.hand.includes(x.src) : x.op === "gbCore" ? !!s.cards[x.src] && (s.cards[x.src].xcore == null ? 4 : s.cards[x.src].xcore) >= x.n : true);
 export function fxgbRun(x, api) {
   api.change(`効果：${x.text}`, (s) => {
     const w = s.cards[x.src];
     if (!w) return;
+    if (x.op === "gbCore") s.cards[x.src] = { ...w, xcore: (w.xcore == null ? 4 : w.xcore) - x.n };
     if (x.op === "gbDisc" && s.z.hand.includes(x.src)) api.place(s, x.src, "grave");
     if (x.op === "gbAura") aurasOn(s, x.src).sort((a, b) => (parseInt(s.cards[a].c && s.cards[a].c.k, 10) || 0) - (parseInt(s.cards[b].c && s.cards[b].c.k, 10) || 0)).slice(0, x.n).forEach((g) => api.place(s, g, "deck", { bottom: true, noRedir: true }));
     if (x.op === "gbSeal" && x.vid != null && s.z.battle.includes(x.vid)) api.sealPut(s, x.vid, 1, false, true);

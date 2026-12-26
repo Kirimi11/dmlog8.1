@@ -411,7 +411,7 @@ export function condFcOk(q, s0, src, env) {
     const c = o && o.n ? env.oppCard(o.n) : null;
     return !!c && env.matchFilter(env.parseFilter(q.w), c, "battle");
   }
-  if (q.k === "barom") return (!s0.z.shield.length || (env.os && (Array.isArray(env.os.shield) ? env.os.shield.length : env.os.shield) === 0)) && s0.z.hand.includes(src) && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].n === "悪夢神バロム・ナイトメア");
+  if (q.k === "barom") return (!s0.z.shield.length || (env.os && (Array.isArray(env.os.shield) ? env.os.shield.length : env.os.shield) === 0)) && s0.z.hand.includes(src) && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && !(s0.cards[b].seal || []).length /* Q&A 47065：封印された物は無視 */ && s0.cards[b].n === "悪夢神バロム・ナイトメア");
   if (q.k === "kaigen") { const up = s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up !== false && x.c); return !(s0.z.grave.includes(src) && up.some((x) => /タマシード/.test(x.c.t || "")) && !up.some((x) => x.n === q.n)); } // parseIf が「なければ」を neg にするので、ここは逆の値
   if (q.k === "miraPay" || q.k === "miraNo") { const n = oppNoCivFC(env); const fr = ((env.os || {}).mana || []).filter((m) => m && !m.tap).length; return n > 0 && (q.k === "miraPay" ? fr >= n : fr < n); }
   if (q.k === "oselBig") { const n = ((env.cur || {}).oppSel || [])[0]; const c = n ? env.oppCard(n) : null; return !!c && (env.costOf(c) || 0) >= ((env.os || {}).mana || []).length; } // コットン
