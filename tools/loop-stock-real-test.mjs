@@ -25,7 +25,7 @@ if (!only || only === "1") {
   S().change("点検：表向き", (s) => { const k = s.z.shield.find((i) => s.cards[i].n === K); s.cards[k].up = true; }); await T.run(1);
   S().change("点検：ヒバナを破壊", (s) => { const h = s.z.battle.find((i) => s.cards[i].n === H); s.z.battle = s.z.battle.filter((i) => i !== h); s.z.grave.push(h); }); await T.run(1);
   const put = async (n) => { S().fxDo([id("grave", n)]); await T.run(1); };
-  const castK = async () => { A.click(/^決定$|^宣言する（\d+枚）$/); await T.run(0.8); await sel([0, 1]); S().fxDo([]); await T.run(0.6); await sel([A.step().options.findIndex((x) => /自分のクリーチャー2体/.test(x.text))]); const hs = A.z().battle.filter((i) => A.st().cards[i].n === H); S().fxDo(hs); await T.run(0.8); };
+  const castK = async () => { A.click(/^決定$|^宣言する（\d+枚）$/); await T.run(0.8); await sel([0, 1]); if (A.step() && A.step().k !== "modes") { S().fxDo([]); await T.run(0.6); } /* 12-26：手札が0枚の時、手札を選ぶ手順は自動で進む */ await sel([A.step().options.findIndex((x) => /自分のクリーチャー2体/.test(x.text))]); const hs = A.z().battle.filter((i) => A.st().cards[i].n === H); S().fxDo(hs); await T.run(0.8); };
   const back = async () => { await take(H, "destroy"); await put(K); await own(B); await take(B, "gleave"); await put(H); await take(H, "destroy"); await put(B); await take(B, "gplace"); await put(H); };
   await take(H, "destroy"); await put(B); await take(B, "gplace"); await put(H); await own(K); await castK(); await back();
   const w0 = sum(); await mark(); await own(K); await castK(); await back(); await end();

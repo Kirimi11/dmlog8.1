@@ -760,6 +760,7 @@ function CardBack({ w, label, onClick }) {
 // 与えられたキーワードの短い表示
 const kwAbbr = (k) => KW_ABBR[k] || (/ブレイカー$/.test(k) ? null : k.replace(/\+\d+$/, "").slice(0, 5));
 // glow：選べる候補は光らせる（"cand"）、選んだものは強く（"on"）、対象外は暗く（"dim"）、攻撃できるものは赤く（"atk"）
+const EMPTY_SAY = "選べるカードがないので、次へ進む"; // 12-26
 const GLOW = {
   cand: { boxShadow: "0 0 0 2px #ffd34d, 0 0 12px 3px rgba(255,200,60,.85)", animation: "dmGlow 1.2s ease-in-out infinite" },
   on: { boxShadow: "0 0 0 3px #ff6a3d, 0 0 14px 4px rgba(255,106,61,.9)" },
@@ -3562,7 +3563,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const stockNow = () => [...((fxRef.current && fxRef.current.wait) || []), ...pendRef.current];
   const loopTrack = (label, n) => {
     const L = loopRef.current;
-    if (/^ループを宣言/.test(label)) return;
+    if (/^ループを宣言/.test(label) || (/^効果：/.test(label) && label.includes(EMPTY_SAY))) return; // 12-26：選べる物がなくて進んだ行は、ループの手順に数えない（前は行がなかった）
     macRef.current.lab = macEv();
     L.labs.push({ q: ++L.q, label, m: macRef.current.n, ...(!cpuMode && savedRef.current.length ? { st: n, oe: L.oe || 0, on: onceNow() } : {}) }); // 担当 loop：長いループの見つけ方で、区切りのあいだの操作に使う。st：登録ずみのループと比べる時の1周の始めの盤面
     if (L.labs.length > 3000) L.labs = L.labs.slice(-2000);
@@ -18698,6 +18699,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (x.foe && !foeHit(o, oi, oppSnapRef.current.battle)) return false; // 担当 常在2：バトルした相手
           if (x.tapf && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
           const oc0 = o.n && cardDb ? findCard(cardDb, o.n) : null, oc = glSnapC(o, oc0 && o.bk && x.f && x.f.kw === "ブロッカー" ? { ...oc0, _kwG: ["ブロッカー"] } : oc0, x.f, x.cond, oppCard); // Q&A 49542
+          if (oc && (x.sameCost || x.maxLast) && !h2CostOk(x, fxRef.current || f, costOf(oc))) return false; // 12-26：捨てたカードと同じコスト（以下）のクリーチャーがいない（ハンプティ・ルピア）
           if (!oc || !x.f || x.f.loose) return true;
           if (!linkFitHD(x.f, oc, !!o.gl, matchFilter)) return false; // 全カード点検 hd
           const { pmax, pmin, ...rest } = x.f;
@@ -18714,6 +18716,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           steps[i] = { ...x, skipped: true };
           change(`効果：${x.text || x.cond}（相手のバトルゾーンに選べるカードがないので、飛ばす）`, () => {});
           skipIf = true; // Q&A 34318：選べなければ「そうしたら、」は使えない（暴筋の父豹）
+          i++;
+          continue;
+        }
+      }
+      // 12-26：相手の墓地・マナ・超次元（公開されている場所）に選べるカードが1枚もない時も、同じように飛ばす
+      if (!cpuMode && x.k === "oact" && x.who === "me" && /^(?:grave|mana|hyper)$/.test(x.zone || "") && !x.look && !x.view && !x.randPick && !x.eitherOf && !(x.draw && x.to === "deck") && vs && oppSnapRef.current && !oppSnapRef.current.oc && Array.isArray(oppSnapRef.current[x.zone])) {
+        const any = oppSnapRef.current[x.zone].some((o) => { const n = o && (o.n || o), c = typeof n === "string" ? oppCard(n) : null; if (!c || !x.f || x.f.loose) return true; try { return matchFilter(x.f, c); } catch { return true; } });
+        if (!any) {
+          steps[i] = { ...x, skipped: true };
+          change(`効果：${x.text || x.cond}（${EMPTY_SAY}）`, () => {});
+          skipIf = true;
           i++;
           continue;
         }
@@ -19091,6 +19104,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const followRef = useRef("", NK);
   const onlyDoRef = useRef("", NK); // 12-25：「する」しか押せない確認が出ている手順（下の処理パネルが書く）
   const onlyLogRef = useRef([], NK);
+  // 12-26（ユーザーの依頼）：選べるカードが1枚もない手順は、画面を出さずに「次へ」を押したのと同じに進める。emptyRef は下の処理パネルが書く { key, go }
+  const emptyWait = useRef({ key: "", at: 0 }, NK), [, setEmptyTick] = useState(0, NK);
+  const emptyRef = useRef(null, NK), emptyDone = useRef(new Set(), NK);
+  useLayoutEffect(() => {
+    const E = emptyRef.current;
+    emptyRef.current = null;
+    const x = fx && fx.steps && fx.steps[fx.i];
+    if (!E || !x || cpuMode || fxRef.current !== fx || E.key !== `${fx.key}:${fx.i}` || emptyDone.current.has(E.key) || fx.hold || fx.all || evo || altUse || trigAskRef.current || actWait) return;
+    if (E.wait) { // 相手の盤面を見る物は、少しおいて（相手の画面の動きが届いてから）もう一度確かめる。その間、窓は隠しておく（emptyHide）
+      const W = emptyWait.current;
+      if (W.key !== E.key) (W.key = E.key), (W.at = Date.now()), setTimeout(() => setEmptyTick((n) => n + 1), E.wait + 20, ["-"]);
+      if (Date.now() - W.at < E.wait) return;
+    }
+    const t = Date.now(), L = onlyLogRef.current.filter((y) => t - y < 8000);
+    onlyLogRef.current = [...L, t];
+    if (L.length > 30) return; // 終わらない繰り返しで止まらなくならないように
+    emptyDone.current.add(E.key); // 1つの手順で1回だけ（元に戻した時は「次へ」が出る）
+    if (emptyDone.current.size > 400) emptyDone.current = new Set([E.key]);
+    change(`効果：${String(x.text || x.cond || "選ぶ").slice(0, 80)}（${EMPTY_SAY}）`, () => {});
+    E.go();
+  });
   useLayoutEffect(() => {
     const x = fx && fx.steps[fx.i];
     // 12-25（ユーザーの依頼）：メクレイドなどで選んだカードを出す時の「する」だけの確認も、押さずに続ける。CPU は前のまま自分で押す
@@ -25006,7 +25040,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 return <div data-pick1="1" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}><button data-pk="ok" disabled={s0 == null || !!off} onClick={g} style={sbtn(true, { opacity: s0 == null ? 0.4 : 1 })}>決定</button>{no && <button data-pk="skip" onClick={() => (no.go ? no.go() : fxNext([], true))} style={sbtn(false)}>{no.l}</button>}</div>;
               };
               // 12-26：カードと能力の組から1つ選ぶ手順（出た時の能力を借りる・相手の呪文を唱える・S・バック）。効果を選ぶ画面と同じ形
-              const optOne = ({ title, note, list, no }) => { const at = list.find((y) => y.k === fx.sel[0]); return optView({ title: list.length ? title : "使える物がありません", note, items: list.map((y) => ({ ...y, on: y === at, go: () => setFx({ ...fx, sel: y === at ? [] : [y.k] }) })),
+              const emptyHide = <style>{"[data-dockbig]{visibility:hidden}"}</style>; // 12-26：すぐに次へ進む手順の間は、窓を見せない
+              const optOne = ({ title, note, list, no }) => { const at = list.find((y) => y.k === fx.sel[0]); if (!list.length && no && !cpuMode && ["ocast", "borrow"].includes(x.k)) emptyRef.current = { key: `${fx.key}:${fx.i}`, go: no.go || (() => fxNext([], true)) }; /* 12-26 */ return optView({ title: list.length ? title : "使える物がありません", note, items: list.map((y) => ({ ...y, on: y === at, go: () => setFx({ ...fx, sel: y === at ? [] : [y.k] }) })),
                 foot: <div style={{ display: "flex", gap: 10 }}>{list.length > 0 && <button data-optgo="1" disabled={!at} onClick={() => (setF({ ...fxRef.current, sel: [] }), at.run())} style={sbtn(true, { opacity: at ? 1 : 0.4 })}>{at ? "決定" : "選んでください"}</button>}{no && <button onClick={() => (no.go ? no.go() : fxNext([], true))} style={sbtn(false)}>{no.l}</button>}</div> }); };
               const shItems = (l) => l.map((t) => { const i = st.z.shield.indexOf(t); return { k: t, c: st.cards[t].c, n: st.cards[t].n, img: st.cards[t].art, face: !!st.cards[t].up, tags: [`${i + 1}枚目`, ...((st.cards[t].under || []).length ? [`${st.cards[t].under.length + 1}枚の束`] : [])] }; });
               let body = null;
@@ -25260,6 +25295,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 候補が選ぶ数以下なら、選ぶ余地がないので全部を自動で選ぶ
                 const oppLegalN = x.either ? oppLegalC(x, oppSnap, oppCard, isCreature, matchFilter) + (qa5UnderOk(x) && oppSnap ? qa6UndCands({ ...x, k: "oact", who: "me", zone: "battle", und: true }, oppSnap.battle, oppCard, (c) => !x.f || x.f.loose || matchFilter(x.f, c, "battle")).length : 0) /* Q&A 37188：「カード」なら下のカードも選べる */ : 0;
                 const mustPick = (!!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx") || eitherMustC(x, !!(vs && oppSnap), cands.length, oppLegalN) || (!!x.force && cands.length > 0) /* 全カード点検 hd：「それがXなら出す」 */; // 担当 leftover-c：どちらのクリーチャーでもよい「必ず選ぶ」効果
+                // 12-26：選べる物が1枚もない。山札を見ている時は、見ること自体に意味があるので飛ばさない。手札（と裏向きのシールド）は、人との対戦で「持っていない」と伝わってしまうので飛ばさない
+                if (!cpuMode && !cands.length && !oppLegalN && !fx.sel.length && !fx.all) {
+                  const zs = [x.from, x.from2, x.from3, x.from4].filter(Boolean), hum = !!vs && !String(vs.room).startsWith("cpu-");
+                  if (zs.every((z) => ["battle", "grave", "mana", "hyper", "gr", "under", "abyss"].includes(z) || (["hand", "shield"].includes(z) && (!hum || !(st.z[z] || []).length || (z === "shield" && (x.upOnly || st.z.shield.every((id) => st.cards[id].up))))))) emptyRef.current = { key: `${fx.key}:${fx.i}`, go: () => fxNext([], true) };
+                }
                 const noSkip = mustPick || mand; // 担当 mand（自動で全部を選ぶのは、前と同じ mustPick の時だけ）
                 // 担当 leftover-c：どちらでもよい効果は、相手にも選べるものがあれば自分のを自動では選ばない（相手のを選べるように）
                 if (mustPick && !fx.all && cands.length > 0 && cands.length <= lim && !(x.either && oppLegalN > 0)) mustAutoRef.current = { key: `${fx.key || fx.name}:${fx.i}:${cands.join(",")}`, ids: cands.slice() };
@@ -25678,6 +25718,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const gsList = vs && oppSnap ? oppSnap.battle : [];
                 const gsK = `${st.turn}:${vsTurn}`;
                 const opps = gsCands(gsList, (o) => !!oppLv(o) && (!isCreature(oppLv(o)) || selBanOpp(oppLv(o), { kind: "gstrike", src: x.src != null ? x.src : fx.src }, gsList, o.b)), gsDoneRef.current.k === gsK ? gsDoneRef.current.ids : []);
+                const emptyG = !cpuMode && !!vs && !!oppSnap && !opps.length && !emptyDone.current.has(`${fx.key}:${fx.i}`); // 12-26：止められるクリーチャーがいない
+                if (emptyG) emptyRef.current = { key: `${fx.key}:${fx.i}`, wait: 500, go: () => fxNext([], true) };
                 const gsPick = gsBest(opps); // CPU：まだ攻撃できる（アンタップ・まだ止めていない）いちばん強いクリーチャー
                 const done = (txt, o) => {
                   if (o) gsDoneRef.current = { k: gsK, ids: [...(gsDoneRef.current.k === gsK ? gsDoneRef.current.ids : []), o.i] };
@@ -25687,6 +25729,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 };
                 body = (
                   <>
+                    {emptyG && emptyHide}
                     <div style={{ fontSize: 13 }}>《{srcName}》のG・ストライク：相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーは攻撃できない（任意）</div>
                     {vs && opps.length > 0 ? (
                       <div data-pk="list" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
@@ -26093,9 +26136,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 担当 mand：強制の効果は、選べるカードがある限り、決まった数まで選ぶ
                 const oMore = cands.some((i) => !fx.sel.includes(i) && oCan(i, false));
                 const oMand = !x.randPick && !x.view && !x.eitherOf && cands.length > 0 && (!x.exact || cands.length >= lim) && (fx.sel.length > 0 || oMore) && isMand(x);
+                // 12-26：相手に選べるカードがない（見せてもらった手札が0枚の時も）
+                const emptyO = !cpuMode && !x.view && !x.randPick && !x.eitherOf && !cands.length && !fx.sel.length && !fx.all && (x.look ? !!vsPeek && !list.length : x.zone !== "hand" || !list.length) && !emptyDone.current.has(`${fx.key}:${fx.i}`);
+                if (emptyO) emptyRef.current = { key: `${fx.key}:${fx.i}`, wait: 500, go: () => (x.draw && x.to === "deck" ? fxDo([]) : fxNext([], true)) };
                 const canGo = oMand ? prOk && fx.sel.length > 0 && (x.perCiv ? canGo0 : fx.sel.length === lim || !oMore) : canGo0;
                 if (x.zone === "battle" && !x.look && !x.randPick && !undC.length && cands.length) oppHi = { cands: new Set(idxs.filter((i) => oCan(i))), sel: new Set(fx.sel), toggle: oTog, lim, title: x.text }; // 12-24：盤面の相手のカードを押して選べる（下の一覧と同じ選び方）
-                else if (duel && !x.randPick && (list.length || undC.length)) tray = {
+                else if (duel && !emptyO && !x.randPick && (list.length || undC.length)) tray = {
                   items: [
                     ...list.map((o, i) => { const c = ocard(o); return { k: i, c, n: c ? c.n : "", face: !!c, can: !x.view && oCan(i), plain: !!x.view, on: fx.sel.includes(i), ord: lim > 1 ? fx.sel.indexOf(i) + 1 : 0, tags: [...(o && typeof o === "object" && o.tap ? ["タップ中"] : []), ...(undC.length && o && (o.un || []).length ? ["一番上のカード"] : [])] }; }).flatMap((it) => [it, ...undC.filter((u) => u.i === it.k).map((u) => ({ k: u.key, c: u.c, n: u.n, img: u.art, face: true, can: oCan(u.key), on: fx.sel.includes(u.key), ord: lim > 1 ? fx.sel.indexOf(u.key) + 1 : 0, tags: [undTag(u)] }))]), // 12-25：クリーチャーのすぐ後に、その下のカード
                   ],
@@ -26104,6 +26150,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 };
                 body = (
                   <>
+                    {emptyO && emptyHide}
                     <div style={{ fontSize: 13 }}>{x.text}</div>
                     <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>
                       {x.randPick ? (vsPeek ? `相手の手札${vsPeek.length}枚から、見ないで${x.n}枚選びます…` : "相手の手札を確認しています…") /* 担当 handes2 */ : x.look ? (vsPeek ? (x.zone === "shield" ? "相手のシールドです。" : x.zone === "deck" ? (x.view ? "相手の山札の上のカードです。" : `相手の山札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? "山札の下に置かれます" : "墓地に置かれます"}）。`) : x.view ? "相手の手札です。" : `相手の手札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? (x.bottom ? "山札の下に置かれます" : "山札に置かれます") : x.to === "hand" ? "手札に残ります" : "捨てられます"}）。`) : x.zone === "deck" ? "相手の山札を確認しています…" : "相手の手札を確認しています…") : `相手の${x.zone === "shield" ? "シールド" : ZN[x.zone] || "バトルゾーン"}から${x.n >= 99 ? "好きな数" : `${x.n}つ`}${x.upTo ? "まで" : ""}選んでください。${x.murdan ? "選んだカードの「出た時」の能力を使えます（そのあと相手の山札の下へ）。" /* 担当 murdan */ : duel ? "" : "選んだカードは相手の画面で動きます。"}`}
