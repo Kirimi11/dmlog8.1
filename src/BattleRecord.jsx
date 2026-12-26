@@ -10976,6 +10976,14 @@ export default function BattleRecord() {
           placeholder="デッキ・相手・大会・メモで検索"
           style={styles.opponentSearchInput}
         />
+        {/* 案31：検索の字をひと押しで消す */}
+        {opponentSearchQuery && (
+          <div style={{ position: "relative", height: 0 }}>
+            <button onClick={() => setOpponentSearchQuery("")} aria-label="検索の字を消す" style={{ position: "absolute", right: 2, bottom: 10, width: 42, height: 40, display: "flex", alignItems: "center", justifyContent: "center", border: "none", background: "transparent", color: th("#8a7a5c"), cursor: "pointer" }}>
+              <X size={17} />
+            </button>
+          </div>
+        )}
 
         {searchedMatches.length === 0 ? (
           <div style={styles.empty}>
