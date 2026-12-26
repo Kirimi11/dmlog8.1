@@ -555,14 +555,14 @@ const PON_RE = /相手のターンに相手のマナゾーンにあるカード�
 // ブレイクで s.atk を消す時に atkHold へ写しておき、atkEnd で消す（12-26 Q&A 41574：前はブレイクした瞬間に制限が消え、呪文のS・トリガーを使えてしまっていた）
 const atkOut = (s0, A0) => {
   const out = [];
-  if (A0 && A0.ncast) out.push({ w: "opp", t: "相手は呪文を唱えられない", s: A0.ncast, u: null, c: "" }); // Q&A 41551：効果で与えた「攻撃中」の制限は、攻撃クリーチャーが離れても攻撃が終わるまで残る（ジョジョジョ・マキシマム）
+  if (A0 && A0.ncast) out.push({ w: "opp", t: "相手は呪文を唱えられない", s: A0.ncast, u: null, c: "", ka: 1 }); // Q&A 41551：効果で与えた「攻撃中」の制限は、攻撃クリーチャーが離れても攻撃が終わるまで残る（ジョジョジョ・マキシマム）
   // 担当 常在2：《メガ・タイマン・ドラゴン》「このクリーチャーのアタック中、相手はクリーチャーをバトルゾーンに出せない」：攻撃しているあいだだけの制限
   if (A0 && A0.id != null && s0.cards[A0.id] && s0.z.battle.includes(A0.id)) {
     const ac = s0.cards[A0.id];
     if (ac.up && ac.c && !sIg(ac) && /(?:^|\n)\s*このクリーチャーの(?:アタック|攻撃)中、相手はクリーチャーをバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: "相手はクリーチャーをバトルゾーンに出せない", s: ac.n, u: null, c: "" });
     // 中途半端の点検 1：ほかの「このクリーチャーの攻撃中、相手は〜できない」（暴突の虹幻・祝え！冥帝王 ダイジュ・ディダノス・夢の弾丸 ジョリー・ザ・ジョニー）も攻撃中だけの制限に（src/fx/p1.js atkTimeRulesP1）
     else if (ac.up && ac.c && !sIg(ac)) atkTimeRulesP1(ac.c, s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up && x.c && [x.c, ...(x.c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) /* 中途半端の点検 29：ここは部品の外なので isCreature が使えない */).map((x) => costNum(x.c.k))).forEach((t) => out.push({ w: "opp", t, s: ac.n, u: null, c: "" }));
-    if (!A0.ncast) (s0.tmp || []).filter((t) => t && A0 && t.id === A0.id && (t.kws || []).includes("このクリーチャーの攻撃中、相手は呪文を唱えられない")).slice(0, 1).forEach(() => out.push({ w: "opp", t: "相手は呪文を唱えられない", s: ac.n, u: null, c: "" })); // 全カード点検 fa：ジョジョジョ・マキシマム
+    if (!A0.ncast) (s0.tmp || []).filter((t) => t && A0 && t.id === A0.id && (t.kws || []).includes("このクリーチャーの攻撃中、相手は呪文を唱えられない")).slice(0, 1).forEach(() => out.push({ w: "opp", t: "相手は呪文を唱えられない", s: ac.n, u: null, c: "", ka: 1 /* 41551：攻撃しているクリーチャーが離れても、その攻撃の間は続く */ })); // 全カード点検 fa：ジョジョジョ・マキシマム
   }
   return out;
 };
@@ -9691,7 +9691,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
   };
   // Q&A 39330：自分の効果で離れさせたばかりの相手のカード（まだ相手の盤面が届いていない）の制限は、もう働かない（オコ・ラッタで《洗脳センノー》を手札に戻してから、マリゴルドIII）
-  const rsLive = (os) => { const rs = os.rs || [], b0 = Array.isArray(os.battle) ? os.battle : []; if (!rs.length || !b0.length) return os.rs; const lv = mkLiveBattle(os), gone = new Set(b0.filter((b) => b && b.n && !lv.some((y) => y && y.n === b.n)).map((b) => b.n)); return gone.size ? rs.filter((r) => !gone.has(r.s)) : os.rs; };
+  const rsLive = (os) => { const rs = os.rs || [], b0 = Array.isArray(os.battle) ? os.battle : []; if (!rs.length || !b0.length) return os.rs; const lv = mkLiveBattle(os), gone = new Set(b0.filter((b) => b && b.n && !lv.some((y) => y && y.n === b.n)).map((b) => b.n)); return gone.size ? rs.filter((r) => r.ka || !gone.has(r.s)) : os.rs; };
   const myRules = (ownOnly) => groupRestrictions(condRules(restrictionsOf(live.current), true), vs && oppSnapRef.current && !ownOnly ? condRules((rsLive(oppSnapRef.current) || []).filter((r) => !(r && r.u && spIgn(r.s, r.sp))), false) : []) /* 担当 redzone：ownOnly＝相手のカードの制限を入れない */.filter((r) => r.side === "me" && !r.cond).flatMap((r) => dynRulesP1(r.text, p1View()).flatMap((t) => restrictRules(t).map((x) => ({ ...x, text: r.text, ids: r.ids })))); // 中途半端の点検 1：数で決まる制限をいまの数で（dynRulesP1）
   // 担当 s2：相手のクリーチャー c（相手の盤面 list の o）を、いまの効果 f では選べないか
   const oppIgn = (b) => { const oc = b && b.n && oppCard(b.n); if (!oc || !isCreature(oc)) return false; ignNames(); return (IGN_CACHE.on || []).some((q) => q.only == null && ((q.dn && ignNameHit([[q.dn, q.dy]], oc)) || (q.g && s4Ignored(q.g, oc, civsOf(oc).length)))); };
