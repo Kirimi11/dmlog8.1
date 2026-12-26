@@ -26,7 +26,7 @@ export function setBoard(T, P, o) {
     const mk = (x, z) => {
       if (typeof x === "string") x = { n: x };
       const id = "t" + ++uid, c = e.findCard(db, x.n); if (!c) throw new Error("カードがない：" + x.n);
-      s.cards[id] = { id, n: c.n, c, up: x.up != null ? !!x.up : !["deck", "shield"].includes(z), tap: !!x.tap, under: (x.under || []).map((u) => mk(u, "battle")), ...(z === "battle" ? { bt: x.sick ? s.turn : 0 } : {}), ...(x.st || {}) };
+      s.cards[id] = { id, n: c.n, c, up: x.up != null ? !!x.up : !["deck", "shield"].includes(z), tap: !!x.tap, under: (x.under || []).map((u) => mk(u, "battle")), ...(z === "battle" ? { bt: x.sick ? s.turn : 0 } : {}), ...(/零龍の儀/.test(c.t || "") ? { zm: 1 } : {}), ...(x.st || {}) };
       const hp = hyperPair(c); if (hp) { s.cards[id].hp = hp; s.cards[id].c = x.hy ? hp.on : hp.off; s.cards[id].hy = 2; hyId.push([id, x.hy ? 1 : 0]); } // hy: 2＝盤面を決める間はZラッシュを働かせない
       if (x.seal && !/クリーチャー/.test(c.t || "")) (s.cards[id].seal = x.seal.map((u) => { const i = mk(u, "battle"); s.cards[i].up = false; return i; })), keep.push([id, [...s.cards[id].seal], x.st && x.st.cor]); else if (x.seal) seals.push([id, x.seal]);
       return id;

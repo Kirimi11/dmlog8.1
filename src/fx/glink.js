@@ -33,6 +33,8 @@ export const linkCost = (s, id) => [...linkGrp(s, id)].reduce((a, g) => a + kNum
 const creF = (f, cond) => !!f && (/クリーチャー/.test(f.type || "") || !!f.anyF || /エレメント/.test(cond || ""));
 // リンクしているゴッドの特性をまとめる：種族・文明・名前（_ln）は全部、コストは合計
 const glMerge = (c, l, k) => ({ ...c, k: String(k), r: [...new Set([c, ...l].flatMap((x) => (x && x.r) || []))], c: [...new Set([c, ...l].flatMap((x) => (x && x.c) || []))].filter((v, _, a) => v !== "無色" || a.length === 1), _ln: [c, ...l].map((x) => x && x.n).filter(Boolean) });
+// 40902：リンクしているゴッドの写し（ほかのカードがそのクリーチャーになる時）：パワー・コストは合計、能力は全部
+export const lnkCopy = (c, l) => (l.length ? { ...glMerge(c, l, [c, ...l].reduce((a, x) => a + kNum(x), 0)), p: String([c, ...l].reduce((a, x) => a + (parseInt(x.p, 10) || 0), 0)), e: [c, ...l].map((x) => x.e || "").join("\n") } : c);
 export const linkC = (s, id, f, c, all, cond) => (c && (all || creF(f, cond)) && inBattle(s, id) && linkGrp(s, id).size > 1 ? glMerge(c, [...linkGrp(s, id)].filter((g) => g !== id).map((g) => s.cards[g].c), linkCost(s, id)) : c);
 export const glSnapC = (o, c, f, cond, cardOf) => (c && o && o.gk != null && creF(f, cond) ? glMerge(c, (o.gn || []).map((n) => cardOf && cardOf(n)).filter(Boolean), o.gk) : c); // 相手の画面の写しから（gn＝リンクしているほかのカードの名前）
 

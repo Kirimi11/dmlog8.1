@@ -6059,7 +6059,11 @@ export function underLock(card) {
 
 // 行動の制限の文を、いま何ができないかの規則にする：[{ act: "spell"|"creature"|"any"|"attack"|"block", eq, max, min, civ }]
 // 読めない条件（種族など）がついているものは含めない（手で確かめる）
-export function restrictRules(text) {
+export function restrictRules(text, ...a) {
+  const r = restrictRules0(text, ...a);
+  return r && r.length && /コスト(?:\d+|∞)のカードを出せない/.test(String(text || "").normalize("NFKC")) ? r.map((y) => (y.act === "creature" ? { ...y, anyCard: true } : y)) : r;
+}
+function restrictRules0(text) {
   if (/^自分のクリーチャーは、?クリーチャーを攻撃できない。?$/.test(String(text || "").normalize("NFKC").trim())) return []; // 全カード点検 gb：攻撃先だけの制限（teamAtkBanP1）
   // Q&A 39753 の点検：「〜することができない」・「コストがNより小さい」・「各ターンN度（まで）しか、クリーチャーで攻撃（もブロックも）できない」・「〜のクリーチャーで攻撃できない」
   const t = rwRuleP1(String(text || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/(攻撃|ブロック)することが?できない$/, "$1できない").replace(/唱えることができず/g, "唱えられず").replace(/攻撃もブロックもできず/g, "攻撃もブロックもできない").replace(/コストが(\d+)より小さい/g, (a, n) => `コスト${n - 1}以下の`).replace(/コストが(\d+)より大きい/g, (a, n) => `コスト${+n + 1}以上の`).replace(/一(?=(?:度|回)(?:まで)?しか)/g, "1")) // 中途半端の点検 1：読めない言い方を言いかえる（src/fx/p1.js）
@@ -6193,7 +6197,7 @@ export function restrictHits(rule, card, kind, from, used) {
     if (kind !== "spell" && kind !== "creature") return false;
   } else if (rule.act !== kind) return false;
   if (kind === "hmana") return true;
-  if (rule.act === "creature" && card.t && !/クリーチャー/.test(String(card.t))) return false; // 12-24：「クリーチャーを出せない」は、クリーチャーではないカード（タマシード・フィールドなど）には関係ない
+  if (rule.act === "creature" && card.t && !/クリーチャー/.test(String(card.t)) && !(rule.anyCard && !/^呪文$/.test(String(card.t))) /* 33725：「コストNのカードを出せない」は、クロスギア・タマシード・オーラなども */) return false; // 12-24：「クリーチャーを出せない」は、クリーチャーではないカード（タマシード・フィールドなど）には関係ない
   const k = costNum(card.k); // 12-25：コスト∞は、0 ではなく∞として見る
   if (rule.eq != null && !numHas(rule.eq, k)) return false;
   if (rule.max != null && k > rule.max) return false;
@@ -6202,7 +6206,7 @@ export function restrictHits(rule, card, kind, from, used) {
   if (rule.civ && !(card.c || []).includes(rule.civ)) return false;
   if (rule.notCiv && (card.c || []).includes(rule.notCiv)) return false; // 担当 silent
   if (rule.type && !String(card.t || "").includes(rule.type)) return false;
-  if (rule.name && !String(card.n || "").normalize("NFKC").replace(/\s+/g, "").includes(rule.name.normalize("NFKC").replace(/\s+/g, ""))) return false; // 担当 常在2
+  if (rule.name && !String(card.n || "").normalize("NFKC").replace(/\s+/g, "").includes(rule.name.normalize("NFKC").replace(/\s+/g, "")) && !nameHas(card.n, rule.name) /* 33227：ルビも見る */) return false; // 担当 常在2
   if (rule.nameEq) { const nz = (v) => String(v || "").normalize("NFKC").replace(/\s+/g, ""), cn = nz(card.n), rn = nz(rule.nameEq).split("/")[0]; if (cn !== nz(rule.nameEq) && cn.split("/")[0] !== rn && !(card.b || []).some((b) => b && nz(b.n) === rn)) return false; } // 374。ツインパクトはクリーチャー側の名前で比べる（Q&A 39753）
   if (rule.race && !(card.r || []).some((x) => String(x).includes(rule.race))) return false;
   if (rule.notRaces && (card.r || []).some((x) => rule.notRaces.some((w) => String(x).includes(w)))) return false; // 342
