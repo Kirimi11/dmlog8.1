@@ -6071,6 +6071,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!batDry.current) return false; // 先に聞けなかった時は使わない（盤面が途中で変わった時だけ）
     const c = live.current.cards[id]; throw Object.assign(new Error("batask"), { askQ: q, card: c && { c: c.c, n: c.n, art: c.art } });
   };
+  // 12-27：いくつかの中から1つ選んでもらう（batYes と同じ流れ）。答えは番号。聞けていない時は -1
+  const batPick = (q, opts, id, o = {}) => {
+    if (batAns.current.has(q)) return batAns.current.get(q);
+    if (!batDry.current) return -1;
+    const c = live.current.cards[id]; throw Object.assign(new Error("batask"), { askQ: q, opts, ...o, card: c && { c: c.c, n: c.n, art: c.art } });
+  };
+  const wdRef = useRef(null, NK); // ワンダーチューン・MOTORS：2枚引いて、捨てる1枚を選んでいる間の { id, wt, pick }
   const trgQ = (s0, id) => `《${s0.cards[id].n}》の能力で、バトルする相手のクリーチャーを持ち主の手札に戻しますか？\n使わなければ、そのままバトルします。`; // ラブリー・ハート
   const batQs = (myId, foeP, guard, foeBsw) => {
     if (cpuMode) return;
@@ -6081,7 +6088,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const tr = foeP != null && !foeBsw && bswapOf(s0, id);
       if (tr && tr.trg && batYes(trgQ(s0, id), id)) return; // 手札に戻すなら、バトルに勝つための能力は聞かない
       const cake = cakeQ(s0, id, foeP) && batYes(cakeQ(s0, id, foeP), id);
-      const w = wonderOf(s0, id); if (w != null) batYes(wonderQ(s0, id, w), w);
+      const w = wonderOf(s0, id);
+      if (w != null && batYes(wonderQ(s0, id, w), w)) { // 12-27：先に2枚引き、その手札から捨てる1枚を選ぶ（前は、コストのいちばん小さい物に決めていた）
+        if (!wdRef.current) { change(`《${s0.cards[w].n}》の能力：カードを2枚引く`, (s) => { for (let k = 0; k < 2 && s.z.deck.length; k++) place(s, s.z.deck[0], "hand"); }); wdRef.current = { id, wt: w, pick: null }; }
+        const s1 = live.current, hs = s1.z.hand;
+        if (hs.length) wdRef.current.pick = hs[Math.max(0, batPick("捨てる手札を1枚選んでください\nクリーチャーを捨てると、バトルの終わりまでパワー+5000です。", hs.map((h) => ({ t: `${s1.cards[h].n}${isCreature(s1.cards[h].c || {}) ? "" : "（クリーチャーではない）"}`, c: s1.cards[h].c, n: s1.cards[h].n, art: s1.cards[h].art })), w))];
+      }
       if (!cake) { const u = fcOf(s0, id, foeP); if (u) batYes(fcQ(s0, id, u, foeP), u.w); }
     } finally { batDry.current = false; }
   };
@@ -6089,9 +6101,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const batHold = useRef(null, NK);
   const batAsk = (run, key) => {
     if (batHold.current) { const l = batHold.current; if (key !== l.key && !l.later.some((y) => y[1] === key)) l.later.push([run, key]); return undefined; }
-    try { const r = run(); batAns.current = new Map(); return r; } catch (e) {
+    try { const r = run(); batAns.current = new Map(); wdRef.current = null; return r; } catch (e) {
       if (!e || !e.askQ) throw e;
-      askBox(e.askQ, { title: "バトルの前に使える能力", card: e.card, ok: "使う", no: "使わない" }).then((v) => { const l = (batHold.current && batHold.current.later) || []; batHold.current = null; batAns.current.set(e.askQ, v); batAsk(run, key); l.forEach((y) => batAsk(y[0], y[1])); });
+      askBox(e.askQ, { title: "バトルの前に使える能力", card: e.card, ok: "使う", no: "使わない", opts: e.opts }).then((v) => { const l = (batHold.current && batHold.current.later) || []; batHold.current = null; batAns.current.set(e.askQ, v); batAsk(run, key); l.forEach((y) => batAsk(y[0], y[1])); });
       batHold.current = { key, later: [] };
       return undefined;
     }
@@ -6116,6 +6128,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (pkw) {
       const altC = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: pkw }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x)); // パワーのいちばん大きいもの
       const alt = altC[0];
+      if (alt && !cpuMode && altC.length > 1) { // 12-27：かわりにバトルさせる物が2体以上いれば、本人が選ぶ（前は、パワーのいちばん大きい物に決めていた）
+        const o = [{ t: `かわりにしない（《${s0.cards[myId].n}》・パワー${gPow(myId)}）`, no: true }, ...altC.map((b) => ({ t: `${s0.cards[b].n}（パワー${gPow(b)}）`, c: s0.cards[b].c, n: s0.cards[b].n, art: s0.cards[b].art }))];
+        const k = batPick(`《${s0.cards[myId].n}》のかわりにバトルさせるクリーチャーを選んでください`, o, myId);
+        return k > 0 ? { id: altC[k - 1], by: myId } : { id: myId };
+      }
       if (alt && (cpuMode ? gPow(alt) > gPow(myId) : batYes(`《${s0.cards[myId].n}》のかわりに《${s0.cards[alt].n}》にバトルさせますか？\n《${s0.cards[myId].n}》はパワー${gPow(myId)}、《${s0.cards[alt].n}》はパワー${gPow(alt)}です。`, myId))) return { id: alt, by: myId, alt: altC };
     }
     return { id: myId };
@@ -13264,14 +13281,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!cpuMode && !batYes(wonderQ(s0, id, wt), wt)) return false;
     let dn = "";
     let cr = false;
-    change(`《${s0.cards[wt].n}》の能力：カードを2枚引き、手札を1枚捨てる`, (s) => {
-      for (let k = 0; k < 2 && s.z.deck.length; k++) place(s, s.z.deck[0], "hand");
+    const wd = !cpuMode && wdRef.current && wdRef.current.id === id && wdRef.current.wt === wt ? wdRef.current : null; // もう引いて、捨てる物を選んである
+    wdRef.current = null;
+    change(wd ? `《${s0.cards[wt].n}》：手札を1枚捨てる` : `《${s0.cards[wt].n}》の能力：カードを2枚引き、手札を1枚捨てる`, (s) => {
+      if (!wd) for (let k = 0; k < 2 && s.z.deck.length; k++) place(s, s.z.deck[0], "hand");
       const hs = s.z.hand.map((h) => ({ h, cr: isCreature(s.cards[h].c || {}), k: costOf(s.cards[h].c || {}) || 0 }));
-      const pk = (hs.some((x) => x.cr) ? hs.filter((x) => x.cr) : hs).sort((x, y) => x.k - y.k)[0];
+      const pk = (wd && hs.find((x) => x.h === wd.pick)) || (hs.some((x) => x.cr) ? hs.filter((x) => x.cr) : hs).sort((x, y) => x.k - y.k)[0]; // CPU は、コストのいちばん小さいクリーチャーを捨てる
       if (!pk) return;
       dn = s.cards[pk.h].n;
       cr = pk.cr;
-      autoNote("捨てる手札（コストのいちばん小さいもの）", [dn], hs.map((x) => s.cards[x.h].n));
+      if (!wd) autoNote("捨てる手札（コストのいちばん小さいもの）", [dn], hs.map((x) => s.cards[x.h].n));
       place(s, pk.h, "grave");
       if (cr && s.z.battle.includes(id)) s.tmp = [...(s.tmp || []), { id, text: "バトル中、このクリーチャーのパワーを+5000する", until: "turn", power: 0, kws: [], bplus: 0, ref: wt, srcName: s0.cards[wt].n, n: 1, btEnd: true }];
     });
@@ -17154,9 +17173,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           change(`効果：${ns.map((n) => `《${n}》`).join("")}の「出た時」の能力を使う`, () => {});
           return x.may ? [{ k: "modes", n: 1, text: "相手のクリーチャーの「出た時」の能力を使うか", options: [{ text: "使う", steps: st }, { text: "使わない", steps: [] }] }] : st;
         }
-        try { const r = fxaRun(x, fxaApi(x.src)); if (batAns.current.size) batAns.current = new Map(); return r; } catch (e) {
+        try { const r = fxaRun(x, fxaApi(x.src)); if (batAns.current.size) batAns.current = new Map(); wdRef.current = null; return r; } catch (e) {
           if (!e || !e.askQ) throw e; // 12-26：バトルの前に聞くこと：効果を選ぶ画面で聞いてから、同じ手順をもう一度
-          return [{ k: "modes", n: 1, must: true, ynq: 1, src: x.src, text: e.askQ, options: [{ text: "使う", steps: [{ k: "batans", q: e.askQ, v: true }] }, { text: "使わない", steps: [{ k: "batans", q: e.askQ, v: false }] }] }, x];
+          return [{ k: "modes", n: 1, must: true, ynq: 1, src: x.src, text: e.askQ, options: e.opts ? e.opts.map((y, i) => ({ text: y.t, steps: [{ k: "batans", q: e.askQ, v: i }] })) : [{ text: "使う", steps: [{ k: "batans", q: e.askQ, v: true }] }, { text: "使わない", steps: [{ k: "batans", q: e.askQ, v: false }] }] }, x];
         }
       case "batans": batAns.current.set(x.q, x.v); return [];
       // 担当b（2回目）：「このクリーチャーに封印をN つ付ける」「（自分の）クリーチャーすべてに封印を付ける」
@@ -18978,7 +18997,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s = live.current, o = oppSnapRef.current || {}, c = f && f.src != null && s.cards[f.src] && s.cards[f.src].c;
     return n === (f && f.name) || ["battle", "grave", "mana", "hyper"].some((z) => (s.z[z] || []).some((i) => s.cards[i].n === n && s.cards[i].up !== false)) || [...(o.battle || []), ...(o.mana || []), ...(o.grave || [])].some((b) => b && (b.n || b) === n) || [c, ...((c && c.b) || [])].some((y) => y && String(y.e || "").includes(`《${n}》`));
   };
-  const fxNext = (ins = [], skip = false, effs = []) => macOp(() => (macNext(ins, skip)), () => fxNext_(ins, skip, effs)); // 12-25：1周の手順として覚える（loopMacro.js）
+  const fxNext = (ins = [], skip = false, effs = []) => (batHold.current ? undefined /* 12-27：バトルの前の「どれを捨てるか」などを聞いている間は進めない */ : macOp(() => (macNext(ins, skip)), () => fxNext_(ins, skip, effs))); // 12-25：1周の手順として覚える（loopMacro.js）
   const fxNext_ = (ins = [], skip = false, effs = []) => {
     const cur = fxRef.current;
     if (!cur || !cur.steps) return; // 12-26：もう終わった効果のボタンを押した（画面の描き直しの前の2度押しなど）

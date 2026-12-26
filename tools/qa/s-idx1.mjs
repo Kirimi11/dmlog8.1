@@ -2,6 +2,8 @@
 import { F } from "./lib.mjs";
 const has = (l, s, n = 1) => l.filter((x) => x.includes(s)).length >= n, no = (l, s) => !l.some((x) => x.includes(s));
 const J = "解体人形ジェニー", BS = "ボルシャック・ドラゴン", OUT = "熱血提督 ザーク・タイザー";
+const DM1 = "2番ウッドのタイガーくん", DM2 = "お宝猫ニャンジロー";
+const askP = (side, re) => (T) => { for (const P of [T.A, T.B]) { P.asks = []; P.w.__dmAsk = (q, o) => { P.asks.push(q); return Promise.resolve(P.k !== side ? false : o ? Math.max(0, o.findIndex((x) => re.test(x.t))) : true); }; } };
 const bput = (n) => (x) => x.fx(x.B, [{ k: "pick", from: "hand", n: 1, may: false, to: "battle", f: { name: n } }]);
 export default [
   { q: 1, t: "カクラリコ：召喚以外で出た相手のクリーチャーを山札へ", A: { battle: ["カクラリコ"] }, B: { hand: [J] }, go: [bput("ジェニー")], b: ["ジェニー", "山札の下"], end: (a, b) => no(b.b, "ジェニー") && no(b.h, "ジェニー") && no(b.g, "ジェニー") },
@@ -45,4 +47,8 @@ export default [
   { q: 46, t: "オラマッハ：捨てない", A: { hand: ["デーモン・ハンド"] }, B: { battle: ["オラマッハ・ザ・ジョニー"], hand: ["MAX・ザ・ジョニー"] }, go: ["spell デーモン"], b: ["使わない"], a: ["オラマッハ"], end: (a, b) => b.h.length === 1 && has(b.g, "オラマッハ") },
   { q: 47, t: "ケシカス：2体同時に出たら、選んだ1体の能力だけ止まる", A: { hand: [J, "威牙の幻ハンゾウ"] }, B: { battle: ["消王ケシカス", "予言者クルト"], hand: [F, F] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "hand", n: 2, may: false, to: "battle", f: { type: "クリーチャー" } }])], a: ["ジェニー", "ハンゾウ"], b: ["ノーン"], end: (a, b) => has(b.g, "ケシカス") && has(b.g, "クルト") && b.h.length === 2 },
   { q: 50, t: "【仮の提案1】このターンは、もう聞かない：2体目は聞かれずに働く", A: { hand: [J, "威牙の幻ハンゾウ"], mana: Array(12).fill("デーモン・ハンド") }, B: { battle: ["消王ケシカス", "予言者クルト"], hand: [F, F] }, go: ["put ジェニー", "put ハンゾウ"], a: ["クルト"], b: ["もう聞かない"], end: (a, b, x) => (x.log.match(/聞かれた《消王/g) || []).length === 1 && b.h.length === 1 && b.g.length === 2 },
+  { q: 51, t: "MOTORS：捨てる1枚を選ぶ（コストの大きいほう）", A: { battle: [J, "ワンダーチューン・MOTORS"], hand: ["ボルシャック・ドラゴン"], deck: Array(10).fill("青銅の鎧") }, B: { battle: [{ n: "凶戦士ブレイズ・クロー", tap: 1 }] }, pre: askP("a", /ボルシャック/), go: ["atk ジェニー > ブレイズ"], end: (a, b, x) => has(a.g, "ボルシャック") && a.h.length === 2 && x.A.asks.length === 2 && has(b.g, "ブレイズ") },
+  { q: 52, t: "MOTORS：効果のバトルでも選ぶ", A: { battle: ["ワンダーチューン・MOTORS"], hand: ["U・S・A・MAGIC", "ボルシャック・ドラゴン"], deck: Array(10).fill("青銅の鎧") }, B: { battle: [J] }, pre: askP("a", /ボルシャック/), go: ["put U・S・A・MAGIC"], a: [J, "ボルシャック"], end: (a, b, x) => has(a.g, "ボルシャック") && a.h.length === 2 },
+  { q: 53, t: "パコネコ：かわりにバトルする物を選ぶ", A: { battle: ["ボルシャック・ドラゴン"] }, B: { battle: [{ n: "囚われのパコネコ", tap: 1 }, "青銅の鎧", DM1, DM2] }, pre: askP("b", new RegExp(DM2)), go: ["atk ボルシャック > パコネコ"], end: (a, b, x) => has(b.g, DM2) && has(b.b, DM1) && has(b.b, "パコネコ") },
+  { q: 54, t: "パコネコ：かわりにしない", A: { battle: ["ボルシャック・ドラゴン"] }, B: { battle: [{ n: "囚われのパコネコ", tap: 1 }, DM1, DM2] }, pre: askP("b", /かわりにしない/), go: ["atk ボルシャック > パコネコ"], end: (a, b, x) => has(b.g, "パコネコ") && has(b.b, DM1) && has(b.b, DM2) },
 ];
