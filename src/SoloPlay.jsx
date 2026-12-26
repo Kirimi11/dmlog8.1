@@ -23375,7 +23375,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
   };
-  const zoneBox = (k) => (drag && drag.over === k ? { outline: `3px solid ${P.accent}`, outlineOffset: 1 } : {});
+  const zoneBox = (k) => (drag && drag.over === k && (handOk() || dropOk(k)) ? { outline: `3px solid ${P.accent}`, outlineOffset: 1 } : {});
   // 新しい盤面：動かしている間は、落とせるゾーンを点線で光らせ、上にあるゾーンははっきり光らせる
   const dropOk = (k) => {
     if (!drag || !drag.from || k === drag.from) return false;
@@ -23387,7 +23387,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return true;
   };
   const zoneGlow = (k, pick) => {
-    if (drag && drag.over === k && drag.from && k !== drag.from) return { boxShadow: `0 0 0 3px ${P.accent}, 0 0 16px rgba(181,67,46,.55)` };
+    if (drag && drag.over === k && drag.from && k !== drag.from && (handOk() || dropOk(k))) return { boxShadow: `0 0 0 3px ${P.accent}, 0 0 16px rgba(181,67,46,.55)` };
     if (dropOk(k) && !(drag.tg && arrowOn(drag))) return { boxShadow: `0 0 0 2px ${P.accent}${quiet ? ", inset 0 0 0 999px rgba(120,190,255,.16)" : ""}`, outline: "none" };
     if (pick) return { boxShadow: "0 0 0 2px #ffd34d, 0 0 10px rgba(255,200,60,.7)" };
     return {};
@@ -24610,7 +24610,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 12-27：動かせない時に、ボタンのかわりに出す短い説明と「臨時で動かす」への入口
   const handBox = () => (
     <div data-handno="1" style={{ marginTop: 12, padding: "8px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, fontSize: 12, lineHeight: 1.5, color: P.sub, display: "flex", gap: 8, alignItems: "center" }}>
-      <span style={{ flex: 1 }}>対戦中は、カードを直接ほかの場所へ動かせません。処理が止まった時だけ、右のボタンで動かせます。</span>
+      <span style={{ flex: 1 }}>対戦中は、カードを直接ほかの場所へ動かせません。処理が止まった時だけ動かせます。</span>
       <button data-tmpgo="1" onClick={() => (setPile(null), setPicked([]), tmpGo())} style={sbtn(false, { minHeight: 40, flexShrink: 0 })}>臨時で動かす</button>
     </div>
   );
