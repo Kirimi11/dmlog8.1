@@ -7452,7 +7452,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const nm = `《${cd.n}》`;
     const opts = [];
     h2MadSteps(s0, id, x.opp).forEach((m) => {
-      const i1 = m.steps.findIndex((y) => y.k !== "if"), steps = m.steps.map((y, i) => ({ ...y, src: id, may: i > i1 && y.k !== "if" ? y.may : false /* 12-25：選んだのは「かわりに出す」まで。続く「手札に戻してもよい」（バイケン）は、しなくてもよい */, ...(y.k === "self" ? { auto: true, h2rep: 1, h2why: x.why } : {}) }));
+      const i1 = m.steps.findIndex((y) => y.k !== "if"), steps = m.steps.map((y, i) => ({ ...y, src: id, may: i > i1 && y.k !== "if" ? y.may : false /* 12-25：選んだのは「かわりに出す」まで。続く「手札に戻してもよい」（バイケン）は、しなくてもよい */, ...(y.k === "self" ? { auto: true, h2rep: 1, h2why: x.why, fz: undefined /* まだ手札にある */ } : {}) }));
       const y0 = steps[0];
       const what = y0.k === "self" ? `${nm}を${toLabel(y0)}へ${steps.some((y) => y.k === "draw") ? "（そのあとカードを引く）" : ""}` : stepLabel(y0).replace(/このクリーチャー|このカード/, nm);
       opts.push({ text: `${x.opp === "ask" && m.opp ? "相手のカードで捨てた：" : ""}${nm}の能力：かわりに${what}`, steps });
