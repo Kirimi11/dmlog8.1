@@ -42,6 +42,7 @@ const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|�
 export async function scene(o, V = 0) {
   const dk = {};
   if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear();
+  if (process.env.QA_CPU) o = { ...o, cpu: true }; // QA_CPU=1：B をCPUが動かす（答えの b は使わない）
   const T = await two("q" + ++uid, { ...(o.cpu ? { cpu: true } : {}), ...(o.opt ? { opt: o.opt } : {}) });
   if (!(await T.start())) return { ng: "始まらない" };
   const { A, B } = T;
@@ -126,7 +127,7 @@ export async function scene(o, V = 0) {
     let still = 0;
     for (let i = 0; i < sec * 5 && still < 14; i++) {
       await T.run(0.2);
-      for (const P of [A, B]) await act(P);
+      for (const P of o.cpu ? [A] : [A, B]) await act(P);
       const over = A.S().vsResultRef.current && B.S().vsResultRef.current; // 勝ち負けが決まったら、残りの処理は待たない
       const free = over || !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !B.st().atk && !A.st().oppAtk && !A.st().z.use?.length;
       still = free ? still + 1 : 0;

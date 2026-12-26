@@ -10059,7 +10059,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const atkKeyOf = (s0) => (s0 && s0.atk ? `${s0.turn || 0}:${s0.atkN || 0}` : "");
   // 自分の攻撃中に相手へ送る効果には番号を付けて、相手の処理が終わるのを待つ
   const atkAckTag = (msg) => {
-    const def = !!vs && vsTurnRef.current === "opp" && !cpuMode && !!msg && msg.t === "act" && !!(live.current.oppAtk && live.current.oppAtk.vs); // 相手の攻撃中に自分が使った効果（逆転撃など）も、相手の処理が終わるのを待つ
+    const def = !!vs && vsTurnRef.current === "opp" && !!msg && msg.t === "act" && !!(live.current.oppAtk && live.current.oppAtk.vs); // 相手の攻撃中に自分が使った効果（逆転撃など）も、相手の処理が終わるのを待つ
     if (!vs || !msg || (!ACK_T.has(msg.t) || msg.t === "req") || (!def && (!(live.current.atk || brkPreRef.current) || vsTurnRef.current === "opp"))) return msg; // 担当 breakcast：ブレイクの前の能力で送る効果も待つ // 担当 turnwait：ループでまとめて送る効果も待つ
     const aq = `${vs.seat || ""}${Date.now().toString(36)}${++atkAckRef.current.n}`;
     atkAckRef.current.pend = { ...atkAckRef.current.pend, [aq]: waitNow() };
@@ -12798,7 +12798,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const drNow = (a) => !!(a && a.dr && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && DIRECT_RX.test(String(oppCard(b.n).e || "").normalize("NFKC"))));
   const actLate = (a) => {
     const sn = oppSnapRef.current;
-    if (!vs || cpuMode || !sn) return false;
+    if (!vs || !sn) return false; // CPU も待つ（前は、《カースガイ》で攻撃クリーチャーを破壊しても、CPUのシールドがブレイクされていた）
     return atkOppBusy() || (sn.battle || []).some((b, i) => b && b.n === a.by && (a.ai == null || a.ai === i) && b.p != null && b.p <= 0);
   };
   const vsTake = (opt2) => {
