@@ -257,6 +257,7 @@ export function fxaRun(x, api) {
       const top = s0.z.deck[0];
       if (sid == null || top == null) return api.flash("入れ替えるシールドか山札のカードがありません", 3000), [];
       api.change(`効果：見たシールドと山札の上から1枚目を入れ替える`, (s) => {
+        s.shSw = [top, sid]; // 置けなければ入れ替えない（change の shieldBanUndo の後で見る）
         api.place(s, top, "shield");
         api.place(s, sid, "deck");
       });
@@ -426,7 +427,7 @@ export function fxaRun(x, api) {
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {
-        s.mcT = { t: s.turn, until: x.until };
+        s.mcT = { t: s.turn, until: x.until, k: ((s.mcT && s.mcT.k) || 0) + 1 };
       });
       return [];
     }

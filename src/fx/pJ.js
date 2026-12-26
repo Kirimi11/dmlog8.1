@@ -113,14 +113,10 @@ export function typesPJ(c) {
   for (const f of [c, ...((c && c.b) || [])]) for (const w of String((f && f.t) || "").match(TYPE_RX_PJ) || []) s.add(w === "G城" ? "城" : w);
   return s;
 }
-export function difTypeOkPJ(cards) {
-  const seen = new Set();
-  for (const c of cards) {
-    const ts = typesPJ(c);
-    for (const t of ts) if (seen.has(t)) return false;
-    ts.forEach((t) => seen.add(t));
-  }
-  return true;
+export function difTypeOkPJ(cards) { // Q&A 47481・47482：タイプを2つ持つカードは、どちらか1つのタイプとして選べる（1枚ずつ別のタイプを割り当てられるか）
+  const ts = cards.map((c) => [...typesPJ(c)]), used = new Map();
+  const put = (i, seen) => ts[i].some((t) => { if (seen.has(t)) return false; seen.add(t); if (!used.has(t) || put(used.get(t), seen)) { used.set(t, i); return true; } return false; });
+  return ts.every((x, i) => !x.length || put(i, new Set()));
 }
 
 // 12-24 環境J：烈火大聖 ソンクン「このクリーチャーが攻撃する時、または自分のクリーチャーが破壊された時、次のうちいずれか1つを選ぶ」

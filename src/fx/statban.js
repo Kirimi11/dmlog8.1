@@ -59,6 +59,13 @@ export function undoShieldPut(prev, n, ban) {
     const z = zoneOf(prev, id);
     const b = z && z !== "shield" ? ban(id, z) : false;
     if (!b) continue;
+    // Q&A 39098：シールドの上に重ねて置こうとした物なら、もとのシールドをその場所に残す（前は、下になったシールドごと消えていた）
+    ((n.cards[id] && n.cards[id].under) || []).filter((u) => prev.z.shield.includes(u)).forEach((u) => {
+      const i = n.z.shield.indexOf(id);
+      if (i < 0) n.z.shield.push(u); else n.z.shield.splice(i, 0, u);
+      n.cards[u] = prev.cards[u];
+      n.cards[id] = { ...n.cards[id], under: n.cards[id].under.filter((x) => x !== u && !((prev.cards[u] && prev.cards[u].under) || []).includes(x)) };
+    });
     pull(id);
     if (typeof b === "string") {
       // 置くかわりに別のゾーンへ（担当 常在2）。下にあったカードもいっしょに

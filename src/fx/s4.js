@@ -187,7 +187,7 @@ export function s4CipLock(card) {
     if (!m) continue;
     const pre = (m[4] || "").replace(/、$/, "");
     const pm = pre.match(/^パワーが(\d+)より小さい$/);
-    return { f: pm ? { pmax: +pm[1] - 1 } : pre ? parseFilter(pre) : null, cond: m[2] || m[5] || null, turn: m[3] ? (m[3] === "自分" ? "me" : "opp") : null, text: s };
+    return { f: pm ? { pmax: +pm[1] - 1 } : pre ? parseFilter(pre) : null, cond: m[2] || m[5] || null, turn: m[3] ? (m[3] === "自分" ? "me" : "opp") : null, every: /出て、?相手のクリーチャーの能力がトリガーする時/.test(s) /* Q&A 33613：出たクリーチャーの能力だけでなく、相手のクリーチャーすべて（ブラキオ龍樹） */, text: s };
   }
   return null;
 }

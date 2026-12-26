@@ -15,6 +15,7 @@ import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1,
 import { destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3 } from "./b3.js";
 import { shieldLeaveWatchers, oppLossWatchers, drawWatchers } from "./e.js";
 import { selfShieldWatchers } from "./a2.js";
+import { ordNgGC, entNthGC } from "./gc.js";
 import { allyEnterOppC4 } from "./c4.js";
 import { s3BattleBuffs } from "./s3.js";
 
@@ -363,7 +364,7 @@ export function s1Watchers(card) {
     // 担当 tail1：かっこ書きの「（この効果は、各ターン中1回のみ発動する）」は cleanText で消えるので、元の文から見る
     if (!once && (raw || (raw = String(card.e).normalize("NFKC").split("\n"))).some((r) => (r.replace(/\s/g, "").includes(l0.slice(0, 12).replace(/\s/g, "")) || r.replace(/\s/g, "").includes(l0.replace(/[\s。]/g, "").slice(-12))) && /各ターン中?[1一]回のみ発動/.test(r))) once = "each";
     let body = l.slice(hm[0].length + 1);
-    if (d.ev === "odraw") body = body.replace(/^自分も/, "").replace(/^同じ枚数のカードを引く/, "カードを1枚引く"); // 続き14：サイコメトラー ヤミカバチ・アステリア（引いた1枚ごと）
+    if (d.ev === "odraw") body = body.replace(/^自分も/, "").replace(/^同じ枚数のカードを引/, "カードを1枚引"); // 続き14：サイコメトラー ヤミカバチ・アステリア（引いた1枚ごと）
     if (d.ev === "odraw" && d.nthMin == null && /^それがそのターン(?:に相手が引く)?1枚目(?:のドロー)?でなければ、/.test(body)) (d.nthMin = 2), (body = body.replace(/^それがそのターン(?:に相手が引く)?1枚目(?:のドロー)?でなければ、/, "")); // 続き14：冥土人形ヴァミリア・バレル（2枚目以降）
     if (d.ev === "disc" && /^捨てた枚数と同じ数のカードを引く/.test(body)) (d.each = true), (body = body.replace(/^捨てた枚数と同じ数のカードを引く/, "カードを1枚引く")); // 続き14：宣凶師ドロシア（捨てた1枚ごと）
     if (d.ev === "odraw") body = body.replace(/^自分も/, ""); // 続き14：ヤミカバチ
@@ -487,7 +488,7 @@ export function s1Hits(prev, n, ctx) {
   const moved = (from, to) => (prev.z[from] || []).filter((id) => (n.z[to] || []).includes(id) && !(prev.z[to] || []).includes(id));
   const into = (to) => (n.z[to] || []).filter((id) => !(prev.z[to] || []).includes(id));
   const outOf = (from) => (prev.z[from] || []).filter((id) => !(n.z[from] || []).includes(id));
-  const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false && !((n.cards[id].seal || []).length && isCr(n.cards[id].c)));
+  const entered = into("battle").filter((id) => n.cards[id] && !n.cards[id].noEnt && n.cards[id].up !== false && !((n.cards[id].seal || []).length && isCr(n.cards[id].c)));
   const drawn = moved("deck", "hand");
   const disc = moved("hand", "grave");
   const manaIn = into("mana");
@@ -515,6 +516,9 @@ export function s1Hits(prev, n, ctx) {
   if (drawn.length) mem.draws[tk] = d0 + drawn.length;
   mem.manas = mem.manas || {};
   const m0 = mem.manas[tk] || 0;
+  mem.gls = mem.gls || {}; // このターンに自分の墓地から離れた枚数
+  const gl0 = mem.gls[tk] || 0;
+  if (gOut.length) mem.gls[tk] = gl0 + gOut.length;
   if (manaIn.length) mem.manas[tk] = m0 + manaIn.length;
   const any = entered.length || drawn.length || disc.length || manaIn.length || manaOut.length || shOut.length || shIn.length || gIn.length || gOut.length || leftB.length || tapped.length || untapped.length || manaTapped.length || flipped.length || underOut.length || sealOut.length;
   if (!any) return out;
@@ -568,7 +572,9 @@ export function s1Hits(prev, n, ctx) {
             const from = zoneIn(prev, x);
             if (d.how === "召喚して" && from !== "use" && !n.cards[x].sumd) return; // 担当 tsweep（12-24）：手札から召喚したクリーチャーは use を通らないので、召喚の印 sumd で見る（前は「自分の〜を召喚した時」が働かなかった）
             // Q&A 40221：《戦霊混成 ウルボランス》は、そのターン最初に出たクリーチャーが召喚によって出た時だけ（先に召喚以外で出ていたら、その後の召喚では働かない）
+            if (ordNgGC(d, "entN", entNthGC(n, entered, x, isCr))) return; // Q&A 36023：「それがそのターンに出した2体目のクリーチャーであれば」（アクア・ジェスタールーペ）
             if (d.how === "召喚して" && /自分の最初のクリーチャーが召喚によって/.test(String((n.cards[w].c || {}).e || ""))) { const cr = entered.filter((y) => isCr(n.cards[y].c)); if (((n.entCnt && n.entCnt.n) || 0) - (cr.length - 1 - cr.indexOf(x)) !== 1) return; }
+            if (/各ターン、自分が最初のクリーチャーを召喚した時、/.test(String((n.cards[w].c || {}).e || "")) && n.sumN && n.sumN.t === n.turn && n.sumN.n !== 1) return; // Q&A 39109：わらしべドリームメイカー（自身を先に召喚していたら、次のクリーチャーは最初ではない）
             if (d.how === "自分の手札から" && from !== "hand" && !(from === "use" && n.cards[x].uFrom === "hand")) return;
             if (d.how === "自分の墓地から" && from !== "grave") return;
             if (d.how === "手札以外のゾーンから" && (from === "hand" || (from === "use" && n.cards[x].uFrom === "hand"))) return;
@@ -636,6 +642,7 @@ export function s1Hits(prev, n, ctx) {
           });
           break;
         case "gleave": {
+          if (/はじめて自分の墓地からカードが離れた時/.test(d.text || "") && (gl0 > 0 || !(prev.z.battle || []).includes(w))) break; // Q&A 43059：このターンはじめて離れた時に、もうバトルゾーンにあったカードだけ（グ：ルナグーシ）
           const hit = gOut.filter((x) => fOk(d.f, n.cards[x].c)); // 担当 tail1：「自分の墓地からXが離れた時」
           if (hit.length) push(w, d, i, hit[0], `:${hit[0]}`);
           break;
@@ -727,7 +734,7 @@ export function s1OppHits(s0, a, b, mv, ctx) {
         nm = hit[0] && hit[0].n;
       } else if (d.ev === "omanadeck") times = (mv || []).filter((x) => x.to === "mana" && x.from === "deck").length ? 1 : 0; // 担当 tail1：山札からマナへ（1回の置き方で1回（仮））
       else if (d.ev === "oshleave") times = 0; // 12-24 tsweep：fx/fa.js の oppShLeaveFa が数える（前はここと二重に誘発した：頂上混成 BAKUONSOOO8th）
-      else if (d.ev === "oshput") times = Math.max(0, shB - shA);
+      else if (d.ev === "oshput") times = b && a && (b.shp != null || a.shp != null) ? Math.max(0, (b.shp || 0) - (a.shp || 0)) : Math.max(0, shB - shA);
       else if (d.ev === "oleave") (times = fromBattle.length), (nm = fromBattle[0] && fromBattle[0].n);
       else if (d.ev === "odestroy") (times = destroyed.length), (nm = destroyed[0] && destroyed[0].n);
       else if (d.ev === "odraw") {

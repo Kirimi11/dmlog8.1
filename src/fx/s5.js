@@ -497,7 +497,7 @@ export function s5Watchers(card) {
     // 続き13：出来事のクリーチャー・呪文（that）と比べる・動かすもの（onThat：src を that に／thatPick）
     else if (d.ev === "atked" && /^自分の手札を1枚捨ててもよい。そうした場合、そのターンの終わりまで、そのクリーチャーのパワーは[+＋]\d+される。?$/.test(body)) { const pw = +body.match(/[+＋](\d+)される/)[1]; steps = [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "grave", f: {}, cond: "捨てる手札" }, { k: "grant", target: "self", f: null, until: "turn", text: `このターン、そのクリーチャーのパワーを+${pw}する`, power: pw, kws: [], bplus: 0, onThat: true, ifPrev: true }]; } // エコロバルーン・ビートル
     else if (/^自分の山札の上から1枚目を表向きにする。そのカードがナイトであれば、自分の手札に加えてもよい。?$/.test(body)) steps = [{ k: "look", n: 1, open: true }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: { word: "ナイト" }, cond: "ナイト" }, { k: "rest", to: "deck", bottom: false, shuffle: false }]; // 邪眼死龍デモトリーV世
-    else if (/^相手は自身のクリーチャー1体または自身のマナゾーンにあるカードを1枚選び、墓地に置く。?$/.test(body)) steps = [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "modes", n: 1, text: "どちらを墓地に置くか", options: [{ text: "自分のクリーチャー1体", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "墓地に置くクリーチャー" }] }, { text: "自分のマナゾーンのカード1枚", steps: [{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "墓地に置くマナゾーンのカード" }] }] }], f: {}, tapf: null, cond: "", text: "相手の画面で相手が：自分のクリーチャー1体かマナゾーンのカード1枚を選び、墓地に置く" }]; // 続き15：破壊兵タクヤ
+    else if (/^相手は自身のクリーチャー1体または自身のマナゾーンにあるカードを1枚選び、墓地に置く。?$/.test(body)) steps = [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "modes", n: 1, text: "どちらを墓地に置くか", need: 1, options: [{ text: "自分のクリーチャー1体", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "墓地に置くクリーチャー" }] }, { text: "自分のマナゾーンのカード1枚", steps: [{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "墓地に置くマナゾーンのカード" }] }] }], f: {}, tapf: null, cond: "", text: "相手の画面で相手が：自分のクリーチャー1体かマナゾーンのカード1枚を選び、墓地に置く" }]; // 続き15：破壊兵タクヤ
     else if (d.ev === "ostrig" && /^自分の手札から「S・トリガー」を持つカードをコストを支払わずに使ってもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー" }, cond: "「S・トリガー」を持つカード" }]; // 続き15：犯罪紳士 カンゼンクライム
     else if (d.ev === "ostrig" && /^自分の山札を見る。その中から「S・トリガー」を持つ呪文を1枚選び、山札をシャッフルした後、その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー", type: "呪文" }, cond: "「S・トリガー」を持つ呪文" }, { k: "shuffle" }]; // 続き15：聖帝エルサル・バルティス
     else if (d.ev === "use" && /^自分の山札を見る。その呪文と同じ名前の呪文を1枚選び、山札をシャッフルしてから、コストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { type: "呪文", nameThat: true }, cond: "唱えた呪文と同じ名前の呪文" }, { k: "shuffle" }]; // 続き15：ガロウズ・極楽・カイザー
@@ -624,10 +624,10 @@ export function s5Hits(prev, n, ctx) {
   const rec = statOf(mem, tk);
   const into = (to) => (n.z[to] || []).filter((id) => !(prev.z[to] || []).includes(id));
   const outOf = (from) => (prev.z[from] || []).filter((id) => !(n.z[from] || []).includes(id));
-  const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false);
+  const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false && !n.cards[id].noEnt);
   const manaIn = into("mana");
   const manaOut = outOf("mana");
-  const destroyedA = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && (isCr(prev.cards[id].c) || /タマシード/.test(String((prev.cards[id].c || {}).t || ""))));
+  const destroyedA = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && (isCr(prev.cards[id].c) || !/呪文/.test(String((prev.cards[id].c || {}).t || "")))); // Q&A 41120：種族だけなら、オーラなど（Code：1059）も
   const destroyed = destroyedA.filter((id) => isCr(prev.cards[id].c));
   const shG = outOf("shield").filter((id) => (n.z.grave || []).includes(id));
   const g2b = entered.filter((id) => (prev.z.grave || []).includes(id));

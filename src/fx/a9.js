@@ -55,9 +55,10 @@ export function extra_a9(s0, ctx) {
     for (let i = st.length - 1; i >= 0 && i >= st.length - 3; i--) {
       const y = st[i];
       if (!y) continue;
-      if (y.k === "oact" && y.special === "h3" && (y.steps || []).some((z) => z.to === "battle")) { y.steps.forEach((z) => z.to === "battle" && ((z.noEtb = true), (z.etb = false))); hit = true; continue; } // 全カード点検 ga：ACE-Agony（相手が出す分も「出た時」を使わない）
+      if (y.k === "oact" && y.special === "h3" && (y.steps || []).some((z) => z.to === "battle")) { y.steps.forEach((z) => z.to === "battle" && ((z.noEtb = true), (z.etb = false), (z.noEntAll = 1))); hit = true; continue; } // 全カード点検 ga：ACE-Agony（相手が出す分も「出た時」を使わない）
       if ((y.k === "pick" || y.k === "all") && y.to === "battle") {
         y.noEtb = true;
+        y.noEntAll = 1; // Q&A 47927・44182：ほかのカードの「クリーチャーが出た時」もトリガーしない
         y.etb = false;
         hit = true;
         break;

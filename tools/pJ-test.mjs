@@ -116,7 +116,7 @@ const F = (n) => { const c = findCard(n); if (!c) { ng++; console.log("NG カー
   ok(typesPJ(tw).has("クリーチャー") && typesPJ(tw).has("呪文"), "Q.E.D.：ツインパクトは両方のタイプ");
   ok(difTypeOkPJ([F("ヤッタレマン"), F("AND・スパーク"), F("アロマの海幻")]), "Q.E.D.：クリーチャー・呪文・タマシード");
   ok(!difTypeOkPJ([F("ヤッタレマン"), F("アクア・ティーチャー")]), "Q.E.D.：クリーチャー2枚は選べない");
-  ok(!difTypeOkPJ([tw, F("AND・スパーク")]), "Q.E.D.：ツインパクトと呪文は重なる");
+  ok(difTypeOkPJ([tw, F("AND・スパーク")]) && difTypeOkPJ([tw, tw]) && !difTypeOkPJ([tw, tw, F("AND・スパーク")]), "Q&A 47482：ツインパクトは、クリーチャーか呪文のどちらかとして選べる");
   ok(/異なるカードタイプを持つカード\$\/\.test\(x\.cond/.test(src), "Q.E.D.：選ぶ画面で見る");
 }
 // デス・ザ・ロストの黒像：このゲーム中まだ選んでいないもの
