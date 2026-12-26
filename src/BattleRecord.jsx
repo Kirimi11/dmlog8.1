@@ -36,6 +36,7 @@ const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSel
 import { TurnByDeck } from "./ideas/TurnByDeck.jsx"; // 案14
 // CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
 const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.jsx"))); // パスワードを変える（持ち主だけ）
+import { RowTools, toolRows, rowTool0 } from "./ideas/RowTools.jsx"; // 案15
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
@@ -2664,6 +2665,7 @@ export default function BattleRecord() {
   const [matchupSort, setMatchupSort] = useState("n"); // 案13
   const [pieWeekOffset, setPieWeekOffset] = useState(0);
   const [deckRateWeekOffset, setDeckRateWeekOffset] = useState(0);
+  const [rowTool, setRowTool] = useState(rowTool0); // 案15
   const [forecastWeekOffset, setForecastWeekOffset] = useState(0);
   const [mergePrompt, setMergePrompt] = useState(null);
   const [forecastShowCount, setForecastShowCount] = useState(8);
@@ -10101,9 +10103,10 @@ export default function BattleRecord() {
             </>
           )}
 
+          {(filter === "opponentDeck" || filter === "myDeck") && <RowTools t={rowTool} setT={setRowTool} styles={styles} />}
           {filter === "opponentDeck" && (
             <div style={styles.breakdownList}>
-              {stats.byOpponentDeck.map((row) => (
+              {toolRows(stats.byOpponentDeck, rowTool).map((row) => (
                 <div key={row.name}>
                   <button
                     onClick={() => setFilterValue(filterValue === row.name ? null : row.name)}
@@ -10131,7 +10134,7 @@ export default function BattleRecord() {
 
           {filter === "myDeck" && (
             <div style={styles.breakdownList}>
-              {stats.byMyDeck.map((row) => {
+              {toolRows(stats.byMyDeck, rowTool).map((row) => {
                 const isOpen = expandedMyDeckRow === row.name;
                 const oppRows = myDeckOpponentComparison[row.name] || [];
                 return (
