@@ -502,7 +502,7 @@ export function looseFC(x, env) {
     if (self && /^この/.test(self)) return env.atk && x.atk ? env.atk : env.src;
     if (/選んだ/.test(w)) return (env.oppSel && env.oppSel[0]) || (env.moved && env.moved[0]) || env.that;
     if (/破壊した|捨てた|置いた/.test(w)) return (env.moved && env.moved[0]) || env.that;
-    return env.that || env.used || (env.moved && env.moved[0]) || (env.oppSel && env.oppSel[0]) || env.atk;
+    return env.that || env.used || (env.moved && env.moved[0]) || (env.oppSel && env.oppSel[0]) || (env.atkT !== undefined ? env.atkT : env.atk);
   };
   // コストの合計が〜のコスト以下（より少なく）なるよう
   if ((m = c0.match(new RegExp(`^コストの合計が(?:${DIR_FC})のコスト(以下に|より少なく)なるよう(?:に)?、?(.+)$`)))) {
@@ -522,6 +522,7 @@ export function looseFC(x, env) {
     if (!f) return undefined;
     const r = refOf(m[2] || "", m[3]);
     if (!r) return null;
+    if (/多色/.test(m[2] || "") && r === env.atk && env.mf && !env.mf(env.parseFilter("多色クリーチャー"), r)) return null; // Q&A 44829：進化して多色でなくなったら、コストを見る相手がいない
     const self = m[3] && /^この/.test(m[3]) && r === env.src;
     const add = rel[1](env.usedSpell && r === env.used ? env.usedCost : env.costOf(r) || 0, self && env.srcPow != null ? env.srcPow : env.powOf(r), rel[0], r);
     const note = add.costAny ? `コスト${add.costAny[0]}` : add.max != null ? `コスト${add.max}以下` : add.pmax != null ? `パワー${add.pmax}以下` : add.nameEq ? `《${add.nameEq}》` : `《${r.n}》と同じ種族`;

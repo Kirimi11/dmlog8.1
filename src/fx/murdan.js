@@ -27,8 +27,8 @@ export function murdanStep(x, cur, { oppCard, usableCip, by }) {
   if (x.k === "useetb") {
     if (!name) return { kind: "skip", why: "" };
     const c = oppCard(name);
-    if (!c || !usableCip(c).length) return { kind: "skip", why: `《${name}》には、使える「出た時」の能力がありません` };
-    return { kind: "borrow", step: { k: "borrow", ref: "oppn", names: [name], may: x.may !== false, f: {}, cond: "", text: x.text } };
+    if (!c || !usableCip(c, true).length) return { kind: "skip", why: `《${name}》には、使える「出た時」の能力がありません` };
+    return { kind: "borrow", step: { k: "borrow", ref: "oppn", fr: 1, names: [name], may: x.may !== false, f: {}, cond: "", text: x.text } };
   }
   if (x.k === "movedto") {
     if (!name || !p.idx || !p.idx.length) return { kind: "skip", why: "" };
