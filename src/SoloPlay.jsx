@@ -91,6 +91,7 @@ import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク
 import { pickLabel, pickOf, pickTell, pickSel, pickSay, PICK_TITLE } from "./pickTell.js";
 import { PickShow } from "./BattleFx.jsx";
 import { askBox } from "./askBox.jsx";
+import { needEndAsk, endAsk } from "./ideas/endAsk.js"; // 案23
 import { useWake } from "./wake.js";
 import { NumIn, NumDeclare, RacePick } from "./NumPad.jsx";
 import { usePlaymats, MATS, matLoad } from "./playmat.js"; // 選ぶ所は「デッキ」のタブ（src/MatSettings.jsx）
@@ -24121,6 +24122,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           )}
     </>
   );
+  const endRef23 = useRef(endTurn); // 案23：聞いている間に盤面が変わっても、その時の「ターン終了」を使う
+  endRef23.current = endTurn;
   const turnBtn = () => (
     vs && vsTurn !== "me" ? (
           <button disabled style={sbtn(false, { opacity: 0.75, cursor: "default", padding: "8px 14px" })}>
@@ -24143,7 +24146,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             {turnHold ? "相手の処理を待っています" : "ターンの終わりの処理中"}
           </button>
         ) : st.turn > 0 && !st.ended ? (
-          <button onClick={endTurn} style={sbtn(true, { padding: ftTight ? "9px 10px" : "9px 18px", minHeight: 46, fontSize: ftTight ? 14 : 15, whiteSpace: "nowrap", borderBottom: "3px solid #c9a64a", ...(GM ? { minHeight: 50, padding: ftTight ? "9px 12px" : "9px 22px", borderRadius: 999, border: "2px solid #f0c64a", boxShadow: "0 0 14px rgba(94,200,255,.55), 0 3px 8px rgba(0,0,0,.45)", fontSize: ftTight ? 14 : 15.5, letterSpacing: "0.04em" } : {}) })}>
+          <button onClick={async () => { if (!needEndAsk(st, opt, vs) || (await endAsk())) endRef23.current(); }} style={sbtn(true, { padding: ftTight ? "9px 10px" : "9px 18px", minHeight: 46, fontSize: ftTight ? 14 : 15, whiteSpace: "nowrap", borderBottom: "3px solid #c9a64a", ...(GM ? { minHeight: 50, padding: ftTight ? "9px 12px" : "9px 22px", borderRadius: 999, border: "2px solid #f0c64a", boxShadow: "0 0 14px rgba(94,200,255,.55), 0 3px 8px rgba(0,0,0,.45)", fontSize: ftTight ? 14 : 15.5, letterSpacing: "0.04em" } : {}) })}>
             <Flag size={15} />
             ターン終了
           </button>
@@ -30496,6 +30499,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <SetRow {...row("simple", "シンプル表示", "バトルゾーンと手札を大きくし、マナ・墓地・山札は数だけにします（タップで中身を見られます）。", true)} {...sw("simple")} />
                     <SetRow {...row("lap", "手札を重ねて1列にする", "")} {...sw("overlap")} />
                     <SetRow {...row("osum", "相手のターンのまとめ", "対戦で、自分の番の始めに、相手がそのターンにした事を数行で出します（押すと全部見えます）。")} on={opt.oppSum !== false} onToggle={() => saveOpt({ ...opt, oppSum: opt.oppSum === false })} />
+                    <SetRow {...row("endask", "マナを置かずに終える時に聞く", "対戦で、マナを置かないままターン終了を押した時に、1回聞きます（マナが7枚以上ある時は聞きません）。")} on={opt.endAsk !== false} onToggle={() => saveOpt({ ...opt, endAsk: opt.endAsk === false })} />
                     <SetRow {...row("fxd", "待機中の効果をくわしく", "オフにすると、待機中の効果をカード名だけの1行で並べます。")} {...sw("fxDetail")} />
                   </MenuList>
                 </MenuSec>
