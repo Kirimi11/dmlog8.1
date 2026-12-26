@@ -212,6 +212,10 @@ export const favReplay = (id, on) => later(async () => { const l = await readIdx
 export const loadOdd = () => later(() => run("readonly", (s) => s.get("odd"))).then((v) => (Array.isArray(v) ? v : [])).catch(() => []);
 export const editOdd = (f) => later(async () => { const v = await run("readonly", (s) => s.get("odd")), n = f(Array.isArray(v) ? v : []); await run("readwrite", (s) => s.put(n, "odd")); return n; });
 
+// 自分で並べた盤面（好きな盤面で練習：SceneHost.jsx）。端末の中だけ
+export const loadBoards = () => later(() => run("readonly", (s) => s.get("boards"))).then((v) => (Array.isArray(v) ? v : [])).catch(() => []);
+export const editBoards = (f) => later(async () => { const v = await run("readonly", (s) => s.get("boards")), n = f(Array.isArray(v) ? v : []); await run("readwrite", (s) => s.put(n, "boards")); return n; });
+
 // ---- 対戦中の書き手 ----
 export const VS_HOLD = 3 * 3600000; // 人との対戦は、決着がつくか3時間たつまで一覧に出さない（まだ続けられるので）
 const cpuWin = () => { for (const f of document.querySelectorAll('iframe[title="CPU"]')) { try { if (f.contentWindow.__dmlogKeep) return f.contentWindow; } catch { /* まだ開いていない */ } } return null; };

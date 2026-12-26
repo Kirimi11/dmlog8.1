@@ -43,7 +43,7 @@ const dif = (t, s, full) => { // 本当の盤面と、作った盤面の違い
 };
 const m0 = { id: "t", first: 1, me: "A", cpu: "B" };
 const jobs = (sc) => { const s = splitScene(sc); return { a: { side: s.side, first: s.first, mine: s.mine, ...(s.begin ? { begin: 1 } : {}) }, b: s.job }; };
-const pairs = [[3, 0, 1], [8, 4, 5], [5, 3, 6], [7, 2, 7], [11, 8, 0], [13, 1, 4]].filter((_, i) => (process.env.ONLY ? +process.env.ONLY === i : i < +(process.env.N || 3)));
+const pairs = [[3, 0, 1], [8, 4, 5], [5, 3, 6], [7, 2, 7], [11, 8, 0], [13, 1, 4]].filter((_, i) => (process.env.ONLY ? +process.env.ONLY === i : i < +(process.env.N ?? 3)));
 for (const [seed, i, j] of pairs) {
   const a = DECKS[i], b = DECKS[j], x = await match(seed, a, b), nm = `${a.name}×${b.name}`;
   if (x.r.why !== "決着") { ok(`${nm} もとの対戦`, false, x.r.why); continue; }
@@ -68,6 +68,42 @@ for (const [seed, i, j] of pairs) {
     }
     ok(`${nm}${old ? "（前の版のリプレイ）" : ""} 途中から ${n}回：盤面が同じ・決着`, !bad.length, "\n   " + bad.slice(0, 12).join("\n   "));
   }
+}
+// ---- 自分で並べた盤面 ----
+{
+  let u = 0;
+  const C = (n, o = {}) => ({ id: `b${++u}`, n, ...o }), dd = (d, more = []) => ({ id: d.name, name: d.name, cards: [...dk(d), ...more] });
+  const board = (a, b, who, first, n, f) => { const x = blankBoard(a, b), t = turnsOf(who, first, n); Object.assign(x, { id: "x", who, first }); x.me.turn = t.me; x.cpu.turn = t.cpu; f(x); return x; };
+  const KD = "禁断 ～封印されしX～", Z = "創世竜 Drache der'Zen";
+  const L = [
+    ["進化：赤い進化獣を重ねて、引いたあとから", DECKS[1], DECKS[0], board(dd(DECKS[1]), dd(DECKS[0]), "me", "me", 5, (x) => {
+      x.me.battle = [C("轟く邪道 レッドゾーン", { un: [C("キャディ・ビートル"), C("ハンプティ・ルピア")] }), C("世界のY チャクラ・デル・フィン", { sick: 1, tap: true })]; x.me.chg = 1;
+      x.cpu.battle = [C("メラベンチャー・ザ・ジョニー")]; x.cpu.shield = [C("にやにYAH", { up: true })]; x.cpu.fill.shield = 2;
+    }), (s, t) => { const r = s.z.battle.map((i) => s.cards[i]); return r[0].under.length === 2 && s.cards[r[0].under[0]].n === "キャディ・ビートル" && r[1].bt === 5 && r[1].tap && s.turn === 5 && !s.ended && s.chg.n === 1 && t.turn === 4 && t.ended && t.z.shield.length === 3 && t.cards[t.z.shield[0]].up; }, (e) => { const l = e.slice(0, e.findIndex((x) => /^5ターン目を終了/.test(x)) + 1 || undefined); return !l.some((x) => /を手札からマナゾーンへ/.test(x)); }],
+    ["封印：禁断を封印つきで、相手の番の始めから", { ...DECKS[1], cards: [...DECKS[1].cards, { n: KD, q: 1 }] }, DECKS[4], board(dd(DECKS[1], [[KD, 1]]), dd(DECKS[4]), "cpu", "me", 4, (x) => {
+      x.begin = 1; x.me.battle = [C(KD, { seal: 3 }), C("キャディ・ビートル", { seal: 1 })]; x.cpu.top = [C(dk(DECKS[4])[0][0])];
+    }), (s, t) => { const r = s.z.battle.map((i) => s.cards[i]); return r[0].kndn && r[0].seal.length === 3 && r[1].seal.length === 1 && r[0].seal.every((i) => !s.z.deck.includes(i) && !s.cards[i].up) && t.turn === 3 && t.ended && s.turn === 4 && s.ended && t.cards[t.z.deck[0]].n === dk(DECKS[4])[0][0]; }],
+    ["禁断はデッキにあれば、置かなくても封印6つで置く", { ...DECKS[1], cards: [...DECKS[1].cards, { n: KD, q: 1 }] }, DECKS[0], board(dd(DECKS[1], [[KD, 1]]), dd(DECKS[0]), "me", "cpu", 2, () => {}), (s) => { const k = s.z.battle.map((i) => s.cards[i]).find((c) => c.n.normalize("NFKC") === KD.normalize("NFKC")); return !!k && k.kndn && k.seal.length === 6; }],
+    ["ループの準備：創世竜と部品を並べる（相手は何もしない）", DECKS[2], DECKS[0], board(dd(DECKS[2]), dd(DECKS[0]), "me", "me", 6, (x) => {
+      x.idle = 1; x.me.battle = [C(Z, { un: [C("トラップの地版")] }), C(Z)]; x.me.hand = [C("アルカディア・スパーク")]; x.me.fill.hand = 1; x.me.fill.mana = 2;
+      x.me.mana = ["轟廻！グランドスラム・スコーピオン", "轟廻！グランドスラム・スコーピオン", "アトランティスの海幻", "トラップの地版"].map((n) => C(n)); x.me.grave = [C("地龍神の魔陣")];
+    }), (s) => s.z.mana.length === 6 && s.z.battle.length === 2 && s.z.hand.length === 2 && s.z.grave.length === 1, (e, f) => !f.some((l) => /で(?:相手プレイヤーを攻撃|とどめ)|を手札からマナ|を使う（/.test(l))],
+  ];
+  for (const [t, a, b, bd, chk, log] of L) {
+    const y = await match(31, a, b, jobs(sceneFromBoard(bd)), bd.first === "me" ? "a" : "b"), lab = (k) => y.hist[k].entries.map((e) => e.label);
+    const idle = bd.idle && y.r.why === "終わらない"; // 相手が何もしないなら、いつかは山札切れ
+    ok(`${t}：並ぶ`, y.start && chk(y.start.a, y.start.b), y.start && JSON.stringify([y.start.a.z, y.start.a.turn, y.start.b.turn, y.start.b.ended]).slice(0, 600));
+    ok(`${t}：始めに効果が働かない`, !["a", "b"].some((k) => /^(?:効果|《[^》]+》の効果|状況起因|相手の処理)/.test(lab(k)[2] || "")), JSON.stringify([lab("a").slice(0, 4), lab("b").slice(0, 4)]));
+    ok(`${t}：決着まで進む（${y.r.why} ${y.r.reason || ""} ${y.r.turn}番）`, (y.r.why === "決着" || idle) && !y.r.errs.length, JSON.stringify(y.r.errs.slice(0, 1)).slice(0, 400));
+    if (log) ok(`${t}：動き`, log(lab("a"), lab("b")), JSON.stringify(lab("b").slice(0, 12)));
+  }
+}
+// ---- 分かれ目 ----
+{
+  const th = (i, r, k = "use") => ({ l: "手" + i, t: i, th: [[i, i, k, "", [["A", r], ["B", 10]], "A", 0]] }), R = { steps: [th(1, 50), { l: "", t: 1, th: [] }, th(2, 52), th(3, 30), th(4, 71), th(5, 70, "aim")] };
+  const p = turnsPoints(R);
+  ok("分かれ目：大きく動いた手だけ、前後の数字つき", JSON.stringify(p.map((x) => [x.i, x.from, x.to])) === "[[3,52,30],[4,30,71]]", JSON.stringify(p));
+  ok("分かれ目：見込みがない対戦では出ない", turnsPoints({ steps: [{ th: [] }, { th: [] }] }).length === 0);
 }
 console.log(ng ? `NG ${ng}` : "全部 OK");
 process.exit(ng ? 1 : 0);

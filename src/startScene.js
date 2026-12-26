@@ -42,7 +42,7 @@ export function buildSide(side, rows, first, mine, H) {
   all.forEach(([x]) => { if (!got.has(x) && x.n) got.set(x, takeName(x.n) || {}); });
   const anyMain = () => { const id = order.find((i) => pool.has(i) && pool.get(i).zone === "main"); if (id === undefined) return null; const p = pool.get(id); pool.delete(id); return { ...p, id }; };
   all.forEach(([x]) => { if (!got.has(x)) got.set(x, anyMain()); });
-  const turn = side.turn || 0;
+  const turn = side.turn || 0, at = new Map(); // at：カード → 置いた番号
   const put = (x, zn) => {
     const p = got.get(x);
     if (!p) return null; // 残りのカードがない
@@ -50,6 +50,7 @@ export function buildSide(side, rows, first, mine, H) {
     if (!c) return null;
     const id = x.id || (p.id && !used.has(p.id) ? p.id : fresh());
     used.add(id);
+    at.set(x, id);
     const card = make(id, n, c, { hy: x.hy, art: x.art || p.art }), q = back(x.q || {});
     Object.assign(card, q, { tap: !!x.tap, up: x.up != null ? !!x.up : zn !== "shield" && zn !== "top" && zn !== "abyss", under: (x.un || []).map((u) => put(u, "battle")).filter(Boolean), ...(x.hy ? { hy: 1 } : {}), ...(x.frz ? { frz: x.frz } : {}) });
     card.under.forEach((u) => (cards[u].up = true));
@@ -72,20 +73,20 @@ export function buildSide(side, rows, first, mine, H) {
   let deck = rest("main");
   // 封印・ゲームの始めにバトルゾーンに置くカード
   const seals = (n) => deck.splice(0, Math.max(0, n));
-  ZS.concat([]).forEach((zn) => (side[zn] || []).forEach((x) => {
-    const id = z[zn].find((i) => got.get(x) && cards[i] && (x.id ? i === x.id : got.get(x).id === i));
-    if (!id || zn !== "battle") return;
-    const c = cards[id], t = c.c.t || "", want = Array.isArray((x.q ? parse(JSON.stringify(x.q), {}) : {}).seal) ? x.q.seal : null;
+  (side.battle || []).forEach((x) => {
+    const id = at.get(x);
+    if (!id) return;
+    const c = cards[id], t = c.c.t || "", want = x.q && Array.isArray(x.q.seal) ? x.q.seal : null;
     if (/禁断の鼓動/.test(t) || /最終禁断フィールド/.test(t)) Object.assign(c, { kndn: 1, ...(/最終禁断フィールド/.test(t) ? { fs: 1, cor: c.cor || ["α", "β", "γ", "δ"].slice(0, x.seal || 0) } : {}) });
     if (/零龍の儀/.test(t)) c.zm = 1;
     let s = [];
     if (want) { s = want.filter((i) => deck.includes(i)); deck = deck.filter((i) => !s.includes(i)); }
     if ((x.seal || 0) > s.length) s = [...s, ...seals(x.seal - s.length)];
     if (s.length) { s.forEach((i) => (cards[i].up = false)); c.seal = s; }
-  }));
+  });
   if (sp.length) { const t = { battle: sp.slice(), deck }; sp.forEach((id) => (cards[id].up = true)); H.startPlace(cards, t); deck = t.deck; z.battle.push(...t.battle); }
   // クロスギア・ウエポンなど：付いている相手
-  ZS.slice(0, 1).forEach(() => (side.battle || []).forEach((x) => { if (x.on === undefined || x.on === "" || !x.id || !cards[x.id] || !cards[x.on]) return; const c = cards[x.id], t = c.c.t || ""; if (c.cross != null || c.on != null || c.aura != null) return; c[/クロスギア/.test(t) ? "cross" : /オーラ/.test(t) ? "aura" : "on"] = x.on; }));
+  (side.battle || []).forEach((x) => { if (x.on === undefined || x.on === "" || !cards[at.get(x)] || !cards[x.on]) return; const c = cards[at.get(x)], t = c.c.t || ""; if (c.cross != null || c.on != null || c.aura != null) return; c[/クロスギア/.test(t) ? "cross" : /オーラ/.test(t) ? "aura" : "on"] = x.on; });
   // おまかせで足す
   const f = side.fill || {};
   for (const [zn, up] of [["mana", true], ["hand", true], ["shield", false], ["grave", true]]) for (let i = 0; i < (f[zn] || 0) && deck.length > 1; i++) { const id = deck.shift(); Object.assign(cards[id], { up, ...(zn === "shield" ? { sh0: true } : {}) }); z[zn].push(id); }
@@ -99,7 +100,7 @@ export function buildSide(side, rows, first, mine, H) {
   };
   if (side.chg && !st.chg) st.chg = { t: turn, n: side.chg };
   const s = mine ? "m" : "o", once = parse(side.once, []) || [];
-  (side.battle || []).forEach((x) => { const id = x.used && z.battle.find((i) => got.get(x) && got.get(x).id === i); if (id) once.push(`${id}:${turn}:${s}`, `${id}:${turn}:${s}:e`, `${id}:${turn}:${s}:lose`, `${id}:${turn}:${s}:discast`, `sc1:${id}:${turn}`); });
+  (side.battle || []).forEach((x) => { const id = x.used && at.get(x); if (id) once.push(`${id}:${turn}:${s}`, `${id}:${turn}:${s}:e`, `${id}:${turn}:${s}:lose`, `${id}:${turn}:${s}:discast`, `sc1:${id}:${turn}`); });
   return { st, once };
 }
 

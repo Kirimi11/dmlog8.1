@@ -328,7 +328,7 @@ function Analysis({ main, P }) {
   );
 }
 
-export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析", vsPass = "", onRecord = null, deckId = "", deckChoices = null, onPickDeck = null, deckVer = "", onEditDeck = null, cpuStart = false, styles = null }) {
+export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析", vsPass = "", onRecord = null, deckId = "", deckChoices = null, onPickDeck = null, deckVer = "", onEditDeck = null, cpuStart = false, styles = null, scene = null /* 決めた盤面から（startScene.js） */ }) {
   const P = palette();
   const [tab, setTab] = useState(initialTab);
   const [zoom, setZoom] = useState(null);
@@ -375,18 +375,18 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
       {/* 12-24：横向きのスマホで対戦している間は、この帯を隠して盤面を広くする（閉じるボタンは盤面の左上に出る） */}
       <div style={{ display: short && vsOn && tab === "solo" ? "none" : "flex", alignItems: "center", gap: 8, padding: short ? "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 2px) max(12px, var(--sa-right, env(safe-area-inset-right, 0px))) 0 max(12px, var(--sa-left, env(safe-area-inset-left, 0px)))" : "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
         <b style={{ flex: short ? "0 1 auto" : 1, maxWidth: short ? "32%" : "none", fontSize: short ? 13.5 : 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${title}` : title}</b>
-        {short && <div style={{ display: vsOn ? "none" : "flex", flex: 1, minWidth: 0 }}>{tabs}</div>}
+        {short && <div style={{ display: vsOn || scene ? "none" : "flex", flex: 1, minWidth: 0 }}>{tabs}</div>}
         {short && vsOn && <span style={{ flex: 1 }} />}
         <button onClick={leaveAll} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
           <X size={20} />
         </button>
       </div>
-      <div style={{ display: vsOn || short ? "none" : "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>{tabs}</div>
+      <div style={{ display: vsOn || short || scene ? "none" : "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>{tabs}</div>
       <div style={{ flex: 1, overflowY: "auto" }}>
         {soloSeen && (
           <div style={{ display: tab === "solo" ? "contents" : "none" }}>
             <React.Suspense fallback={<div style={{ padding: "40px 16px", textAlign: "center", fontSize: 13, color: P.sub }}>対戦の画面を開いています…</div>}>
-              <Solo shown={tab === "solo"} rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} onLeave={leaveAll} cpuStart={cpuStart} deckStyles={styles} />
+              <Solo shown={tab === "solo"} rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} onLeave={leaveAll} cpuStart={cpuStart} scene={scene} deckStyles={styles} />
             </React.Suspense>
           </div>
         )}
