@@ -15,6 +15,7 @@ import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeag
 import { SameAsLast } from "./ideas/SameAsLast.jsx"; // 案6
 import WatchBtn from "./WatchBtn.jsx"; // 12-26：人との対戦の観戦
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
+import { VsNote } from "./ideas/VsNote.jsx"; // 案7
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
@@ -11444,6 +11445,8 @@ export default function BattleRecord() {
                     ))}
                   </div>
                 )}
+
+                <VsNote matches={matches} my={myDeck} opp={opponentDeck} skipId={editingId} color={th("#8a7a5c")} strong={th("#2b2620")} />
 
                 {liveMode && !editingId && !liveMore && myDeck.trim() ? (
                   <div style={{ ...styles.hintText, margin: "4px 0 10px" }}>自分のデッキ：<b>{myDeck}</b></div>
