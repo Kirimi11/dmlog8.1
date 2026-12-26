@@ -15479,11 +15479,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ents.length) {
         const ns = [...new Set(ents.map((e) => e.name))], nm = ns.map((x) => `《${x}》`).join("");
         list = list.filter((e) => !ents.includes(e));
-        rpAsk({ by: kn, names: ns, x: { t: `相手の${nm}の「出た時」の能力がトリガーします。《${kn}》を破壊して、トリガーしないようにしますか？（ノーン!!）`, b: "ノーン!!（破壊する）", ...(ents.some((e) => (costOf(s0.cards[e.src].c) || 0) >= 5) ? {} : { no: 1 }) } }, (pick) => {
+        rpAsk({ by: kn, names: ns, x: { t: `相手の${nm}の「出た時」の能力がトリガーします。《${kn}》を破壊して、トリガーしないようにしますか？（ノーン!!）`, b: "「ノーン!!」で止める", ...(ents.some((e) => (costOf(s0.cards[e.src].c) || 0) >= 5) ? {} : { no: 1 }) } }, (pick) => {
           const k2 = pick >= 0 ? kAt() : -1;
           if (k2 < 0) return change(`相手は《${kn}》の効果を使わない`, () => {}), queue(ents.map((e) => ({ ...e, noonA: true })));
-          flash(`相手の《${kn}》：「ノーン!!」と叫んで破壊され、${nm}の出た時の能力はトリガーしない`, 4000);
+          flash(`相手の《${kn}》：「ノーン!!」と叫んで破壊され、《${ns[pick]}》の出た時の能力はトリガーしない`, 4000);
           vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", text: `《${kn}》の効果：かわりにこのクリーチャーを破壊する` }, `相手の《${kn}》`, [k2]);
+          const rest = ents.filter((e) => e.name !== ns[pick]);
+          if (rest.length) queue(rest.map((e) => ({ ...e, noonA: true })));
         });
         if (!list.length) return list;
       }
