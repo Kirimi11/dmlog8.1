@@ -638,7 +638,7 @@ export function s5Hits(prev, n, ctx) {
   const b2db = outOf("battle").flatMap((id) => [id, ...((prev.cards[id] || {}).under || [])]) /* Q&A 31661：進化元も1枚ずつ数える */.filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && !(prev.z.deck || []).includes(id) && !dk.slice(i + 1).some((y) => (prev.z.deck || []).includes(y)); }); // 中途半端の点検 29：バトルゾーンから山札の下へ
   const zAll = (s) => Object.values(s.z || {}).flat();
   const underG = into("grave").filter((id) => !zAll(prev).includes(id) && prev.cards[id] && prev.cards[id].c); // 中途半端の点検 29：クリーチャーの下から墓地へ
-  const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
+  const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap && !(n.glTap !== prev.glTap && (n.glTap || []).includes(id)));
   // このターンの記録
   const manaBeforeD = rec.manaIn || 0; // 並列 D
   rec.manaIn += manaIn.length;

@@ -222,6 +222,7 @@ export function newBanS2(src, card, kws, side) {
       continue;
     }
     if ((m = s.match(/^(.{1,20}?)ではないクリーチャーは、?(?:バトルゾーンに)?出たターン(?:に|、)?攻撃できない$/))) {
+      if (/^相手の/.test(m[1])) { if (side === "opp" && !fitW(m[1].replace(/^相手の、?/, "") + "クリーチャー", card)) return s; continue; } // Q&A 47676：《爆熱王DX バトガイ銀河》は、自分のクリーチャーは止めない
       if (!fitW(m[1] + "クリーチャー", card)) return s;
       continue;
     }

@@ -322,7 +322,7 @@ export function teamStaticP1(src, tgt, ctx = {}) {
   const races = (c) => [c, ...((c && c.b) || [])].flatMap((f) => (f && f.r) || []);
   for (const l of NL(src && src.e).split(/\n|。/)) {
     let m;
-    if ((m = l.match(/^自分の(.+?)のパワーを\+(\d+)する$/)) && !/クリーチャーすべて|他の|名前に/.test(m[1]) && ctx.fits && ctx.fits(m[1])) out.power += +m[2];
+    if ((m = l.match(/^自分の(.+?)のパワーを\+(\d+)する$/)) && !/クリーチャーすべて|他の|名前に|につき|このクリーチャー/ /* 38577：「自分の墓地にある呪文1枚につき、このクリーチャーのパワーを+1000する」を、もう1回足していた */.test(m[1]) && ctx.fits && ctx.fits(m[1])) out.power += +m[2];
     else if ((m = l.match(/^名前に《(.+?)》とある自分の他のクリーチャーすべてのパワーを[+＋](\d+)する$/)) && !ctx.self && String((tgt && tgt.n) || "").includes(m[1])) out.power += +m[2];
     else if ((m = l.match(/^自分のコスト(\d+)以下のクリーチャーすべてに「ブロッカー」を与え/)) && k <= +m[1]) out.kws.push("ブロッカー");
     else if (/^このクリーチャーと同じ種族を持つ自分のクリーチャーは「スレイヤー」を得る$/.test(l) && races(tgt).some((r) => races(src).includes(r))) out.kws.push("スレイヤー");

@@ -1,3 +1,4 @@
+import { glUO } from "./glink.js";
 // 担当 opphand0：相手の手札・マナ・墓地・山札・バトルゾーンの数の条件
 // ①読み取り（condOppH0）：parseIf で読めず「手で確認」になっていた書き方を、相手の盤面で確かめる条件にする
 //   「相手の墓地にクリーチャーが20体以上あれば」（暗黒の騎士ザガーン）「相手の墓地にクリーチャーが6体以上あれば」（黒龍王ダーク・ジオス）
@@ -83,7 +84,7 @@ export function oppZoneList(os, zone) {
   if (typeof v === "number") return { n: v };
   if (!Array.isArray(v)) return { list: [] };
   // バトルゾーンの「クリーチャー」：クリーチャーでないカード（nc）は数えない
-  return { list: zone === "battle" ? v.filter((o) => o && !o.nc) : v };
+  return { list: zone === "battle" ? glUO(v.filter((o) => o && !o.nc)) : v }; // glUO：リンクしているゴッドは1体
 }
 
 // 相手のゾーンの数（フィルターなし）。一人回し（os なし）は null
