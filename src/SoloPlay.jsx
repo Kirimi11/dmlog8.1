@@ -389,6 +389,9 @@ const expireTmp = (tmp, when) =>
     if (t.wt) return [{ ...t, wt: 0 }];
     return t.until === "mystart" || t.until === "oppend" || t.until === "turn" /* 常在2：相手のターン中に付けた「このターン」（ブロックした時など）は、自分のターンのはじめに切れる */ ? [] : [t];
   });
+// ターン終了を押した時は印だけ付け（eo）、ターンの終わりの効果が済んだら切る。ターンの終わりに新しく付いた「このターン」も、そこで切れる
+const markEnd = (tmp) => (tmp || []).map((t) => (t.until === "turn" || t.until === "oppstart" || (t.until === "myend" && !(t.n > 1)) ? { ...t, eo: 1 } : t.until === "myend" ? { ...t, n: t.n - 1 } : t));
+const endLeft = (t) => !!t.eo || t.until === "turn" || t.until === "oppstart";
 // 続き14：「このクリーチャーはその選んだクリーチャーになる」（become）の期限：expireTmp と同じ切れ方で元のカードに戻す
 // 続き14：山札をシャッフルしたら横向き（sw）のカードは縦に戻る（《Q.Q.QX.》の横向き）
 // 「ブレイクされない」シールドを除く → { ids：ブレイクされるもの, why：除いた時の記録 }。攻撃のブレイクと、相手の効果のブレイクの両方で使う（Q&A 39784：前は呪文・能力のブレイクを止めていなかった）
@@ -3112,7 +3115,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const kid = has(oppNs, /相手の進化クリーチャーと相手の「スピードアタッカー」を持つクリーチャーはすべて、バトルゾーンにタップして置く/);
         // 中途半端の点検 22：相手の《時の団長 ミラダンテ槍》「相手のクリーチャーが出た時またはアンタップした時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない」（下のアンタップの分も）
         if (has(oppNs, /相手のクリーチャーが出た時またはアンタップした時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない/)) { const myNow = n.turn !== prev.turn || vsTurnRef.current === "me"; nw.forEach((id) => (n.cards[id] = { ...n.cards[id], noAtkT: myNow ? n.turn : n.turn + 1 })); }
-        if (legi || kid) nw.forEach((id) => { const cc = n.cards[id].c; const evo = /進化/.test(cc.t || "") || (n.cards[id].under || []).length > 0; const sa = kid && (() => { try { return (boardStats(n)[id] || { kws: new Set() }).kws.has("スピードアタッカー"); } catch { return false; } })(); if ((legi && evo) || (kid && (evo || sa))) n.cards[id] = { ...n.cards[id], tap: true }; });
+        if (legi || kid) nw.forEach((id) => { const cc = n.cards[id].c; const evo = /進化/.test(cc.t || "") || (n.cards[id].under || []).length > 0; const sa = kid && /(?:^|\n)\s*「?スピードアタッカー」?\s*(?:\(|\n|$)/.test(String(cc.e || "").normalize("NFKC")); /* Q&A 33526・33527：出る前から持っている物だけ（常在型能力で得る物は、出てから得る） */ if ((legi && evo) || (kid && (evo || sa))) n.cards[id] = { ...n.cards[id], tap: true }; });
       }
     }
     // 中途半端の点検 4：ゲームの途中で出た禁断の鼓動（禁断 ～目醒めの刻～「この鼓動は、封印を4つ付けてバトルゾーンに出す」）に、山札の上から封印を付ける
@@ -5186,7 +5189,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           .filter((b) => !b.civ || (b.civ === "多色" ? multi : civs.includes(b.civ)))
           .filter((b) => { if (!b.once) return true; const kk = `sc1:${w}:${n.turn}`; if (onceRef.current.has(kk)) return false; onceRef.current.add(kk); return true; }) // 全カード点検 fb：「各ターン1度しか使えない」（パラス・マジシャン）
           .forEach((b, bi) => {
-            const e = mkEff(w, wc.n, b.steps.map((y, i) => ({ ...y, src: w, ...(i === 0 ? { may: true } : {}) })), "sc", { id: a });
+            // Q&A 36369：使うか決めるのは能力ごと。使うなら、いくつかの手順は全部する（《常勝ディス・オプティマス》：シールドを手札に加えたら、手札を1枚シールドに置く）
+            const whole = b.steps.length > 1 && !b.steps[0].may && b.steps.every((y) => y && y.k !== "if" && y.k !== "ask" && y.ig == null && y.g == null), sg = 91700000;
+            const e = mkEff(w, wc.n, whole ? [{ k: "ask", neg: false, text: `《${wc.n}》の「スペース・チャージ」を使う`, g: sg, src: w }, ...b.steps.map((y) => ({ ...y, src: w, ig: sg }))] : b.steps.map((y, i) => ({ ...y, src: w, ...(i === 0 ? { may: true } : {}) })), "sc", { id: a });
             e.opt = true;
             e.note = `《${n.cards[a].n}》がマナゾーンに置かれた`;
             e.scq = { k: `${w}:${a}:${chgSeqRef.current}`, i: bi }; // Q&A 48943：同じカードの分は、書かれている順に処理する
@@ -8119,7 +8124,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.ended = true;
       s.drawT = 0; // 「このターン引いた枚数」は相手のターンで数え直す
       s.later = (s.later || []).filter((r) => r.t > s.turn);
-      s.tmp = expireTmp(s.tmp, "end"); expireCopies(s, "end"); /* 続き14 */
+      s.tmp = markEnd(s.tmp); // 12-26（Q&A 32337・36335）：「このターン」の効果は、ターンの終わりの効果をすべて処理するまで続く（endTmpOff で切る）
       s.atk = null;
       s.kiri = null;
     });
@@ -19163,6 +19168,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (fxRef.current || pendRef.current.length || trigAskRef.current || s0.z.look.length || coin) return;
     if (turnOppWait()) return void turnHoldOn("end"); // 担当 turnwait：相手に送ったターンの終わりの効果（相手が手札を選ぶなど）が終わってから渡す
     passAfterRef.current = false;
+    if ((s0.tmp || []).some(endLeft) || s0.z.battle.some((id) => s0.cards[id].cp && (s0.cards[id].cp.until === "turn" || s0.cards[id].cp.until === "oppstart"))) change("「このターン」の効果が切れる", (s) => { s.tmp = (s.tmp || []).filter((t) => !endLeft(t)); expireCopies(s, "end"); });
     passTurn();
   });
   // ターンの自動開始：処理中の効果・攻撃・コインなどがなくなったら、次のターンへ進む
