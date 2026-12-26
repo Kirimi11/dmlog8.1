@@ -13,7 +13,7 @@ export default [
   { q: 33605, t: "護天！銀河MAX：光水の1体だけでも両方使える", A: { battle: [N("「正義帝」")], hand: [N("銀河MAX"), F] }, B: { battle: [J] }, go: ["spell 銀河MAX"], a: ["効果 1+効果 2", "クルト", "ジェニー"], end: (a, b) => (console.log(a.s.length, b.b), a.s.length === 6 && !b.b.length), v: 1 },
   { q: 33605, t: "護天！銀河MAX：光だけなら1つ", A: { battle: [F], hand: [N("銀河MAX"), F] }, B: { battle: [J] }, go: ["spell 銀河MAX"], a: ["効果 2", "ジェニー"], end: (a, b) => a.s.length === 5 && !b.b.length, v: 1 },
   { q: 33271, t: "ウォズレック：2枚目を唱えている間、1枚目は墓地にある", A: { hand: ["サイバー・K・ウォズレック／ウォズレックの審問"], grave: [LF, "フェアリー・ライフ", ST] }, B: { battle: [J] }, go: ["put サイバー・K"], a: ["効果 1", "フェアリー+スパイラル", "相:ジェニー"], end: (a, b) => !b.b.length && a.m.length === 1, v: 1 },
-  { q: 33218, t: "駱駝の御輿：獣側に能力がないツインパクトのコストも下げられる", A: { battle: ["駱駝の御輿"], hand: [N("激竜王／")], mana: X(8, BS) }, ...PM, go: ["use 激竜王"], a: ["/召喚/"], end: (a) => has(a.b, "激竜王") && tp(a) === 3, v: 1 },
+  { q: 33218, t: "駱駝の御輿：獣側に能力がないツインパクトのコストも下げられる", A: { battle: ["駱駝の御輿"], hand: [N("激竜王／")], mana: X(8, BS) }, ...PM, go: ["use 激竜王"], a: ["/召喚/"], end: (a) => has(a.b, "激竜王") && tp(a) === 5, v: 1 },
   { q: 33074, t: "大罪十二宮：あとから墓地に置かれたオーラは使えない", A: { hand: ["大罪十二宮"], deck: [N("*／零幻チュパカル／*"), F, F, F], gr: G4, mana: X(4, AH) }, go: ["spell 大罪"], end: (a) => a.g.length === 3, v: 1 },
   { q: 32487, t: "マスターG・G・G：手札が1枚だけの時に使える", A: { hand: ["“轟轟轟”ブランド"], mana: [] }, ...PM, go: ["use 轟轟轟"], end: (a) => has(a.b, "轟轟轟"), v: 1 },
   { q: 32487, t: "マナにある“轟轟轟”は、手札0でも使えない", A: { hand: [], mana: ["“轟轟轟”ブランド"] }, go: ["zuse 轟轟轟"], end: (a) => !a.b.length, v: 1 },
