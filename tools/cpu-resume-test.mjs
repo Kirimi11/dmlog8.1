@@ -96,7 +96,7 @@ ok("勝ち負けが決まったら、続きは消える", !saved());
   const X = await mod("ha", "cpuReplay.js"), I = store.get("index"), h = (() => { const v = K.unpack(A.w.__dmlogKeep.pack().j).vals; const x = v.find((y) => y[1] && y[1].entries)[1]; const e = x.entries.findIndex((y) => /（負け）$|とどめの攻撃が通った$/.test(y.label)); return (e < 0 ? x.idx : e) + (x.off || 0) + 1; })(); // 決着のあとに相手が続けて出した攻撃は、リプレイに入らない
   ok("リプレイ：続きからの前と後が1つにつながる", I.length === 1 && I[0].end && I[0].turn > b2.s.turn && I[0].cpu && I[0].me === DECKS[1].name, JSON.stringify(I));
   const R = X.openReplay(store.get("d:" + I[0].id)), raw = JSON.parse(store.get("d:" + I[0].id));
-  ok("リプレイ：自分の操作が抜けない", raw.a.length >= h - 1 /* 決着のあとの「ターンの終わり」は入らないことがある */ && new Set(raw.a.map((x) => x.a)).size > 20 && raw.b.length > 20 && R.steps.some((x) => x.t === 1) && R.steps.at(-1).t >= b2.s.turn, `${raw.a.length}/${h}`);
+  ok("リプレイ：自分の操作が抜けない", raw.a.length >= h - 1 /* 決着のあとの「ターンの終わり」は入らないことがある */ && new Set(raw.a.map((x) => x.a)).size > raw.a.length * 0.6 /* 12-26：対戦が短い（26手ほど）と、時刻の種類が20ちょうどになり、たまに NG になっていた。決まった数ではなく割合で見る */ && raw.b.length > 20 && R.steps.some((x) => x.t === 1) && R.steps.at(-1).t >= b2.s.turn, `${raw.a.length}/${h}`);
   const one = () => (all('[data-replay="text"]')[0] || {}).textContent || "", tap = async (l) => { const b = all('[data-replay="screen"]')[0].querySelectorAll("button").find((x) => x.getAttribute("aria-label") === l || x.textContent === l); b.click(); await run(0.1); return one(); };
   const roomN = P.rooms.size;
   await run(1); await wait(); await run(1);
