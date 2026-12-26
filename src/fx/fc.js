@@ -770,7 +770,7 @@ export function redCountFC(r, s0, id, env) {
     case "useSpT": return used.filter((x) => asSp(x) || /タマシード/.test(ty(cd(x)))).length;
     case "useSpC": return used.filter((x) => asSp(x) || /クリーチャー/.test(ty(cd(x)))).length;
     case "useSp1": return used.some(asSp) ? 1 : 0;
-    case "types": return new Set(own.flatMap((x) => ty(x.c).split("/").map((t) => (t.match(/クリーチャー|タマシード|クロスギア|ウエポン|フォートレス|フィールド|オーラ|城|Artifact/) || [t])[0]))).size;
+    case "types": return new Set(own.flatMap((x) => [x.c, ...((x.under || []).map(cd).filter(Boolean).flatMap((c) => [c, ...(c.b || [])]))] /* 40918：下のカードも数える */).flatMap((c) => ty(c).split("/").map((t) => (t.match(/クリーチャー|タマシード|クロスギア|ウエポン|フォートレス|フィールド|オーラ|城|Artifact/) || [t])[0]))).size;
     case "ent": return new Set((s0.entT || []).filter((x) => x !== id && cd(x) && /クリーチャー|タマシード/.test(ty(cd(x))) && env.civsOf(cd(x)).includes(r.civ))).size;
     case "disc": return r.w ? (s0.discLFC && s0.discLFC.t === s0.turn ? s0.discLFC.ids : []).filter((x) => cd(x) && env.fit(r.w, cd(x))).length : s0.discT || 0;
     case "turn": return s0.turn || 0;

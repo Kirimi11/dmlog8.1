@@ -5400,7 +5400,9 @@ export function trigZone(card, kind) {
 // 進化の仕方：{ name, from: "battle"|"mana"|"grave"|"hand"|"shield", opt（NEO：重ねなくてもよい）, n（重ねる数）, many（1体以上いくつでも）, cond, alts:[フィルタ] }
 // S-MAX進化など進化元がいらないもの、山札・超GRから重ねるものは null（手で処理）
 export function evoInfo(card) {
-  return evoFix(evoInfo0(card), card, (c) => evoAlts(evoCondFC(c))); // 担当 evozone：条件の頭の「墓地にある」を外す・「3体まで」（src/fx/evozone.js）
+  const r = evoFix(evoInfo0(card), card, (c) => evoAlts(evoCondFC(c)));
+  return r && (r.alts || []).some((f) => f && f.word === "究極進化") ? { ...r, alts: r.alts.map((f) => (f && f.word === "究極進化" ? { type: "クリーチャー", faUlt: true } : f)) } : r; // 41562：究極進化MAX（究極進化クリーチャーから進化）
+  // 担当 evozone：条件の頭の「墓地にある」を外す・「3体まで」（src/fx/evozone.js）
 }
 function evoInfo0(card) {
   if (!card) return null;
@@ -5556,7 +5558,7 @@ export function enterWatchers(card) {
     // 「自分の（他の）〜が出た時」のほか、「このクリーチャーまたは自分の〜が出た時」「各ターン、はじめて自分の〜が出た時」
     // 「他のクリーチャーが出た時」（自分の、と書いていない）、「自分の〜が召喚によって出た時」も
     const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(自分のターン中(?:、|に、?))?(各ターンに[1一]度、|各ターン、?(?:はじめて|初めて)|各ターンはじめて|(?:はじめて|初めて))?(この(?:クリーチャー|タマシード)、?(?:または|か)、?)?(?:バトルゾーンに)?(名前に《[^》]+》とある)?(自分の、?)?(他の、?)?([^、。]*?)が(?:バトルゾーンに)?(召喚によって)?(?:バトルゾーンに)?出た時(?:または(?:[^、。]*?)時)?、(.*)$/);
-    if (!m) continue;
+    if (!m || /^[^:：、。]{0,4}無月の門/.test(l)) continue; // 無月の門は mugetsuInfo で処理する（41806：山札から出た時に「手で処理」が残っていた）
     const [, myTurn, once, self, nameC, mine, other, what0, sum, body] = m;
     const jw = jagaistWhat((nameC || "") + what0); // 担当 jagaist：「自分の山札からクリーチャーが出た時」
     const what = jw.what;
