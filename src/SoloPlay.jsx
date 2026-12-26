@@ -4786,7 +4786,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!ncE && hasKwLine(cc, "真・エスケープ") && s.z.shield.length) add(id, "esc2", "シールドを2つ手札に加える", [{ k: "pick", from: "shield", n: Math.min(2, s.z.shield.length), may: false, to: "hand", gUp: true, f: {}, cond: "真・エスケープ：手札に加えるシールド（S・トリガーは使えない）" }], 6);
     if (!ncE && hasKwLine(cc, "クリスターナル・Κ") && s.z.mana.filter((m) => s.cards[m].up === false).length >= 3) add(id, "crk", "マナゾーンの裏向きのカードを3枚表向きにする", [{ k: "pick", from: "mana", n: 3, may: false, downOnly: true, to: "flipup", f: {}, cond: "クリスターナル・Κ：表向きにするカード" }], 2);
     // Q&A 49400・45910：シールドとクリーチャーを同時に墓地に置く能力（モウジャキンガ・鬼ヶ覇覇覇 ジャオウガ）では、いっしょに置かれるシールドも、エスケープで手札に加えられる
-    const simSh = dest === "grave" && s.simSh && s.simSh.t === s.turn && s.simSh.by === simByNow() ? s.simSh.ids.filter((x) => s.z.grave.includes(x)) : [];
+    const simSh = dest === "grave" && s.simSh && s.simSh.t === s.turn && s.simSh.by === simByNow() ? s.simSh.ids.filter((x) => s.z.grave.includes(x) || (s.simSh.pend && s.z.shield.includes(x))) : [];
     if (simSh.length && (hasEscape(cc) || [...((bs[id] || {}).kws || [])].some((k) => /^エスケープ(?:P'S)?$/.test(k)))) add(id, "escsim", "いっしょに墓地に置かれるシールドを1つ手札に加える", [{ k: "pick", from: "grave", n: 1, may: false, to: "hand", f: {}, only: simSh, cond: "エスケープ：いっしょに墓地に置かれるシールドから、手札に加えるもの" }], 1);
     if (dest === "grave" && s.z.shield.length && (hasEscape(cc) || [...((bs[id] || {}).kws || [])].some((k) => /^エスケープ(?:P'S)?$/.test(k)))) add(id, "esc", "シールドを1つ手札に加える", [{ k: "pick", from: "shield", n: 1, may: false, to: "hand", gUp: true, f: {}, cond: "エスケープ：手札に加えるシールド（S・トリガーは使えない）" }], 3);
     for (const w of s.z.battle) {
@@ -6395,6 +6395,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (nth >= 1 && !o.noDrawRep && (oppSnapRef.current.battle || []).some((b) => b && b.n && !(b.sl > 0) && oppCard(b.n) && /相手がカードを引く時、それがそのターンに相手が引く1枚目でなければ、相手はそれを手札に加えるかわりにマナゾーンに置く/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) {
         s.exlMsg = [...(s.exlMsg || []), "相手の《魔素縫合 アモデゴラス》の効果で、引いたカードを手札に加えるかわりにマナゾーンに置く"];
         to = "mana";
+        if (vsTurnRef.current !== "opp") s.amoL = [...(s.amoL && s.amoL[0] && s.amoL[0].t === s.turn ? s.amoL : []), { t: s.turn, id }];
       }
     }
     // このターンに引いたカードの数（山札の一番上から手札へ。ティガウォック）
@@ -14786,7 +14787,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const n = mt.first ? 1 : drawn;
     // 12-26：1枚ごとに選ぶ（2枚引いて1枚捨てる、を引く枚数だけくり返す。公式Q&A 47367）
-    return mkEff(hit, s0.cards[hit].n, Array.from({ length: n }, (_, i) => [{ k: "draw", n: 1, may: true, upTo: false, noDbl: true, text: `（引く時の置き換え${n > 1 ? `・${i + 1}枚目` : ""}）1枚のかわりに2枚引く${mt.disc ? "（手札を1枚捨てる）" : ""}`, src: hit }, ...(mt.disc ? [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札", ifPrev: true, src: hit, ...(mt.whole ? { noRp: true } : {}) }] : [])]).flat(), "drawdbl");
+    return mkEff(hit, s0.cards[hit].n, Array.from({ length: n }, (_, i) => [{ k: "draw", n: 1, may: true, upTo: false, noDbl: true, ...(vs && vsTurnRef.current !== "opp" ? { amo: 1 } : {}), text: `（引く時の置き換え${n > 1 ? `・${i + 1}枚目` : ""}）1枚のかわりに2枚引く${mt.disc ? "（手札を1枚捨てる）" : ""}`, src: hit }, ...(mt.disc ? [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札", ifPrev: true, src: hit, ...(mt.whole ? { noRp: true } : {}) }] : [])]).flat(), "drawdbl");
   };
   // 268：効果で得た「〜時、〜」（tmp の kws にある文）を、その時に使う
   const tmpTrigEffs = (s0, id, re, kind) => (s0 && s0.cards[id] ? (s0.tmp || []).filter((t) => t.id === id).flatMap((t) => t.kws || []).map((k) => String(k).match(re)).filter(Boolean).map((m) => (/^【各ターン1度】/.test(m[1]) ? [{ k: "if", c: { cx: { once: `fb${kind}` } }, text: "このターンはじめて", g: 6.2e8 }, ...parseBody(m[1].slice(8)).map((y) => ({ ...y, ig: 6.2e8 }))] /* 全カード点検 fb：ドラヴィ圧鬼の巻 */ : parseBody(m[1]))).filter((st) => st.length && !st.some((y) => y.k === "manual" || y.k === "note")).map((st) => mkEff(id, s0.cards[id].n, st.map((y) => ({ ...y, src: id })), kind)) : []);
@@ -15851,7 +15852,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const bbLeft = n > s0.z.deck.length ? n - s0.z.deck.length : 0; // Q&A 47906：引いている途中で山札がなくなったら、残りは《ブラック・ビッグバン》の置き換え
         const bbId = bbLeft ? s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && !sIg(s0.cards[b]) && /自分がカードを引く時、自分の山札にカードがなければ、かわりにクリーチャーを1体、墓地から出してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) : null;
         change(`効果：カードを${n}枚引く`, (s) => {
-          for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand", x.noRep ? { noDrawRep: true } : undefined);
+          if (x.amo && s.amoL && s.amoL.length) { // Q&A 40219：自分のターンは、自分の「かわりに2枚引く」が先。相手の《アモデゴラス》の置き換えは働かない（マナに置いた分を手札に戻す）
+            const q = s.amoL.find((y) => y.t === s.turn && s.z.mana.includes(y.id));
+            if (q) { s.z.mana = s.z.mana.filter((m) => m !== q.id); s.z.hand.push(q.id); s.cards[q.id] = { ...s.cards[q.id], tap: false }; s.amoL = s.amoL.filter((y) => y !== q); }
+          }
+          for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand", x.noRep || x.amo ? { noDrawRep: true } : undefined);
         });
         if (fxRef.current) fxRef.current = { ...fxRef.current, drawn: Math.min(n, s0.z.deck.length), drew0: s0.drew || 0 /* 実際に引いた枚数で数える（47906〜47908） */, drawnIds: s0.z.deck.slice(0, n) /* 全カード点検 hc */ }; // 担当b：「引いた枚数と同じ数」で使う
         if (bbId != null && s0.z.grave.some((g) => s0.cards[g].c && isCreature(s0.cards[g].c))) return Array.from({ length: Math.min(bbLeft, 9) }, () => ({ k: "pick", from: "grave", n: 1, upTo: false, may: true, to: "battle", noRp: true, f: { type: "クリーチャー" }, src: bbId, cond: "山札がないので、引くかわりに墓地から出すクリーチャー" }));
@@ -18236,6 +18241,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
+      // Q&A 44200：「いずれかのプレイヤーの墓地からカードを選び」は、カードがある方の墓地しか選べない（《芸魔獅子 レオジンロ》）
+      if (x.k === "modes" && x.gzOnly && !x.skipped) {
+        const on = oppSnapRef.current, okO = [live.current.z.grave.length > 0, !!(on && Array.isArray(on.grave) && on.grave.length)];
+        if (okO[0] !== okO[1]) { steps.splice(i, 1, ...x.options[okO[0] ? 0 : 1].steps.map((y) => ({ ...y, src: y.src != null ? y.src : x.src }))); continue; }
+      }
       // Q&A 35108：「その後、相手のクリーチャーを同じ数選び」は、同じ数がいなければ1体も選べない（《ショック・ハリケーン》）
       if (x.exN && x.k === "oact" && !x.skipped && vs && oppSnapRef.current && x.n > oppLegalC(x, oppSnapRef.current, oppCard, isCreature, matchFilter)) {
         flash(`相手のクリーチャーが${x.n}体いないので、選べません`, 3500);
@@ -18634,7 +18644,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           fxRef.current = { ...fxRef.current, heldK: more ? all : null };
           if (more) return fxNext([], false);
           const zz = (z) => all.filter(([w]) => w === z).flatMap(([, l]) => l), hd = zz("hand");
-          if (all.some(([, l]) => l.length)) change(`効果：残りの${[["shield", "シールド"], ["hand", "手札"], ["battle", "クリーチャー"]].filter(([w]) => zz(w).length).map(([w, n]) => `${n}${zz(w).length}枚`).join("・")}をまとめて墓地へ`, (s) => ["battle", "shield", "hand"].forEach((w) => zz(w).forEach((id) => s.z[w].includes(id) && place(s, id, "grave"))));
+          if (all.some(([, l]) => l.length)) change(`効果：残りの${[["shield", "シールド"], ["hand", "手札"], ["battle", "クリーチャー"]].filter(([w]) => zz(w).length).map(([w, n]) => `${n}${zz(w).length}枚`).join("・")}をまとめて墓地へ`, (s) => {
+            if (simByNow() && zz("shield").length) s.simSh = { t: s.turn, by: simByNow(), ids: zz("shield"), pend: 1 }; // Q&A 45910：クリーチャーから先に動かしても、いっしょに置かれるシールドを選べる
+            ["battle", "shield", "hand"].forEach((w) => zz(w).forEach((id) => s.z[w].includes(id) && place(s, id, "grave")));
+          });
           return fxNext([], false, hd.length && opt.auto ? discardTrig(hd) : []);
         }
       }

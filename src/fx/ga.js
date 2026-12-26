@@ -243,10 +243,10 @@ export function sentGA(s0) {
           opt("相手の墓地", [ogr({ who: "all", n: 99, to: "deck", shuf: true, text: "相手の墓地のカードをすべて、相手の山札に加えてシャッフルする" })]),
         ])];
       case "ANYBOT":
-        return [modes("どちらの墓地から選ぶか", [
+        return [{ ...modes("どちらの墓地から選ぶか", [
           opt("自分の墓地", [{ k: "pick", from: "grave", n: +a[0], upTo: false, may: false, to: "deck", bottom: true, tap: false, f: {}, cond: "山札の下に置くカード" }]),
           opt("相手の墓地", [ogr({ n: +a[0], to: "deck", bottom: true, text: `相手の墓地のカードを${a[0]}枚選び、相手の山札の下に置く` })]),
-        ])];
+        ]), gzOnly: 1 }];
       default:
         return null;
     }

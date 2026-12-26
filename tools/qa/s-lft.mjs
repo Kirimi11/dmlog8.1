@@ -1,0 +1,13 @@
+// 残していた質問（あとから直した分）
+import { F } from "./lib.mjs"; import { N, has, no, X, YES } from "./n.mjs";
+const J = "解体人形ジェニー", LF = "フェアリー・ライフ", BS = "ボルシャック・ドラゴン", DH = "デーモン・ハンド", ST = "スパイラル・ゲート", PM = { payMana: true }, AQ = N("アクア少年"), KZ = "暗黒の騎士ザガーン", BR = "シャーマン・ブロッコリー", fx = (P, st) => (x) => x.fx(x[P], st), P = (from, to, f = {}, o = {}) => ({ k: "pick", from, n: 1, may: false, to, f, ...o });
+const mt = (x, p = "A") => { const s = x[p].st(); return s.z.mana.filter((i) => s.cards[i].tap).length; };
+const tt = (n) => (x) => { const s = x.A.st(); return x.A.S().useTT(s.z.battle.find((i) => s.cards[i].n.includes(n))); };
+const ME = "日曜日よりの使者 メーテル", PR = "結晶龍 プロタゴニスト", AM = "魔素縫合 アモデゴラス", LE = "芸魔獅子 レオジンロ／♪限りなく 透明に近い このワタシ", IW = "一なる伝印 イワシモンズ", draw = (P, n = 1) => fx(P, [{ k: "draw", n, may: false, upTo: false }]);
+export default [
+  { q: 40219, t: "メーテル＋相手のアモデゴラス：自分のターンの2枚目は、メーテルを先に使える", A: { battle: [ME], hand: [] }, B: { battle: [AM] }, go: [draw("A"), draw("A")], a: ["no", YES, F], end: (a) => (console.log(a.h.length, a.g.length, a.m.length), a.h.length === 2 && a.g.length === 1 && a.m.length === 0), v: 1 },
+  { q: 40219.1, t: "メーテルを使わなければ、2枚目はマナへ", A: { battle: [ME], hand: [] }, B: { battle: [AM] }, go: [draw("A"), draw("A")], a: ["no", "no"], end: (a) => (console.log(a.h.length, a.g.length, a.m.length), a.h.length === 1 && a.m.length === 1), v: 1 },
+  { q: 39130, t: "プロタゴニスト＋メーテル：1枚目は、どちらか片方だけ", A: { battle: [PR, ME], hand: X(5, J) }, go: [draw("A")], end: (a) => (console.log(a.h.length, a.g.length), a.h.length === 6 && a.g.length === 0), v: 1 },
+  { q: 39964, t: "玄渦：ブラックルシファーの置き換えは使えない", A: { battle: ["暗黒導師ブラックルシファー"], grave: ["悪魔神ドルバロム"] }, B: { battle: ["封鎖の誓い 玄渦"] }, go: ["b:kill 暗黒導師"], a: [YES, "ドルバロム"], end: (a) => (console.log(a.g, a.h), a.g.length === 2 && a.b.length === 0), v: 1 },
+  { q: 44200, t: "レオジンロ：自分の墓地が空なら、相手の墓地から3枚戻す", A: { hand: [LE] }, B: { grave: [J, BS, F] }, go: ["put 芸魔獅子"], end: (a, b) => (console.log(b.g), b.g.length === 0), v: 1 },
+];
