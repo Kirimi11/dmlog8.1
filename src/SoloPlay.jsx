@@ -4934,7 +4934,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       for (const e of s4Repl(x.c)) {
         if (!e.cost || e.who === "opp") continue;
         if (e.who === "self" && !isCreature(cc) && !/この(?:エレメント|タマシード)が/.test(e.text)) continue; // 全カード点検 fb：クルトの天宝
-        if (!s4Hit(e, x.self ? cc : linkC(s, id, null, cc, true) /* 40114 */, { self: x.self, cross: x.cross, mine: true, from: "battle", to: dest, tap: !!s.cards[id].tap, byOpp: !!(vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx") || oppByRef.current)) /* 《無敵剣 プロト・ギガハート》：前はこれがなく、一度も働いていなかった */, turn: myTurn ? "me" : "opp", cond: (t) => condEval(t, x.w, s) })) continue;
+        if (!s4Hit(e, x.self ? cc : linkC(s, id, null, cc, true) /* 40114 */, { self: x.self, cross: x.cross, mine: true, from: "battle", to: dest, tap: !!s.cards[id].tap, byOpp: !!(vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx") || oppByRef.current)) && !(graveTrigBy() && /クリーチャーの能力/.test(String((s.cards[x.w] && s.cards[x.w].c && s.cards[x.w].c.e) || ""))) /* 45084 */ /* 《無敵剣 プロト・ギガハート》：前はこれがなく、一度も働いていなかった */, turn: myTurn ? "me" : "opp", cond: (t) => condEval(t, x.w, s) })) continue;
         const key = `s4c:${x.w}:${e.text}:${s.turn}:${myTurn ? "m" : "o"}`;
         if (e.once && onceRef.current.has(key)) continue;
         const cost = parseBody(s4CostText(e.cost)).map((y) => ({ ...y, src: x.w, may: false, ...(y.op === "gbSeal" ? { vid: id } : {}) }));
@@ -4997,6 +4997,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const svLines = (s1, w) => (SV_LN.test(String((s1.cards[w].c || {}).e || "").normalize("NFKC")) ? s1.z.battle.filter((o) => o !== w && s1.cards[o] && s1.cards[o].up !== false && s1.cards[o].c && !sIg(s1.cards[o]) && SV_LN.test(String(s1.cards[o].c.e || "").normalize("NFKC"))).flatMap((o) => String(s1.cards[o].c.e || "").normalize("NFKC").split("\n").filter((l) => /^\s*SV[−\-―ー]/.test(l))) : []);
   // 担当 s4：止めた「離れる」ごとに、持ち主に選んでもらう効果（払う＝残る／そのまま離れる）
   // ev：同時に起きた「離れる」の組 { gone：いっしょに破壊されたカード, used：かわりに破壊したことにしたカード }
+  // Q&A 45084・40957：相手の「どこからでも墓地に置かれた時」の能力（キューブリック）で動く時：墓地で誘発する能力なので、「相手のクリーチャーの能力によって」には入らない
+  const graveTrigBy = () => { const c = oppCard(oppByRef.current || (fxRef.current && fxRef.current.name) || ""); return !!c && /どこからでも墓地に置かれた時[^\n]*(?:戻|破壊|置)/.test(c.e || ""); };
   const s4PendEff = (pd, s, ev = { gone: [], used: new Set() }) => {
     const nm = s.cards[pd.id].n;
     const rk = () => `s4${Date.now()}${Math.random()}`;
