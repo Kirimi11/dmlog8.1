@@ -71,9 +71,9 @@ if (!only || only === "3") {
     const o = press("[data-stockaim]"); await T.run(0.5); const rows = q("[data-stockrow]").map((r) => A.st().cards[r.getAttribute("data-stockrow")].n);
     ok(o && yes.every((y) => rows.includes(y)) && !no.some((y) => rows.includes(y)), `《${n}》：当てられるカードだけが並ぶ`, [o, rows, sum(), A.bs().slice(0, 160)]); if (!o) continue;
     const inp = q(`[data-stockn="${id("battle", aim)}"]`)[0]; if (!inp) { ok(false, "数を入れられる"); continue; } const w0 = sum();
-    inp.props.onChange({ target: { value: "3" } }); await T.run(0.3); press("[data-stockgo]"); await T.run(0.3); await T.run(3); let sf = 0; for (; sf < 3 && A.step() && A.step().k === "sfpick" && A.click(/^1枚目$/); sf++) await T.run(4); /* シールド・フォースのシールドは「出た時」より先に選ぶ（Q&A 42633・43748）。1回選べば、次からは同じ */ const fin = await T.run(40, () => !q("[data-bulkbar]").length);
-    const w1 = sum(), up = Object.entries(w1).filter(([k]) => k.startsWith(aim + "/")).reduce((a, [, v]) => a + v, 0);
-    ok(fin && sf <= 1 && A.names("battle").includes(aim) && (w0[`${h}/creature`] || 0) - (w1[`${h}/creature`] || 0) - (sf && A.step() ? 1 : 0) === 3 && (sf ? up === 0 : up >= 3) /* 出た時のないカードは、シールドを選び終われば何もたまらず、次の1つがすぐ始まる */, `《${n}》を《${aim}》に3回当てると、出た時が3つたまる`, [fin, sf, w0, w1, A.names("battle"), A.step()]);
+    inp.props.onChange({ target: { value: "3" } }); await T.run(0.3); press("[data-stockgo]"); await T.run(0.3); const fin = await T.run(40, () => !q("[data-bulkbar]").length);
+    const w1 = sum(), up = Object.entries(w1).filter(([k]) => k.startsWith(aim + "/")).reduce((a, [, v]) => a + v, 0) + (A.step() && A.fx().name === aim ? 1 : 0); // シールド・フォースは「出た時」より先に選ぶので、もう1つ目を始めている（Q&A 43748）
+    ok(fin && A.names("battle").includes(aim) && (w0[`${h}/creature`] || 0) - (w1[`${h}/creature`] || 0) === 3 && up >= 3, `《${n}》を《${aim}》に3回当てると、出た時が3つたまる`, [fin, w0, w1, A.names("battle"), A.step()]);
   }
   ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
