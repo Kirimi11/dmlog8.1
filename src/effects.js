@@ -1164,7 +1164,7 @@ export function parseFilter(phrase) {
   { const y = filterFC(phrase); if (y) return y; } // 全カード点検（src/fx/fc.js）
   { const y = filterGB(phrase, parseFilter); if (y) return y; } // 全カード点検 gb：「ドラゴンまたはコスト7以上のクリーチャー」
   { const y = filterFa(phrase, parseFilter); if (y) return y; } // 全カード点検 fa：「〜、または名前に《X》とあるカード」
-  { const sm = String(phrase || "").match(/【SL-([A-Z]+)】/); if (sm) { const g = parseFilter(String(phrase).replace(sm[0], "").replace(/^の/, "")); return { ...g, soul: [...sm[1]] }; } } // ソウル（matchFilter で「X・ソウル」の行を見る）
+  { phrase = String(phrase || "").replace(/(^|[^A-Z(])([HMEKWB])・ソウル(?=クリーチャー)/g, "$1【SL-$2】"); /* 《アクア・ジャック》のシンパシー（前は0体と数えていた） */ const sm = String(phrase || "").match(/【SL-([A-Z]+)】/); if (sm) { const g = parseFilter(String(phrase).replace(sm[0], "").replace(/^の/, "")); return { ...g, soul: [...sm[1]] }; } } // ソウル（matchFilter で「X・ソウル」の行を見る）
   let p = String(phrase || "")
     .replace(/^(?:自分の|好きな|その|残りの|このクリーチャーより)/, "")
     .replace(/(?:を|、)$/, "")

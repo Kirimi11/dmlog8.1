@@ -21,5 +21,5 @@ export default [
   { q: 37475, t: "マナ爆誕のコストも、召喚コストの軽減が働く", A: { battle: ["フィーバー・ナッツ"], mana: ["馬番の騎手 アリマ＆キッカ", LF, LF] }, ...PM, go: ["zuse 馬番"], end: (a) => (console.log(a.b, a.m, a.L), a.b.length === 2), v: 1 },
   { q: 37185, t: "ザ＝デッドマン：5色を1枚ずつ、合計5枚タップして使う（多色も1枚は1枚）", A: { battle: ["龍覇 ザ＝デッドマン"], hand: ["偽りの王 ナンバーナイン／歓喜の歌"], mana: ["予言者クルト", "アクア・ハルカス", J, BS, LF] }, ...PM, go: ["use 偽りの王"], a: ["効果 2"], end: (a) => (console.log(a.b, a.m, a.L), true), v: 1 },
   { q: 37556, t: "連鎖：コストが同じなら出せない", A: { hand: ["エイエイオー"], deck: ["偽りの王 ナンバーナイン／歓喜の歌", F, F] }, go: ["put エイエイオー"], end: (a) => (console.log(a.b, a.d), a.b.length === 1 && a.d.length === 3), v: 1 },
-  { q: 376013, t: "フォートEが2つ：ドラゴンだけタップしたら、2つ目だけ働く", A: { hand: [VA], mana: ["ボルシャック・ドラゴン", LF], grave: [J] }, ...PM, go: ["use " + VA], a: [LF, "ボルシャック"], end: (a) => (console.log(a.b, a.m, a.g, a.h, a.L), a.g.length === 1 && a.h.length === 1), v: 1 },
+  { q: 376013, t: "フォートEが2つ：ドラゴンだけタップしたら、2つ目だけ働く", A: { hand: [VA], mana: ["緑神龍グレガリゴン", "緑神龍グレガリゴン"], grave: [J] }, ...PM, go: ["use " + VA], a: X(3, "緑神龍グレガリゴン"), end: (a) => (console.log(a.b, a.m, a.g, a.h, a.L), a.g.length === 1 && a.h.length === 1), v: 1 },
 ];

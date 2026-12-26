@@ -8593,6 +8593,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const joeL = [...String(c.e || "").normalize("NFKC").matchAll(/(?:^|\n)\s*J・O・E\s*(\d+)/g)].map((m) => +m[1]);
     const joeX = joeL.slice(1).map((_, i) => ({ k: "joe", n: joeL.slice(0, i + 2).reduce((p, q) => p + q, 0), nx: i + 2 }));
     let glx = null;
+    // Q&A 36084：マナゾーン・墓地から召喚できる時（ゴエモンキーなど）は、手札からと同じように「G・ゼロ」「J・O・E」「B・A・D」などでも召喚できる（前はふつうのコストだけだった）
+    const zalts = [];
+    const zaPush = (o, grant) => zalts.forEach((z) => out.push({ key: `${o.key}za${z.k}`, onceKey: o.onceKey || null, zone: true, zp: true, spell: false, grant, act: "出す", cost: z.alt.cost, title: `${o.zl}から${z.title}`, note: z.note, free: z.alt.cost === 0, run: () => useCard(id, "battle", "creature", { ...o.use, ...z.alt }) }));
     for (const a of [...altAbilities(c), ...joeX, ...mgG]) {
       let alt, title, note;
       let spell = sp;
@@ -8703,6 +8706,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         title = `シンパシー（コスト${r.cost}）`;
         note = `${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}${r.unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}`;
       } else continue;
+      if (["mana", "grave"].includes(zoneOf(st, id)) && !spell && isCreature(c) && ["gzero", "joe", "bad", "condn", "free"].includes(a.k)) zalts.push({ k: a.nx ? `${a.k}${a.nx}` : a.k, alt, title, note });
       out.push({ key: a.nx ? `${a.k}${a.nx}` : a.k, title, note, free: alt.cost === 0, cpuAlt: { alt, spell, k: a.k } /* CPU（cpuFlags().cost）：軽くする使い方も考える */, run: () => useCard(id, spell ? "grave" : "battle", spell ? "spell" : "creature", alt) });
     }
     {
@@ -8780,6 +8784,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (zm[1] && (st.zsOnce || {})[key] === st.turn) return;
           const kk = costFor(c, "creature") ?? k;
           out.push({ key: "zsg" + b, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, onceKey: zm[1] ? key : null }) });
+          zaPush({ key: "zsg" + b, zl: zm[2], onceKey: zm[1] ? key : null, use: { fromZone: true, zp: true, onceKey: zm[1] ? key : null } }, bc.n);
           if (glx) out.push({ key: "zsgx" + b, zone: true, zp: true, spell: false, grant: bc.n, act: "置く", cost: glx.cost, title: `ギャラクシールド：${zm[2]}から表向きのシールドにする（コスト${glx.cost}）`, note: `《${bc.n}》の能力${zm[1] ? "・各ターンに1度" : ""}`, free: false, run: () => useCard(id, "battle", "creature", { label: "ギャラクシールド", cost: glx.cost, galaxy: true, fromZone: true, zp: true, onceKey: zm[1] ? key : null }) }); // Q&A 40606
         });
       if (zNow === "hyper") { const hf = hyperCastFa(c); if (hf) out.push({ key: "hyfa", zone: true, zp: true, spell: true, cost: hf.cost, title: `超次元ゾーンから唱える（コスト${hf.cost}）`, note: `${hf.civ}のマナ${hf.cost}枚を支払う`, free: false, run: () => useCard(id, "grave", "spell", { label: "超次元ゾーンから", cost: hf.cost, fromZone: true, zp: true }) }); } // 全カード点検 fa：フューチャー・スクラッパー
@@ -8812,10 +8817,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (zNow === "mg" || zNow === "hyper") out.push(...mergeOpts(id));
       else { const mid = ["hand", "mana", "grave"].includes(zNow) ? mergeFor(c) : null; if (mid != null) out.push(...mergeOpts(mid).filter((o) => o.evo.some((x) => zoneOf(st, x) === zNow && st.cards[x].n === c.n))); }
       // 常在2：効果で得た「このターン、クリーチャーを（1体）自分のマナゾーンから召喚してもよい」（ゴエモンキー・ワイルド・サファリ・蔑如と覚悟など）
-      if ((zNow === "grave" || zNow === "mana") && isCreature(c) && st.cards[id].gUseCr === st.turn) { const kk = costFor(c, "creature") ?? k; const zn = zNow === "grave" ? "墓地" : "マナゾーン"; out.push({ key: "guseCr", zone: true, zp: true, spell: false, cost: kk, title: `${zn}から召喚（コスト${kk}）`, note: "このターン、効果で選んだクリーチャー", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zn}から`, cost: kk, fromZone: true, zp: true }) }); } // 全カード点検 fa：巨打傘打
+      if ((zNow === "grave" || zNow === "mana") && isCreature(c) && st.cards[id].gUseCr === st.turn) { const kk = costFor(c, "creature") ?? k; const zn = zNow === "grave" ? "墓地" : "マナゾーン"; out.push({ key: "guseCr", zone: true, zp: true, spell: false, cost: kk, title: `${zn}から召喚（コスト${kk}）`, note: "このターン、効果で選んだクリーチャー", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zn}から`, cost: kk, fromZone: true, zp: true }) }); zaPush({ key: "guseCr", zl: zn, use: { fromZone: true, zp: true } }); } // 全カード点検 fa：巨打傘打
       if (zNow === "mana" && isCreature(c) && st.zsT && st.zsT.k === `${st.turn}:${whoseT() === "opp" ? "o" : "m"}` && (!st.zsT.ids || st.zsT.ids.includes(id)) /* Q&A 43048：効果を解決した時にマナゾーンにいたクリーチャーだけ */ && (!st.zsT.n || (st.zsT.used || 0) < st.zsT.n)) {
         const kk = costFor(c, "creature") ?? k;
         out.push({ key: "zsT", zone: true, zp: true, spell: false, cost: kk, title: `効果：マナゾーンから召喚（コスト${kk}）`, note: st.zsT.n ? `このターン${st.zsT.n}体まで` : "このターンの間", free: !kk, run: () => useCard(id, "battle", "creature", { label: "マナゾーンから", cost: kk, fromZone: true, zp: true, zsTuse: true }) });
+        zaPush({ key: "zsT", zl: "マナゾーン", use: { fromZone: true, zp: true, zsTuse: true } });
       }
       if ((zNow === "mana" || zNow === "grave") && isCreature(c) && st.zsFC && st.zsFC.ids.includes(id) && st.zsFC.k === `${st.turn}:${whoseT() === "opp" ? "o" : "m"}`) { // 全カード点検 fc：巨打傘打
         const kk = costFor(c, "creature") ?? k, zl = zNow === "mana" ? "マナゾーン" : "墓地";
@@ -8840,6 +8846,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const kk = /それがディスタス・クリーチャーならコストを支払わずに召喚する/.test(u.text) && (c.r || []).some((r) => /ディスタス/.test(r)) ? 0 /* 全カード点検 fb：砕慄接続 グレイトフル・ベン */ : costFor(asSpell && !sp ? spellFaceOf(c) || c : c, asSpell ? "spell" : "creature") ?? k;
             const zl = zNow === "mana" ? "マナゾーン" : "墓地";
             out.push({ key: "s1zu" + b + "_" + ui, onceKey: u.once ? key : null, zone: true, zp: true /* 担当 zonepay */, spell: asSpell, grant: bc.n, act: asSpell ? "唱える" : "出す" /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zl}から${asSpell ? "唱える" : "召喚"}（コスト${kk}）`, note: [u.once ? (u.once === "each" ? "各ターンに1度" : "自分のターンに1度") : "", u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => { useCard(id, asSpell ? u.after || "grave" : "battle", asSpell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, onceKey: u.once ? key : null }); const th = !u.after && thenA15(bc.c, u.text.split("。")[0]); if (th && !th.steps.every((y) => y.k === "manual") /* 12-25：グレイトフル・ベン（コストは上で見ている） */) late(() => queueRef.current && queueRef.current([mkEff(b, bc.n, th.steps.map((y) => ({ ...y, src: b })), "manabonus")])); } }); // 担当 a15：「そうしたら、〜」の続き
+            if (!asSpell && !(kk === 0)) zaPush({ key: "s1zu" + b + "_" + ui, zl, onceKey: u.once ? key : null, use: { fromZone: true, zp: true, onceKey: u.once ? key : null } }, bc.n);
             if (glx && !asSpell) out.push({ key: "s1zx" + b + "_" + ui, zone: true, zp: true, spell: false, grant: bc.n, act: "置く", cost: glx.cost, title: `ギャラクシールド：${zl}から表向きのシールドにする（コスト${glx.cost}）`, note: `《${bc.n}》の能力${u.once ? "・各ターンに1度" : ""}`, free: false, run: () => useCard(id, "battle", "creature", { label: "ギャラクシールド", cost: glx.cost, galaxy: true, fromZone: true, zp: true, onceKey: u.once ? key : null }) }); // Q&A 40606
           });
         });
@@ -18801,11 +18808,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // Q&A 44363：相手の墓地から唱える呪文も、「墓地から呪文を唱えられない」（相手の 若き大長老 アプル）なら唱えられない
       if (x.k === "ocast" && opt.auto && !/シールド/.test(x.text || "")) {
-        const bn = (n) => { const c = oppCard(n); return c ? myRules().find((r) => r.act === "spell" && r.from && restrictHits(r, faceOf(c, "spell"), "spell", "grave")) : null; };
+        const bn = (n) => { const c = oppCard(n), f = c && faceOf(c, "spell"); return c ? blockedBy(f, "spell") || (myRules().find((r) => r.act === "spell" && r.from && restrictHits(r, f, "spell", "grave")) || {}).text || null : null; }; // Q&A 35874：《聖霊王アルカディアス》などの「唱えられない」も見る（前は墓地からの制限だけ）
         const ng = (x.names || []).filter(bn);
         if (ng.length) {
           const rest = x.names.filter((n) => !ng.includes(n));
-          change(`行動の制限：${bn(ng[0]).text}。相手の墓地の《${ng.join("》《")}》は唱えられない`, () => {});
+          change(`行動の制限：${bn(ng[0])}。相手の墓地の《${ng.join("》《")}》は唱えられない`, () => {});
           if (rest.length) { steps[i] = { ...x, names: rest }; continue; }
           steps[i] = { ...x, skipped: true };
           skipIf = true;

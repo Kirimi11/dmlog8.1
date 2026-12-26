@@ -471,7 +471,7 @@ function looked(s, ctx) {
       if (f.loose) return null;
     }
     const d = dOf(m[3]);
-    const out = [{ k: "pick", from, n: 1, upTo: false, may: true, ...d, f, cond: (neg ? `${g}ではない` : g) + (from === "deck" ? "" : "（見たカード）") }];
+    const out = [{ k: "pick", from, n: 1, upTo: false, may: /もよい/.test(s) /* 「クリーチャーでなければマナゾーンに置く」は必ず（ミステリー・キューブなど5枚。前は「選ばない」を押せた） */, ...d, f, cond: (neg ? `${g}ではない` : g) + (from === "deck" ? "" : "（見たカード）") }];
     if (m[5]) out.push({ k: "rest", ...dOf(m[5]), shuffle: false, elsePrev: true });
     return out;
   }
