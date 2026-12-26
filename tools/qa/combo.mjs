@@ -4,6 +4,7 @@
 //   node tools/qa/combo.mjs one '<場面のJSON>' [-v]                                   … 見つけた1件をもう一度（結果のファイルの sc をそのまま渡す）
 //   node tools/qa/combo.mjs stat [--two /tmp/combo/stat1.jsonl --n 3000]              … ずっと働く能力（コスト・パワー・攻撃できるか）。まず1枚ずつ、何が変わるかを全カードで測り（--two なし）、変える物どうしの2枚を足し算と比べる（--two）
 //   node tools/qa/combo.mjs perm [--g enter,leave…] [--n 40] [--seed 1]               … 同じ出来事に働くカードを2枚ならべ、並べる順を入れかえても同じ結果になるか・1枚の時の誘発が消えないか（効果の種類 × 種類の表）
+//   node tools/qa/combo.mjs solo [--list ファイル] [--ev sum,atk,kill]               … 1枚ずつ、使う・攻撃する・破壊される を「する」方で動かし、例外と止まりだけを見る（--list は [[名前,場面]…] の JSON）
 // 結果：/tmp/combo/<名前>.jsonl（--out で変える）。見る所は check() と pair の比べ方
 import { spawn } from "node:child_process"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const me = fileURLToPath(import.meta.url), R = path.join(path.dirname(me), "../.."), J = (f) => JSON.parse(fs.readFileSync(path.join(R, f), "utf8"));
@@ -64,6 +65,8 @@ function ignScene(j, sx) {
   return { A: { battle: [...G, X, BO], hand: [DO, BO], mana: Array(m).fill(BO), grave: [BO], shield: sh, deck: dk }, B: { battle: [{ n: BO, tap: 1 }], mana: Array(7).fill(BO), hand: [BO, BO], shield: sh, deck: dk }, go: ["use " + DO, "atk " + xn, "tomana " + xn], max: 260, dcl: false };
 }
 const FILL = "予言者クルト";
+const soloScene = (j) => { const r = rng(j.seed + 11), pl = j.pool.filter((n) => n !== j.x), any = (k) => Array.from({ length: k }, () => NO + pl[Math.floor(r() * pl.length)]), up = (n) => (isEvo(n) ? { under: [NO + n] } : {}), inB = j.ev !== "sum", x1 = j.x.split("／")[0];
+  return { A: { battle: [...(inB ? [{ n: j.x, ...up(j.x) }] : []), NO + j.x.split("／")[0] === NO + j.x && !isSp(j.x) ? { n: NO + j.x, ...up(j.x) } : any(1)[0], ...any(2)], hand: [...(inB ? [] : [j.x]), ...any(5)], mana: any(12), grave: any(7), deck: any(20), shield: any(4) }, B: { battle: [...any(2), "青銅の鎧", { n: "アクア・ハルカス", tap: 1 }], hand: any(4), mana: any(6), grave: any(4), shield: any(5), deck: any(20) }, go: [(j.ev === "sum" ? "use " : j.ev + " ") + x1], max: 300, dcl: true }; };
 function pairScene(j, sx, sy) { // sx・sy：その札を能力なしにする
   const r = rng(j.seed), N = (n, s) => (s ? NO + n : n), X = N(j.x, sx), Y = N(j.y, sy), ot = j.pool.filter((n) => n !== j.x && n !== j.y), cr = ot.filter((n) => isCr(n) && !spc(n));
   const z = pickN(r, cr, 2).map((n) => NO + n), pl = [...j.pool].filter((n) => !spc(n)), more = (k) => Array.from({ length: k }, () => NO + pl[Math.floor(r() * pl.length)]);
@@ -96,6 +99,10 @@ function fuzzScene(j) {
 
 // ---- 1件を動かす ----
 let lib = null; const TT = {};
+export function soloJobs() {
+  const cr = base.filter((c) => /クリーチャー/.test(c.t || "") && !isEvo(c.n) && !spc(c.n)), s0 = +opt("seed", 1), evs = opt("ev", "sum,atk,kill").split(","), l = opt("list") ? JSON.parse(fs.readFileSync(opt("list"), "utf8")) : base.filter((c) => !spc(c.n)).flatMap((c) => evs.filter((e) => e === "sum" || isCr(c.n)).map((e) => [c.n, e]));
+  return l.filter(([n]) => byN.has(n) && !spc(n)).map(([n, ev], i) => { const r = rng(s0 * 7 + i), c = byN.get(n), near = cr.filter((k) => k.n !== n && (k.c || []).some((v) => (c.c || []).includes(v)) && (k.r || []).some((v) => (c.r || []).some((w) => w.includes(v) || v.includes(w)))); return { m: "solo", x: n, ev, seed: i, pool: [...pickN(r, near, 6), ...pickN(r, cr, 4)].map((k) => k.n).concat(n) }; });
+}
 // 同じ出来事に働くカードどうし（効果の種類 × 種類）。並べる順だけを変えて比べる
 const OT = "(?:自分の|相手の|他の|クリーチャーが|カードが|エレメントが|いずれかの|誰かが|プレイヤーが|相手が|自分が)[^。、]*";
 const PG = { enter: OT + "(?:出る|出た|召喚する|召喚した|出す|出した)時", leave: OT + "(?:破壊される|破壊された|離れる|離れた|置かれる|置かれた)時", atk: OT + "(?:攻撃する|攻撃した|ブロックする|ブロックした)時", spell: "呪文を?[^。、]*(?:唱える|唱えた)時", draw: OT + "(?:引く|引いた)時", disc: OT + "(?:捨てる|捨てた|捨てられる|捨てられた)時", brk: "シールド[^。、]*(?:ブレイクする|ブレイクした|ブレイクされる|ブレイクされた|離れる|離れた|加える|加えた|置かれる|置かれた)時", mana: "マナゾーン[^。、]*(?:置く|置いた|置かれる|置かれた|離れる|離れた)時", end: "ターンの(?:終わり|はじめ)に" };
@@ -183,13 +190,24 @@ async function run(sc, seed, pol, v) {
   if (sc.go.some((g) => typeof g === "string" && /end/.test(g)) || C.over || (res.log && res.log.length > (sc.max || 1e9))) TT.ok = false;
   return { bad: [...new Set(bad)], L, st, log: res.log, r: res };
 }
-// いつも「する」方を選ぶ人（pair の --yes）。答えない人には null
-const polY = (nt) => { const M = { a: { last: "", same: 0 }, b: { last: "", same: 0 } }; return async ({ P, T, cs, bs, st, see, press, say, DEC }) => {
-  const m = M[P.k]; if (see === m.last) m.same++; else { m.last = see; m.same = 0; } const same = m.same; if (same > 6) return null; if (same < 1) return true;
+// いつも「する」方を選ぶ人（pair の --yes・perm・solo）。答えない人には null。nt：能力なしの写しから先に選ぶ
+const polY = (nt) => { const M = { a: { last: "", same: 0, key: "", used: new Set(), n: 0 }, b: { last: "", same: 0, key: "", used: new Set(), n: 0 } }; return async ({ P, T, cs, bs, st, see, press, say, DEC }) => {
+  const m = M[P.k], f = P.fx(), key = f && st ? `${f.key || f.name}|${f.i}|${st.k}` : ""; if (key !== m.key) (m.key = key), (m.used = new Set()), (m.n = 0); if (see === m.last) m.same++; else { m.last = see; m.same = 0; } if (m.same > 6 || ++m.n > 24) return null; if (m.same < 1) return true;
   if (st && st.k === "plsel") return press(P, /^相手$/) || null;
-  if (P.S().pay || P.S().evoNow || (!st && cs.length)) return null; // st なし：待機の順番選び（いつもの答え方に任せる）
-  if (cs.length && !cs[0].n.startsWith("シールド") && !(st && st.k === "modes")) { const w = (x) => (x.startsWith(NO + "ボル") ? 0 : x.startsWith(NO) ? 1 : 2), l = nt ? [...cs].sort((p, q) => w(p.n) - w(q.n) || (p.n < q.n ? -1 : p.n > q.n ? 1 : 0)) : cs, c = l[(nt ? same - 1 : same) % l.length]; say(P, `先頭 ${c.n}`); c.e.click(); await T.run(0.3); press(P, DEC); return true; }
-  return press(P, DEC) || press(P, /^(する|使う|はい|出す|引く|唱える|召喚|置く|戻す|捨てる|破壊|払う|支払)/) || null; }; };
+  if (P.S().evoNow && cs.length) { if (m.ev && press(P, /^(進化|合体|決定|重ねて|この上)/)) { m.ev = 0; return true; } const c = cs.filter((x) => !x.n.startsWith("シールド"))[0]; if (!c) return null; m.ev = 1; say(P, `進化元 ${c.n}`); c.e.click(); await T.run(0.3); return true; }
+  if (P.S().pay || P.S().evoNow || (!st && cs.length) || (st && /^(rest|order)$/.test(st.k))) return null; // st なし：待機の順番選び（いつもの答え方に任せる）
+  const dec = () => (bs.some((b) => DEC.test(b.textContent.trim()) && !b.disabled && !(b.props && b.props.disabled)) ? press(P, DEC) : false), tap = async (c) => { m.used.add(c.n + "#" + cs.indexOf(c)); say(P, `先頭 ${c.n}`); c.e.click(); await T.run(0.3); return true; };
+  if (st && st.k === "manual") return press(P, /^処理した/) || null;
+  if (st && st.k === "shieldstack") return press(P, /^(各シールド|左から1)/) || null;
+  if (st && st.k === "oshv") return press(P, /つ目$/) || null;
+  if (st && st.k === "crossto") return press(P, /^《/) || null;
+  if (st && st.k === "choosew") { const b = bs.filter((x) => !SKIP.test(x.textContent.trim()) && !/すべての手順|^ほか$/.test(x.textContent))[0]; if (b) { say(P, `［${b.textContent.trim().slice(0, 30)}］`); b.click(); await T.run(0.2); return true; } return null; }
+  if (st && st.k === "declare") { if (!m.used.has("数")) { m.used.add("数"); return press(P, /^\d+枚$/) || press(P, /^[3-5]$/) || null; } return press(P, /^(宣言|決定|OK)/) || null; }
+  if (st && st.k === "modes") { if (dec()) return true; const e = cs.filter((c) => /^効果/.test(c.n) && !m.used.has(c.n + "#" + cs.indexOf(c)))[0]; if (e) return tap(e); return press(P, /^＋$/) || null; }
+  if (m.used.size && dec()) return true;
+  const w = (x) => (x.startsWith("シールド") ? 3 : x.startsWith(NO + "ボル") ? 0 : x.startsWith(NO) ? 1 : 2), l = (nt ? [...cs].sort((p, q) => w(p.n) - w(q.n) || (p.n < q.n ? -1 : p.n > q.n ? 1 : 0)) : cs).filter((c) => !m.used.has(c.n + "#" + cs.indexOf(c)) && !(c.n.startsWith("シールド") && !(st && /shield/.test(st.from || st.k))));
+  if (l.length) { await tap(l[0]); return true; }
+  return dec() || press(P, /から選ぶ$/) || press(P, /^(する|使う|はい|出す|引く|唱える|召喚|置く|戻す|捨てる|破壊|払う|支払)/) || null; }; };
 const polN = () => async ({ P, T, st, cs, press, say, DEC }) => { if (st && st.k === "plsel") return press(P, /^相手$/) || null; if (st && st.k === "oact" && cs.length && P.st().oppAtk) { say(P, `先頭 ${cs[0].n}`); cs[0].e.click(); await T.run(0.3); press(P, DEC); return true; } return null; };
 // 乱数で答える人
 const SKIP = /部屋を出る|次の対戦|コピー|再戦|^[−＋]$|制限|^攻撃を終える|^破棄|^(相手|自分)の(攻撃|ターン)|^攻撃の終わり$|^相手のターンの終わり$|^消去$|中止|待たずに|一覧|くわしく|戻る|元に|もどす|キャンセル|閉じ|投了|ログ|縮小|盤面|隠す|ルール|見る|メモ|まとめて使|ループ|順番を入れ|左へ|右へ|▲|▼|↑|↓|全画面|設定|拡大|裏面|表面/;
@@ -209,6 +227,7 @@ const tally = (L) => { const m = {}; for (const e of L) { const k = `${e.p}:${e.
 // おかしい物は、新しい2画面でもう一度動かして、同じになる物だけ残す（前の場面の残りのせいにしない）
 async function job(j) { const r = await job1(j); if (!(r.bad.length || (r.miss || []).length || (r.ext || []).length)) return r; TT.ok = false; const q = await job1(j); TT.ok = false; return { ...q, once: r.bad.length && !q.bad.length ? r.bad : undefined }; }
 async function job1(j) {
+  if (j.m === "solo") { const o = await run(soloScene(j), 5, () => polY(1)); return { id: `${j.ev} ${j.x}`, bad: o.ng ? ["落ちた " + o.ng] : o.bad, sc: j }; }
   if (j.m === "perm") {
     const X = (n) => [j.x, n], Y = (n) => [j.y, n], o = []; for (const l of [[X(1), Y(1)], [Y(1), X(1)], [X(1), Y(0)], [X(0), Y(1)]]) o.push(await run(permScene(j, l), 5, () => polY(1))); const bad = [], miss = [], id = `${j.g} ${j.s === "opp" ? "相手の" : ""}${j.x} ＋ ${j.y}`;
     if (o.some((q) => q.ng)) return { id, bad: ["落ちた " + o.map((q) => q.ng || "").join().slice(0, 200)], sc: j };
@@ -251,6 +270,7 @@ if (process.argv[1] === me) {
     process.exit(0);
   } else if (mode === "one") { const j = JSON.parse(av[0]); if (j.pool) j.pool.forEach((n) => JFULL.add(n)); await boot();
     if (j.m === "fuzz") { const sc = fuzzScene(j); console.log(JSON.stringify(sc).slice(0, 3000)); const o = await run(sc, j.seed + 7, polR, V); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || o.bad.join("\n")); console.log(o.r ? lib.brief(o.r) : ""); }
+    else if (j.m === "solo") { const o = await run(soloScene(j), 5, () => polY(1), V); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || JSON.stringify(tally(o.L)) + o.bad.join("\n") + "\n" + lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 900) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     else if (j.m === "perm") for (const [t, l] of [["XY", [[j.x, 1], [j.y, 1]]], ["YX", [[j.y, 1], [j.x, 1]]], ["Xだけ", [[j.x, 1], [j.y, 0]]], ["Yだけ", [[j.x, 0], [j.y, 1]]]]) { const o = await run(permScene(j, l), 5, () => polY(1), V); console.log("==== " + t + "\n" + (o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || JSON.stringify(tally(o.L)) + o.bad.join("\n") + "\n" + lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 900) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     else if (j.m === "stat") { const r = await job(j); console.log(JSON.stringify(r.d || r.miss, null, 1), r.bad.join()); if (j.y) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) console.log(a, b, JSON.stringify((await statRun(j, a, b)).out)); }
     else if (j.m === "dup") for (const f of [[1, 1], [1, 0], [0, 1]]) { const o = await run(dupScene(j, f), 5, polN, V); console.log("==== " + f + "\n" + (o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log(o.ng || JSON.stringify(tally(o.L)) + o.bad.join("\n") + "\n" + lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 900) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
@@ -258,7 +278,7 @@ if (process.argv[1] === me) {
     else for (const [a, b, t] of [[0, 0, "2枚"], [0, 1, "Xだけ"], [1, 0, "Yだけ"]]) { const o = await run(pairScene(j, a, b), 5, j.yes ? polY : polN, V); console.log(`==== ${t}`); console.log((o.log || []).filter((l) => V || !/^. 　見える/.test(l)).join("\n")); console.log("誘発", JSON.stringify(tally(o.L || []))); console.log(o.ng || o.bad.join("\n")); if (V && o.r) console.log(lib.brief(o.r) + "\n記録A " + o.r.a.L.join(" / ").slice(0, 1500) + "\n記録B " + o.r.b.L.join(" / ").slice(0, 700)); }
     process.exit(0);
   } else { // 親：仕事を分けて、子を何本か動かす（子は少しずつ作り直す：メモリのため）
-    let jobs = mode === "pair" ? pairJobs().map((j) => ({ ...j, ...(av.includes("--yes") ? { yes: 1 } : {}), ...(av.includes("--add") ? { add: 1 } : {}) })) : mode === "dup" ? dupJobs() : mode === "stat" ? statJobs() : mode === "perm" ? permJobs() : mode === "ign" ? ignJobs() : mode === "wide" ? wideJobs() : fuzzJobs(); { const E = +opt("every", 1); jobs = jobs.slice(+opt("from", 0), +opt("to", 1e9)).filter((_, i) => i % E === +opt("off", 0)); } const N = +opt("p", 4), B = +opt("batch", 60), dir = "/tmp/combo", out = opt("out", `${dir}/${mode}.jsonl`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(out, "");
+    let jobs = mode === "pair" ? pairJobs().map((j) => ({ ...j, ...(av.includes("--yes") ? { yes: 1 } : {}), ...(av.includes("--add") ? { add: 1 } : {}) })) : mode === "dup" ? dupJobs() : mode === "stat" ? statJobs() : mode === "perm" ? permJobs() : mode === "solo" ? soloJobs() : mode === "ign" ? ignJobs() : mode === "wide" ? wideJobs() : fuzzJobs(); { const E = +opt("every", 1); jobs = jobs.slice(+opt("from", 0), +opt("to", 1e9)).filter((_, i) => i % E === +opt("off", 0)); } const N = +opt("p", 4), B = +opt("batch", 60), dir = "/tmp/combo", out = opt("out", `${dir}/${mode}.jsonl`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(out, "");
     const bs = []; for (let i = 0; i < jobs.length; i += B) bs.push(jobs.slice(i, i + B)); const t0 = Date.now(); let n = 0;
     await Promise.all(Array.from({ length: N }, async () => { while (bs.length) { const b = bs.shift(), f = `${dir}/j${process.pid}-${++n}.json`; fs.writeFileSync(f, JSON.stringify(b)); await new Promise((done) => { const p = spawn(process.execPath, ["--max-old-space-size=3000", me, "work", f, out], { stdio: ["ignore", "ignore", "pipe"] }); let e = "", k = setTimeout(() => p.kill(), 1800000); p.stderr.on("data", (d) => (e += d)); p.on("exit", (c) => { clearTimeout(k); if (c) fs.appendFileSync(out, JSON.stringify({ id: "子が落ちた", bad: [String(c) + e.slice(-400)], sc: b[0] }) + "\n"); fs.unlinkSync(f); done(); }); }); } }));
     const L = fs.readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l)); console.log(`${L.length}件・${Math.round((Date.now() - t0) / 1000)}秒　おかしい ${L.filter((x) => x.bad && x.bad.length).length}　誘発が足りない ${L.filter((x) => x.miss && x.miss.length).length}　多い ${L.filter((x) => x.ext && x.ext.length).length}　→ ${out}`);
