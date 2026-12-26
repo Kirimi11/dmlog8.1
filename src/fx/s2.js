@@ -124,8 +124,13 @@ export function atkIgnoreS2(src, card) {
 
 // ---------- 可能なら攻撃する ----------
 // → "self"（このクリーチャー）・"selfCr"（クリーチャーを攻撃する）・"all"（すべてのクリーチャー）・null
-export function mustAtkS2(card) {
-  for (const s of sentsS2(card)) {
+// all を渡すと、読めた種類をすべて配列で返す（ペリオンブレス・ドラグーンのように2つ持つカード：前は1つ目だけだった）
+export function mustAtkS2(card, all) {
+  if (all) return [...new Set(sentsS2(card).map((s) => mustAtk1S2([s])).filter(Boolean))];
+  return mustAtk1S2(sentsS2(card));
+}
+function mustAtk1S2(list) {
+  for (const s of list) {
     if (/^このクリーチャーは、?可能(?:なら|であれば)、?毎ターン、?クリーチャーを攻撃する$/.test(s)) return "selfCr";
     if (/^このクリーチャーは、?(?:可能(?:なら|であれば)、?(?:毎ターン、?)?|毎ターン、?可能(?:なら|であれば)、?)(?:相手プレイヤーを)?攻撃する$|^このクリーチャーは、?可能なら各ターン2度攻撃する$/.test(s)) return "self";
     if (/^(?:このクリーチャーがバトルゾーンにある間、)?(?:すべての)?クリーチャーは(?:すべて)?、?可能(?:なら|であれば)、?(?:毎ターン、?)?攻撃する$/.test(s)) return "all"; // 担当 常在2：闘将バグザグール

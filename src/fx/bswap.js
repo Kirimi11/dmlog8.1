@@ -22,7 +22,7 @@ export function bswapLine(line) {
   let a;
   if (/^(?:それ|その相手クリーチャー|相手クリーチャー|そのクリーチャー)を深淵送りにする$/.test(act)) return { ...base, foe: "abyss" };
   if (/^(?:それ|その相手クリーチャー|相手クリーチャー|そのクリーチャー)を破壊する$/.test(act)) return { ...base, foe: "grave" };
-  if ((a = act.match(/^(?:それ|その相手クリーチャー|相手クリーチャー)を(?:持ち主の)?手札に戻し(?:、このクリーチャーをアンタップする)?$/))) return { ...base, foe: "hand", untap: /アンタップ/.test(act) };
+  if ((a = act.match(/^(?:それ|その相手クリーチャー|相手クリーチャー)を(?:持ち主の)?手札に戻し(?:、このクリーチャーをアンタップする)?$/))) return { ...base, foe: "hand", untap: /アンタップ/.test(act), ...(!/かわりに/.test(nk(line)) ? { trg: true } : {}) }; // trg：置換ではなく「バトルする時」の誘発（ラブリー・ハート）。スレイヤーも誘発している（Q&A 36322）
   if (/^その2体を持ち主のマナゾーンに置く$/.test(act)) return { ...base, foe: "mana", self: "mana" };
   if (/^自分のクリーチャーを1体(?:、バトルゾーンから)?手札に戻す$/.test(act)) return { ...base, ownPick: "hand" };
   return null;

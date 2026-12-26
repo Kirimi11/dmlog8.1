@@ -407,7 +407,7 @@ export function fxaRun(x, api) {
     }
     // 全カード点検 fc
     case "dblNextFC": // 次に出る自分のクリーチャーの出た時の能力を2度（SoloPlay の dblEffs）
-      api.change(`効果：${x.text}`, (s) => void (s.dblFC = `${s.turn}:${api.oppNow ? "o" : "m"}`));
+      api.change(`効果：${x.text}`, (s) => void ((s.dblFC = `${s.turn}:${api.oppNow ? "o" : "m"}`), (s.dblFCq = (s.dblFCq || 0) + 1)));
       return [];
     case "zsIdsFC": // 選んだクリーチャーを、このターン、そのゾーンから召喚できる（SoloPlay の altOptions）
       if (moved.length) api.change(`効果：${x.text}（${moved.map((id) => nm(s0, id)).join("")}）`, (s) => void (s.zsFC = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, ids: moved.slice() }));

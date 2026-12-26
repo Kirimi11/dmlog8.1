@@ -19,7 +19,9 @@ export function fightCalc(A, B, o = {}) {
   };
   const a = side(wa, ma, mb, B.slay), b = side(wb, mb, ma, A.slay);
   // パワーが0以下になったクリーチャーは、バトルの前に破壊される（公式Q&A 2021.12.17 デスマーチ）
-  if (o.zero && (pa <= 0 || pb <= 0)) return { a: { win: false, lost: pa <= 0, dies: pa <= 0, sl: false, end: false }, b: { win: false, lost: pb <= 0, dies: pb <= 0, sl: false, end: false } };
+  // 「バトル中、破壊されない」なら残ってバトルする（40644）。スレイヤーは「バトルする時」に誘発しているので、パワー0で先に破壊されても、バトルの後に相手を破壊する（35818・46132）
+  const za = pa <= 0 && !ma.immune && !ma.keep, zb = pb <= 0 && !mb.immune && !mb.keep;
+  if (o.zero && (za || zb)) return { a: { win: false, lost: za, dies: za, sl: !za && !!B.slay && !ma.keep, end: false }, b: { win: false, lost: zb, dies: zb, sl: !zb && !!A.slay && !mb.keep, end: false } };
   return { a, b };
 }
 const CIV = /^((?:[光水闇火]|自然)(?:・(?:[光水闇火]|自然))*)スレイヤー$/;
