@@ -12,6 +12,7 @@ import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.j
 import { recentFirst } from "./ideas/recentNames.js"; // 案5
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
 import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
+import { SameAsLast } from "./ideas/SameAsLast.jsx"; // 案6
 import WatchBtn from "./WatchBtn.jsx"; // 12-26：人との対戦の観戦
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
@@ -11196,6 +11197,19 @@ export default function BattleRecord() {
               </div>
             )}
 
+            {!editingId && (
+              <SameAsLast
+                matches={matches}
+                tournament={tournament}
+                myDeck={myDeck}
+                styles={styles}
+                onUse={(m) => {
+                  setTournament((m.tournament || "").trim());
+                  setMyDeck((m.myDeck || "").trim());
+                  if (m.myDeckList) setMatchDeckList(m.myDeckList);
+                }}
+              />
+            )}
             <label style={styles.fieldLabel}>日付</label>
             <input
               type="date"
