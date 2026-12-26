@@ -1575,6 +1575,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   useEffect(() => () => { clearInterval(trigWaitRef.current); clearTimeout(vsSnapRef.current && vsSnapRef.current.timer); }, []); // 担当 a21：画面を閉じたら、S・トリガーの終わり待ち（最長5分）と盤面の送りを止める
   const oppFxRef = useRef(false); // 相手の効果で自分のカードが動いている間
   const oppByRef = useRef(null); // 担当 常在2：いま動かしている相手の効果のカード名
+  const oppSpRef = useRef(null); // Q&A 35880：その効果が呪文（1）か、カードの能力（0）か。わからなければ null
   const h3WhoRef = useRef(null); // 担当 hunt3：いま処理している相手の効果の who（相手が選んだ・ランダムなどの時だけ、かけた側にログを返す）
   const oppUseRef = useRef(null); // 相手がカードを使った時の能力を待機に入れる（最新の関数）
   const oppDesRef = useRef(null); // 担当 zeron：このターンに破壊された相手のクリーチャーの数 { k, n }（破壊の儀）
@@ -2880,7 +2881,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto && vs && !zabiSkipRef.current && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))) {
       const zb = zabiOn(prev);
       const by0 = (fxRef.current && fxRef.current.kind === "oppfx" && fxRef.current.name) || oppByRef.current;
-      const sp = by0 && oppCard(by0) && /呪文/.test(oppCard(by0).t || "");
+      const sp = by0 && oppSpNow(by0);
       if (zb != null && sp && prev.z.battle.some((b) => (n.z.grave.includes(b) || (n.desGo || []).includes(b) /* 破壊されて超次元に戻ったサイキック */) && prev.cards[b].c && matchFilter({ word: "エイリアン" }, prev.cards[b].c, "battle"))) late(() => queueRef.current && queueRef.current([zabiEff(zb, prev)]));
     }
     // 続き6：《芸魔龍馬 バルバトチェス》の終極宣言「このターン、自分がマジックを使った時、カードを1枚引いてもよい」
@@ -5118,7 +5119,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (vs && /相手の呪文によってこのクリーチャーがバトルゾーンを離れる時、かわりに、このクリーチャーにクロスしてあるクロスギアを1枚墓地に置いてもよい/.test(pce.replace(/\s+/g, "")) && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))) {
         const by0 = (fxRef.current && fxRef.current.kind === "oppfx" && fxRef.current.name) || oppByRef.current;
         const gears = prev.z.battle.filter((g) => g !== id && prev.cards[g].cross === id && n.z.battle.includes(g));
-        if (by0 && oppCard(by0) && /呪文/.test(oppCard(by0).t || "") && gears.length) {
+        if (by0 && oppSpNow(by0) && gears.length) {
           effs.push(mkEff(id, n.cards[id].n, [{ k: "pick", from: "battle", n: 1, may: true, to: "grave", only: gears, f: {}, cond: "離れるかわりに、クロスしてあるクロスギアを1枚墓地に置く", src: id }, back, ...normal()], "escape"));
           return;
         }
@@ -5895,7 +5896,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 常在2：原因（相手の呪文・クリーチャーの能力・バトルに負けた）と、出たターン
     const oppE = !o.bl && !!(o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))));
     const oc0 = oppE && oppFxRef.current && oppByRef.current ? oppCard(oppByRef.current) : null;
-    const oppK = oc0 ? (/呪文/.test(oc0.t || "") && !/クリーチャー/.test(oc0.t || "") ? "spell" : /クリーチャー/.test(oc0.t || "") && !/呪文/.test(oc0.t || "") ? "cr" : null) : null;
+    const spN = oppE ? (oppFxRef.current ? oppSpRef.current : fxRef.current && fxRef.current.kind === "oppfx" ? fxRef.current.oppSp : null) : null;
+    const oppK = spN === 1 ? "spell" : spN === 0 && oc0 && /クリーチャー/.test(oc0.t || "") ? "cr" : oc0 ? (/呪文/.test(oc0.t || "") && !/クリーチャー/.test(oc0.t || "") ? "spell" : /クリーチャー/.test(oc0.t || "") && !/呪文/.test(oc0.t || "") ? "cr" : null) : null;
     const byOk = (by) => !by || (oppE && (by === "opp" || (by === "crspell" ? oppK != null : oppK === by)));
     const p = (boardStats(s)[id] || {}).power;
     const me = { c: vc, tap: !!s.cards[id].tap, p: p != null ? p : parseInt(vc.p, 10) || 0, u: (s.cards[id].under || []).length, xn: s.z.battle.filter((g) => s.cards[g].cross === id).length, sl: (s.cards[id].seal || []).length }; // 担当 常在2：u＝下のカードの枚数。全カード点検 fb：xn＝クロスギアの数、sl＝封印の数
@@ -11729,7 +11731,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const lastActRef = useRef({ t: 0, v: null }); // 最後に送った効果の時刻と、その時の相手の盤面の番号
   // 12-26：自分のターン中に送る効果に、「ほかにも待機中の自分の効果がある」印（pw）を付ける。相手は、それで誘発した自分の効果を、こちらの効果が全部終わってから始める（101.4）
-  const pwTag = (msg) => (msg && msg.t === "act" && vsTurnRef.current === "me" && fxRef.current && (fxRef.current.wait || []).some((w) => !w.cut) ? { ...msg, pw: 1 } : msg);
+  // Q&A 35880：能力で唱えた呪文（相手の墓地・ツインパクトの呪文側など）も「相手の呪文によって」に入る。前はカードの名前だけで見分けていた
+  const spTag = (msg) => {
+    const f = msg && msg.t === "act" && msg.bsp == null ? fxRef.current : null, y = f && f.steps && f.steps[f.i], src = f && (y && y.src != null ? y.src : f.src);
+    if (!f || f.kind === "oppfx" || (src == null && !(y && y.ocs))) return msg;
+    const z = src != null ? zoneOf(live.current, src) : null;
+    return { ...msg, bsp: (y && y.ocs) || f.kind === "spell" || (z === "use" && f.kind !== "creature") ? 1 : z === "battle" ? 0 : null };
+  };
+  const pwTag = (msg0) => { const msg = spTag(msg0); return msg && msg.t === "act" && vsTurnRef.current === "me" && fxRef.current && (fxRef.current.wait || []).some((w) => !w.cut) ? { ...msg, pw: 1 } : msg; };
+  const oppSpNow = (by) => { const f = fxRef.current, sp = f && f.kind === "oppfx" ? f.oppSp : oppSpRef.current, c = by ? oppCard(by) : null; return sp != null ? !!sp : !!c && /呪文/.test(c.t || "") && !/クリーチャー/.test(c.t || ""); };
   const vsSend = (msg0) => vsSend0(pwTag(msg0));
   const vsSend0 = (msg) => (eyeAfter(msg), msg && msg.t === "act" && oppSnapRef.current && (lastActRef.current = { t: Date.now(), v: oppSnapRef.current.v }), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
@@ -12588,6 +12598,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       { const k = m.an && vsTurnRef.current === "opp" ? `${live.current.turn}:${m.an}` : null; if (k && !(preAtkRef.current && preAtkRef.current.k === k)) preAtkRef.current = { k, s: live.current }; }
       h3WhoRef.current = m.who || null; // 担当 hunt3
       oppByRef.current = m.by || null; // 担当 常在2：相手の呪文か、クリーチャーの能力か
+      oppSpRef.current = m.bsp != null ? m.bsp : null;
       try {
         const efGo = m.ef ? efTake(m.ef) : null; // 12-25：相手の効果によるバトル
         const g0 = live.current.z.grave;
@@ -12781,7 +12792,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (m.who === "opp") {
       // 自分（効果を受ける側）が選ぶ
       if (m.rq && m.zone === "hand" && !s0.z.hand.length) vsSend({ t: "discres", rq: m.rq, grave: [] }); // 全カード点検 ga
-      return queue([mkEff(null, m.by || "相手のカード", [{ k: "pick", ...(m.rq ? { rq: m.rq } : {}), from: m.zone, n: m.n, upTo: !!m.upTo, may: !!m.may, to: m.to === "tap" || m.to === "untap" ? m.to : m.to, bottom: !!m.bottom, f: m.f || {}, tapf: m.tapf, cond: m.cond || "", forOpp: true, brk: m.brk, ...(m.zone === "battle" && /選/.test(m.text || "") ? { chsn: 1 } : {}) }], "oppfx")]);
+      return queue([mkEff(null, m.by || "相手のカード", [{ k: "pick", ...(m.rq ? { rq: m.rq } : {}), from: m.zone, n: m.n, upTo: !!m.upTo, may: !!m.may, to: m.to === "tap" || m.to === "untap" ? m.to : m.to, bottom: !!m.bottom, f: m.f || {}, tapf: m.tapf, cond: m.cond || "", forOpp: true, brk: m.brk, ...(m.zone === "battle" && /選/.test(m.text || "") ? { chsn: 1 } : {}) }], "oppfx")].map((e) => (m.bsp != null ? { ...e, oppSp: m.bsp } : e)));
     }
     if (m.special === "swapmh") {
       change(`${by}の効果：マナゾーンのカードと手札を入れ替える${m.tap ? "（マナはすべてタップ）" : ""}`, (s) => {
@@ -25892,7 +25903,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                 // Q&A 37206：「チャージャー」（呪文自身・《龍素記号Cg ダイシャリン》）は相手の呪文でも働き、持ち主（相手）のマナゾーンに置かれる。前は墓地に残っていた。山札の下に置く効果（玖伍零壱など）より先に、マナゾーンに置かれる（Q&A 31935）
                                 const chg = vs && !(fx.steps || []).some((y) => y && y.k === "fxc7" && ["omanaput"].includes(y.op)) && !(fx.steps || []).some((y) => y && y.op === "gaHyGrave") && ((effectsOf(o.c, "spell") || {}).charger || live.current.z.battle.some((b) => { const c = live.current.cards[b]; return c && c.c && c.up !== false && !sIg(c) && /(?:^|\n)自分が唱える呪文は「チャージャー」を得る/.test(String(c.c.e || "").normalize("NFKC")); }));
                                 const chgSt = chg ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, h3may: false, f: {}, tapf: null, cond: "", text: `唱えた《${o.n}》を持ち主のマナゾーンに置く（チャージャー）`, steps: [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "mana", f: { name: o.n }, cond: `唱えられた《${o.n}》` }] }] : [];
-                                fxNext([...[...ocastSteps(o.c, o.n, effectsOf, stepLabel), ...chgSt].map((y) => ({ ...y, src: fx.src })), ...(rest.length ? [{ ...x, names: rest }] : [])]);
+                                fxNext([...[...ocastSteps(o.c, o.n, effectsOf, stepLabel), ...chgSt].map((y) => ({ ...y, src: fx.src, ocs: 1 })), ...(rest.length ? [{ ...x, names: rest }] : [])]);
                 };
                 const ocNo = x.must ? null : { l: "唱えない", go: () => ((fxRef.current = { ...(fxRef.current || {}), ocastName: null }), fxNext([], true)) };
                 if (optOn) return optOne({ title: "唱える呪文を選んでください", note: "相手の墓地から、コストを支払わずに自分の効果として唱えます（唱えた後も相手の墓地に残ります）", no: ocNo, list: oc.map((o, j) => ({ k: j, title: `《${o.n}》（相手のカード）`, text: jaText(((spellFaceOf(o.c) || o.c) || {}).e || "").slice(0, 160), card: { c: o.c, n: o.n, art: o.art }, run: () => ocRun(o) })) });
