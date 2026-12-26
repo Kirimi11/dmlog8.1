@@ -19,13 +19,13 @@ const keyOf = (e) => (/^[0-9]$/.test(e.key) ? e.key : e.key === "Backspace" || e
 export function NumKeys({ v, onKey, max = 3, inf, P, onOk, okLabel = "OK", okOff }) {
   const b = (k, label, main) => (
     <button key={k} type="button" data-npk={k} aria-label={k === "del" ? "1文字消す" : undefined} disabled={k === "ok" && okOff} onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (k === "ok") onOk(); else onKey(typeNum(v, k, max)); }}
-      style={{ minWidth: 0, height: 44, padding: 0, borderRadius: 9, border: `1px solid ${main ? P.accent : P.line}`, background: main ? P.accent : P.card, color: main ? "#fff" : P.text, fontSize: k === "ok" ? 14 : 20, fontWeight: 700, fontFamily: "inherit", fontVariantNumeric: "tabular-nums", cursor: "pointer", opacity: k === "ok" && okOff ? 0.4 : 1, touchAction: "manipulation" }}>{label}</button>
+      style={{ minWidth: 0, height: 44, padding: 0, borderRadius: 9, border: `1px solid ${main ? P.accent : P.line}`, background: main ? P.accent : P.card, color: main ? "#fff" : P.text, fontSize: k === "ok" ? 14 : 20, fontWeight: 700, fontFamily: "inherit", fontVariantNumeric: "tabular-nums", cursor: "pointer", opacity: k === "ok" && okOff ? 0.4 : 1, touchAction: "manipulation", whiteSpace: "nowrap", display: "flex", alignItems: "center", justifyContent: "center" }}>{label}</button>
   );
   const row = (l) => l.map((k) => b(k, k));
   return (
     <div data-numpad="1" style={{ display: "grid", gridTemplateColumns: `repeat(${inf ? 7 : 6}, minmax(0, 1fr))`, gap: 5 }}>
       {row(["1", "2", "3", "4", "5"])}{inf && b("∞", "∞")}{b("del", "⌫")}
-      {row(["6", "7", "8", "9", "0"])}{inf && b("clr", <span style={{ fontSize: 12 }}>全部消す</span>)}{b("ok", okLabel, true)}
+      {row(["6", "7", "8", "9", "0"])}{inf && b("clr", <span style={{ fontSize: 13 }}>消去</span>)}{b("ok", okLabel, true)}
     </div>
   );
 }
@@ -55,9 +55,9 @@ export function NumDeclare({ v, onV, onGo, near, P, sbtn, children }) {
       <div style={{ fontSize: 13 }}>数字を1つ選んで宣言してください（コストの数字）</div>
       {near.filter((g) => g.list.length).map((g) => (
         <div key={g.label} style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
-          <span style={{ fontSize: 11, color: P.sub }}>{g.label}</span>
+          <span style={{ fontSize: 11.5, color: P.sub, minWidth: 96 }}>{g.label}</span>
           {g.list.map(([n, c]) => (
-            <button key={n} data-numnear={n} aria-pressed={val === String(n)} onClick={() => onV(String(n))} style={sbtn(val === String(n), { minWidth: 44, minHeight: 38, padding: "3px 9px", fontSize: 17, justifyContent: "center", alignItems: "baseline" })}>{n}{c > 1 && <span style={{ fontSize: 10.5, marginLeft: 3, fontWeight: 500 }}>{c}枚</span>}</button>
+            <button key={n} data-numnear={n} aria-pressed={val === String(n)} onClick={() => onV(String(n))} style={sbtn(val === String(n), { minWidth: 44, minHeight: 38, padding: "3px 9px", fontSize: 17, display: "inline-flex", justifyContent: "center", alignItems: "center" })}>{n}{c > 1 && <span style={{ fontSize: 10.5, marginLeft: 3, fontWeight: 500 }}>{c}枚</span>}</button>
           ))}
         </div>
       ))}
@@ -78,7 +78,7 @@ const ROWS = { あ: "アイウエオヴ", か: "カキクケコ", さ: "サシ�
 const plain = (c) => { const x = c.normalize("NFD")[0]; const i = "ァィゥェォッャュョヮ".indexOf(x); return i < 0 ? x : "アイウエオツヤユヨワ"[i]; }; // 濁点・小さい字を外す
 export const kanaHead = (s) => { const c = plain(String(s || "")[0] || ""), u = c >= "ぁ" && c <= "ゖ" ? plain(String.fromCharCode(c.charCodeAt(0) + 0x60)) : c; return Object.values(ROWS).some((r) => r.includes(u)) ? u : "他"; };
 export const kanaRow = (h) => Object.keys(ROWS).find((k) => ROWS[k].includes(h)) || "他";
-export const raceList = (db) => { const m = new Map(); (db || []).forEach((c) => (c.r || []).forEach((r) => r && m.set(r, (m.get(r) || 0) + 1))); return [...m.keys()].sort((a, b) => a.localeCompare(b, "ja")); };
+export const raceList = (db) => { const m = new Map(), l = !db ? [] : Array.isArray(db) ? db : typeof db.values === "function" ? [...db.values()] : Array.isArray(db.list) ? db.list : Object.values(db); l.forEach((c) => ((c && Array.isArray(c.r) && c.r) || []).forEach((r) => r && !/[[［]/.test(r) && m.set(r, (m.get(r) || 0) + 1))); return [...m.keys()].sort((a, b) => a.localeCompare(b, "ja")); };
 
 // near：場・手札・墓地などにある種族（多い順）。足りない分は、五十音のボタンでしぼり込む
 export function RacePick({ near, onPick, P, sbtn }) {
@@ -86,13 +86,13 @@ export function RacePick({ near, onPick, P, sbtn }) {
   useEffect(() => { if (db && row && !all) setAll(raceList(db)); }, [db, row, all]);
   const inRow = (all || []).filter((r) => kanaRow(kanaHead(r)) === row), heads = [...new Set(inRow.map(kanaHead))].sort(), list = head && head !== "全" ? inRow.filter((r) => kanaHead(r) === head) : inRow;
   const chip = (r) => <button key={r} data-race={r} onClick={() => onPick(r)} style={sbtn(false, { minHeight: 38, padding: "4px 11px" })}>{r}</button>;
-  const small = (on, w = 0) => sbtn(on, { minHeight: 40, minWidth: w, padding: "4px 0", justifyContent: "center", fontSize: 15 });
+  const small = (on, w = 0) => sbtn(on, { minHeight: 40, minWidth: w, padding: "4px 0", justifyContent: "center", textAlign: "center", whiteSpace: "nowrap", fontSize: 15 });
   return (
     <div data-racepick="1">
-      {near.length > 0 && <div style={{ display: "flex", gap: 5, marginTop: 6, flexWrap: "wrap" }}>{near.map(chip)}</div>}
+      {near.length > 0 && !row && <div style={{ display: "flex", gap: 5, marginTop: 6, flexWrap: "wrap" }}>{near.map(chip)}</div>}
       <div style={{ margin: "8px 0 4px", fontSize: 11, color: P.sub }}>ほかの種族は、最初の文字から探せます</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(46px, 1fr))", gap: 5, maxWidth: 620 }}>
-        {[...Object.keys(ROWS), "他"].map((k) => <button key={k} data-kana={k} aria-pressed={row === k} onClick={() => (setRow(row === k ? null : k), setHead(null))} style={small(row === k)}>{k === "他" ? "漢字" : k}</button>)}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(42px, 1fr))", gap: 4, maxWidth: 620 }}>
+        {[...Object.keys(ROWS), "他"].map((k) => <button key={k} data-kana={k} aria-pressed={row === k} onClick={() => (setRow(row === k ? null : k), setHead(null))} style={small(row === k)}>{k === "他" ? <span style={{ fontSize: 13 }}>漢字</span> : k}</button>)}
       </div>
       {row && !all && <div style={{ marginTop: 6, fontSize: 12, color: P.sub }}>読み込み中…</div>}
       {row && all && heads.length > 1 && <div style={{ display: "flex", gap: 5, marginTop: 6 }}>{["全", ...heads].map((h) => <button key={h} data-kana2={h} aria-pressed={(head || "全") === h} onClick={() => setHead(h)} style={small((head || "全") === h, 42)}>{h}</button>)}</div>}

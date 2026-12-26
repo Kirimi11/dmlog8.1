@@ -3,6 +3,7 @@
 // コンボ：ゴールとルート（cpuCombo.js の comboBook）。消す・優先する（教えたコンボにする）
 // 考え方：CPUが学んだゲームの考え方（cpuPrinciples.js）。そう思う・弱める・消す・文で教える。デッキのタイプごとの勝ち方
 import React, { useState } from "react";
+import { askBox } from "./askBox.jsx";
 import { useCpuChat } from "./CpuChat.jsx";
 import { understandDeck, editDeckInfo, resetDeckInfo, deckPlanText, DROLE, DROLE_ORDER, DTYPES } from "./cpuDeck.js";
 import { comboBook, goalLabel, routeLabel, SRC_LABEL } from "./cpuCombo.js";
@@ -210,8 +211,8 @@ export function DeckView({ P, rows, seqs, keys, cards, cardAttr, meKeys, db = nu
       <TeachBox P={P} ph="例：《A》を4ターン目に出して《B》でとどめ" onSend={(t) => learnReason(t, { keys, cards, attr: cardAttr, meKeys, deck: { names }, noChat: true })} />
       {du.edited && (
         <button
-          onClick={() => {
-            if (!window.confirm("このデッキで直した所をすべて元にもどしますか？")) return;
+          onClick={async () => {
+            if (!(await askBox("このデッキで直した所をすべて元にもどしますか？"))) return;
             resetDeckInfo(names);
             re();
           }}

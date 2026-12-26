@@ -57,6 +57,7 @@ export async function scene(o, V = 0) {
   const oppN = (P, k) => { const sn = P.S().oppSnap || {}, st = P.step() || {}, z = sn[st.zone || "battle"] || []; const m = /^u:(\d+):(\d+)$/.exec(k); if (m) return `下:${((z[+m[1]] || {}).un || [])[+m[2]]}`; const x = z[+k]; return typeof x === "string" ? x : (x && x.n) || "?"; };
   const cands = (P) => {
     const s = P.st(), l = [], D = doc(P), nm = (i) => (s.cards[i] ? s.cards[i].n : "?"), seen = new Set(), add = (o) => { if (!seen.has(o.e)) { seen.add(o.e); l.push(o); } };
+    { const ow = P.S().ownSel; if (ow) for (const k of ow.cands) if (!ow.sel.has(k)) add({ e: { click: () => P.S().ownSel && P.S().ownSel.toggle(k), dataset: {}, closest: () => null }, n: ow.opp ? oppN(P, k) : nm(k), id: ow.opp ? undefined : k }); } // 12-26：盤面で選ぶ（ハイパー化・代わりのコストなど）
     for (const e of D.querySelectorAll('[data-evocand="1"]')) if (e.dataset.evoid) add({ e, n: nm(e.dataset.evoid) });
     for (const e of D.querySelectorAll("[data-tk]")) { seen.add(e); if (e.props["data-ton"] !== "1" && e.props["data-tok"] === "1") { seen.delete(e); const k = e.props["data-tk"]; add({ e, n: e.props["data-tn"] || (s.cards[k] ? s.cards[k].n : /^(u:|\d)/.test(k) ? oppN(P, k) : k), k }); } }
     for (const e of D.querySelectorAll("[data-ocand]")) { if (e.dataset.osel) seen.add(e); else add({ e, n: oppN(P, e.dataset.ocand) }); }
@@ -107,7 +108,7 @@ export async function scene(o, V = 0) {
       if (a.startsWith("数:")) { const st = P.step(); if (!st || st.k !== "declare") { if (i) break; continue; } const el = doc(P).querySelectorAll("input").find((e) => e.props["data-num"] === "declare"); if (!el) return false; el.props.onChange({ target: { value: a.slice(2) } }); await T.run(0.2); q.splice(i, 1); say(P, `数字 ${a.slice(2)}`); press(P, /^(決定|OK|この数字|次へ|選ぶ|宣言)/); return true; } // 数字を選ぶ
       if (/^＋\d$/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const el = doc(P).querySelectorAll("button").filter((e) => e.textContent.trim() === "＋")[+a.slice(1) - 1]; if (!el) return false; el.click(); say(P, a); await T.run(0.2); q.splice(i, 1); return true; } // 「2回選ぶ。同じものを選んでもよい」：上から何番目の＋か
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
-      if (/^\/.*\/$/.test(a)) { const re = new RegExp(a.slice(1, -1)); if (press(P, re)) { q.splice(i, 1); return true; }
+      if (/^\/.*\/$/.test(a)) { const re = new RegExp(a.slice(1, -1).replace(/（マナ$/, "$")); if (press(P, re)) { q.splice(i, 1); return true; }
         const alias = /この能力を使う|唱える（コスト/.test(a), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]"), oe = os.length && (st || P.S().altPick) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
         if (oe) { say(P, `［${oe.textContent.trim().slice(0, 40)}］`); oe.click(); q.splice(i, 1); await T.run(0.3); press(P, DEC); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }

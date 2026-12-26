@@ -2,6 +2,7 @@
 // CPUの考え（狙い・計画・候補と試し打ちの勝率・した事）を出す。ターンごとにアドバイスや「なぜ？」を送って話し合える（cpu.js の discussTurn）。
 // 「あとでにする」でためて、チャットとは別の「振り返り」の画面（ReviewScreen）で答える。データは cpuReview.js。
 import React, { useEffect, useRef, useState } from "react";
+import { askBox } from "./askBox.jsx";
 import { palette, useCards, findCard } from "./cards.jsx";
 import { cpuFlags } from "./cpuFlags.js";
 import { trainOn } from "./cpuLock.js";
@@ -220,8 +221,8 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
             <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, border: `1px dashed ${P.line}` }}>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 <button onClick={() => setSel(sel.size === list.length ? new Set() : new Set(list.map((g) => g.id)))} style={btn()}>{sel.size === list.length ? "選ぶのをやめる" : "全部選ぶ"}</button>
-                {sel.size > 0 && <button onClick={() => window.confirm(`選んだ${sel.size}件の振り返りを消しますか？`) && (dropReviews([...sel]), setSel(new Set()), re())} style={btn()}>選んだ{sel.size}件を消す</button>}
-                <button onClick={() => window.confirm(`振り返り${list.length}件を全部消しますか？`) && (dropAllReviews(), setSel(new Set()), re())} style={btn(P.accent)}>全部消す</button>
+                {sel.size > 0 && <button onClick={async () => (await askBox(`選んだ${sel.size}件の振り返りを消しますか？`, { ok: "消す", danger: true })) && (dropReviews([...sel]), setSel(new Set()), re())} style={btn()}>選んだ{sel.size}件を消す</button>}
+                <button onClick={async () => (await askBox(`振り返り${list.length}件を全部消しますか？`, { ok: "消す", danger: true })) && (dropAllReviews(), setSel(new Set()), re())} style={btn(P.accent)}>全部消す</button>
               </div>
               {sel.size > 0 && (
                 <form onSubmit={(e) => (e.preventDefault(), bulk.trim() && sendBulk())} style={{ display: "flex", gap: 6 }}>

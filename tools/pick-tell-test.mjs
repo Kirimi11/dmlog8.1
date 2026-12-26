@@ -33,6 +33,10 @@ if (!process.env.UNIT) {
     ok(A.S().hist.entries.some((e) => /^選択：《ブレイン・スラッシュ》【効果】カードを3枚引き/.test(e.label)), "自分の記録に残る", A.S().hist.entries.slice(-3).map((e) => e.label));
     ok(seen(B).length === 1 && /ブレイン・スラッシュ/.test(seen(B)[0]) && /カードを3枚引き/.test(seen(B)[0]) && !/コスト8以下/.test(seen(B)[0]), "相手の画面に、選んだ文だけが出る", seen(B)); ok(!seen(A).length, "自分の画面には出ない");
     await t.run(9); ok(!seen(B).length, "押さなくても消える"); ok(!t.P.errs.length, "例外なし", t.P.errs[0]); }
+  { const t = await kit("pt3", { battle: ["ジージョのトンカチ", F], hand: 0, mana: 3, deck: 15, shield: 2 }), { A, B } = t, w = (s) => A.w.document.querySelectorAll(s);
+    A.S().setF({ key: 99001, src: A.z().battle[0], name: "ジージョのトンカチ", kind: "creature", steps: [{ k: "choosew", what: "種族" }], i: 0, sel: [], wait: [] }); await t.run(1);
+    const k = w('[data-kana="ら"]')[0]; ok(!!k && w("[data-race]").length > 0, "種族：場などの種族と、五十音のボタンが出る"); if (k) k.click(); await t.run(0.6); const r = w("[data-race]").find((e) => e.textContent === "リキッド・ピープル"); ok(!!r, "「ら」の行から種族を探せる", w("[data-race]").map((e) => e.textContent).slice(0, 12)); if (r) r.click(); await t.run(2.5);
+    ok(seen(B).some((x) => /選んだ種族/.test(x) && /リキッド・ピープル/.test(x)), "選んだ種族が相手に出る", seen(B)); ok(!t.P.errs.length, "例外なし（種族）", t.P.errs[0]); }
   { const t = await kit("pt2", { battle: [Q], hand: 0, mana: 3, deck: 15, shield: 2 }), { A, B } = t;
     A.S().queue([A.S().effFor(A.z().battle[0], "creature")]); await t.run(1); A.w.document.querySelectorAll('[data-npk="7"]')[0].click(); await t.run(0.3); A.w.document.querySelectorAll('[data-npk="ok"]')[0].click(); await t.run(2.5);
     ok(seen(B).length === 1 && /宣言した数字/.test(seen(B)[0]) && /7/.test(seen(B)[0]), "数字の宣言も、同じ形で相手に出る", seen(B)); ok(!t.P.errs.length, "例外なし（数字）", t.P.errs[0]); }

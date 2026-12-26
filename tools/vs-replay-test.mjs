@@ -44,7 +44,7 @@ const mount = async (k) => {
 const btn = (k, re) => P.S[k].w.document.querySelectorAll("button").find((b) => re.test(b.textContent) && !b.disabled), txt = (k) => P.S[k].w.document.body.textContent;
 const click = (k, re) => { const b = btn(k, re); if (b) b.click(); return !!b; };
 const run = async (sec, until = () => false) => { const t = C.now + sec * 1000; while (C.now < t) { if (until()) return true; if (!(await C.step())) return until(); } return until(); };
-for (const k of ["a", "b"]) { P.S[k].rnd = rng(k === "a" ? 11 : 12); P.S[k].w.indexedDB = idbOf(store[k]); P.S[k].w.confirm = () => true; P.S[k].w.localStorage.setItem("dmlog_vs_pid", "p-" + k); }
+for (const k of ["a", "b"]) { P.S[k].rnd = rng(k === "a" ? 11 : 12); P.S[k].w.indexedDB = idbOf(store[k]); P.S[k].w.confirm = P.S[k].w.__dmAsk = () => true; P.S[k].w.localStorage.setItem("dmlog_vs_pid", "p-" + k); }
 await mount("a"); await run(3); await wait(); await run(2); await mount("b"); await run(3); await wait();
 for (const k of ["a", "b"]) { await run(20, () => btn(k, /^対戦開始/)); click(k, /^対戦開始/); await run(1); }
 const started = await run(60, () => /ターン終了/.test(txt("a") + txt("b")));

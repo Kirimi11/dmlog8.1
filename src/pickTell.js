@@ -16,7 +16,7 @@ const NOPE = /^(?:使わない|しない|選ばない|いいえ|そのまま|出
 const kindOf = (x) => { const s = `${x.text || ""}`; return (x.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].op === "declName") ? "カード名" : /種族を(?:1つ|ひとつ)?選/.test(s) ? "種族" : /文明を(?:1つ|ひとつ)?選/.test(s) ? "文明" : /数字を|奇数か偶数/.test(s) ? "数字" : /^プレイヤーを/.test(s) ? "プレイヤー" : "効果"; };
 // x：選択の手順、sel：選んだ番号（同じ番号が2つ＝2回）、pub：名前が公開されているカードか
 export function pickTell(name, x, sel, pub) {
-  if (!x || x.k !== "modes" || x.face || x.dokkoi != null || !(x.options || []).length || !(sel || []).length || (QUIET.test(x.text || "") && !CARD.test(x.text || ""))) return "";
+  if (!x || x.k !== "modes" || x.face || x.ynq || x.dokkoi != null || !(x.options || []).length || !(sel || []).length || (QUIET.test(x.text || "") && !CARD.test(x.text || ""))) return "";
   const kind = kindOf(x), m = new Map();
   sel.forEach((i) => x.options[i] && m.set(i, (m.get(i) || 0) + 1));
   if (x.options.length < 2 && kind === "効果" && !x.rep) return "";

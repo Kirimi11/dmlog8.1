@@ -1,5 +1,6 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
+import { askBox } from "./askBox.jsx";
 import { palette } from "./cards.jsx";
 import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, isAskOff, setAskOff, ASK_MODE_EV, planAnswer } from "./cpu.js";
 import { metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
@@ -348,11 +349,11 @@ function Later({ P, cards, cardAttr, hide, opts }) {
               {sel.size === list.length ? "選ぶのをやめる" : "全部選ぶ"}
             </button>
             {sel.size > 0 && (
-              <button onClick={() => window.confirm(`選んだ${sel.size}件を消しますか？`) && (dropManyLater([...sel]), setSel(new Set()), setN((n) => n + 1))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>
+              <button onClick={async () => (await askBox(`選んだ${sel.size}件を消しますか？`, { ok: "消す", danger: true })) && (dropManyLater([...sel]), setSel(new Set()), setN((n) => n + 1))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>
                 選んだ{sel.size}件を消す
               </button>
             )}
-            <button onClick={() => window.confirm(`あとで答える${list.length}件を全部消しますか？`) && (dropAllLater(), setSel(new Set()), setN((n) => n + 1))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.accent, fontSize: 12, fontFamily: "inherit" }}>
+            <button onClick={async () => (await askBox(`あとで答える${list.length}件を全部消しますか？`, { ok: "消す", danger: true })) && (dropAllLater(), setSel(new Set()), setN((n) => n + 1))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.accent, fontSize: 12, fontFamily: "inherit" }}>
               全部消す
             </button>
           </div>
@@ -532,7 +533,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
           <b style={{ flex: 1, minWidth: 0, fontSize: 15, lineHeight: 1.3, overflowWrap: "anywhere" }}>{view === "taught" ? "覚えたこと" : view === "later" ? "あとで答える" : view === "deck" ? "CPUのデッキの理解" : view === "princ" ? "CPUが学んだゲームの考え方" : <>CPUとチャット{open.length ? <span style={{ fontSize: 12, fontWeight: 400, color: P.sub, whiteSpace: "nowrap" }}>（質問あと{tsu(open.length)}）</span> : null}</>}</b>
           {items.length > 0 && !open.length && !showTaught && (
             <button
-              onClick={() => window.confirm("質問の履歴を消しますか？（覚えた答えは消えません）") && clearChat()}
+              onClick={async () => (await askBox("質問の履歴を消しますか？（覚えた答えは消えません）", { ok: "消す", danger: true })) && clearChat()}
               style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit", flexShrink: 0 }}
             >
               履歴を消す

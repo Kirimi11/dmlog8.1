@@ -79,6 +79,8 @@ import { turnNeeds, tallyOf, castAdd, useAdd, castNow, usedOf } from "./turnCoun
 import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク解説 // 12-24：混み合ったカードの印
 import { pickLabel, pickOf, pickTell, pickSel, pickSay, PICK_TITLE } from "./pickTell.js";
 import { PickShow } from "./BattleFx.jsx";
+import { askBox } from "./askBox.jsx";
+import { useWake } from "./wake.js";
 import { NumIn, NumDeclare, RacePick } from "./NumPad.jsx";
 import { usePlaymats, MATS, matLoad } from "./playmat.js"; // 選ぶ所は「デッキ」のタブ（src/MatSettings.jsx）
 import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldView, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
@@ -1773,6 +1775,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 12-25：画面の向きのボタンが効くのは対戦中だけ。勝ち負けが決まったら（投了・切断も）端末の向きに戻す
   const inGame = !cpuMode && shown && (vs ? vsPhase === "game" && !vsResult : !cpuStart && st.turn > 0 && !st.win);
   useLayoutEffect(() => { setRotOn(inGame); }, [inGame]);
+  useWake(inGame); // 12-26：対戦中と一人回しの間は、画面を点けたままにする
   useLayoutEffect(() => () => setRotOn(false), []);
   const tShort = tate && vp.h < 760, tPad = tShort ? 22 : 26; // 低い縦画面は、場の上下の余白とシールドを詰める
   const duel = (yoko && !cpuMode) || tate; // 12-24：デュエプレ風の見せ方（矢印・箱・暗い画面で選ぶ）。12-25：縦画面でも使う。CPUが裏で動かす画面では使わない
@@ -4313,11 +4316,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsTurn(turnOwner);
     autoRef.current = false;
   };
-  const logRewind = (e) => {
+  const logRewind = async (e) => {
     if (!vs || vsPhase !== "game" || vsResultRef.current) return setHist((h) => ({ ...h, idx: e.i }));
     // 自分のターン中に、いまのターンの中で戻すだけなら、自分だけ戻す
     if (vsTurn === "me" && e.t === st.turn) return setHist((h) => ({ ...h, idx: e.i }));
-    if (!window.confirm(`${e.t ? `${e.t}ターン目` : "ゲーム開始"}のはじめまで、お互いの盤面を巻き戻します。よろしいですか？`)) return;
+    if (!(await askBox(`${e.t ? `${e.t}ターン目` : "ゲーム開始"}のはじめまで巻き戻しますか？\nお互いの盤面が戻ります。`, { ok: "巻き戻す" })) || vsResultRef.current) return;
     const idx = e.t ? hist.entries.findIndex((x) => x.turn === e.t) : 0;
     if (idx < 0) return;
     rewindApply(idx, e.t ? "me" : vs.first === vs.seat ? "me" : "opp");
@@ -5647,40 +5650,65 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return true;
   };
   // 担当 s7：身代わりのバトル。「かわりにこのクリーチャーがバトルする」は入れかえる。「〜させてもよい」は知らせるだけ（手で処理）
-  const s7Guard = (myId, a) => {
+  // 12-26：バトルの前に聞く「〜してもよい」。聞くのは、何かを変える前だけ（batQs）。答えを覚えてから、同じ処理を最初からやり直す
+  const batAns = useRef(new Map(), NK);
+  const batDry = useRef(false, NK);
+  const batYes = (q, id) => {
+    if (batAns.current.has(q)) return batAns.current.get(q);
+    if (!batDry.current) return false; // 先に聞けなかった時は使わない（盤面が途中で変わった時だけ）
+    const c = live.current.cards[id]; throw Object.assign(new Error("batask"), { askQ: q, card: c && { c: c.c, n: c.n, art: c.art } });
+  };
+  const batQs = (myId, foeP, guard) => {
+    if (cpuMode) return;
+    batDry.current = true;
+    try {
+      const s0 = live.current, id = guard ? s7GuardOf(myId).id : myId;
+      if (!s0.cards[id]) return;
+      const cake = cakeQ(s0, id, foeP) && batYes(cakeQ(s0, id, foeP), id);
+      const w = wonderOf(s0, id); if (w != null) batYes(wonderQ(s0, id, w), w);
+      if (!cake) { const u = fcOf(s0, id, foeP); if (u) batYes(fcQ(s0, id, u), u.w); }
+    } finally { batDry.current = false; }
+  };
+  const batAsk = (run) => {
+    try { const r = run(); batAns.current = new Map(); return r; } catch (e) {
+      if (!e || !e.askQ) throw e;
+      askBox(e.askQ, { title: "バトルの前に使える能力", card: e.card, ok: "使う", no: "使わない" }).then((v) => (batAns.current.set(e.askQ, v), batAsk(run)));
+      return undefined;
+    }
+  };
+  // だれがバトルするか（まだ何も変えない）。{ id, tap: タップする物, by: 効果のカード, alt }
+  const s7GuardOf = (myId) => {
     const s0 = live.current;
     const gPow = (id) => { const b = boardStats(s0)[id]; return b ? b.power : 0; };
-    s7Note("battle", a, myId);
     const vc = s0.cards[myId] && s0.cards[myId].c;
-    if (!vc) return myId;
+    if (!vc) return { id: myId };
     for (const g of s0.z.battle) {
       if (g === myId || !s7Live(s0.cards[g])) continue;
       const r = s7Rules(s0.cards[g].c).find((x) => x.k === "guard" && !x.lbl && s7Fits(x.x, vc));
       if (!r || s0.cards[g].c && !isCreature(s0.cards[g].c)) continue;
-      if (!r.may) {
-        setTimeout(() => flash(`《${s0.cards[g].n}》の効果で、《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》がバトルします`, 4000), 60);
-        return g;
-      }
+      if (!r.may) return { id: g, by: g };
       // 続き6：「〜させてもよい」は本人に聞く（CPU はかわりのほうがパワーが大きい時に使う。安土の超人はアンタップしている時だけ、タップしてから）
       if (r.tap && s0.cards[g].tap) continue;
-      if (cpuMode ? gPow(g) > gPow(myId) : window.confirm(`《${s0.cards[g].n}》の効果：《${s0.cards[myId].n}》（パワー${gPow(myId)}）のかわりに《${s0.cards[g].n}》（パワー${gPow(g)}）${r.tap ? "をタップして" : "に"}バトルさせますか？`)) { // 「〜してもよい」は本人が選ぶ（CPU はパワーが大きい時）
-        if (r.tap) change(`《${s0.cards[g].n}》をタップして、《${s0.cards[myId].n}》のかわりにバトルさせる`, (s) => void (s.cards[g] = { ...s.cards[g], tap: true }));
-        setTimeout(() => flash(`《${s0.cards[g].n}》の効果で、《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》がバトルします`, 4000), 60);
-        return g;
-      }
+      if (cpuMode ? gPow(g) > gPow(myId) : batYes(`《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》${r.tap ? "をタップして" : "に"}バトルさせますか？\n《${s0.cards[myId].n}》はパワー${gPow(myId)}、《${s0.cards[g].n}》はパワー${gPow(g)}です。`, g)) return { id: g, by: g, tap: r.tap }; // 「〜してもよい」は本人が選ぶ（CPU はパワーが大きい時）
     }
     // 続き6：《囚われのパコネコ》「このクリーチャーがバトルを始める時、自分の他のドリームメイトをかわりにバトルさせてもよい」（パワーが一番大きいドリームメイトが、これより大きい時に使う）
     const pkw = s7Live(s0.cards[myId]) && (String(vc.e || "").normalize("NFKC").match(/このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい/) ? "ドリームメイト" : (String(vc.e || "").normalize("NFKC").match(/このクリーチャーがバトルする時、かわりに自分の([^、。]{1,12}?)クリーチャーにバトルさせてもよい/) || [])[1]); // 続き14：ムーンベル シアン（超化獣）
     if (pkw) {
       const altC = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: pkw }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x)); // パワーのいちばん大きいもの
       const alt = altC[0];
-      if (alt && (cpuMode ? gPow(alt) > gPow(myId) : window.confirm(`《${s0.cards[myId].n}》の効果：かわりに《${s0.cards[alt].n}》（パワー${gPow(alt)}）にバトルさせますか？`))) {
-        setTimeout(() => flash(`《${s0.cards[myId].n}》の効果で、かわりに《${s0.cards[alt].n}》がバトルします`, 4000), 60);
-        autoNote("かわりにバトルするクリーチャー（パワーがいちばん大きいもの）", [s0.cards[alt].n], altC.map((b) => s0.cards[b].n));
-        return alt;
-      }
+      if (alt && (cpuMode ? gPow(alt) > gPow(myId) : batYes(`《${s0.cards[myId].n}》のかわりに《${s0.cards[alt].n}》にバトルさせますか？\n《${s0.cards[myId].n}》はパワー${gPow(myId)}、《${s0.cards[alt].n}》はパワー${gPow(alt)}です。`, myId))) return { id: alt, by: myId, alt: altC };
     }
-    return myId;
+    return { id: myId };
+  };
+  const s7Guard = (myId, a) => {
+    const s0 = live.current;
+    s7Note("battle", a, myId);
+    const g = s7GuardOf(myId);
+    if (g.id === myId) return myId;
+    if (g.tap) change(`《${s0.cards[g.id].n}》をタップして、《${s0.cards[myId].n}》のかわりにバトルさせる`, (s) => void (s.cards[g.id] = { ...s.cards[g.id], tap: true }));
+    setTimeout(() => flash(`《${s0.cards[g.by].n}》の効果で、${g.by === myId ? "" : `《${s0.cards[myId].n}》の`}かわりに《${s0.cards[g.id].n}》がバトルします`, 4000), 60);
+    if (g.alt) autoNote("かわりにバトルするクリーチャー（パワーがいちばん大きいもの）", [s0.cards[g.id].n], g.alt.map((b) => s0.cards[b].n));
+    return g.id;
   };
   // 担当 s7：自分の場の「闇以外のクリーチャーは、バトルゾーンに出す時タップして置く」（自分のクリーチャーにも効く）
   const s7TapOwn = (s, id) => {
@@ -9902,7 +9930,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (atkBxRef.current !== atkKeyOf(s0)) breakerExtras(s0); // 担当 atkorder：ふつうは resolveAttack が先に入れている
     const { id, target } = s0.atk;
     const c = s0.cards[id];
-    if (vs && c && zoneOf(s0, id) === "battle") return vsAttack(s0, c);
+    if (vs && c && zoneOf(s0, id) === "battle") return target === "player" || cpuMode ? vsAttack(s0, c) : batAsk(() => { const s1 = live.current; if (!s1.atk || s1.atk.id !== id) return; const o = oppSnapRef.current && (oppSnapRef.current.battle || [])[s1.atk.tidx]; batQs(id, o ? o.p : null, false); return vsAttack(s1, s1.cards[id]); });
     if (!vs && target !== "player" && c && zoneOf(s0, id) === "battle" && hasBwin(id, s0)) flash(`《${c.n}》がバトルに勝ったら、カードのメニューの「バトルに勝った時の能力を使う」で能力を使えます`, 5000);
     const lk = brkLockRef.current && brkLockRef.current.key === atkKeyOf(s0) ? brkLockRef.current.n : null; // 担当 breakcast
     brkLockRef.current = null;
@@ -10918,8 +10946,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       vsFinish(true, "effect");
     }, 8000);
   };
-  const vsResign = () => {
-    if (!window.confirm("投了しますか？（負けになります）")) return;
+  const vsResign = async () => {
+    if (!(await askBox("投了しますか？\n負けになります。", { ok: "投了する", danger: true })) || vsResultRef.current) return;
     vsSend({ t: "end", reason: "resign" });
     vsFinish(false, "resign");
   };
@@ -12248,12 +12276,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 続き16：《ワンダーチューン・MOTORS》「自分のクリーチャーがバトルする時、カードを2枚引いてもよい。そうしたら、自分の手札を1枚捨てる。そのカードがクリーチャーなら、バトルしている自分のクリーチャーのパワーを、バトルの終わりまで+5000する」
   // 捨てるカードは、手札のクリーチャーでいちばんコストが小さいもの（なければいちばんコストが小さいカード）を選ぶ（仮）
-  const wonderUse = (s0, id) => {
+  const wonderOf = (s0, id) => {
     const cd = s0.cards[id];
-    if (!cd || !isCreature(cd.c || {}) || !s0.z.deck.length) return false;
-    const wt = s0.z.battle.find((b) => s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && /自分のクリーチャーがバトルする時、カードを2枚引いてもよい。そうしたら、自分の手札を1枚捨てる。そのカードがクリーチャーなら、バトルしている自分のクリーチャーのパワーを、バトルの終わりまで\+5000する/.test(String(s0.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, "")));
+    if (!cd || !isCreature(cd.c || {}) || !s0.z.deck.length) return null;
+    return s0.z.battle.find((b) => s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && /自分のクリーチャーがバトルする時、カードを2枚引いてもよい。そうしたら、自分の手札を1枚捨てる。そのカードがクリーチャーなら、バトルしている自分のクリーチャーのパワーを、バトルの終わりまで\+5000する/.test(String(s0.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, "")));
+  };
+  const wonderQ = (s0, id, wt) => `《${s0.cards[wt].n}》の能力を使いますか？\nカードを2枚引き、手札を1枚捨てます。捨てたのがクリーチャーなら、《${s0.cards[id].n}》のパワーをバトルの終わりまで+5000します。`;
+  const wonderUse = (s0, id) => {
+    const cd = s0.cards[id], wt = wonderOf(s0, id);
     if (wt == null) return false;
-    if (!cpuMode && !window.confirm(`《${s0.cards[wt].n}》の能力：カードを2枚引いて手札を1枚捨てますか？（捨てたのがクリーチャーなら《${cd.n}》のパワーをバトルの終わりまで+5000）`)) return false;
+    if (!cpuMode && !batYes(wonderQ(s0, id, wt), wt)) return false;
     let dn = "";
     let cr = false;
     change(`《${s0.cards[wt].n}》の能力：カードを2枚引き、手札を1枚捨てる`, (s) => {
@@ -12272,13 +12304,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return true;
   };
   // 全カード点検 fc：バトルに勝たせる能力（トッパ・ルピア・デシブコ・グーチーパ）。負けそうな時だけ聞く
+  const fcOf = (s0, id, foeP) => (foeP == null || !s0.cards[id] || (s0.tmp || []).some((t) => t.id === id && t.text === CAKE_TMP) ? null : preBattleFC(s0, id, ((boardStats(s0)[id] || {}).power || 0) <= +foeP, sIg));
+  const fcQ = (s0, id, u) => (u.k === "jk" ? `《${s0.cards[u.w].n}》の能力で、相手とジャンケンしますか？\n《${s0.cards[id].n}》はバトルに負けそうです。ジャンケンに勝てば、バトルに勝ちます。` : `《${s0.cards[u.w].n}》を破壊して、《${s0.cards[id].n}》をバトルに勝たせますか？\n《${s0.cards[id].n}》はアンタップします。`);
   const fcPreUse = (s0, id, foeP) => {
-    if (foeP == null || (s0.tmp || []).some((t) => t.id === id && t.text === CAKE_TMP)) return false;
-    const mine = (boardStats(s0)[id] || {}).power || 0;
-    const u = preBattleFC(s0, id, mine <= +foeP, sIg);
+    const u = fcOf(s0, id, foeP);
     if (!u) return false;
     const nm = s0.cards[u.w].n;
-    if (!cpuMode && !window.confirm(u.k === "jk" ? `《${nm}》の能力：《${s0.cards[id].n}》はバトルに負けそうです。相手とジャンケンしますか？（勝てばバトルに勝つ）` : `《${nm}》の能力：《${nm}》を破壊して、《${s0.cards[id].n}》をアンタップし、バトルに勝たせますか？`)) return false;
+    if (!cpuMode && !batYes(fcQ(s0, id, u), u.w)) return false;
     let win = true;
     if (u.k === "jk") { win = Math.random() < 0.5; const jk = `${s0.turn}:${vs ? whoseT() : "me"}`; if (!win && jkOnceRef.current !== jk) (jkOnceRef.current = jk), (win = true); }
     change(u.k === "jk" ? `《${nm}》の能力：ジャンケンに${win ? `勝ち、《${s0.cards[id].n}》はバトルに勝つ` : "負けた"}` : `《${nm}》を破壊：《${s0.cards[id].n}》をアンタップし、バトルに勝たせる`, (s) => {
@@ -12287,11 +12319,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     return true;
   };
+  const cakeQ = (s0, id) => { const cd = s0.cards[id]; return !cd || !s0.z.shield.length || (s0.tmp || []).some((t) => t.id === id && t.text === CAKE_TMP) || !btimeMods(s0, id, {}).cake ? "" : `《${cd.n}》の能力を使いますか？\nシールドを1つ墓地に置いて、このターン、すべてのバトルに勝ちます。`; };
   const cakeUse = (s0, id, foeP) => {
     const cd = s0.cards[id];
-    if (!cd || !s0.z.shield.length || (s0.tmp || []).some((t) => t.id === id && t.text === CAKE_TMP) || !btimeMods(s0, id, {}).cake) return false;
+    if (!cakeQ(s0, id)) return false;
     const myP = (boardStats(s0)[id] || {}).power || 0;
-    if (!(cpuMode ? foeP == null || +foeP >= myP : window.confirm(`《${cd.n}》の能力：シールドを1つ墓地に置いて、このターン、すべてのバトルに勝ちますか？`))) return false;
+    if (!(cpuMode ? foeP == null || +foeP >= myP : batYes(cakeQ(s0, id), id))) return false;
     change(`《${cd.n}》の能力：シールドを1つ墓地に置き、このターン、すべてのバトルに勝つ`, (s) => {
       place(s, s.z.shield[s.z.shield.length - 1], "grave");
       s.tmp = [...(s.tmp || []), { id, text: CAKE_TMP, until: "turn", power: 0, kws: [], bplus: 0, ref: id, srcName: cd.n, n: 1 }];
@@ -12498,6 +12531,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const effBattle = (me, oi, by, x = {}) => {
     const snap = oppSnapRef.current, o = snap && snap.battle && snap.battle[oi], oc = o && o.n ? oppCard(o.n) : null, on = (o && o.n) || "クリーチャー";
     if (!o || !live.current.z.battle.includes(me)) return null;
+    batQs(me, o.p || 0, true);
     if (x.tapAlso) { change(`効果：《${live.current.cards[me].n}》をタップ`, (s) => (s.cards[me] = { ...s.cards[me], tap: true })); vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, [oi]); }
     me = s7Guard(me, { by: o.n });
     let s0 = live.current;
@@ -12535,6 +12569,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 自分のクリーチャーどうし
   const ownBattle = (a, b, tapAlso) => {
+    { const bs = boardStats(live.current), pw = (id) => (bs[id] || {}).power || 0; batQs(a, pw(b), false); batQs(b, pw(a), false); }
     if (tapAlso) change("バトルさせるクリーチャーをタップ", (s) => [a, b].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true })));
     let s0 = live.current;
     if (s0.z.battle.some((g) => s0.cards[g].up !== false && !sIg(s0.cards[g]) && noBatText(s0.cards[g].c)) && [a, b].some((id) => !s0.cards[id].tap)) return change(`《${s0.cards[a].n}》と《${s0.cards[b].n}》のバトルは行われない`, () => {});
@@ -13156,10 +13191,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`相手の《${a.by}》の攻撃：攻撃先の${a.tname ? `《${a.tname}》` : "クリーチャー"}が${myId ? "封印された" : "いなくなった"}ので、攻撃は中止`, (s) => void (s.oppAtk = false));
         return vsSend({ t: "atkres", battle: true });
       }
-      const r = myId ? vsBattle(myId, a) : null;
-      if (r) return vsSend({ t: "atkres", battle: true, ...r });
-      change(`相手の《${a.by}》の攻撃を受けた（バトルは手で処理）`, (s) => void (s.oppAtk = false));
-      vsSend({ t: "atkres", battle: true });
+      return batAsk(() => {
+        batQs(myId, a.ap, true);
+        const r = myId ? vsBattle(myId, a) : null;
+        if (r) return vsSend({ t: "atkres", battle: true, ...r });
+        change(`相手の《${a.by}》の攻撃を受けた（バトルは手で処理）`, (s) => void (s.oppAtk = false));
+        vsSend({ t: "atkres", battle: true });
+      });
     }
   };
   const oppShield = (d) => change(`相手のシールドを${d > 0 ? "1枚増やす" : "1枚減らす"}`, (s) => (s.opp = Math.max(0, s.opp + d)));
@@ -15995,7 +16033,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           change(`効果：${ns.map((n) => `《${n}》`).join("")}の「出た時」の能力を使う`, () => {});
           return x.may ? [{ k: "modes", n: 1, text: "相手のクリーチャーの「出た時」の能力を使うか", options: [{ text: "使う", steps: st }, { text: "使わない", steps: [] }] }] : st;
         }
-        return fxaRun(x, fxaApi(x.src));
+        try { const r = fxaRun(x, fxaApi(x.src)); if (batAns.current.size) batAns.current = new Map(); return r; } catch (e) {
+          if (!e || !e.askQ) throw e; // 12-26：バトルの前に聞くこと：効果を選ぶ画面で聞いてから、同じ手順をもう一度
+          return [{ k: "modes", n: 1, must: true, ynq: 1, src: x.src, text: e.askQ, options: [{ text: "使う", steps: [{ k: "batans", q: e.askQ, v: true }] }, { text: "使わない", steps: [{ k: "batans", q: e.askQ, v: false }] }] }, x];
+        }
+      case "batans": batAns.current.set(x.q, x.v); return [];
       // 担当b（2回目）：「このクリーチャーに封印をN つ付ける」「（自分の）クリーチャーすべてに封印を付ける」
       case "sealself":
       case "sealmine": {
@@ -17724,10 +17766,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { vsResultRef, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, altOptions, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard };
+    const o = { ownSel, hyperGo, setHyPick, altPick, vsResultRef, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, altOptions, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
-  const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => fxDo_(ids, cnt, f0)); // 12-25：1周の手順として覚える（loopMacro.js）
+  const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0))); // 12-25：1周の手順として覚える（loopMacro.js）
   const fxDo_ = (ids, cnt, f0) => {
     let fx = f0 || fxRef.current; // 担当 常在2：let（装備先とのバトルで src を変える）
     let x = fx.steps[fx.i];
@@ -21173,6 +21215,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = el && el.closest("[data-oppc]");
     return c ? +c.getAttribute("data-oppc") : null;
   };
+  const oppCard = (n) => (n && cardDb ? findCard(cardDb, n) || OUT_EXTRA[n] || null : null); // 続き18：一覧にないゲーム外のカード（ハイドランジア）
   // 効果でカードを選んでいるとき、盤面で光らせる候補（表示のときに入れる）：{ from: Set, cands: Set, sel: Set, toggle(id) }
   let pickHi = null;
   // 12-26：効果の手順ではない選び方（ハイパー化でタップする物・重ねる先・攻撃する相手・代わりのコスト）も、同じ「盤面を暗くして、選べるカードを光らせる」形で選ぶ
@@ -21812,7 +21855,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     el._ro = new ResizeObserver(() => set(el.offsetHeight));
     el._ro.observe(el);
   };
-  const oppCard = (n) => (n && cardDb ? findCard(cardDb, n) || OUT_EXTRA[n] || null : null); // 続き18：一覧にないゲーム外のカード（ハイドランジア）
   const hitRnd = !!(loopHit && (loopHit.left || (loopHit.rnd && loopHit.diff))), hitOne = !!(loopHit && !loopHit.diff && oneOnly(loopHit)), hitMac = !!(loopHit && loopHit.ops && loopHit.diff && !loopHit.left); // hitRnd：めくりしだいの1周、hitOne：攻撃から始まるハンデス（ためずに1周ずつ）、hitMac：マクロにできる
   const rowsNow = loopRows(), rowsOn = rowsNow.filter((r) => r.ready);
   const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || (st.kiri && kiriCards(st).length) || vsWait || vsReqs.length || (turnHold && vs) || (actWait && vs)); // 担当 turnwait
@@ -22061,7 +22103,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppRow = useRef(null); // 12-25：縦画面の、相手のカードの列
   // 12-26（ユーザー「お互いの盤面のサイズは最初の時点から固定にして」）：縦画面のバトルゾーンの高さは、対戦の始まりに1回だけ決めて、最後まで変えない
   //   場の枚数・2段・手札の大小・知らせの行・ターンの交代では測り直さない。画面の大きさ・向き・下のボタンの高さが変わった時だけ決め直す
-  const [bzFix, setBzFix] = useState(null, NK), [, setBzTick] = useState(0, NK), bzTry = useRef({}); // { k, v }
+  const [bzFix, setBzFix] = useState(null, NK); // { k, v }
+  const [bzTick, setBzTick] = useState(0, NK); // eslint-disable-line no-unused-vars
+  const bzTry = useRef({}, NK);
   const tFixK = `${vp.w}x${vp.h}:${vs && oppSnap ? 1 : 0}:${st.turn > 0 ? 1 : 0}`;
   const tFix = tate && !!bzFix && bzFix.k === tFixK, tOpH = tFix && vs && oppSnap ? Math.round(bzFix.v * 0.42) : 0, tMeH = tFix ? bzFix.v - tOpH : 0;
   const handH = useRef(0, NK); // 小さい手札の高さ
@@ -22298,7 +22342,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const t = vs ? (vsTurn === "me" ? "あなたのターン" : vsTurn === "opp" ? "相手のターン" : "待っています") : st.turn ? `あなたのターン・${st.turn}ターン目${st.ended ? "（終了）" : ""}` : "ゲーム開始前";
     const col = opp ? `rgb(${OPP_TINT})` : P.accent;
     return (
-      <div data-midline="1" style={{ display: "flex", alignItems: "center", gap: 8, margin: yoko ? "-2px 4px" : "0 4px", pointerEvents: "none" }}>
+      <div data-midline="1" style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, margin: yoko ? "-2px 4px" : "0 4px", pointerEvents: "none" }}>
+        {duel && (() => {
+          const rows = groupRestrictions(restrictionsOf(st), vs && oppSnap ? oppSnap.rs : []);
+          if (!rows.length) return null;
+          const n = (k) => rows.filter((r) => r.side === k).length;
+          return <button data-rschip="1" onClick={() => setRsOpen(true)} aria-label={`行動の制限　あなた${n("me")}　相手${n("opp")}`} style={{ position: "absolute", left: 0, top: "50%", height: 24, marginTop: -12, padding: "0 9px", zIndex: 6, display: "flex", alignItems: "center", gap: 5, borderRadius: 12, border: "1px solid #d0604f", background: "#3a1512", color: "#fff", fontSize: 11, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap", pointerEvents: "auto", cursor: "pointer" }}>⛔ 制限{n("me") > 0 && <span style={{ color: "#ffb9a6" }}>あなた{n("me")}</span>}{n("opp") > 0 && <span style={{ color: "#b9c6ea" }}>相手{n("opp")}</span>}</button>;
+        })()}
         <span style={{ flex: 1, height: 1, background: col, opacity: 0.35 }} />
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: ".06em", color: col, whiteSpace: "nowrap" }}>
           <span style={{ width: 7, height: 7, borderRadius: 4, background: col, transform: opp ? "translateY(-3px)" : "translateY(3px)", transition: "transform .3s" }} />
@@ -22916,10 +22966,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           })()}
         </div>
       )}
-      {vsErr && vs && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 4 }}>{vsErr}</div>}
+      {vsErr && vs && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 4, ...(duel ? { position: "fixed", left: "50%", top: "max(6px, var(--sa-top, env(safe-area-inset-top, 0px)))", transform: "translateX(-50%)", zIndex: 9, marginTop: 0, padding: "3px 12px", borderRadius: 9, border: `1px solid ${P.accent}`, background: P.card, whiteSpace: "nowrap", pointerEvents: "none" } : {}) }}>{vsErr}</div>}
 
       {/* 行動の制限：プレイヤーにかかっている制限を、同じ内容はまとめて見せる */}
-      {(() => {
+      {!duel && (() => { // 12-26：横・縦の対戦の画面では、盤面の高さが変わらないように、真ん中の線の左に小さく出す（rsChip）
         const rows = groupRestrictions(restrictionsOf(st), vs && oppSnap ? oppSnap.rs : []);
         if (!rows.length) return null;
         const nMe = rows.filter((r) => r.side === "me").length;
@@ -26374,7 +26424,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {(() => { const r = rowsNow.find((y) => y.L.id === sv.id); return r ? <div style={{ fontSize: 11, color: r.ready ? P.accent : P.sub }}>{r.ready ? "いま使えます" : `いまは使えません：${r.why}`}</div> : null; })()}
                 <div style={{ fontSize: 10.5, color: P.sub }}>始めの盤面：{(sv.z.battle || []).map((x) => `《${String(x).split("|")[0]}》`).join("")}{sv.at ? `・${new Date(sv.at).toLocaleDateString()}` : ""}</div>
               </div>
-              <button onClick={() => window.confirm(`「${sv.name}」を消しますか？`) && setSavedLoops((l) => { const nl = l.filter((x) => x.id !== sv.id); saveLoops(nl); return nl; })} style={sbtn(false, { padding: "3px 8px" })}>
+              <button onClick={async () => (await askBox(`「${sv.name}」を消しますか？`, { ok: "消す", danger: true })) && setSavedLoops((l) => { const nl = l.filter((x) => x.id !== sv.id); saveLoops(nl); return nl; })} style={sbtn(false, { padding: "3px 8px" })}>
                 消す
               </button>
             </div>
@@ -27484,8 +27534,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <div style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, overflowY: "auto", overscrollBehavior: "contain", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 12px) max(14px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 16px) max(14px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <button
-                onClick={() => {
-                  if (!window.confirm("部屋を出ますか？")) return;
+                onClick={async () => {
+                  if (!(await askBox("部屋を出ますか？", { ok: "出る" }))) return;
                   vsLeave();
                   if (onExit) onExit();
                 }}
@@ -28047,8 +28097,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                     </span>
                                     {k !== ALL_ME && (
                                       <button
-                                        onClick={() => {
-                                          if (!window.confirm(`「${k}」の記録を消しますか？`)) return;
+                                        onClick={async () => {
+                                          if (!(await askBox(`「${k}」の記録を消しますか？`, { ok: "消す", danger: true }))) return;
                                           deleteProfile(k);
                                           setCpuRev((n) => n + 1);
                                         }}
@@ -28897,8 +28947,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 ) : (
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                   <button
-                    onClick={() => {
-                      if (!window.confirm(`最初からやり直して、${st.first ? "後攻" : "先攻"}で始めますか？`)) return; // 12-25：押し間違いで盤面が消えないように
+                    onClick={async () => {
+                      if (!(await askBox(`最初からやり直して、${st.first ? "後攻" : "先攻"}で始めますか？\nいまの盤面は消えます。`, { ok: "始める" }))) return; // 12-25：押し間違いで盤面が消えないように
                       if (vs) cpuRedo(!st.first); // 担当 cpureset
                       else reset(!st.first);
                       setShowSet(false);
@@ -28908,8 +28958,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {st.first ? "後攻で始め直す" : "先攻で始め直す"}
                   </button>
                   <button
-                    onClick={() => {
-                      if (window.confirm(vs ? "最初からやり直しますか？（CPUの盤面も最初から作り直します）" : "最初からやり直しますか？")) {
+                    onClick={async () => {
+                      if (await askBox(`最初からやり直しますか？\n${vs ? "CPUの盤面も最初から作り直します。" : "いまの盤面は消えます。"}`, { ok: "やり直す" })) {
                         if (vs) cpuRedo(st.first); // 担当 cpureset
                         else reset();
                         setShowSet(false);

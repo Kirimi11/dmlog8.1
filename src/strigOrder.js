@@ -82,7 +82,7 @@ export const declCut = (label, opp) => {
   const sh = l.some((x) => SHL.has(x.l)); // シールドから加えたカードの宣言。1つだけなら、使った時の「発動！」だけ
   if (sh && l.length < 2) return null;
   const ks = [...new Set(l.map((x) => x.l))];
-  if (!sh) return { title: ks.length === 1 ? ks[0] : "宣言", list: l, sub: `${opp ? "相手が" : ""}${l.length > 1 ? `${l.length}つをまとめて` : ""}宣言。このあと順番に使います` };
+  if (!sh) return { title: ks.length === 1 ? ks[0] : "宣言", list: l, sub: l.length > 1 ? `${opp ? "相手が" : ""}${l.length}つをまとめて宣言。このあと順番に使います` : "このあと、順番が来たら使います" };
   return { title: ks.length === 1 ? ks[0] : "シールドから", list: l, sub: `${opp ? "相手が" : ""}${l.length}つをまとめて宣言。このあと1つずつ使います` };
 };
 // まとめて宣言した画面で見せたカードか（見せた物は、使う時に画面いっぱいの「発動！」をくり返さない）。left：まだ使っていない分。見つけたら left から1つ減らす
