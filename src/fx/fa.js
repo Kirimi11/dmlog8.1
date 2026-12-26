@@ -388,6 +388,12 @@ export function faRun(x, api, send) {
     case "faTell":
       send("faans", { ans: x.v }, "選んだものを知らせる");
       return [];
+    case "faAskUnd": { // 46942：クリーチャーの下のカードから、相手が1枚選ぶ（裏向きのカードは名前を見せない）
+      if (!api.vs) return [];
+      ANS.v = null;
+      ANS.ids = x.ids.slice();
+      return api.insert([askStep(`${x.text}（相手が選ぶ）`, x.ids.map((id, i) => (s0.cards[id].up !== false ? nmF(s0, id) : `${i + 1}枚目の裏向きのカード`)))]);
+    }
     case "faAsk": {
       ANS.v = null;
       if (x.inv) { // 選ばれなかった方だけを使える（1枚しかなければ、それが選ばれるので使えない）

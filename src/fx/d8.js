@@ -260,6 +260,8 @@ export function fxd8Run(x, api) {
       const id = d[d.length - 1];
       const c = id != null && s0.cards[id];
       if (!c || !isCr(c.c) || !api.isCreature(c.c)) return api.flash("見せたカードはクリーチャーではないので、山札の下のままです", 3000), [];
+      if (api.evoStuck && api.evoStuck(id)) return api.fail && api.fail(), api.flash(`《${c.n}》は進化元がないので出せません（山札の下のまま）`, 3500), []; // 48941
+      if (/進化/.test(String(c.c.t || ""))) return [{ k: "pick", from: "deck", only: [id], n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: {}, cond: `見せた《${c.n}》`, src: x.src }]; // 進化元を選んで出す
       api.change(`効果：ガチンコ・ジャッジで見せた《${c.n}》をバトルゾーンに出す`, (s) => api.place(s, id, "battle", { noMeta: true })); // 担当 qa2：山札の下に置くかわりに出す置換なので、とこしえの超人などの置換はさらに当てない（公式Q&A 2026.6.12 修羅丸）
       api.setMoved([id]);
       const e = api.effFor(id, "creature");

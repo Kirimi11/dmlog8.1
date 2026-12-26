@@ -6,6 +6,7 @@ import { zoneLocks } from "./handprot.js"; // 48749
 //   fxaPick(x, ids, api)  … pick の to: "sel"（選ぶだけ）／"fight"（自分のクリーチャー2体をバトル）。処理したら true
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
+import { faAnsTake } from "./fa.js"; // 46942
 import { topOffHQ } from "./hq.js";
 import { oselStepsFC } from "./fc.js"; // 全カード点検 fc
 import { krisOnP1, krisCostP1 } from "./p1.js"; // 並列 E
@@ -352,7 +353,14 @@ export function fxaRun(x, api) {
       const src = api.src;
       const und = (src != null && s0.cards[src] && s0.cards[src].under) || [];
       if (!und.length) return [];
-      const u = und[Math.floor(Math.random() * und.length)];
+      // 46942：表向きと裏向きが混ざっていれば（1枚ずつ見分けられるので）、相手がどれにするか選ぶ
+      const isUp = (y) => s0.cards[y] && s0.cards[y].up !== false;
+      if (api.onVs && x.at == null && und.some(isUp) && und.some((y) => !isUp(y))) {
+        const T = "このクリーチャーの下にあるカードを1枚選ぶ（墓地に置く）";
+        return [{ k: "fxc7", op: "faAskUnd", ids: und, text: T, src }, { ...x, may: false, at: "ans" }];
+      }
+      const an = x.at === "ans" ? faAnsTake() : null;
+      const u = an != null && und.includes(an) ? an : und[Math.floor(Math.random() * und.length)];
       api.change(`効果：${x.text}（${nm(s0, u)}）`, (s) => {
         s.cards[src] = { ...s.cards[src], under: (s.cards[src].under || []).filter((y) => y !== u) };
         api.place(s, u, "grave", { noExl: true });
