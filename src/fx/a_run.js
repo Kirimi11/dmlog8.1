@@ -122,6 +122,12 @@ export function fxaRun(x, api) {
       api.change(`効果：山札の上から${n}枚を裏向きのままシールドの下に置く`, (s) => s.z.deck.slice(0, n).forEach((d) => api.stackOnShield(s, d, sh, "under", false)));
       return [];
     }
+    case "mek8no": { // 振舞の超人：メクレイドをしないで、バトルに負けた相手のクリーチャーを破壊する
+      const bz = (api.oppSnap && api.oppSnap.battle) || [], i = bz[x.i] && bz[x.i].n === x.name ? x.i : bz.findIndex((b) => b && b.n === x.name);
+      if (i < 0 || !api.vsOact) return [];
+      api.vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", bl: true, may: false, f: {}, tapf: null, cond: "", text: x.text }, "振舞の超人", [i]);
+      return [];
+    }
     case "exlOppSel": {
       // 続き9：キング・モモキング：選んだ相手のクリーチャーの「EXライフ」シールドを、相手の画面で墓地に置く
       const ns = ((api.cur && api.cur.oppSel) || []).filter(Boolean);
