@@ -13,11 +13,13 @@ import OppTurnSum, { OppTurnAll } from "./OppTurnSum.jsx";
 import { watchView } from "./watchView.js"; // 12-26：観戦
 import WatchBox, { WatchChip, watchStep, watchOn } from "./WatchBar.jsx";
 import WatchBtn from "./WatchBtn.jsx";
+import FriendAskBox, { FriendBtn, useRoomFriend, frLabel } from "./friend/FriendAsk.jsx"; // 12-27：フレンド
+import { frPlay, frRoomGet, isFrPass, frRoomName, frRoomClear } from "./friend/client.js";
 import { useKeep, NK, startSaver, dropKeep, cpuClock } from "./cpuKeep.js"; // CPU対戦の「続きから」
 import { startReplay, endReplay } from "./cpuReplay.js"; // CPU対戦のリプレイ
 import ReplayBtn from "./CpuReplayBtn.jsx";
 import { buildSide } from "./startScene.js"; // 決めた盤面から始める（リプレイの途中・好きな盤面で練習）
-import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords, Bug, X } from "lucide-react";
+import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords, Bug, X, UserPlus } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, jaText, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
@@ -99,7 +101,7 @@ import { whoOf, serNext, serView, isSer, rowKeyer, declineAt, onlyDecline, NO_BT
 import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldView, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
 import { fitRows, rowWidth, zoneH as bzH, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
 import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
-import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, vsWatchAns, VS_ERR } from "./versus.js";
+import { playerId, roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, vsWatchAns, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
 import { bswapRule, bswapCondOk, bswapPick, bswapText, bswapOwnSteps } from "./fx/bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど）
@@ -2171,6 +2173,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [watch, setWatch] = useState([], NK);
   const [watchOpen, setWatchOpen] = useState(false, NK);
   const watched = watchOn(watch).length > 0;
+  // 12-27：対戦している相手へのフレンド申請（src/friend）。招待で入った部屋（合言葉が fr-）は、もうフレンドなので出さない
+  const frHuman = !!vs && !cpuMode && !String(vs.room).startsWith("cpu-");
+  const frR = useRoomFriend(frHuman ? vs.room : "", vs && vs.seat);
+  const [frAsk, setFrAsk] = useState(false, NK); // 申請の窓
+  useEffect(() => { if (cpuMode) return; frPlay(frHuman ? 2 : 1); return () => frPlay(0); }, [frHuman, cpuMode]);
   const { db: cardDb } = useCards(!!vs);
   setIgnSrc(() => ({ me: live.current, opp: vs ? oppSnapRef.current : null, find: (n) => (cardDb ? findCard(cardDb, n) : null) })); // 12-24：名前を選んで能力を無視（エモーショナル・ハードコア）
   // 届いたメッセージと相手の盤面を1.2秒ごとに取りに行く（画面が見えているときだけ）
@@ -12391,6 +12398,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [cpuDeckPick, setCpuDeckPick] = useState(false, NK); // 待合画面：CPUのデッキを選ぶ
   const vsLeave = () => {
     try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ } // 担当 hunt4
+    if (isFrPass(vsPass)) frRoomClear();
     setCpuJob(null);
     setVs(null);
     setWatch([]);
@@ -12501,6 +12509,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!cpuMode && m.k === "on") flash(`「${m.n}」さんの観戦が始まりました`, 3500);
       if (!cpuMode && m.k === "off" && watch.some((x) => x.wid === m.wid)) flash(m.by && m.by !== vs.seat ? `相手が「${m.n}」さんの観戦を断りました` : `「${m.n}」さんの観戦は終わりました`, 3500);
       return void setWatch((l) => watchStep(l, m));
+    }
+    if (m.t === "fr") { // 12-27：フレンド申請の知らせ（サーバーからの物だけ。だれからかは、席の持ち主がサーバーに聞く）
+      if (m.from !== "server" || m.to !== vs.seat || cpuMode || cpuRoomAny()) return;
+      return void frRoomGet(vs.room, vs.seat, playerId()).then((r) => r.req && flash("相手からフレンド申請が届きました。メニューか、終わった後の画面で返事ができます", 4500), () => {});
     }
     if (m.from === vs.seat) return;
     if (m.rk != null && m.rk !== redoNRef.current) return; // 担当 cpureset：始め直す前の対戦のメッセージ
@@ -24352,7 +24364,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <div data-zone="opp" style={{ ...box, fontSize: 12.5, color: P.sub, display: "flex", alignItems: "center", gap: 8 }}>
           <span className="dmSpin" />
           <span>
-            <b style={{ color: P.text }}>相手</b>：{vs.first ? "相手の画面を読み込んでいます…" : "相手を待っています。同じ合言葉を入れてもらってください"}
+            <b style={{ color: P.text }}>相手</b>：{vs.first ? "相手の画面を読み込んでいます…" : (isFrPass(vsPass) ? "相手が部屋に入るのを待っています" : "相手を待っています。同じ合言葉を入れてもらってください")}
           </span>
         </div>
       );
@@ -25143,7 +25155,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (!o)
               return (
                 <div style={{ fontSize: 12.5, color: P.sub }}>
-                  <b style={{ color: P.text }}>相手</b>：{vs.first ? "相手の画面を読み込んでいます…" : "相手を待っています。同じ合言葉を入れてもらってください"}
+                  <b style={{ color: P.text }}>相手</b>：{vs.first ? "相手の画面を読み込んでいます…" : (isFrPass(vsPass) ? "相手が部屋に入るのを待っています" : "相手を待っています。同じ合言葉を入れてもらってください")}
                 </div>
               );
             const civ = {};
@@ -29798,6 +29810,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {vs && !cpuMode && watch.length > 0 && <WatchBox list={watch} seat={vs.seat} P={P} onAns={watchAns} open={watchOpen} setOpen={setWatchOpen} />}
+      {frAsk && frHuman && <Sheet P={P} onClose={() => setFrAsk(false)} z={60}><FriendAskBox P={P} room={vs.room} seat={vs.seat} r={frR} onClose={() => setFrAsk(false)} flash={flash} /></Sheet>}
       {osumAll && osum.lines.length > 0 && (
         <Sheet P={P} onClose={() => setOsumAll(false)} z={46}>
           <OppTurnAll sum={osum} P={P} />
@@ -29816,6 +29829,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             {!cpuMode && (
               <button data-rematch="1" onClick={rematch} style={{ pointerEvents: "auto", marginTop: 16, padding: "13px 34px", border: "none", borderRadius: 14, background: "#f0c35a", color: "#2a1c08", fontSize: 18, fontWeight: 900, letterSpacing: ".1em", fontFamily: "inherit", cursor: "pointer", boxShadow: "0 4px 14px rgba(0,0,0,.4)" }}>もう一戦</button>
             )}
+            {frHuman && !isFrPass(vsPass) && <div><FriendBtn r={frR} onClick={() => setFrAsk(true)} style={{ pointerEvents: "auto", display: "inline-flex", alignItems: "center", marginTop: 14, minHeight: 44, padding: "8px 18px", borderRadius: 12, border: "1px solid rgba(255,255,255,.55)", background: "rgba(20,16,12,.6)", color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit" }} /></div>}
           </div>
         </div>
       )}
@@ -29922,6 +29936,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   ))}
                 </div>
               </div>
+            ) : isFrPass(vsPass) ? (
+              <div data-friend="room" style={{ textAlign: "center", margin: "2px 0 12px", overflowWrap: "anywhere" }}><b style={{ fontSize: 15 }}>{frRoomName(vsPass) ? `「${frRoomName(vsPass)}」さんとフレンド対戦` : "フレンド対戦"}</b><div style={{ fontSize: 11.5, color: P.sub, marginTop: 4 }}>先攻・後攻はコインで決めます</div></div>
             ) : (<>
             <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 12, background: P.card, border: `1px solid ${P.line}`, marginBottom: 6 }}>
               <span style={{ fontSize: 12, color: P.sub, whiteSpace: "nowrap" }}>合言葉</span>
@@ -30010,7 +30026,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <div style={{ flex: 1, display: "flex", alignItems: "center", fontSize: 12.5, color: P.sub, lineHeight: 1.7 }}>
                     相手がまだいません。
                     <br />
-                    同じ合言葉を教えてください
+                    {isFrPass(vsPass) ? "デッキを選ぶと入ってきます" : "同じ合言葉を教えてください"}
                   </div>
                 )}
               </div>
@@ -30040,6 +30056,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </button>
             )}
 
+            {frHuman && oppHere && !isFrPass(vsPass) && <FriendBtn r={frR} onClick={() => setFrAsk(true)} style={sbtn(false, { width: "100%", marginTop: 10, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13.5 })} />}
             {!cpuMode && <ReplayBtn n={roomRec.length} style={{ marginTop: 10 }} />}
             {main < 10 && <div style={{ fontSize: 12, color: P.accent, textAlign: "center", marginTop: 6 }}>メインデッキが10枚未満なので始められません。リストを編集するか、デッキを変えてください</div>}
             {/* この部屋の戦績 */}
@@ -30483,7 +30500,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ) : (
             <>
               <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>
-                {oppSnap ? "相手とつながっています。" : vs.first ? "相手の画面を読み込んでいます…" : "相手を待っています。同じ合言葉を入れてもらってください。"}
+                {oppSnap ? "相手とつながっています。" : vs.first ? "相手の画面を読み込んでいます…" : (isFrPass(vsPass) ? "相手が部屋に入るのを待っています。" : "相手を待っています。同じ合言葉を入れてもらってください。")}
                 {vs.first && <div>あなたは{vs.first === vs.seat ? "先攻" : "後攻"}です。</div>}
               </div>
               <div style={{ fontSize: 11.5, color: P.sub, marginTop: 6, lineHeight: 1.6 }}>
@@ -31286,6 +31303,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {cpuRoom() && !scene && vsPhase === "game" && <MenuTile P={P} id="demo" label={demoOn ? "お手本をやめる" : "お手本を見せる"} on={demoOn} onClick={go(demoFlip)} />}
                   {cpuRoom() && cpuJob && vsPhase === "game" && cpuJobNow().rand && <MenuTile P={P} id="cpudeck" label={cpuKnown ? `CPUのデッキ：${jobName(cpuJobNow())}` : "CPUのデッキ名を見る"} on={cpuKnown} onClick={() => setCpuKnown(true)} />}
                   {!cpuMode && st.turn > 0 && !vsResult && <MenuTile P={P} id="tmpmv" label={tmpMv ? "臨時を終える" : "臨時で動かす"} on={tmpMv} onClick={go(() => (tmpMv ? setTmpMv(false) : tmpGo()))} />}
+                  {frHuman && !isFrPass(vsPass) && <MenuTile P={P} id="friend" icon={<UserPlus size={15} />} label={frLabel(frR)} on={frR.k === "got"} onClick={frR.k === "none" || frR.k === "got" ? go(() => setFrAsk(true)) : undefined} />}
                   {canReport && <MenuTile P={P} id="report" icon={<Bug size={15} />} label="不具合を報告" onClick={go(() => openReport())} />}
                 </MenuGrid>
               </MenuSec>

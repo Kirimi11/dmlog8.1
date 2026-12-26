@@ -8,15 +8,16 @@ const MT = { html: "text/html", js: "text/javascript", css: "text/css", json: "a
 const all = JSON.parse(fs.readFileSync(path.join(ROOT, "public/cards.json"), "utf8")), list = Array.isArray(all) ? all : all.list || Object.values(all), byI = new Map(list.map((c) => [c.i, c]));
 const COL = { 火: "#c8452f", 水: "#2f7fc8", 自然: "#3d9a4a", 光: "#d9b63a", 闇: "#5a4a78" };
 const art = (i) => { const c = byI.get(i) || { n: "?", c: [] }; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 140" width="300" height="420"><rect width="100" height="140" rx="5" fill="${COL[(c.c || [])[0]] || "#999"}"/><rect x="6" y="6" width="88" height="13" fill="#fff"/><text x="50" y="16" font-size="10" text-anchor="middle" textLength="${Math.min(84, c.n.length * 10)}" lengthAdjust="spacingAndGlyphs">${c.n.replace(/[<&]/g, "")}</text></svg>`; }; // 公式の絵は読まない
-export async function serve() {
-  const { default: room } = await import(new URL("../../api/room.js", import.meta.url));
+export async function serve(o = {}) { // o.sync：引き継ぎコードの置き場（api/sync.js）も動かす
+  const { default: room } = await import(new URL("../../api/room.js", import.meta.url)), { default: friend } = await import(new URL("../../api/friend.js", import.meta.url));
+  const API = { "/api/room": room, "/api/friend": friend, ...(o.sync ? { "/api/sync": (await import(new URL("../../api/sync.js", import.meta.url))).default } : {}) };
   const net = { down: 0, calls: 0, bad: [] }; // down：この時刻まで、部屋の通信を失敗させる（電波が切れた時のまね）
   const srv = http.createServer((q, s) => {
     const p = decodeURIComponent(q.url.split("?")[0]), send = (t, b) => (s.setHeader("content-type", t), s.end(b));
-    if (p === "/api/room") {
+    if (API[p]) {
       net.calls++;
       if (Date.now() < net.down) { s.statusCode = 503; return s.end("{}"); }
-      let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { q.body = b; s.status = (c) => { s.statusCode = c; if (c >= 400) net.bad.push(c); return s; }; s.json = (o) => { s.setHeader("content-type", "application/json"); s.end(JSON.stringify(o)); }; room(q, s); }); return;
+      let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { q.body = b; s.status = (c) => { s.statusCode = c; if (c >= 400) net.bad.push(c); return s; }; s.json = (o) => { s.setHeader("content-type", "application/json"); s.end(JSON.stringify(o)); }; API[p](q, s); }); return;
     }
     if (/^\/(cardimg|prodimg|matimg)\//.test(p)) return send("image/svg+xml", art(p.replace(/^\/\w+\//, "").replace(/\.jpg$/, "")));
     const f = path.join(DIST, path.normalize(p === "/" ? "/index.html" : p));

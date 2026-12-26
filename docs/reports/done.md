@@ -23,6 +23,11 @@
 - 似た効果のカードは、まず `node tools/find-card.mjs`（全カードの行に約130種類の札。枚数と代表だけ出る）。足し方・作り直し方はスキル card-find。表は tools/cardidx/（アプリの中身には入らない。src は変えていない）
 - **行ごとに読む道具（line-view）は、「スペース・チャージ：闇」の次の「SC―〜」のような行を、前の行といっしょにしないと読めない**（仕分け表では合わせて読む）
 
+## フレンドとフレンド対戦（12-27・枝 claude/friends・公開前）
+- 設定の「フレンド」：フレンドコード（10字）で申請→承認、一覧、対戦への招待（90秒・合言葉なし）。合言葉の対戦の相手にも、メニューと終わった画面から申請。サーバーは api/friend.js（置き場は部屋と同じ Redis）、画面は src/friend/。
+- 本人の印は引き継ぎコードから作る（client.js の keyOf。サーバーには印のハッシュだけ）。引き継ぎコードを変える所は noteMove（src/friend/move.js）を必ず通す。招待の部屋の合言葉は「fr-」で始まり、画面に出さない（isFrPass）。テスト friend-api、画面を通す試験 tools/pvp/friend.mjs（--part 1〜3）。レポート friends.md
+- **SoloPlay に useState・useRef を足す時は、1行に1つだけ「  const [名前, set名前] = useState(」の形で**（ほかの宣言と同じ行に書くと、名前の並びが作れず、CPU対戦の「続きから」が新しい版で使えなくなる。cpu-resume のテストで分かる）
+
 ## release-1226c：夕方の分をまとめて公開（12-26・本番。戻す版 e452c78b）
 - 相手の手札・かかっている効果の札・ループのボタン・マナチャージ1回・臨時で動かす・もう一戦・相手のターンのまとめ・観戦（opp-hand）、好きな場面から（start-from-scene）、マットの位置と大きさ（mat-adjust）、よくある質問と組み合わせの直し（qa-sweep-5 2d771b04・qa-trigger-replace 2d88fd38・qa-fuse-evo 4260342・combo 94d735ef・qa-battle-seal fbd9c99）。合わせた後の直しと残り：release-1226c.md
 - **対戦の間だけ覚える useRef を足したら matchClear にも足す**（もう一戦で前の対戦の分が残る）。枝を合わせる時の道具：wip/release-tools の tok.py（語の単位の3つ合わせ）・jm.py（done.json）・qa.sh（場面を組ごとに）・pw.mjs（パワーを足すカードの数字）・scene.mjs（場面から決着まで）・z.mjs（重なり）
