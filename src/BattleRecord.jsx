@@ -30,6 +30,7 @@ const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")))
 import { CalJump } from "./ideas/CalJump.jsx"; // 案12
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
 import { FoldSection, useFolds } from "./Fold.jsx"; // たたむ箱（画面の整理）
+import { sortRows, SortPick } from "./ideas/SortPick.jsx"; // 案13
 import { SelfNowChip } from "./SelfNow.jsx"; // 「自己対戦中」の小さな印
 const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSelf.jsx")));
 // CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
@@ -2659,6 +2660,7 @@ export default function BattleRecord() {
     return d;
   });
   const [selectedDate, setSelectedDate] = useState(null);
+  const [matchupSort, setMatchupSort] = useState("n"); // 案13
   const [pieWeekOffset, setPieWeekOffset] = useState(0);
   const [deckRateWeekOffset, setDeckRateWeekOffset] = useState(0);
   const [forecastWeekOffset, setForecastWeekOffset] = useState(0);
@@ -10733,7 +10735,8 @@ export default function BattleRecord() {
                         総合 {activeMatchupDeck.rate.toFixed(0)}%
                       </span>
                     </div>
-                    {activeMatchupDeck.rows.map((row) => {
+                    <SortPick value={matchupSort} onChange={setMatchupSort} styles={styles} />
+                    {sortRows(activeMatchupDeck.rows, matchupSort).map((row) => {
                       const pairKey = `${activeMatchupDeck.myDeck}__${row.opponentDeck}`;
                       const isOpen = expandedMatchupKey === pairKey;
                       const pairMatches = isOpen
@@ -10752,7 +10755,7 @@ export default function BattleRecord() {
                         <div key={row.opponentDeck}>
                           <button
                             onClick={() => setExpandedMatchupKey(isOpen ? null : pairKey)}
-                            style={styles.matchupRowBtn}
+                            style={row.total < 3 ? { ...styles.matchupRowBtn, opacity: 0.6 } : styles.matchupRowBtn}
                           >
                             <span style={styles.matchupOpponent}>
                               {deckIconMap[row.opponentDeck] && (
