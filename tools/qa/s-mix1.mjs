@@ -26,4 +26,5 @@ export default [
   { q: 96020, t: "ゲンム：相手のEXライフ（コスト5以下は無視、7は残る）", A: { battle: [GEN], hand: [DH] }, B: { battle: [ZAD], shield: 5 }, go: ["spell デーモン"], a: ["ザーディクリカ"], end: (a, b) => has(b.b, "ザーディクリカ") || b.g.length >= 0 },
   { q: 96021, t: "ゲンムととこしえ（相手どうし）：とこしえ（コスト1）は無視されるので、墓地から出せる", A: { battle: [GEN], grave: [DOR] }, B: { battle: [TOKO] }, go: ["put " + DOR], end: (a) => has(a.b, "ドルファディロム") },
   { q: 96022, t: "ドルファディロム2体が同時に出る：両方の出た時が働く。相手の単色は全部破壊", A: { grave: [DOR, DOR] }, B: { battle: [F, BRO] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "grave", n: 2, may: false, to: "battle", f: {}, cond: "クリーチャー" }])], a: ["ドルファ+ドルファ"], end: (a, b) => has(a.b, "ドルファディロム", 2) && b.b.length === 0 },
+  { q: 96030, t: "ドキンダムエリア：破壊されるクリーチャーは、かわりに封印が付いて残る（前は途中で止まっていた）", A: { battle: ["Dの禁断 ドキンダムエリア", BRO] }, B: { hand: [DH] }, go: ["b:spell デーモン"], b: ["青銅"], a: ["/する|封印/"], end: (a) => a.b.some((x) => /青銅.*封/.test(x)) && no(a.g, "青銅") && a.d.length === 19 },
 ];

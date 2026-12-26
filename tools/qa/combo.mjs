@@ -166,6 +166,7 @@ function check(x, C) {
 }
 async function run(sc, seed, pol, v) {
   if (TT.n >= 40) { TT.ok = false; TT.n = 0; } TT.n = (TT.n || 0) + 1;
+  if (!TT.ok) { const w = { battle: [FILL, FILL], hand: 3, mana: 5, grave: 4, shield: 5, deck: 20 }; try { await lib.scene({ q: 0, A: w, B: w, go: ["kill " + FILL, "wait 1"], T: TT, end: () => true }); } catch { TT.ok = false; } } // 作ったばかりの2画面は、最初の1回だけ「各ターンはじめて」などが働かないので、捨て場面を1つ流す
   const q = [], fl = [], C = { ids: {}, nm: { a: {}, b: {} } }, r = rng(seed), bad = [], acts = [];
   const wire = (x) => { for (const P of [x.A, x.B]) { P.w.__dmlogSweepLog = []; P.w.__dmlogSweepSeen = new Set(); const seen = new Set(), st = []; P.w.__cmb = { on: (f) => { if (f && f.key != null && !seen.has(f.key)) { seen.add(f.key); st.push(f); } }, fl, st }; C.ids[P.k] = [...new Set(allOf(P).map(([i]) => i))]; for (const i of C.ids[P.k]) C.nm[P.k][i] = P.st().cards[i].n; } x.C = C; C.x = x; };
   const fin = async (x, g) => { C.over = C.over || !!(x.A.S().vsResultRef.current || x.B.S().vsResultRef.current); const id0 = { a: [...C.ids.a], b: [...C.ids.b] }; let cb = check(x, C); if (cb.length) { await x.T.run(5); C.ids = id0; cb = check(x, C); } for (const b of cb) bad.push(`${typeof g === "string" ? g : "操作"}→${b}`); };
