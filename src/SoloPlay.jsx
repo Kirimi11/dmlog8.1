@@ -4697,6 +4697,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 40120・40119：リンクしているゴッドの一番上だけが離れた時、残ったカードがそのゴッドとリンクできるなら、リンクしたまま残る
   // 40421：一番上だけが離れて再構築する時、その下にある裏向きのカードはクリーチャーとして残れないので墓地へ（次の表向きのカードが残る）
+  const eveStay = (s, id) => { // 創聖神 EVE など：離れる時、かわりに下のカード1枚を墓地に置いて残る（一番上のカードだけが離れる時も同じ：35901）
+    const u0 = s.cards[id].under || [];
+    if (!u0.length || sIg(s.cards[id]) || !/メテオバーン[−\-―]このクリーチャーがバトルゾーンを離れる時、かわりに、?このクリーチャーの下にあるカードを1枚選び墓地に置いてもよい/.test(String((s.cards[id].c && s.cards[id].c.e) || "").normalize("NFKC"))) return false;
+    s.cards[id] = { ...s.cards[id], under: u0.slice(0, -1) };
+    place(s, u0[u0.length - 1], "grave", { noExl: true });
+    s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》はメテオバーンで残り、かわりに下のカード1枚を墓地へ`];
+    return true;
+  };
   const dropDn = (s, id) => { const u = s.cards[id].under || [], i = u.findIndex((x) => s.cards[x] && s.cards[x].up !== false), dn = i < 0 ? u : u.slice(0, i); if (!dn.length) return; s.cards[id] = { ...s.cards[id], under: u.slice(dn.length) }; dn.forEach((x) => place(s, x, "grave", { force: true, noRedir: true, noExl: true })); s.exlMsg = [...(s.exlMsg || []), `下にあった裏向きのカード${dn.length}枚は残れないので墓地へ`]; };
   const relinkTop = (s, id, nx, lkP) => {
     if (nx == null || !lkP.length || !s.cards[nx] || !s.z.battle.includes(nx)) return;
@@ -6521,7 +6529,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 326：《カルマ大司教 ゾロスター》「相手のターン中にシールドが墓地または山札に置かれる時、かわりに持ち主の手札に加える」
     if (from === "shield" && (to === "grave" || to === "deck")) { const zr = onB(/相手のターン中にシールドが墓地または山札に置かれる時、かわりに持ち主の手札に加える/); if ((zr.own && oppTurnNow) || (zr.opp && !oppTurnNow)) { s.exlMsg = [...(s.exlMsg || []), `《カルマ大司教 ゾロスター》の効果で、シールドは手札に加わる`]; to = "hand"; } }
     // 326：《禁術のカルマ カレイコ》「いずれかのプレイヤーの山札から、手札以外のゾーンにカードが置かれる時、かわりに山札に加えてシャッフルする」
-    if (from === "deck" && !["hand", "deck", "look"].includes(to)) { const kr = onB(/いずれかのプレイヤーの山札から、手札以外のゾーンにカードが置かれる時、そのプレイヤーはかわりにそのカードを自身の山札に加えてシャッフルする/); if (kr.own || kr.opp) { s.exlMsg = [...(s.exlMsg || []), `《禁術のカルマ カレイコ》の効果で、《${s.cards[id].n}》は山札に残る（シャッフル）`]; s.z.deck = [...s.z.deck].sort(() => Math.random() - 0.5); return; } }
+    if ((from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck" && to !== "use")) && !["hand", "deck", "look"].includes(to)) { const kr = onB(/いずれかのプレイヤーの山札から、手札以外のゾーンにカードが置かれる時、そのプレイヤーはかわりにそのカードを自身の山札に加えてシャッフルする/); if (kr.own || kr.opp) { s.exlMsg = [...(s.exlMsg || []), `《禁術のカルマ カレイコ》の効果で、《${s.cards[id].n}》は山札に残る（シャッフル）`]; const lk = from === "look" ? s.z.look : []; lk.forEach((y) => (s.cards[y] = { ...s.cards[y], up: false, tap: false })); if (lk.length) s.z.look = []; /* 36961：見ている残りも同時にシャッフル */ s.z.deck = [...s.z.deck, ...lk].sort(() => Math.random() - 0.5); return; } }
     // 326：相手の《時空のヴォイド ザビ・ポルック》「相手のカードの効果によって、相手が自身のカードをシールドゾーンに置く時、かわりに墓地に置く」
     if (to === "shield" && from !== "shield" && onB(/相手のカードの効果によって、相手が自身のカードをシールドゾーンに置く時、かわりに墓地に置く/).opp) { s.exlMsg = [...(s.exlMsg || []), `相手の《時空のヴォイド ザビ・ポルック》の効果で、シールドゾーンに置くかわりに墓地に置く`]; to = "grave"; }
     // 326：相手の《時空のネビュラ マティーニ》「相手のターン中、相手がマナゾーンにカードを置く時、それがそのターンはじめてでなければ、かわりに山札の下に置く」
@@ -6869,13 +6877,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return place(s, id, "shield", { ...o, noRedir: true, faceDown: true });
       }
       // 担当 常在2：メテオバーン−離れる時、かわりに下のカードを1枚選び墓地に置いてもよい（創聖神 EVE など）。残るほうを選ぶ
-      if (under0.length && !o.noRedir && /メテオバーン[−\-―]このクリーチャーがバトルゾーンを離れる時、かわりに、?このクリーチャーの下にあるカードを1枚選び墓地に置いてもよい/.test(String((s.cards[id].c && s.cards[id].c.e) || "").normalize("NFKC"))) {
-        const u = under0[under0.length - 1];
-        s.cards[id] = { ...s.cards[id], under: under0.slice(0, -1) };
-        place(s, u, "grave", { noExl: true });
-        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》はメテオバーンで残り、かわりに下のカード1枚を墓地へ`];
-        return;
-      }
+      if (under0.length && !o.noRedir && eveStay(s, id)) return;
       const rpDone = !!(o.rpUse && !o.rpUse.no && o.rpUse.text); // 46507・40288・40621：ほかの置換効果を選んで使ったら、G-NEO進化・スター進化の置換は使えない（1つのできごとに置換は1回）
       // G-NEO進化：下にカードがあれば、かわりに下のカードすべてが離れる（このクリーチャーは残る）
       if (under0.length && !rpDone && /G-NEO/.test(t)) {
@@ -6996,6 +6998,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       else { un.forEach((u) => place(s, u, "grave", { noExl: true, und: true })); s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は進化クリーチャーではないので、下にあったカード${un.length}枚は墓地へ`]; }
       return;
     }
+    if (o.top1 && from === "battle" && to !== "battle" && !o.noRedir && !o.force && !(o.rpUse && o.rpUse.no) && eveStay(s, id)) return; // 35901
     if (o.top1 && from === "battle" && to !== "battle") dropDn(s, id);
     if (o.top1 && from === "battle" && to !== "battle" && (s.cards[id].under || []).length) { const lkP = [...linkGrp(s, id)].filter((g) => g !== id), nx = topOff(s, id); relinkTop(s, id, nx, lkP); auraOff(s, nx); s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》だけが離れ、下にあった《${s.cards[nx].n}》が残る`]; } // 12-25：カードを選ぶ効果で一番上を選んだ（upCards.js）
     const par = from ? null : parentOf(s, id);
@@ -10230,7 +10233,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
           });
         // 担当 c（2回目）：相手の（〜の）クリーチャーが破壊された時・龍解・自分（相手）のターン中（fx/c3.js の oppLossC3）
-        if (!(x.from === "battle" && (!oc || isCreature(oc)) && destroyWatchersB3(wc.c).length)) oppLossC3(wc.c).forEach((d) => {
+        if (!(x.from === "battle" && (!oc || isCreature(oc)) && destroyWatchersB3(wc.c).length) && !s1Watchers(wc.c).some((d) => d.ev === "odestroy") /* 37113：s1 でも待機に入るので、2回使っていた（リンネ・ガウル・ヘルクライム） */) oppLossC3(wc.c).forEach((d) => {
           if (!oc ? Object.keys(d.f).length > 1 : !isCreature(oc) || !matchFilter(d.f, oc, "battle")) return;
           if (d.turn && (vsTurn === "opp" ? "opp" : "me") !== d.turn) return;
           effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
@@ -12680,20 +12683,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const ev = ids.filter((id) => live.current.z.battle.includes(id) && (live.current.cards[id].under || []).length);
       if (!ev.length) return flash(`${by}の効果：進化クリーチャーがありません`, 3000);
       const dest = m.dest === "mana" ? "mana" : "grave";
-      change(`${by}の効果：${ev.map((id) => `《${live.current.cards[id].n}》`).join("")}の一番上のカードを${dest === "mana" ? "マナゾーン" : "墓地"}に置く`, (s) =>
-        ev.forEach((id) => {
-          const [next, ...rest] = s.cards[id].under || [];
-          if (next == null) return;
-          const at = s.z.battle.indexOf(id);
-          s.cards[id] = { ...s.cards[id], under: [] };
-          s.z.battle.splice(at, 1, next);
-          s.cards[next] = { ...s.cards[next], under: rest, tap: !!s.cards[id].tap, bt: s.cards[next].bt != null ? s.cards[next].bt : s.cards[id].bt, up: true };
-          s.z.battle.push(id);
-          s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next }));
-          s.z.battle.forEach((g) => s.cards[g].aura === id && (s.cards[g] = { ...s.cards[g], aura: next }));
-          place(s, id, dest, { noExl: true });
-        })
-      );
+      change(`${by}の効果：${ev.map((id) => `《${live.current.cards[id].n}》`).join("")}の一番上のカードを${dest === "mana" ? "マナゾーン" : "墓地"}に置く`, (s) => ev.forEach((id) => place(s, id, dest, { top1: true }))); // 12-26：ほかの「一番上のカードだけ」と同じ処理（EVE のメテオバーン・スター進化・再構築など）
       return;
     }
     // 担当 常在2：《邪眼左神エンドレス》相手が選んだ自分のクリーチャー2体：1体目をもう1体の下に置く
@@ -18070,6 +18060,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         steps[i] = { ...x, skipped: true };
         skipIf = true;
         i++;
+        continue;
+      }
+      // 35820：「1体につき、相手のクリーチャーを1体選ぶ。同じクリーチャーを2回以上選んでもよい」（ヤミノゼキア）：1体ずつ、枚数分くり返して選ぶ
+      if (x.k === "oact" && x.dynN === "movedN" && steps[i + 1] && steps[i + 1].k === "note" && /同じクリーチャーを2回以上選んでもよい/.test(steps[i + 1].text || "")) {
+        const cnt = fxRef.current && fxRef.current.movedN != null ? fxRef.current.movedN : ((fxRef.current && fxRef.current.moved) || []).length;
+        steps.splice(i, 2, ...Array.from({ length: cnt }, () => ({ ...x, dynN: undefined, n: 1, upTo: false, may: false, cond: "クリーチャー" })));
         continue;
       }
       // 担当 jagaist：「手札をN枚捨ててもよい。そうしたら、〜」：手札がN枚より少なければ捨てられず、「そうしたら」以降もしない（公式Q&A 2023.7.21）
