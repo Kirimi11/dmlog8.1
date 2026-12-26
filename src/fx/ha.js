@@ -81,10 +81,10 @@ export function postHA(s0, steps0) {
   // 「相手の墓地にあるカードの枚数以下のコストを持つ、相手のクリーチャー」（床弾坊）：自分の墓地を数え、どのクリーチャーも選べなかった
   if (/相手の墓地にあるカードの枚数以下のコストを持つ、?相手のクリーチャー/.test(s)) return steps.map((x) => (x.k === "oact" && x.f && x.f.word === "相手" ? { ...x, f: { type: "クリーチャー", dyn: { key: "max", cnt: { opp: "grave" }, add: 0 } }, cond: "相手の墓地の枚数以下のコストのクリーチャー" } : x));
   // 「シールドを1つブレイクする」：だれのシールドか書かれていない＝自分のシールドも選べる
-  const b = s.replace(/^(?:その後、|そうしたら、|◆)*/, "").match(/^(?:このクリーチャーは、?)?シールドを(\d+)つブレイク(?:する|してもよい)。?$/);
+  const b = s.replace(/^(?:その後、|そうしたら、|◆)*/, "").match(/^(?:このクリーチャーは、?)?シールドを(\d+)(?:つ|枚)(?:選び、)?ブレイク(?:する|してもよい)。?$/); // Q&A 36815：武闘将軍 カツキング（枚）・ブレイドラッシュの炎霊（選び）
   if (b && steps.length === 1 && steps[0].k === "oact" && steps[0].zone === "shield" && steps[0].who === "me") {
     const { upTo, may, ...x } = steps[0];
-    return [{ k: "modes", n: 1, rep: false, text: `ブレイクするシールドを選ぶ`, options: [
+    return [{ k: "modes", n: 1, rep: false, brkSide: true, text: `ブレイクするシールドを選ぶ`, options: [
       { text: `相手のシールドを${b[1]}つブレイクする`, steps: [{ ...x, upTo: false, may: false }] },
       { text: `自分のシールドを${b[1]}つブレイクする`, steps: [{ k: "pick", from: "shield", n: +b[1], upTo: false, may: false, to: "hand", brk: true, f: {}, cond: "ブレイクする自分のシールド" }] },
       ...(may ? [{ text: "ブレイクしない", steps: [] }] : []),
