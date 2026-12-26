@@ -219,7 +219,7 @@ export function condEvalFB(t0, v) {
   if (/^クリーチャーが1体もないプレイヤーがいれば$/.test(t)) return !B.some((id) => v.isCr(s0.cards[id].c)) || (theirs ? !theirs.some((b) => v.isCr(v.opp(b.n))) : null);
   if ((m = t.match(/^(?:(\d+)枚以上手札を持つプレイヤー|手札が(\d+)枚以上あるプレイヤー)がいれば$/))) return s0.z.hand.length >= +(m[1] || m[2]) || (v.vs && os && typeof os.hand === "number" ? os.hand >= +(m[1] || m[2]) : null);
   if ((m = t.match(/^このターン、自分がクリーチャーではないカードを(\d+)枚以上実行していれば$/))) return usedList(s0, v, v.src).filter((u) => u.as !== "クリーチャー").length >= +m[1]; // 12-25：ツインパクトの呪文側で使った分も数える
-  if (/^バトルゾーンに5文明すべてのカードがそろっていれば$/.test(t)) { const cs = new Set([...B.flatMap((id) => s0.cards[id].c.c || []), ...(theirs || []).flatMap((b) => v.opp(b.n).c || [])]); const ok = CIVS5.every((c) => cs.has(c)); return ok || (v.vs && theirs) ? ok : null; }
+  if (/^バトルゾーンに5文明すべてのカードが(?:そろ|揃)っていれば$/.test(t)) { const cs = new Set([...B.flatMap((id) => s0.cards[id].c.c || []), ...(theirs || []).flatMap((b) => v.opp(b.n).c || [])]); const ok = CIVS5.every((c) => cs.has(c)); return ok || (v.vs && theirs) ? ok : null; }
   if ((m = t.match(/^カードタイプに(.{1,8}?)または(.{1,8}?)とあるエレメントがあれば$/))) { const h = (c) => [c, ...((c && c.b) || [])].some((f) => N(f && f.t).includes(m[1]) || N(f && f.t).includes(m[2])); return B.some((id) => h(s0.cards[id].c)) || (theirs ? theirs.some((b) => h(v.opp(b.n))) : null); }
   if (/^自分のマナゾーンにあるカードの枚数が相手以下なら$/.test(t)) return v.vs && os && Array.isArray(os.mana) ? s0.z.mana.length <= os.mana.length : null;
   if ((m = t.match(/^(このターン、.+?ていて)、(自分の.+)$/))) { const a = v.sub(m[1].replace(/ていて$/, "ていれば")), b = v.sub(m[2]); return a === false || b === false ? false : a == null || b == null ? null : true; }
@@ -613,6 +613,7 @@ export function atkCondFB(cond0, neg, v) {
   if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV})のカードと(${CV})の(?:文明|カード)が$`)))) return yes([m[1], m[2]].every((c) => s0.z.mana.some((x) => v.civs(s0, x).includes(c))));
   if (/^相手にシールドが1枚も$/.test(t)) return v.oppSh == null ? undefined : yes(v.oppSh > 0);
   if ((m = t.match(/^このターン(?:中)?に?、?自分のクリーチャー(?:が(\d+)体以上バトルゾーンに出てい|をバトルゾーンに出してい)$/))) return yes((rec.ent || []).length >= +(m[1] || 1));
+  if ((m = t.match(/^このターン(?:中)?に?、?自分の([^、。]+?クリーチャー)をバトルゾーンに出してい$/)) && !(r = parseFilter(m[1])).loose) return yes((s0.entT || []).some((x) => s0.cards[x] && s0.cards[x].c && matchFilter(r, s0.cards[x].c, "battle"))); // Q&A 35806：白騎士の精霊アルドラ
   if (/^このターン(?:中)?に?、?(?:カードが自分のシールドゾーンに|自分のシールドゾーンにカードが)置かれてい$/.test(t)) return yes((rec.si || 0) > 0);
   if (/^このターン(?:中)?に?、?カードが自分のシールドゾーンを離れてい$/.test(t)) return yes((rec.so || 0) > 0);
   if ((m = t.match(/^このターン(?:中)?に?、?他のクリーチャーが(\d+)体以上攻撃してい$/))) return yes(other.length >= +m[1]);

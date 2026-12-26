@@ -187,7 +187,7 @@ export function s4CipLock(card) {
     if (!m) continue;
     const pre = (m[4] || "").replace(/、$/, "");
     const pm = pre.match(/^パワーが(\d+)より小さい$/);
-    return { f: pm ? { pmax: +pm[1] - 1 } : pre ? parseFilter(pre) : null, cond: m[2] || m[5] || null, turn: m[3] ? (m[3] === "自分" ? "me" : "opp") : null, text: s };
+    return { f: pm ? { pmax: +pm[1] - 1 } : pre ? parseFilter(pre) : null, cond: m[2] || m[5] || null, turn: m[3] ? (m[3] === "自分" ? "me" : "opp") : null, every: /出て、?相手のクリーチャーの能力がトリガーする時/.test(s) /* Q&A 33613：出たクリーチャーの能力だけでなく、相手のクリーチャーすべて（ブラキオ龍樹） */, text: s };
   }
   return null;
 }
@@ -226,6 +226,7 @@ export function s4Ignored(ig, c, civN) {
     const k = parseInt(c.k, 10);
     return Number.isFinite(k) && k <= ig.kmax;
   }
+  if (ig.k != null) return parseInt(c.k, 10) === ig.k; // ♪立ち上がる 悪魔に天使 堕ちるかな（選んだ数字と同じコスト）
   if (ig.mono) return civN <= 1;
   return false;
 }

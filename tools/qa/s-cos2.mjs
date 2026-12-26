@@ -1,0 +1,47 @@
+// 残り：コストと使い方（2）
+import { F } from "./lib.mjs"; import { N, has, no, X, YES } from "./n.mjs";
+const J = "解体人形ジェニー", LF = "フェアリー・ライフ", BS = "ボルシャック・ドラゴン", DH = "デーモン・ハンド", ST = "スパイラル・ゲート", PM = { payMana: true }, AQ = N("アクア少年"), KZ = "暗黒の騎士ザガーン", fx = (P, st) => (x) => x.fx(x[P], st), P = (from, to, f = {}, o = {}) => ({ k: "pick", from, n: 1, may: false, to, f, ...o });
+const mt = (x, p = "A") => { const s = x[p].st(); return s.z.mana.filter((i) => s.cards[i].tap).length; };
+const tapd = (x, P, n) => { const s = x[P].st(), id = s.z.battle.find((i) => s.cards[i].n.includes(n)); return id != null && !!s.cards[id].tap; };
+const PL = "＋"; const TP = N("「俺」の頂");
+export default [
+  { q: 37009, t: "G・イズモ：コストが増えていても、コスト5の呪文は唱えられない", A: { hand: [ST], mana: X(8, AQ) }, B: { battle: ["無法神類 G・イズモ", "封魔聖者シャックル・アーマ"] }, go: ["wait 1", "use スパイラル"], end: (a) => a.h.length === 1, v: 1 },
+  { q: 36977, t: "ロビン・チャンプ：自身が破壊されても、その呪文を唱えられる", A: { battle: [J, J] }, B: { battle: ["錬金魔砲 ロビン・チャンプ"] }, go: ["kill ロビン"], b: [YES, "ジェニー"], end: (a, b) => (console.log(a.b, b.b), a.b.length === 1), v: 1 },
+  { q: 36906, t: "無限皇ジャッキー：マナを払っては唱えられない", A: { hand: [LF], mana: X(3, LF) }, B: { battle: ["無限皇 ジャッキー"] }, opt: PM, go: ["wait 1", "use フェアリー"], end: (a) => a.h.length === 1 && a.m.length === 3, v: 1 },
+  { q: 36906.1, t: "無限皇ジャッキー：S・トリガーは唱えられる", A: { battle: ["無限皇 ジャッキー"] }, B: { shield: [DH, DH] }, go: ["atk 無限皇"], a: ["no"], b: ["/宣言する/", "ジャッキー"], end: (a, b) => a.b.length === 0, v: 1 },
+  { q: 36892, t: "レイジクリスタル：6000が1体だけなら手札に戻るだけ", A: { hand: ["無法のレイジクリスタル"] }, B: { battle: [BS] }, go: ["spell 無法"], a: ["ボルシャック"], end: (a, b) => b.b.length === 0 && has(b.h, BS), v: 1 },
+  { q: 36881, t: "アクロアイト2体：光の1体目は2少ない", A: { battle: [N("一撃奪取 アクロ"), N("一撃奪取 アクロ")], hand: ["スター・ピッピー"], mana: [F, F, BS, BS] }, opt: PM, go: ["use スター"], a: ["アクロアイト+アクロアイト"], end: (a, b, x) => (console.log(mt(x)), mt(x) === 2), v: 1 },
+  { q: 36880, t: "アクロアイトを召喚した後の2体目は、軽くならない", A: { hand: [N("一撃奪取 アクロ"), "スター・ピッピー"], mana: [...X(5, F), BS] }, opt: PM, go: ["use 一撃", "use スター"], end: (a, b, x) => (console.log(mt(x), x.A.paid), mt(x) === 6), v: 1 },
+  { q: 36852, t: "シュライバー：光を含む多色呪文は多くならない", A: { battle: ["剛厳の使徒シュライバー"], hand: ["爆熱 BAGOOON ミサイル"], mana: [F, F, AQ, AQ, AQ, AQ] }, B: { battle: [J] }, opt: PM, go: ["use 爆熱"], a: ["効果 2", "ジェニー"], end: (a, b, x) => mt(x) === 4 && b.b.length === 0, v: 1 },
+  { q: 36851, t: "蛙跳びフロッグ：自然のマナがなくても、フロッグをタップして自然を使える", A: { battle: ["蛙跳び フロッグ"], hand: [LF], mana: [F] }, opt: PM, go: ["use フェアリー"], end: (a, b, x) => (console.log(a.m, a.b), true), v: 1 },
+  { q: 36843, t: "カツドン破：相手がいなくても、出して破壊・出た時は使える", A: { hand: ["秘拳カツドン破", "双月怪鳥 パルプ・フィクション", F] }, B: { hand: [F] }, go: ["spell 秘拳"], a: ["双月", "クルト"], end: (a, b) => has(a.g, "双月") && a.m.length === 1 && b.m.length === 1, v: 1 },
+  { q: 36833, t: "スペルブルー：唱えないなら山札の上に置いたまま", A: { hand: ["アクア・スペルブルー"], deck: X(5, LF) }, go: ["put アクア"], a: ["no"], end: (a) => (console.log(a.d.length, a.h, a.g), a.d.length === 5 && a.h.length === 0), v: 1 },
+  { q: 36806, t: "5000GT：タントのパワーは手札では2000", A: { battle: [N("暴走龍 5000GT")], hand: ["七転八討 タント"], grave: X(5, BS), mana: X(3, BS) }, opt: PM, go: ["use 七転"], end: (a) => (console.log(a.b, a.h), a.h.length === 1), v: 1 },
+  { q: 36789, t: "LOVE×HATE：出したゼニスを数える", A: { hand: ["無情秘伝 LOVE×HATE"], grave: [TP] }, B: { battle: [J] }, go: ["spell 無情"], a: ["頂", "ジェニー"], end: (a, b) => b.b.length === 0 && b.d.length === 21, v: 1 },
+  { q: 36776, t: "サイコホラー：相手のゼニスでもG・ゼロ", A: { hand: ["虚言の凶気サイコホラー"] }, B: { battle: [TP] }, opt: PM, go: ["wait 1", "use 虚言"], end: (a) => a.b.length === 1, v: 1 },
+  { q: 36731, t: "ハンター・ファイア：相手がいなければバトルは起きない", A: { hand: ["狩人秘伝ハンター・ファイア"], battle: ["特攻隊長 鬼流院 刃"], deck: 10 }, go: ["spell 狩人"], a: ["鬼流院"], end: (a) => a.d.length === 10 && a.g.length === 1, v: 1 },
+  { q: 36722, t: "フレッシュ・レモンが2番目なら、3番目は最大3少ない", A: { hand: [F, "剛勇妖精フレッシュ・レモン", KZ], mana: [...X(4, F), ...X(3, LF), ...X(6, DH)] }, opt: PM, go: ["use 予言者", "use 剛勇", "use 暗黒"], end: (a, b, x) => mt(x) === 7, v: 1 },
+  { q: 36709, t: "アカデミー・マスター：チャージャーは墓地に行かないので、もう一度唱えられない", A: { battle: ["真実の名 アカデミー・マスター"], hand: ["ディザスター・チャージャー"] }, go: ["use ディザ"], a: [YES, YES], end: (a, b, x) => a.m.length === 1 && x.A.st().castT.n === 1, v: 1 },
+  { q: 36707, t: "ヴィルヘルム：エマージェンシー・タイフーンで1〜2枚マナへ", A: { hand: [N("エマージェンシー・タイ"), F] }, B: { battle: ["偽りの王 ヴィルヘルム"] }, go: ["use エマージェンシー"], a: ["/まとめて/", "クルト"], b: [YES, YES], end: (a, b) => (console.log(a.g, b.m.length), b.m.length === 2), v: 1 },
+  { q: 36693, t: "真実と偽りの境界：相手がいなくても、シールドだけ増やせる", A: { hand: ["真実と偽りの境界"] }, go: ["use 真実"], a: ["/置く|する/"], end: (a) => a.s.length === 6, v: 1 },
+  { q: 36674, t: "アルカディアス：光を含む多色の呪文は唱えられる", A: { battle: ["聖霊王アルカディアス"], hand: ["爆熱 BAGOOON ミサイル", ST] }, B: { battle: [J, J] }, go: ["use 爆熱", "use スパイラル"], a: ["効果 2", "ジェニー"], end: (a, b) => b.b.length === 1 && a.h.length === 1, v: 1 },
+  { q: 36669, t: "マリッジ・ブルー：シールドが1つしかなければ1つ墓地へ", A: { hand: ["マリッジ・ブルー"], shield: 0 }, go: ["use マリッジ", fx("A", [P("shield", "hand")]), "end", "wait 1", "b:end", "wait 2"], end: (a) => (console.log(a.s.length, a.g), a.s.length === 0 && a.g.length === 2), v: 1 },
+  { q: 36664, t: "プリズン・スパーク：後で出たクリーチャーは、次のターンにアンタップする", A: { hand: ["プリズン・スパーク"] }, B: { battle: [J], hand: [F] }, go: ["end", "wait 1", "b:end", "wait 1", "use プリズン", "b:put 予言者", (x) => x.B.S().change("点検：タップ", (s) => s.z.battle.forEach((i) => (s.cards[i] = { ...s.cards[i], tap: true }))), "end", "wait 2"], end: (a, b, x) => tapd(x, "B", J) && !tapd(x, "B", F), v: 1 },
+  { q: 36618, t: "バトウ・ショルダー：唱える呪文自身は数えない", A: { hand: [LF], mana: X(4, LF) }, B: { battle: ["虚構の影バトウ・ショルダー"] }, opt: PM, go: ["wait 1", "use フェアリー"], end: (a, b, x) => mt(x) === 2, v: 1 },
+  { q: 36618.1, t: "バトウ・ショルダー：墓地の呪文の数だけ多い", A: { hand: [LF], mana: X(5, LF), grave: [ST, ST, F] }, B: { battle: ["虚構の影バトウ・ショルダー"] }, opt: PM, go: ["wait 1", "use フェアリー"], end: (a, b, x) => mt(x) === 4, v: 1 },
+  { q: 36609, t: "ヒズラシィ：呪文が先なので、出したクリーチャーは選べない", A: {}, B: { battle: ["式神ヒズラシィ", J], hand: [KZ] }, go: ["kill ジェニー"], b: ["ザガーン"], end: (a, b) => (console.log(b.b), has(b.b, KZ) && no(b.b, J)), v: 1 },
+  { q: 36600, t: "ヒラメキ・プログラム：クリーチャーがいなければ何も出ない", A: { hand: ["ヒラメキ・プログラム"], deck: X(6, F) }, go: ["use ヒラメキ"], end: (a) => a.b.length === 0 && a.d.length === 6, v: 1 },
+  { q: 36601, t: "ヒラメキ・プログラム：セイバーなどで残っても、コスト+1を出せる", A: { hand: ["ヒラメキ・プログラム"], battle: ["光器パーフェクト・マドンナ"], deck: [F, KZ, "魔刻の斬将オルゼキア", BS, F] }, go: ["use ヒラメキ"], a: ["マドンナ", "ザガーン"], end: (a) => a.b.length === 2 && has(a.b, KZ), v: 1 },
+  { q: 36530, t: "BAGOOON：多色がいれば、手札に戻す方だけでもよい", A: { hand: ["爆熱 BAGOOON ミサイル"], battle: ["スター・ピッピー"] }, B: { battle: [J] }, go: ["spell 爆熱"], a: ["効果 2", "ジェニー"], end: (a, b) => b.b.length === 0, v: 1 },
+  { q: 36503, t: "デス・サンライズ：後から出たクリーチャーは受けない・後のマナは数えない", A: { hand: ["炎獄デス・サンライズ", DH], mana: X(2, DH) }, B: { battle: ["魔刻の斬将オルゼキア"], hand: [F] }, go: ["use 炎獄", "b:put 予言者", fx("A", [P("hand", "mana")]), fx("A", [P("hand", "mana")])], end: (a, b) => b.b.length === 2, v: 1 },
+  { q: 36464, t: "ディス・マジシャン：自然2枚で、次の1体が最大4少ない", A: { battle: ["鎧亜戦隊ディス・マジシャン"], hand: [LF, LF, BS], mana: X(6, BS) }, opt: PM, go: [fx("A", [P("hand", "mana", { type: "呪文" }, { n: 2 })]), "use ボルシャック"], a: ["ライフ+ライフ", YES, YES], end: (a, b, x) => (console.log(x.A.paid, mt(x)), true), v: 1 },
+  { q: 36399, t: "ヘヴィ・デス・メタル：コストを払わない召喚なら残る", A: { hand: ["世紀末ヘヴィ・デス・メタル"], grave: [] }, go: ["sum 世紀末"], end: (a) => a.b.length === 1, v: 1 },
+  { q: 36399.1, t: "ヘヴィ・デス・メタル：召喚でなければ山札へ", A: { hand: ["世紀末ヘヴィ・デス・メタル"] }, go: ["put 世紀末"], end: (a) => a.b.length === 0 && a.d.length === 21, v: 1 },
+  { q: 36343, t: "スーパー・チェイン・スラッシュ：マナに行っても、同じ名前を破壊", A: { hand: ["スーパー・チェイン・スラッシュ"] }, B: { battle: ["シャーマン・ブロッコリー", "シャーマン・ブロッコリー", J] }, go: ["use スーパー"], a: ["ブロッコリー"], end: (a, b) => b.b.length === 1 && b.m.length === 2, v: 1 },
+  { q: 36316, t: "ギルザウルス：マナが0枚なら何も起こらない・呪文は使える", A: { hand: [LF] }, B: { battle: ["ハイドラ・ギルザウルス"] }, go: ["wait 1", "spell フェアリー"], end: (a) => (console.log(a.m, a.g), a.g.length >= 1), v: 1 },
+  { q: 36302, t: "ダブル・ディフェンス：ターンの終わりに選ぶ", A: { hand: ["ダブル・ディフェンス", F], battle: [J] }, go: ["use ダブル", "atk 解体人形", "end", "wait 1"], a: ["ジェニー"], end: (a, b, x) => !tapd(x, "A", J), v: 1 },
+  { q: 36298, t: "アトラス・ガルー：最後の手札なら、引いた物を捨てる", A: { battle: ["蒼神龍アトラス・ガルー"], hand: [LF] }, go: ["use フェアリー"], a: [YES, "クルト"], end: (a) => a.h.length === 0 && a.g.length === 2, v: 1 },
+  { q: 36278, t: "陰陽の舞：マナ爆誕0は、増えた分も払わない", A: { mana: ["陰陽の舞", LF] }, B: { battle: ["封魔聖者シャックル・アーマ"] }, opt: PM, go: ["zuse 陰陽"], end: (a, b, x) => (console.log(a.b, a.m, a.g), a.b.length === 1 && a.g.length === 1), v: 1 },
+  { q: 36976, t: "ロビン・チャンプ：相手の呪文も、相手の墓地から唱えられる", A: { battle: [F, J], hand: [ST] }, B: { battle: ["錬金魔砲 ロビン・チャンプ", F] }, go: ["use スパイラル"], a: ["相:クルト"], b: [YES, "相:ジェニー"], end: (a, b) => a.b.length === 1 && has(a.g, ST) && b.b.length === 1, v: 1 },
+  { q: 36974, t: "ロビン・チャンプ：自分の呪文はもう一度唱えられる（1回だけ）", A: { battle: ["錬金魔砲 ロビン・チャンプ"], hand: [LF] }, go: ["use フェアリー"], a: ["ライフ", "=ライフ"], end: (a) => a.m.length === 2 && has(a.g, LF), v: 1 },
+];

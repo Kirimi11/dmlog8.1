@@ -30,7 +30,7 @@ export function normC4(t) {
       .replace(/次の自分のターンのはじめまで自分のクリーチャーは/g, "次の自分のターンのはじめまで、自分のクリーチャーは")
       // 「自分の進化ではないサイバーを好きな数、バトルゾーンから手札に戻してもよい」（超電磁トワイライトΣ）
       //  「その後、こうして戻したクリーチャー1体につき、進化ではないサイバー・クリーチャーを1体、自分の手札から出してもよい」は戻した数まで出す（【C4:PERMV】）
-      .replace(/(自分の[^、。\n]{1,20}?を好きな数、)バトルゾーンから(手札に戻してもよい。)その後、こうして戻したクリーチャー1体につき、([^、。\n]+?)を1体、自分の手札から出してもよい。/g, "$1$2【C4:PERMV:$3】。")
+      .replace(/(自分の[^、。\n]{1,20}?)を好きな数、バトルゾーンから手札に戻してもよい。その後、こうして戻したクリーチャー1体につき、([^、。\n]+?)を1体、自分の手札から出してもよい。/g, "【C4:PERMV:$1:$2】。")
       // 「自分の他のオラクル、アンノウン、またはゼニスが出た時」（聖邪のサトリ バジル）→「〜または〜または〜」（enterWatchers で読む）
       .replace(/(^|\n)(\s*)自分の(他の)?([ァ-ヴー・]+)、([ァ-ヴー・]+)、または([ァ-ヴー・]+)が出た時、/g, "$1$2自分の$3$4または$5または$6が出た時、")
       // 「自分のドラゴン（メカ）が攻撃またはブロックした時、〜」（蒼華の精霊龍 ラ・ローゼ・ブルエ・聖沌大忍者 シキソクゼック）→ 攻撃する時の行と、ブロックした時の行に分ける
@@ -70,9 +70,9 @@ function extraC4(s, ctx) {
     if (st.length === 1 && st[0].k === "oact" && (st[0].n || 1) === 1 && !st[0].dynN && !st[0].upTo && !st[0].look)
       return [{ ...st[0], dynN: { zone: m[1] === "シールド" ? "shield" : "hand", f: {} }, text: s + "。" }];
   }
-  if ((m = s.match(/^【C4:PERMV:(.+)】$/))) {
-    const f = parseFilter(m[1]);
-    if (!f.loose) return [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", tap: false, f, dynN: { moved: true }, cond: `${m[1]}（こうして戻したクリーチャー1体につき1体）` }];
+  if ((m = s.match(/^【C4:PERMV:(.+):(.+)】$/))) { // Q&A 47064：戻すのは「サイバー」（タマシードもよい）。出せる数は、戻した「クリーチャー」の数
+    const f0 = parseFilter(m[1].replace(/^自分の/, "")), f = parseFilter(m[2]);
+    if (!f0.loose && !f.loose) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "hand", f: f0, cond: m[1] }, { k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", tap: false, f, dynN: "movedW:クリーチャー", cond: `${m[2]}（こうして戻したクリーチャー1体につき1体）` }];
   }
   // 「自分のマナゾーンにある光のカードと火のカードを1枚ずつアンタップする」（ポンポン・ルピア）
   if ((m = s.match(/^自分のマナゾーンにある((?:光|水|闇|火|自然))のカードと((?:光|水|闇|火|自然))のカードを1枚ずつアンタップする$/)))
@@ -208,7 +208,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
       for (const d of oppEnterC4(me.c)) {
         if (d.what === "cre" && !isCre) continue;
         if (d.what === "creTama" && !isCre && !isTama) continue;
-        if (d.turn && (d.turn === "opp") !== !!ctx.oppTurn) continue;
+        if (d.turn && (d.turn === "opp") !== (e.eo != null ? !e.eo : !!ctx.oppTurn)) continue; // eo：出た時のターン（1＝出した側から見て相手のターン）。Q&A 39854
         if (d.max != null && !(cost <= d.max)) continue;
         if (d.first && (crNo < 0 || (ctx.crBefore || 0) + crNo !== 0)) continue; // 並列 D：そのターン最初のクリーチャー
         if (d.min2 && (crNo < 0 || (ctx.crBefore || 0) + crNo < 1)) continue; // 全カード点検 fc：このターン2体目以降
@@ -216,7 +216,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (d.batuda) { out.push({ w: me.w, n: me.n, name: e.n, steps: batudaFC(e.n) }); continue; }
         if (d.etb && !faces.some((f) => /クリーチャー/.test(f.t || "") && String(f.e || "").normalize("NFKC").split("\n").some((x) => /^\s*(?:[■●]\s*)?このクリーチャーが(?:バトルゾーンに)?出た時/.test(x)))) continue; // 並列 D：黒豆だんしゃく
         if (d.multi && bzCivs(oc).length < 2 /* 担当 twin：出たクリーチャーはクリーチャーの面 */) continue;
-        if (d.gtMana && !(cost > (d.gtMana === "opp" ? oppMana : ctx.myMana || 0))) continue;
+        if (d.gtMana && !(cost > (d.gtMana === "opp" ? (e.em != null ? e.em : oppMana) /* Q&A 34403：出た時の枚数で決める（後から増えていても） */ : ctx.myMana || 0))) continue;
         if (d.how === "notSum" && how.summoned) continue;
         if (d.how === "notSumHand" && (how.summoned || !how.fromHand)) continue; // 並列 G
         if (d.how === "free" && !how.free) continue;

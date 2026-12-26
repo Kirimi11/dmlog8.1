@@ -1,6 +1,7 @@
 // 人どうしの対戦を、画面2つ（縦と横）で始めから決着まで通す（12-25・公開の前に毎回）
 //   npx vite build のあと：node tools/pvp/run.mjs [--a レッドゾーン] [--b ジョーカーズ] [--seed 1] [--sec 240] [--shot フォルダ] [--dir 1：2人とも、端末の向きと違う配置に回して遊ぶ]
 //   ブラウザ：playwright と @sparticuz/chromium（入れた場所を PW=/tmp/pw のように渡す。リポジトリには入れない）
+//   --watch 1：3つ目の画面で観戦する（途中から入る・2人が許可・読み直して戻る・決着・もう一戦・止める）
 // 見る所：①合言葉で2人がつながる ②番が片方だけに回る ③お互いの盤面の枚数が、本人の画面・送った内容・相手の画面で同じ ④電波が3秒切れても続く ⑤勝ちと負けが1人ずつ ⑥エラー・止まりなし
 // 部屋はこの機械のメモリの中だけ（lib.mjs）。本番の部屋・サーバーには触らない
 import fs from "node:fs"; import path from "node:path";
@@ -76,6 +77,30 @@ const bot = async (p) => {
 };
 const read = new Map(); // 画面から読めた回数（結果や選ぶ画面に隠れて読めない時は比べない。一度も読めないのは NG）
 const same = (a, b, who, scr) => a && b && Object.keys(a).filter((k) => { if (scr[k] == null) return false; read.set(who + k, (read.get(who + k) || 0) + 1); return a[k] !== b[k]; });
+// ---- 観戦する人（C） ----
+const WT = !!arg("watch", ""), C = WT ? await person(br, S.url, { name: "C", deck: deck("バード"), w: 440, h: 956, seed: seed + 9 }) : null;
+const toRoom = async () => { const g = C.g; await g.locator("button", { hasText: /^デッキ$/ }).last().click(); await g.waitForTimeout(400); await g.locator("text=人と対戦").first().click(); await g.waitForTimeout(500); await g.locator('input[placeholder^="合言葉"]').first().fill("jidou-test-" + seed); await g.locator('[data-watch="open"]').click(); await g.waitForTimeout(1200); };
+const press1 = (p, t) => p.g.evaluate((t) => { const b = [...document.querySelectorAll("button")].find((x) => x.offsetWidth && x.innerText.trim() === t); if (b) b.click(); return !!b; }, t);
+const onW = () => C.g.evaluate(() => !!document.querySelector('[data-watch="now"]'));
+const seeW = () => C.g.evaluate(() => { const o = {}; for (const k of ["a", "b"]) { const t = (z) => { const e = document.querySelector(`[data-rz="${k}${z}"]`); return e ? +(e.innerText.match(/(\d+)\s*$/) || [])[1] : null; }, bz = document.querySelector(`[data-rz="${k}battle"]`); if (!bz) return null; const half = bz.parentElement; o[k] = { battle: bz.querySelectorAll('[data-rc]').length - bz.querySelectorAll('span > [data-rc]').length, mana: t("mana"), shield: t("shield"), grave: t("grave"), hand: +(half.innerText.match(/手札\s*(\d+)/) || [])[1], deck: +(half.innerText.match(/山札\s*(\d+)/) || [])[1] }; } return o; });
+const W = { step: 0, chk: 0, bad: [] };
+const watchTick = async (T) => { // T：いまのターン。quiet な時だけ数を比べる
+  if (!WT) return;
+  if (W.step === 0 && T >= 2) {
+    W.step = 1; await toRoom(); await C.g.locator('input[aria-label="あなたの名前"]').fill("みるひと"); await C.g.locator('[data-watch="go"]').click(); await C.g.waitForTimeout(2500);
+    ok(/2人の許可を待っています/.test(await C.g.innerText("body")) && !(await onW()), "観戦：許可の前は、盤面が見えない");
+    ok([A, B].every(Boolean) && (await A.g.innerText('[data-watch="ask"]')).includes("みるひと") && (await B.g.innerText('[data-watch="ask"]')).includes("みるひと"), "観戦：2人の画面に名前つきで出る");
+    if (SHOT) await A.g.screenshot({ path: path.join(SHOT, "w-ask.png") });
+    await press1(A, "許可する"); await C.g.waitForTimeout(4000); ok(!(await onW()), "観戦：1人だけの許可では見えない"); if (SHOT) await C.g.screenshot({ path: path.join(SHOT, "w-wait.png") });
+    await press1(B, "許可する"); await C.g.waitForTimeout(5000); ok(await onW(), "観戦：2人とも許可すると見える");
+    ok((await A.g.innerText("body")).includes("観戦 1人") && (await B.g.innerText("body")).includes("観戦 1人"), "観戦：対戦している2人に「観戦 1人」が出る");
+    W.step = 2;
+  } else if (W.step === 2 && T >= 3) {
+    W.step = 3; await C.g.goto(S.url); await C.g.waitForTimeout(1200); await toRoom(); await C.g.waitForTimeout(3500); ok(await onW(), "観戦：読み直しても、許可しなおさずに戻れる");
+    if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await C.g.screenshot({ path: path.join(SHOT, "w-tate.png") }); await C.g.setViewportSize({ width: 956, height: 440 }); await C.g.waitForTimeout(500); await C.g.screenshot({ path: path.join(SHOT, "w-yoko.png") }); await C.g.setViewportSize({ width: 440, height: 956 }); await A.g.screenshot({ path: path.join(SHOT, "w-a.png") }); await B.g.screenshot({ path: path.join(SHOT, "w-b.png") }); }
+  }
+};
+if (SHOT) fs.mkdirSync(SHOT, { recursive: true });
 let quiet = 0, sig = "", moved = Date.now(), checks = 0, turns = new Set(), both = 0, cut = 0, va, vb, why = "時間切れ"; const diff = new Map();
 while (Date.now() - t0 < LIM) {
   [va, vb] = await Promise.all([see(A), see(B)]);
@@ -94,14 +119,28 @@ while (Date.now() - t0 < LIM) {
       (x || []).forEach((k) => diff.set(`${n}の${k}：本人の画面と送った内容（${me[k]} と ${snapOf(seat)[k]}・${va.turn}ターン目）`, 1)); (y || []).forEach((k) => diff.set(`${n}の${k}：送った内容と相手の画面（${snapOf(seat)[k]} と ${op[k]}・${va.turn}ターン目）`, 1));
     }
   }
-  if (!cut && Math.max(+va.turn, +vb.turn) >= 2) { cut = 1; S.net.down = Date.now() + 3000; }
+  if (WT && W.step >= 2 && Date.now() - moved > 4200 && sig !== W.sig && Date.now() > S.net.down + 12000) { // 観戦の画面の枚数が、本人の画面と同じか
+    W.sig = sig; const w = await seeW(); if (w) { W.chk++; for (const [k, me] of [["a", va.me], ["b", vb.me]]) for (const z of Object.keys(w[k])) if (me[z] != null && !Number.isNaN(w[k][z]) && me[z] !== w[k][z]) W.bad.push(`${k} ${z} ${me[z]}と${w[k][z]}（${va.turn}ターン目）`); }
+  }
+  await watchTick(Math.max(+va.turn, +vb.turn));
+  if ((!WT || W.step >= 2) && !cut && Math.max(+va.turn, +vb.turn) >= 2) { cut = 1; S.net.down = Date.now() + 3000; }
   const tk = `${va.turn}/${vb.turn}/${va.mine}/${vb.mine}`; // 番が替わったら、打つ前に1回、枚数を照らし合わせる
-  if (tk !== A.tk) { if (sig === A.chk || Date.now() - moved > 6000) A.tk = tk; } else await Promise.all([bot(A), bot(B)]);
+  if (tk !== A.tk) { if (WT && W.step >= 2 && W.chk < 6 ? W.sig === sig || Date.now() - moved > 7000 : sig === A.chk || Date.now() - moved > 6000) A.tk = tk; } else await Promise.all([bot(A), bot(B)]);
   await seeDoing([A, B]);
   await A.g.waitForTimeout(300);
 }
 ok([...doing].every((d) => ["shield", "brk", "atk", "def", "fx"].includes(d)) && doSaid.has("考え中"), `相手がしていることの字が出る（送った印：${[...doing].join("・") || "なし"}／出た字：${[...doSaid].join("・")}）`);
 if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await A.g.screenshot({ path: path.join(SHOT, "a.png") }); await B.g.screenshot({ path: path.join(SHOT, "b.png") }); }
+if (WT && why === "決着") {
+  await C.g.waitForTimeout(6000); const t = await C.g.innerText('[data-watch="now"]').catch(() => "");
+  ok(/(先攻|後攻)の勝ち/.test(t), "観戦：決着が出る：" + t.replace(/\s+/g, " ").slice(0, 40)); if (SHOT) await C.g.screenshot({ path: path.join(SHOT, "w-end.png") });
+  ok(W.chk >= 3 && !W.bad.length, `観戦：どちらの枚数も本人の画面と同じ（${W.chk}回見た）${W.bad.slice(0, 6).join("／")}`);
+  await press1(A, "もう一戦"); await A.g.waitForTimeout(1500); await press1(B, "もう一戦"); await C.g.waitForTimeout(9000);
+  const t2 = await C.g.innerText('[data-watch="now"]').catch(() => ""), w2 = await seeW(); ok(/ターン目/.test(t2) && !/勝ち/.test(t2) && w2.a.shield + w2.b.shield === 10, "観戦：「もう一戦」でもそのまま見られる：" + t2.replace(/\s+/g, " ").slice(0, 40));
+  await A.g.locator('[data-watch="chip"]').first().click(); await A.g.waitForTimeout(400); if (SHOT) await A.g.screenshot({ path: path.join(SHOT, "w-list.png") }); await press1(A, "止める"); await C.g.waitForTimeout(7000);
+  ok(!(await onW()) && /断られたか、止められました/.test(await C.g.innerText("body")) && ![...globalThis.__dmlogRooms.keys()].some((k) => k.includes(":wv:")), "観戦：片方が止めると、すぐ見えなくなり、置いた手札も消える");
+  ok(!/観戦 \d人/.test((await A.g.innerText("body")) + (await B.g.innerText("body"))), "観戦：止めたら「観戦 N人」も消える"); ok(!C.errs.length, "観戦：エラーなし " + C.errs.slice(0, 2).join(" | "));
+}
 // 終わった対戦のリプレイ：対戦ルームから開き、最後の手まで進む
 const replay = async (p) => {
   let x; for (let i = 0; i < 13 && !(x = (await btns(p)).find((b) => /^リプレイを見る/.test(b[1]))); i++) await p.g.waitForTimeout(500); /* 書き終わりを待って出る（1.5秒・5秒後に読み直す） */ if (!x) return "ボタンがない";
@@ -116,7 +155,7 @@ const replay = async (p) => {
   for (let i = 0; i < n; i++) await p.g.keyboard.press("ArrowRight");
   await p.g.waitForTimeout(400); return /勝ち/.test(await t()) ? "" : "最後に勝ち負けが出ない：" + (await t()).slice(-80);
 };
-const rep = why === "決着" ? await Promise.all([replay(A), replay(B)]) : [];
+const rep = why === "決着" && !WT ? await Promise.all([replay(A), replay(B)]) : [];
 console.log(`${A.name}（縦）${arg("a", "レッドゾーン")} 対 ${B.name}（横）${arg("b", "ジョーカーズ")}・種${seed}・${sec()}秒・部屋の通信 ${S.net.calls}回`);
 ok(turns.has("A1") || turns.has("B1"), "合言葉で2人がつながって始まる");
 ok(why === "決着", `最後まで進む：${why}（A ${va.turn}ターン目・B ${vb.turn}ターン目）${why === "決着" ? "" : `\n   A：${A.last} ${A.key}\n   B：${B.last} ${B.key}`.slice(0, 1500)}`);

@@ -133,7 +133,7 @@ export const s7Fits = fits;
 function parseBy(b) {
   if (!b) return null;
   const x = { spell: /呪文/.test(b), cr: /の能力|カードの効果/.test(b) || !/呪文/.test(b) }; // 担当 常在2：「エレメントの能力」も
-  if (/カードの効果/.test(b)) x.spell = true;
+  if (/カードの効果/.test(b)) x.spell = x.any = true;
   let m;
   if ((m = b.match(/コスト(\d+)以下/))) x.kmax = +m[1];
   if ((m = b.match(new RegExp(`(${CIV})以外の`)))) x.notCiv = m[1];
@@ -144,7 +144,7 @@ function parseBy(b) {
 // how：{ spell: 呪文の効果か, cost, civs } → 当てはまるか（how がなければ当てはまるとする）
 export function s7ByOk(by, how) {
   if (!by || !how) return true;
-  if (how.spell ? !by.spell : !by.cr) return false;
+  if (how.spell ? !by.spell : !by.cr || (how.gz && !by.any)) return false;
   if (by.kmax != null && !(how.cost != null && how.cost <= by.kmax)) return false;
   if (by.notCiv && (how.civs || []).includes(by.notCiv)) return false;
   if (by.civ && !(how.civs || []).includes(by.civ)) return false;
@@ -539,7 +539,7 @@ function stayMore(t0) {
       else if ((k = mid.match(/^バトルに負けた時以外、?/))) (o.notBl = true), (mid = mid.slice(k[0].length));
       else if ((k = mid.match(/^(?:バトル中|バトルで|バトルによって)、?/))) (o.battle = true), (mid = mid.slice(k[0].length));
       else if ((k = mid.match(/^攻撃中(?:は)?、?/))) (o.atk = true), (mid = mid.slice(k[0].length)); // 担当 常在2：無敵王剣 ギガハート
-      else if ((k = mid.match(/^(?:バトルゾーンに)?(?:出た|召喚された)ターン(?:の間)?、?/))) (o.newTurn = true), (mid = mid.slice(k[0].length));
+      else if ((k = mid.match(/^(?:バトルゾーンに)?(?:出た|召喚された)ターン(?:の間)?、?/))) (o.newTurn = true), /召喚/.test(k[0]) && (o.sumTurn = true) /* Q&A 33419：召喚で出た時だけ */, (mid = mid.slice(k[0].length));
       else if ((k = mid.match(/^パワーが(\d+)以下の間、?/))) (o.pmax = +k[1]), (mid = mid.slice(k[0].length));
       else break;
     }
@@ -723,6 +723,7 @@ function doneElsewhere(card, s) {
   if (/^自分のNEO進化クリーチャーは、カードが3枚以上含まれていて、そのパワーが0より大きければ離れない$/.test(s)) return true; // 573：PERFE910-御代紅海（SoloPlay の cantLeave）
   if (/^マナ武装(\d+)[:：]自分のマナゾーンに自然のカードが\1枚以上あれば、自分の自然のクリーチャーは、それよりパワーが小さいクリーチャーにブロックされ(?:ない|ず、破壊される時、かわりにマナゾーンに置く)$/.test(s)) return true; // 571：豪勇者「猛攻の面」（atk の bsm）
   if (/^このクリーチャーを出す時、自分のクロスギアを好きな枚数これにクロスする$/.test(s)) return true; // 570：試作品 クロコギア（effects の cleanText で出た時に）
+  if (/^デュエリスト(?:・リンク)?[:：][^:：、。]{1,12}$/.test(s)) return true; // デュエリスト（SoloPlay の zoneOpts と dmLink）
   if (/^(?:各ターンに1度、)?自分の超次元ゾーンから、?(?:クリーチャーを召喚|カードを実行)してもよい$/.test(s)) return true; // 566：スリヴァーの女王・ムロク・旧パンドラ（SoloPlay の zsh）
   if (/^すべてのクリーチャーは、?「スピードアタッカー」を得、ブロックできない$/.test(s)) return true; // 565：終剣連結 アビスハリケーン（effects の cleanText で2行に：staticBuffs と playerRestrictions）
   if (/^相手がクリーチャーを選ぶ時、これが付いている、?タップしているクリーチャーは選べない$/.test(s)) return true; // 564：肆幻ウナバレズ（vsSnapOf の condNs）
@@ -1060,6 +1061,7 @@ export function s7Auto(card, t) {
   if (/^自分のNEO進化クリーチャーは、カードが3枚以上含まれていて、そのパワーが0より大きければ離れない$/.test(k)) return true; // 573：PERFE910-御代紅海（SoloPlay の cantLeave）
   if (/^マナ武装(\d+)[:：]自分のマナゾーンに自然のカードが\1枚以上あれば、自分の自然のクリーチャーは、それよりパワーが小さいクリーチャーにブロックされ(?:ない|ず、破壊される時、かわりにマナゾーンに置く)$/.test(k)) return true; // 571：豪勇者「猛攻の面」（atk の bsm）
   if (/^このクリーチャーを出す時、自分のクロスギアを好きな枚数これにクロスする$/.test(k)) return true; // 570：試作品 クロコギア（effects の cleanText で出た時に）
+  if (/^デュエリスト(?:・リンク)?[:：][^:：、。]{1,12}$/.test(k)) return true; // デュエリスト（SoloPlay の zoneOpts と dmLink）
   if (/^(?:各ターンに1度、)?自分の超次元ゾーンから、?(?:クリーチャーを召喚|カードを実行)してもよい$/.test(k)) return true; // 566：スリヴァーの女王・ムロク・旧パンドラ（SoloPlay の zsh）
   if (/^すべてのクリーチャーは、?「スピードアタッカー」を得、ブロックできない$/.test(k)) return true; // 565：終剣連結 アビスハリケーン（effects の cleanText で2行に：staticBuffs と playerRestrictions）
   if (/^相手がクリーチャーを選ぶ時、これが付いている、?タップしているクリーチャーは選べない$/.test(k)) return true; // 564：肆幻ウナバレズ（vsSnapOf の condNs）

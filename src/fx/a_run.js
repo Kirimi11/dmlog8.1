@@ -197,10 +197,10 @@ export function fxaRun(x, api) {
         delete s.heartKeep;
         ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "deck"));
       });
-      return [api.mkEff(api.src, "ジョーカーズの心絵", [{ k: "fxa", op: "heartSh", d0, text: "山札に加えた枚数だけシールド化する" }], "oppfx")];
+      return [api.mkEff(api.src, "ジョーカーズの心絵", [{ k: "fxa", op: "heartSh", d0, ids, text: "山札に加えた枚数だけシールド化する" }], "oppfx")];
     }
     case "heartSh": {
-      const n = s0.z.deck.length - x.d0;
+      const n = s0.z.deck.length - x.d0 + (x.ids || []).filter((id) => s0.z.gr.includes(id) || s0.z.hyper.includes(id)).length; // Q&A 48120：オーラの付いたGRクリーチャーは、オーラと合わせて2枚（GRクリーチャーはそのあと超GRへ）
       if (n > 0) api.change(`効果：山札をシャッフルし、上から${n}枚をシールド化`, (s) => {
         for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
         for (let k = 0; k < n && s.z.deck.length; k++) api.place(s, s.z.deck[0], "shield", { noExl: true });
@@ -257,6 +257,7 @@ export function fxaRun(x, api) {
       const top = s0.z.deck[0];
       if (sid == null || top == null) return api.flash("入れ替えるシールドか山札のカードがありません", 3000), [];
       api.change(`効果：見たシールドと山札の上から1枚目を入れ替える`, (s) => {
+        s.shSw = [top, sid]; // 置けなければ入れ替えない（change の shieldBanUndo の後で見る）
         api.place(s, top, "shield");
         api.place(s, sid, "deck");
       });
@@ -284,8 +285,9 @@ export function fxaRun(x, api) {
     }
     case "plIgn": {
       // 常在2：「このターン、（自分の（他の）X）クリーチャーが相手プレイヤーを攻撃できない効果を無視する」（ダイヤモンド・カッター／ソードなど）。SoloPlay の igOfS・plHaste が plIg を見る
+      const sc = api.live().cards[x.src], ab = !!(sc && sc.c && [sc.c, ...(sc.c.b || [])].some((f) => /自分のクリーチャーの、?攻撃できない能力はすべて無効/.test(String((f && f.e) || "")))); // Q&A 36944：「攻撃できない能力」だけを無効にする（相手の効果で攻撃できないのは、そのまま）
       api.change(`効果：${x.text}`, (s) => {
-        s.plIg = [...(s.plIg || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {}, other: x.other ? x.src : null, sick: !!x.sick, ...(x.movedOnly ? { ids: ((api.cur && api.cur.moved) || []).slice() } : {}) /* 続き8：選んだクリーチャーだけ（ミラクル・ポータル） */ }];
+        s.plIg = [...(s.plIg || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {}, other: x.other ? x.src : null, sick: !!x.sick, ...(x.movedOnly ? { ids: ((api.cur && api.cur.moved) || []).slice() } : { ids: s.z.battle.slice() } /* Q&A 37292：後から出たクリーチャーには効かない */) /* 続き8：選んだクリーチャーだけ（ミラクル・ポータル） */, ...(ab ? { ab: 1 } : {}) }];
       });
       return [];
     }
@@ -393,7 +395,7 @@ export function fxaRun(x, api) {
     }
     case "kentT": {
       // 464：魔誕導師ブラックルシファー「次の自分のターンのはじめまで、相手のクリーチャーが出た時、そのクリーチャーを破壊する」：対戦の盤面の印（kent）
-      api.change(`効果：${x.text}`, (s) => void (s.kentT = { t: s.turn }));
+      api.change(`効果：${x.text}`, (s) => void (s.kentT = { t: s.turn, w: x.src != null ? x.src : null }));
       return [];
     }
     case "maT": {
@@ -426,7 +428,7 @@ export function fxaRun(x, api) {
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {
-        s.mcT = { t: s.turn, until: x.until };
+        s.mcT = { t: s.turn, until: x.until, k: ((s.mcT && s.mcT.k) || 0) + 1 };
       });
       return [];
     }
@@ -626,7 +628,9 @@ export function fxaOact(x, fx, ids, api) {
 // ターンの終わり：このターンに予約した手順を効果にする（endTurn から）
 // opp：相手のターン中に予約したもの（相手のターンの終わりに処理する：熱血龍 バトクロス・バトルなど）
 // 担当 mera：予約した「それら」は、いったん離れて出直したカード（出た番号 ent が違う）を含めない（新しいカード）
-const sameObj = (s0, r) => (r.ment ? r.moved.filter((id, i) => !r.ment[i] || (s0.cards[id] && s0.cards[id].entK === r.ment[i])) : r.moved); // 担当 tsweep：出た番号は entK
+// Q&A 49914：進化元になっていれば、その上の（同じ）クリーチャーが対象
+const hostOf = (s0, id) => { const B = (s0.z && s0.z.battle) || []; return B.includes(id) ? id : B.find((b) => ((s0.cards[b] || {}).under || []).includes(id)) ?? id; };
+const sameObj = (s0, r) => (r.ment ? r.moved.filter((id, i) => !r.ment[i] || (s0.cards[id] && s0.cards[id].entK === r.ment[i])).map((id) => hostOf(s0, id)) : r.moved); // 担当 tsweep：出た番号は entK
 export function fxaLater(s0, opp = false) {
   return (s0.later || []).filter((r) => (opp ? r.opp : r.t === s0.turn && !r.opp)).map((r0) => ({ ...r0, moved: sameObj(s0, r0) })).map((r) => ({ src: r.src, name: r.name || "効果", steps: r.steps.map((y) => ({ ...y, src: r.src, ...(y.k === "fxa" && y.op === "moved" ? { ids: r.moved } : {}) })), moved: r.moved }));
 }

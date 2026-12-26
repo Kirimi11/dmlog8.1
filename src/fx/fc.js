@@ -1,4 +1,5 @@
 import { costNum } from "../numSet.js";
+import { nameHas } from "../nameSame.js";
 import { otherFaceFC, faceCardFC } from "./face.js";
 import { cameIn } from "../upCards.js"; // 12-25：再構築で残ったカードは「出た」ではない
 import { marsStepsHQ } from "./hq.js"; // 全カード点検（質問5）
@@ -61,7 +62,7 @@ const FC_RULES = [
   [/、ブロック中のこのクリーチャーのパワーを\+(\d+)する/g, "、ブロック中、このクリーチャーのパワーを+$1する"],
   [/(^|\n)相手が、自身のターン中にコストを支払わずにクリーチャーをバトルゾーンに出した時、/g, "$1相手のターン中、相手のクリーチャーがコストを支払わずに出た時、"],
   [/(^|\n)各ターンに一度、相手がコストを支払わずにエレメントを出した時、([^\n(]+)(?:\([^()]*\))?/g, "$1相手のエレメントがコストを支払わずに出た時、【ONCE:cfour】$2"],
-  [/(^|\n)各ターン、自分が最初のクリーチャーを召喚した時、/g, "$1各ターンに一度、このクリーチャーまたは自分のクリーチャーを召喚した時、"], // わらしべドリームメイカー
+  [/(^|\n)各ターン、自分が最初のクリーチャーを召喚した時、/g, "$1各ターンに一度、自分の他のクリーチャーを召喚した時、"], // わらしべドリームメイカー（Q&A 39109：自身を召喚した時はトリガーしない。最初かは s1.js で見る）
   [/(^|\n)Dスイッチ[:：]いずれかのプレイヤーが自身のターンに最初のカードを引いた時、このD2フィールドをゲーム中で一度上下逆さまにしてもよい。そうしたら、([^\n]*)/g, "$1自分のターン中、最初のカードを引いた時、【DSW】$2\n相手が自身のターンに最初のカードを引いた時、【DSW】$2"], // 12-24 tsweep：Dの牢閣 メメント守神宮（自分のターンの1枚目と、相手のターンの1枚目。一度使えば、もう一方は使えない）
   [/(^|\n)Dスイッチ[:：]自分のターンに、1枚目のカードを引いた時、このD2フィールドをゲーム中で一度上下逆さまにしてもよい。そうしたら、/g, "$1自分のターンに、1枚目のカードを引いた時、【DSW】"],
   [/自分のクリーチャーを全てアンタップする/g, "自分のクリーチャーをすべてアンタップする"], // メリーボーイラウンド
@@ -411,7 +412,7 @@ export function condFcOk(q, s0, src, env) {
     const c = o && o.n ? env.oppCard(o.n) : null;
     return !!c && env.matchFilter(env.parseFilter(q.w), c, "battle");
   }
-  if (q.k === "barom") return (!s0.z.shield.length || (env.os && (Array.isArray(env.os.shield) ? env.os.shield.length : env.os.shield) === 0)) && s0.z.hand.includes(src) && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].n === "悪夢神バロム・ナイトメア");
+  if (q.k === "barom") return (!s0.z.shield.length || (env.os && (Array.isArray(env.os.shield) ? env.os.shield.length : env.os.shield) === 0)) && s0.z.hand.includes(src) && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && !(s0.cards[b].seal || []).length /* Q&A 47065：封印された物は無視 */ && s0.cards[b].n === "悪夢神バロム・ナイトメア");
   if (q.k === "kaigen") { const up = s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up !== false && x.c); return !(s0.z.grave.includes(src) && up.some((x) => /タマシード/.test(x.c.t || "")) && !up.some((x) => x.n === q.n)); } // parseIf が「なければ」を neg にするので、ここは逆の値
   if (q.k === "miraPay" || q.k === "miraNo") { const n = oppNoCivFC(env); const fr = ((env.os || {}).mana || []).filter((m) => m && !m.tap).length; return n > 0 && (q.k === "miraPay" ? fr >= n : fr < n); }
   if (q.k === "oselBig") { const n = ((env.cur || {}).oppSel || [])[0]; const c = n ? env.oppCard(n) : null; return !!c && (env.costOf(c) || 0) >= ((env.os || {}).mana || []).length; } // コットン
@@ -478,8 +479,8 @@ export function looseFC(x, env) {
   // 場のカードと同じ名前
   if ((m = c0.match(/^バトルゾーンにあるタマシードまたはクリーチャーと同じ名前を持つ(.+)$/))) {
     const f = pf(m[1]);
-    const ns = new Set((env.battle || []).filter((c) => /クリーチャー|タマシード/.test(c.t || "")).map((c) => c.n));
-    return f ? done(f, "", { only: env.pool(x).filter(([, c]) => ns.has(c.n)).map(([id]) => id) }) : undefined;
+    const ns = new Set((env.battle || []).filter((c) => /クリーチャー|タマシード/.test(c.t || "")));
+    return f ? done(f, "", { only: env.pool(x).filter(([, c]) => [...ns].some((b) => nameHas(c, b.n, b.y))).map(([id]) => id) }) : undefined; // Q&A 42473：「同じ名前を持つ」＝その名前の文字がそのまま入っている名前も（《龍覇 サソリス》がいれば《恐・龍覇 サソリスレイジ》）
   }
   // 同じカードタイプ（相手が実行したカードと）
   if (/^同じカードタイプのカード$/.test(c0)) {
@@ -499,10 +500,11 @@ export function looseFC(x, env) {
     return env.moved && env.moved.length ? done({ ...f, nameEq: env.moved[0].n }, `《${env.moved[0].n}》`) : null;
   }
   const refOf = (w, self) => {
-    if (self && /^この/.test(self)) return env.atk && x.atk ? env.atk : env.src;
+    if (/攻撃している/.test(w)) return env.atk; // Q&A 42052：「攻撃しているクリーチャーと同じコスト」は、いま攻撃しているクリーチャー
+    if (self && /^この/.test(self)) return env.atk && x.atk ? (env.atkT !== undefined ? env.atkT : env.atk) /* Q&A 34245：入れ替わったら、はじめに攻撃していたクリーチャー */ : env.src;
     if (/選んだ/.test(w)) return (env.oppSel && env.oppSel[0]) || (env.moved && env.moved[0]) || env.that;
     if (/破壊した|捨てた|置いた/.test(w)) return (env.moved && env.moved[0]) || env.that;
-    return env.that || env.used || (env.moved && env.moved[0]) || (env.oppSel && env.oppSel[0]) || env.atk;
+    return env.that || env.used || (env.moved && env.moved[0]) || (env.oppSel && env.oppSel[0]) || (env.atkT !== undefined ? env.atkT : env.atk);
   };
   // コストの合計が〜のコスト以下（より少なく）なるよう
   if ((m = c0.match(new RegExp(`^コストの合計が(?:${DIR_FC})のコスト(以下に|より少なく)なるよう(?:に)?、?(.+)$`)))) {
@@ -522,6 +524,7 @@ export function looseFC(x, env) {
     if (!f) return undefined;
     const r = refOf(m[2] || "", m[3]);
     if (!r) return null;
+    if (/多色/.test(m[2] || "") && r === env.atk && env.mf && !env.mf(env.parseFilter("多色クリーチャー"), r)) return null; // Q&A 44829：進化して多色でなくなったら、コストを見る相手がいない
     const self = m[3] && /^この/.test(m[3]) && r === env.src;
     const add = rel[1](env.usedSpell && r === env.used ? env.usedCost : env.costOf(r) || 0, self && env.srcPow != null ? env.srcPow : env.powOf(r), rel[0], r);
     const note = add.costAny ? `コスト${add.costAny[0]}` : add.max != null ? `コスト${add.max}以下` : add.pmax != null ? `パワー${add.pmax}以下` : add.nameEq ? `《${add.nameEq}》` : `《${r.n}》と同じ種族`;
@@ -697,7 +700,9 @@ const ASK_FC = [
   // 輝跡の大地
   [/^このようにして出したのがクリーチャーなら$/, (m, s0, e) => mvFC(s0, e).some((x) => e.isCreature(s0.cards[x].c))],
   // 「ぼくだって!決闘者なんだ」
-  [/^それと同じコストを持つ他のカードが自分のマナゾーンになければ$/, (m, s0, e) => { const x = mvFC(s0, e)[0]; if (x == null) return null; const k = e.costOf(s0.cards[x].c); return !s0.z.mana.some((y) => y !== x && s0.cards[y] && s0.cards[y].c && e.costOf(s0.cards[y].c) === k); }],
+  [/^それと同じコストを持つ他のカードが自分のマナゾーンになければ$/, (m, s0, e) => { const x = mvFC(s0, e)[0]; if (x == null) return null; const ks = (c) => [...new Set([c, ...(/ツインパクト/.test(c.t || "") || (c.b || []).some((f) => /呪文/.test(f.t || "")) && !/呪文/.test(c.t || "") ? c.b || [] : [])].map((f) => (f === c ? e.costOf(c) : parseInt(f.k, 10))).filter((v) => v != null && !Number.isNaN(v)))]; // Q&A 39755：ツインパクトは、好きな方のコストだけを見る（ちがうコストにできるなら、置ける）
+    const o = s0.z.mana.filter((y) => y !== x && s0.cards[y] && s0.cards[y].c).map((y) => ks(s0.cards[y].c));
+    return ks(s0.cards[x].c).some((k) => o.every((l) => l.some((v) => v !== k))); }],
   // 龍聖大河・L・デストラーデ
   [/^自分のシールドの数が相手より少ない場合$/, (m, s0, e) => { const n = e.os ? (Array.isArray(e.os.shield) ? e.os.shield.length : +e.os.shield || 0) : s0.opp; return n == null ? null : s0.z.shield.length < n; }],
 ];

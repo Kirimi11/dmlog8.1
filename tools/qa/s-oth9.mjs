@@ -1,0 +1,41 @@
+// 残り：その他（9）：日付のない古い質問のうち、まちがえやすそうな物
+import { F } from "./lib.mjs";
+const has = (l, s, n = 1) => l.filter((x) => x.includes(s)).length >= n, no = (l, s) => !l.some((x) => x.includes(s)), X = (n, s) => Array.from({ length: n }, () => s), YES = "/^する$/";
+const J = "解体人形ジェニー", AG = "アクア・ガード", CB = "凶戦士ブレイズ・クロー", VJ = "堕魔 ヴォジャワ", LF = "フェアリー・ライフ", ZR = "暗黒鎧 ザロスト", BS = "ボルシャック・ドラゴン", BR = "青銅の鎧";
+const BN = "龍素記号Bg ニュートン専用パンツァー";
+export default [
+  { q: 31823.1, t: "ソー☆ギョッ：無月の門を使ったらタップして出る", A: { hand: ["ソー☆ギョッ", VJ], battle: [VJ, "堕魔 グリギャン"], grave: [VJ, VJ, "卍 デ・スザーク 卍"] }, go: ["put 堕魔"], a: [YES, YES], end: () => true, v: 1 },
+  { q: 37685, t: "コートニー：マナのカードはすべての文明", A: { battle: ["薫風妖精コートニー"], mana: X(5, LF), hand: [AG] }, opt: { payMana: true }, go: ["use " + AG], end: (a) => has(a.b, AG), v: 1 },
+  { q: 37285, t: "ザロスト：盾から墓地に行ったザロストは、このターンは使えない", A: { battle: [], shield: [ZR, F], grave: [ZR] }, go: ["end", "b:end"], a: [YES, ZR, YES], end: (a) => a.b.length === 1 && a.s.length === 1, v: 1 },
+  { q: 37284, t: "ザロスト：シールドがなければ出せない", A: { shield: 0, grave: [ZR] }, go: ["end", "b:end"], a: [YES], end: (a) => a.b.length === 0, v: 1 },
+  { q: 37281, t: "グルグール：ターンの終わりに、処理する時2つ以下なら出る", A: { shield: 2, grave: ["復活の悪魔龍 グルグール"] }, go: ["end"], a: [YES], end: (a) => has(a.b, "グルグール"), v: 1 },
+  { q: 37280, t: "ラスト：場を離れても、ターンの終わりにシールドが増える", A: { hand: ["アクア警備員 ラスト"], shield: 3 }, go: ["put アクア警備員", "bounce アクア警備員", "end"], a: ["/自分|シールド/"], b: [], end: (a, b) => a.s.length + b.s.length === 8, v: 1 },
+  { q: 37248, t: "ジュランネル：マナの自然が6枚以下なら、効果でもアンタップできない", A: { battle: [{ n: "界王類七動目 ジュランネル", tap: 1 }], mana: X(3, BR) }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "battle", n: 1, may: false, to: "untap", f: {} }])], end: (a) => has(a.b, "↷界王類"), v: 1 },
+  { q: 37115, t: "ニュートン専用パンツァー2体：相手が1枚引いたら2枚", A: { battle: [BN, BN], hand: [] }, B: { hand: [], battle: [J] }, go: [(x) => x.fx(x.B, [{ k: "draw", n: 1 }])], a: [YES, YES, YES, YES], end: (a) => a.h.length === 2, v: 1 },
+  { q: 37126, t: "ラグマトックス：自身しかいなければ、自身をマナへ", A: { hand: ["有毒類 ラグマトックス"] }, B: { battle: [CB, AG] }, go: ["put 有毒類"], b: [CB], end: (a, b) => a.b.length === 0 && a.m.length === 1 && b.m.length === 1, v: 1 },
+  { q: 37077, t: "フッシッシ：ターンの終わりに破壊されたら出ない", A: { battle: ["不死身のフッシッシ"] }, go: [(x) => x.A.S().change("点検", (s) => { s.cards[s.z.battle[0]].tk = 1; }), "kill 不死身", "end"], end: (a) => has(a.b, "フッシッシ"), v: 1 },
+  { q: 37028, t: "ザ・ストップ：相手のターンの残りをとばす（ターンの終わりの能力も使えない）", A: { battle: ["復讐 ブラックサイコ", "不死身のフッシッシ"], hand: [] }, B: { battle: ["破滅の時計 ザ・ストップ"] }, go: ["kill 破滅"], b: [YES], end: (a, b) => b.s.length === 6, v: 1 },
+  { q: 37027, t: "ブリトニー2体：アンタップできるのは1体だけ", A: { battle: ["停滞の信者 ブリトニー・ステイシス", "停滞の信者 ブリトニー・ステイシス"] }, B: { battle: [{ n: CB, tap: 1 }, { n: AG, tap: 1 }, { n: J, tap: 1 }] }, go: ["end", "b:end", "end"], b: [AG], end: (a, b) => b.b.filter((x) => x.startsWith("↷")).length === 2 && has(b.b, AG) && no(b.b, "↷" + AG), v: 1 },
+  { q: 37018, t: "デスメタル・パンク：手札に戻った自身を、そのまま出せる", A: { battle: ["凶槍乱舞 デスメタル・パンク"] }, go: ["bounce 凶槍"], a: [YES, "凶槍"], end: (a) => has(a.b, "デスメタル"), v: 1 },
+  { q: 37026.1, t: "ガ・リュザーク：アンタップするマナの3枚は、相手が選ぶ", A: { battle: ["卍月 ガ・リュザーク 卍／卍・獄・殺"] }, B: { mana: [CB, CB, CB, CB, { n: LF, tap: 1 }].map((n) => (typeof n === "string" ? { n, tap: 1 } : n)) }, go: ["end", "b:end", "end"], b: [LF + "+" + CB + "+" + CB], end: (a, b) => b.m.filter((x) => x.startsWith("↷")).length === 2 && no(b.m, "↷" + LF) && b.h.length === 1, v: 1 },
+  { q: 36969, t: "ヨルムンガルド：1体しかいなければ1体", A: { hand: ["裂竜の鉄槌 ヨルムンガルド"] }, B: { battle: [CB] }, go: ["put 裂竜"], end: (a, b) => a.m.length === 1 && b.m.length === 1, v: 1 },
+  { q: 36964, t: "スタバック：呪文の効果でもマナの呪文はアンタップしない", A: { battle: ["害悪のカルマ スタバック"], mana: [{ n: LF, tap: 1 }, { n: CB, tap: 1 }] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "mana", n: 1, may: false, to: "untap", f: {} }]), "end", "b:end"], a: [LF], end: (a) => a.m.filter((x) => x.startsWith("↷")).length === 1, v: 1 },
+  { q: 36959, t: "アトランティス：1体しかいなければ残る", A: { hand: ["深海の伝道師 アトランティス"] }, B: { battle: [CB] }, go: ["put 深海"], end: (a, b) => a.b.length === 1 && b.b.length === 1, v: 1 },
+  { q: 36954, t: "神聖祈パーロック：能力の書かれていないクリーチャーだけ出る", A: { hand: ["神聖祈 パーロック"], deck: ["アクア・ビークル", "アクア・ビークル", J, F, F] }, go: ["put 神聖祈"], end: (a) => a.b.length >= 2, v: 1 },
+  { q: 36901, t: "ラグマール：自身しかいなければ自身をマナへ", A: { hand: ["霊騎ラグマール"] }, B: {}, go: ["put 霊騎"], end: (a) => a.b.length === 0 && a.m.length === 1, v: 1 },
+  { q: 36886, t: "暴剣王邪ハリケーンを2回：次のターンだけアンタップしない", A: { hand: ["暴剣王邪 ハリケーン", "暴剣王邪 ハリケーン"] }, B: { battle: [AG] }, go: ["end", "b:end", "put 暴剣", "b:kill 暴剣", "end", "b:end", "end"], a: [AG, "暴剣", AG], end: (a, b) => no(b.b, "↷"), v: 1 },
+  { q: 36791, t: "スクリプト：相手がいなければ自分の他のクリーチャーを戻す", A: { hand: ["スクリプト"], battle: [J] }, go: ["put スクリプト"], end: (a) => a.b.length === 1 && has(a.h, J), v: 1 },
+  { q: 36788, t: "ドヤガオー：マナに置かれたその無色クリーチャーを出せる", A: { battle: ["ドヤガオー", "ヘルコプ太"] }, go: ["b:tomana ヘルコプ太"], a: [YES, "ヘルコプ太"], end: (a) => has(a.b, "ヘルコプ太"), v: 1 },
+  { q: 36724, t: "プリンセスプリン：種族を得たラップソディは破壊された時の能力を使える", A: { battle: ["好奇心 プリンセスプリン", "希望のファンク ラップソディ"], hand: ["希望のファンク ラップソディ"] }, go: ["b:kill 希望"], a: [YES, "希望", YES], end: () => true, v: 1 },
+  { q: 36690, t: "レオ・ザ・スター2体：どちらも離れない", A: { battle: [{ n: "真実の聖霊王 レオ・ザ・スター", under: [AG] }, { n: "真実の聖霊王 レオ・ザ・スター", under: [AG] }] }, go: ["b:kill 真実", (x) => x.fx(x.B, [{ k: "bounce", all: true, side: "both", f: {} }])], end: (a) => has(a.b, "レオ", 2), v: 1 },
+  { q: 36676, t: "グールジェネレイド2体が両方出る", A: { battle: [BS], grave: X(2, "黒神龍グールジェネレイド") }, go: ["b:kill " + BS], a: [YES, YES], end: (a) => has(a.b, "グール", 2), v: 1 },
+  { q: 36670, t: "オニナグリ・ザ・レジェンド：自身も手札に戻る", A: { battle: [{ n: "オニナグリ・ザ・レジェンド", under: [CB] }] }, go: ["b:kill オニナグリ"], a: [YES, "オニナグリ"], end: (a) => has(a.h, "オニナグリ"), v: 1 },
+  { q: 36668, t: "ノシーレ：墓地に置いた闇のコマンドが自身でも出せる", A: { battle: ["ボルメテウス・ホワイト・ドラゴン"] , shield: 5 }, B: { shield: ["結納の堕天ノシーレ"], hand: [] }, go: ["atk ボルメテウス", "end"], b: [YES], end: (a, b) => has(b.b, "ノシーレ"), v: 1 },
+  { q: 36667, t: "ノシーレ：墓地に置かれたコマンドが墓地を離れていてもよい", A: { battle: ["ボルメテウス・ホワイト・ドラゴン"] }, B: { shield: ["悪魔神バロム"], hand: [], grave: ["結納の堕天ノシーレ"] }, go: ["atk ボルメテウス", (x) => x.fx(x.B, [{ k: "pick", from: "grave", n: 1, may: false, to: "hand", f: { name: "バロム" } }]), "end"], b: ["バロム", YES], end: (a, b) => has(b.b, "ノシーレ"), v: 1 },
+  { q: 36665, t: "ブーケトス：2枚重なったシールドでも、引くのは1枚", A: { battle: ["偽りの星夜 ブーケトス"], hand: [] , shield: [{ n: F, under: [F] }] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "shield", n: 1, may: false, to: "grave", f: {} }])], a: [YES, YES], end: (a) => a.h.length === 1 && a.g.length === 2, v: 1 },
+  { q: 36637, t: "D・ゲーザ：自身がサイバーとコマンドの両方なので2枚", A: { hand: ["サイバー・D・ゲーザ"] }, go: ["put サイバー"], a: X(4, "/^1枚引く|^する/"), end: (a) => a.h.length === 2, v: 1 },
+  { q: 36635, t: "アリバイ・トリック：タップして出た時はトリガーしない", A: { battle: ["偽りの羅刹 アリバイ・トリック", { n: CB, tap: 1 }] }, B: { hand: ["眠りの森のメイ様"] }, go: ["b:put 眠り"], a: [YES, CB], end: (a) => has(a.b, "↷" + CB), v: 1 },
+  { q: 36608, t: "メイ様：ドリームメイトを出さないなら山札の上に残る", A: { battle: [{ n: "眠りの森のメイ様", tap: 1 }], deck: ["森の歌い手ケロディナンス", F, F, F] }, go: ["end", "b:end"], a: ["no"], end: (a) => a.b.length === 1 && a.m.length === 0 && has(a.b, "↷") && has(a.h, "ケロディ"), v: 1 },
+  { q: 36607, t: "メイ様：効果でアンタップする時もトリガーする", A: { battle: [{ n: "眠りの森のメイ様", tap: 1 }], deck: [CB, F, F] }, go: [(x) => x.fx(x.A, [{ k: "pick", from: "battle", n: 1, may: false, to: "untap", f: {} }])], a: ["眠り"], end: (a) => has(a.b, "↷") && has(a.m, CB), v: 1 },
+  { q: 36603, t: "カワハギ・ジャケット：墓地から出した物では、もう1体出せない", A: { hand: ["拷問の影カワハギ・ジャケット"], grave: X(2, "拷問の影カワハギ・ジャケット") }, go: ["sum 拷問"], a: X(3, "拷問"), end: (a) => a.b.length === 2, v: 1 },
+];

@@ -403,6 +403,10 @@ export function faRun(x, api, send) {
       ANS.ids = ids.slice();
       return api.insert([askStep(`${x.text}（相手が選ぶ）`, ids.map((id, i) => (x.from === "shield" ? (s0.cards[id].up ? `${i + 1}番目のシールド${nmF(s0, id)}` : `${i + 1}番目のシールド（裏向き）`) : nmF(s0, id))))]);
     }
+    case "faMz": // Q&A 47491：攻撃先を相手が選ぶ（ミヅハノメノカミ）
+      ANS.v = null;
+      ANS.ids = null;
+      return api.insert([askStep(x.text, x.opts.map((o, i) => `${o.n}${i ? "に変える" : "（いまの攻撃先）"}`))]);
     case "faTodai": { // 東大センセー：見せた1枚か、見せなかった残りのどちらかを相手が選ぶ
       const shown = ((api.cur && api.cur.moved) || []).find((id) => s0.z.look.includes(id));
       ANS.v = null;
@@ -560,7 +564,8 @@ export const tmpPreBreakFa = (tmp, id) => (tmp || []).filter((t) => t.id === id)
 export function oppShLeaveFa(s0, prev, next, parse) {
   const pool = next.slice();
   const lostUp = prev.filter((n) => { if (!n) return false; const i = pool.indexOf(n); if (i < 0) return true; pool.splice(i, 1); return false; }).length;
-  const lost = Math.max(lostUp, prev.length - next.length);
+  const cn = (l) => l.length + (l.sb || []).reduce((a, k) => a + (k || 0), 0); // 45604：重なったシールドは枚数で数える
+  const lost = Math.max(lostUp, cn(prev) - cn(next));
   if (lost <= 0) return [];
   const out = [];
   s0.z.battle.forEach((b) => {

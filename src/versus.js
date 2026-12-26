@@ -110,7 +110,12 @@ export const vsSendMsg = (room, seat, msg, onRetry) => {
   sendQ.set(room, p);
   return p;
 };
-export const vsSendSnap = (room, seat, snap) => route({ op: "snap", room, seat, snap });
+export const vsSendSnap = (room, seat, snap, wv = null) => route({ op: "snap", room, seat, snap, ...(wv ? { wv, pid: playerId() } : {}) }); // wv：観戦用の盤面（2人とも許可した人がいる時だけ）
+// 観戦（12-26）。CPUの部屋では使わない
+export const vsWatch = (room, name) => call({ op: "watch", room, pid: playerId(), name });
+export const vsWatchAns = (room, seat, wid, ok) => call({ op: "wans", room, seat, pid: playerId(), wid, ok: !!ok });
+export const vsLook = (room, wid, key) => call({ op: "look", room, wid, key });
+export const vsWatchLeave = (room, wid, key) => call({ op: "wleave", room, wid, key });
 export const vsRestart = (room, seat, o = {}) => route({ op: "restart", room, seat, ...o }); // 担当 cpureset：o＝{ first, redo }（CPUの部屋だけ）
 // f：{ bz：自分がいま効果などを処理している（選んでいる）, w：相手の処理を待っている }。w の返事の live＝相手がいま処理している（担当 orderwait 12-25）
 export async function vsPoll(room, seat, since, f = {}) {
@@ -129,5 +134,9 @@ export async function vsPoll(room, seat, since, f = {}) {
 export const VS_ERR = {
   no_store: "対戦用のデータ置き場がまだ設定されていません（Vercel の Storage で Upstash Redis を追加してください）",
   full: "この合言葉の部屋はもう2人そろっています。別の合言葉にしてください",
+  watch_none: "この合言葉の部屋には、まだ対戦する2人がそろっていません",
+  watch_player: "この端末は、いまその部屋で対戦しています。対戦している端末では観戦できません",
+  watch_full: "観戦できる人数がいっぱいです（1つの部屋で3人まで）",
+  watch_off: "観戦は断られたか、止められました",
   busy: "同時に入ろうとした人がいました。もう一度試してください",
 };

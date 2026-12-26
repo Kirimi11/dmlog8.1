@@ -91,7 +91,7 @@ const fixGs = (body) => {
   if (/^自分の山札の上から1枚目を表向きにする。それが進化ではないレクスターズなら出してもよい。そうしたら、このクリーチャーをその上に置く。?$/.test(body)) return [{ k: "rev0", word: "レクスターズ", label: "G・ストライク", text: "山札の上から1枚目を表向きにし、進化ではないレクスターズなら出して、このクリーチャーをその上に置く" }]; // 続き12：ミノガミ ＜サガ.Star＞（革命0トリガーと同じ処理）
   // 「〜をマナゾーンに置き、〜してもよい」：全体をしてもよい（仮）
   const st = safeBody(body);
-  if (/してもよい。?$/.test(body) && /置き、/.test(body)) return st.map((x) => ({ ...x, may: true }));
+  if (/してもよい。?$/.test(body) && /置き、/.test(body)) return st.map((x, i) => (i ? { ...x, may: false, upTo: false, ifPrev: true } : { ...x, may: true })); // Q&A 40613：両方するか、しないか
   return st;
 };
 export const gsA18 = memo((card, self) => {

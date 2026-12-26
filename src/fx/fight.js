@@ -32,8 +32,8 @@ export function slaysBy(kws, c, civs, isGod) {
 // バトルに関わる字があるか（なければ相手に送る分を計算しない）
 export const batWord = (t) => /バトル(?!ゾーン)|破壊されない|ハンティング|ブロック中/.test(String(t || ""));
 // 相手の画面に送る、バトル中だけの決まり（盤面の bm）。何もなければ null
-export const bmPack = (m) => { const o = {}; if (m.bonus) o.b = m.bonus; if (m.win) o.w = 1; if (m.immune) o.i = 1; if (m.keep) o.k = 1; if (m.inf) o.n = 1; if (m.foeSafe) o.fs = 1; if (m.foeLossSafe) o.fl = 1; if (m.selfDie) o.sd = 1; return Object.keys(o).length ? o : null; };
-export const bmOpen = (o) => ({ bonus: (o && o.b) || 0, win: !!(o && o.w), immune: !!(o && o.i), keep: !!(o && o.k), inf: !!(o && o.n), foeSafe: !!(o && o.fs), foeLossSafe: !!(o && o.fl), selfDie: !!(o && o.sd) });
+export const bmPack = (m) => { const o = {}; if (m.bonus) o.b = m.bonus; if (m.win) o.w = 1; if (m.immune) o.i = 1; if (m.keep) o.k = 1; if (m.inf) o.n = 1; if (m.foeSafe) o.fs = 1; if (m.foeLossSafe) o.fl = 1; if (m.selfDie) o.sd = 1; if (m.mul > 1) o.mu = m.mul; return Object.keys(o).length ? o : null; };
+export const bmOpen = (o) => ({ bonus: (o && o.b) || 0, win: !!(o && o.w), immune: !!(o && o.i), keep: !!(o && o.k), inf: !!(o && o.n), foeSafe: !!(o && o.fs), foeLossSafe: !!(o && o.fl), selfDie: !!(o && o.sd), mul: (o && o.mu) || 1 });
 // 効果によるバトル（701.13e）：待機していたほかの効果は、バトルの結果の誘発・「バトルの後」が終わるまで止める（49150・49151）。pb：止めた深さ、ab：バトルの後
 export const fightHold = (wait) => (wait || []).map((w) => (w.sba ? w : { ...w, pb: (w.pb || 0) + 1 }));
 export const fightPri = (w, base) => (w.sba ? base : (w.kind === "atkend" ? -6 : w.abw ? -4.5 : w.ab ? -5 : base) - 20 * (w.pb || 0));

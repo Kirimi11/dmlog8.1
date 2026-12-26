@@ -204,5 +204,34 @@ for (const X of ["奇天烈 シャッフ", "シュトラ"]) if (only === (X === 
   }
   ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
+// ── 12. ループしそうな間だけ出るボタンと、保存したループの一覧（12-26 ユーザー「ループしそうな場面の間はボタンを表示して遠のいたら消える」「盤面に当てはまっているものは明るくする」） ──
+if (!only || only === "12") {
+  const { closeTo, repTail, nearStep } = await import("../src/loopNear.js");
+  const L = (...a) => a.map((label, q) => ({ q: q + 1, label })), a1 = "《A》を召喚", a2 = "《B》を唱えた", p4 = { battle: [{ n: "A" }], hand: [{}, {}, {}] };
+  ok(!!repTail(L(a1, a2, a1, a2)) && !repTail(L(a1, a2, a1)) && !repTail(L(a1, a1, a1, a1)), "同じ並びが2回続いた時だけ（1種類のカードだけでは出ない）");
+  ok(!repTail(L(a1, a2, "3ターン目へ", a1, a2)), "ターンをまたいだ繰り返しは数えない");
+  const l6 = [1, 2, 3, 4, 5, 6].map((x) => `《C${x}》を召喚`); ok(!!repTail(L(...l6, ...l6.slice(0, 4))) && !repTail(L(...l6, ...l6.slice(0, 3))), "長い並びは、2周目の半分をすぎたら出る");
+  ok(closeTo(p4, [], []) && closeTo(p4, ["x"], ["A"]) && !closeTo(p4, ["x"], []) && !closeTo(p4, ["x", "y"], ["A"]) && !closeTo({ battle: [{ n: "A" }], hand: [{}] }, ["x"], ["A"]), "保存したループに近いか");
+  const base = { turn: 1, mine: true, busy: false, labs: [], cyc: null, bz: ["A"], all: ["A", "B"] }, sv1 = (miss) => [{ id: "i", p: p4, miss }];
+  let w = nearStep(null, { ...base, q: 1, saved: sv1(["x"]) }); ok(w.on, "あと1つで出る"); w = nearStep(w, { ...base, q: 2, saved: sv1(["x", "y"]) }); ok(w.on, "一瞬離れただけでは消えない"); w = nearStep(nearStep(w, { ...base, q: 3, saved: sv1(["x", "y"]) }), { ...base, q: 4, saved: sv1(["x", "y"]) }); ok(!w.on, "離れたままなら消える");
+  w = nearStep({ turn: 1, from: 0, on: false }, { ...base, q: 4, labs: L(a1, a2, a1, a2), saved: [] }); ok(w.on && w.why === "rep", "繰り返し始めたら出る");
+  ok(!nearStep(w, { ...base, turn: 2, q: 5, saved: [] }).on && !nearStep(w, { ...base, q: 5, mine: false, saved: [] }).on && !nearStep(w, { ...base, q: 5, busy: true, saved: [] }).on, "番が終わった時・ループを始めた時はすぐ消える");
+  let g = w; for (let k = 5; k < 8; k++) g = nearStep(g, { ...base, all: ["B"], bz: [], q: k, saved: [] }); ok(!g.on, "使うカードがなくなったら消える");
+  const K0 = await kit("mc12a"); K0.B.set(foe); await K0.board([F, F, F], [MI, MI], 15); ok(!K0.q("[data-loopnear],[data-loopbtn]").length, "保存したループがなく、繰り返していない時は出ない");
+  await K0.begin(); ok(!K0.q("[data-looplist]").length && !!K0.A.btn(/^1周終わり$/), "保存が何もない時は、一覧を出さずにそのまま始まる"); await lapM(K0); K0.A.click(/^1周終わり$/); await K0.T.run(1); K0.A.click(/^ループとして3回$/); await K0.T.run(2);
+  const one = JSON.parse(K0.A.w.localStorage.getItem("dmlog_loops"))[0], two2 = { ...one, id: one.id + "z", name: "足りないループ", parts: { ...one.parts, hand: [...(one.parts.hand || []), DD, NO] } };
+  globalThis.__dmlogRooms.clear(); const K = await kit("mc12b", JSON.stringify([two2, one])), { T, A, B, q, press, board } = K; B.set(foe);
+  await board([F, F, F], [MI, NO, NO], 15); ok(q("[data-loopnear]").length === 1 && !q("[data-loopbtn]").length, "あと1枚の時は「ループ開始」が出る", A.bs().slice(0, 200));
+  ok(press("[data-loopnear]"), "押せる"); await T.run(0.4); const r = () => q("[data-looprow]").map((x) => [x.getAttribute("data-savedloop"), x.getAttribute("data-ready")]); ok(r().length === 2 && r().every((x) => x[1] === "0"), "保存したループが並ぶ（どれも暗い）", r());
+  press(`[data-savedloop="${one.id}"]`); await T.run(0.3); ok(q("[data-loopmiss]").some((x) => /あと《黄昏ミミ.*手札に必要/.test(x.textContent)), "暗い物を押すと足りない物が出る", q("[data-loopmiss]").map((x) => x.textContent)); ok(!/ループ中|周目/.test(K.bar()), "暗い物では始まらない");
+  await board([F, F, F], [MI, MI], 15); await T.run(0.5); ok(r()[0] && r()[0][0] === one.id && r()[0][1] === "1" && r()[1][1] === "0", "開いたままでも、そろった物は明るくなって上に来る", r());
+  press("[data-loopgo]"); await T.run(2); ok(/1周目を進めています/.test(K.bar()), "明るい物を押すと、今までの始め方で進む", K.bar()); ok(!q("[data-loopnear]").length, "始めたらボタンは消える");
+  globalThis.__dmlogRooms.clear(); const K3 = await kit("mc12d"); K3.B.set(foe); await K3.board([F, F, F], [MI, MI], 15); await lapM(K3); await K3.T.run(1); const n1 = K3.q("[data-loopnear]").length; ok(!n1, "1周しただけでは出ない"); await lapM(K3); await K3.T.run(1); ok(K3.q("[data-loopnear]").length === 1, "保存がなくても、2周くり返すと出る（本物の処理）", K3.log().slice(-6));
+  press3: { const e = K3.q("[data-loopnear]")[0]; if (!e) break press3; e.click(); await K3.T.run(0.5); ok(!!K3.A.btn(/^1周終わり$/) && !K3.q("[data-looplist]").length, "保存がない時に押すと、一覧なしで始まる"); }
+  globalThis.__dmlogRooms.clear(); const K2 = await kit("mc12c", JSON.stringify([one])); K2.B.set(foe); await K2.board([F, F, F], [MI, NO], 15); ok(K2.q("[data-loopnear]").length === 1, "あと1枚で出る");
+  K2.A.set({ battle: [NO], hand: [NO], mana: 4, deck: 15, shield: 3 }); await K2.T.run(1); for (let k = 0; k < 3; k++) { K2.S().change("点検" + k, (s) => void (s.z.battle = [...s.z.battle])); await K2.T.run(0.5); } ok(!K2.q("[data-loopnear]").length, "使うカードがなくなると消える");
+  await K2.board([F, F, F], [MI, NO], 15); ok(K2.q("[data-loopnear]").length === 1, "戻ればまた出る"); ok(!K2.B.w.document.querySelectorAll("[data-loopnear]").length, "相手の画面には出ない");
+  K2.A.click(/ターン終了|ターンエンド/); await K2.T.run(3); ok(!K2.q("[data-loopnear],[data-loopbtn]").length, "自分のターンが終わると消える", K2.A.bs().slice(0, 200)); ok(![K0, K, K2].some((x) => x.T.P.errs.length), "例外なし");
+}
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);

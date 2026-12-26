@@ -31,7 +31,7 @@ const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
   ok(/\["joe", "bads", "bad", "sympathy"\]\.includes\(a\.k\) && \(s3CostInfo\(id/.test(src), "1 ダイヤモン星：J・O・E・B・A・D・シンパシーの使い方も止める");
   ok(/const redStop = /.test(src) && /tz && !redStop/.test(src) && /!redStop && \/\(\?:\^\|\\n\)\\s\*マスターB・A・D/.test(src), "1 ダイヤモン星：無月の大罪・マスターB・A・D などの軽減も止める");
   ok((src.match(/!\([A-Za-z0-9_.()\[\]]+\.seal \|\| \[\]\)\.length/g) || []).length <= 2 /* sIg 自身と送る盤面の印だけ */ && /const sIg = /.test(src), "2 能力が働いているかの確かめは、すべて封印と名前を選んだ無視（sIg）を見る");
-  ok(/if \(zoneOf\(s0, id\) === "battle"\) for \(const w of ws\) if \(w\.dn/.test(src), "2 使う時の無視もバトルゾーンのクリーチャーだけ");
+  ok(/const w = on\.find\(\(o\) => o\.dn && o\.k !== id/.test(src) && /if \(zoneOf\(s0, id\) === "battle"\) \{/.test(src), "2 使う時の無視もバトルゾーンのクリーチャーだけ");
   const cb = entryMetas(findCard("キャディ・ビートル"));
   ok(cb.length === 1 && cb[0].owner === "opp" && cb[0].turn === "opp", "3 キャディ・ビートル：相手のクリーチャーが出る時だけ");
   const dk = s4Repl(findCard("空神のD ドッコイ")).find((e) => e.cost === "手札に戻すかマナゾーンに置く");

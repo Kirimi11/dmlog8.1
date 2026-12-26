@@ -55,10 +55,29 @@ export function undoShieldPut(prev, n, ban) {
   const back = [];
   const zoneOf = (s, id) => Object.keys(s.z).find((k) => Array.isArray(s.z[k]) && s.z[k].includes(id));
   const pull = (id) => Object.keys(n.z).forEach((k) => Array.isArray(n.z[k]) && n.z[k].includes(id) && (n.z[k] = n.z[k].filter((x) => x !== id)));
+  // 12-26：シールドの下に重ねて置く時も（Q&A 44187：ムザルミ＝ブーゴ1st とピッピ・修・ピヨッコ）
+  const inSh = new Set(prev.z.shield.flatMap((h) => [h, ...((prev.cards[h] && prev.cards[h].under) || [])]));
+  for (const h of n.z.shield.filter((x) => prev.z.shield.includes(x))) {
+    for (const u of ((n.cards[h] && n.cards[h].under) || []).filter((x) => !inSh.has(x))) {
+      const z = zoneOf(prev, u), b = z && z !== "shield" ? ban(u, z) : false;
+      if (!b) continue;
+      n.cards[h] = { ...n.cards[h], under: n.cards[h].under.filter((x) => x !== u) };
+      if (typeof b === "string") (n.z[b] = [...(n.z[b] || []), u]), (n.cards[u] = { ...n.cards[u], tap: false, up: true });
+      else (n.z[z] = [u, ...n.z[z]]), (n.cards[u] = prev.cards[u]);
+      back.push(u);
+    }
+  }
   for (const id of added) {
     const z = zoneOf(prev, id);
     const b = z && z !== "shield" ? ban(id, z) : false;
     if (!b) continue;
+    // Q&A 39098：シールドの上に重ねて置こうとした物なら、もとのシールドをその場所に残す（前は、下になったシールドごと消えていた）
+    ((n.cards[id] && n.cards[id].under) || []).filter((u) => prev.z.shield.includes(u)).forEach((u) => {
+      const i = n.z.shield.indexOf(id);
+      if (i < 0) n.z.shield.push(u); else n.z.shield.splice(i, 0, u);
+      n.cards[u] = prev.cards[u];
+      n.cards[id] = { ...n.cards[id], under: n.cards[id].under.filter((x) => x !== u && !((prev.cards[u] && prev.cards[u].under) || []).includes(x)) };
+    });
     pull(id);
     if (typeof b === "string") {
       // 置くかわりに別のゾーンへ（担当 常在2）。下にあったカードもいっしょに

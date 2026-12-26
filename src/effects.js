@@ -407,7 +407,7 @@ function cleanText0(e) {
   // 続き7：《黒神ダーク・インドラ》リンクしているカード1枚につき、相手は自身のクリーチャーを1体破壊し、マナを1枚墓地へ
   t = t.replace(/このカードにリンクしているカード1枚につき、相手は自身のクリーチャーを1体破壊し、カードを1枚自身のマナゾーンから墓地に置く。/g, "【INDRA】。");
   t = t.replace(/攻撃の後、このクリーチャーがこの攻撃でブレイクしたシールド1つにつき、これよりパワーが小さい相手のクリーチャーを1体、?破壊する。/g, "【ULTIMA】。"); // 続き7：龍装砲 アルティマキャノン（攻撃の終わりに lastBrk の枚数）
-  t = t.replace(/このようにしてアンタップした([^、。]{1,12}?)1体につき自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに加えてもよい。/g, "【PERTAPSH:$1】。"); // 続き7：豪遊！セイント・シャン・メリー
+  t = t.replace(/(?:このようにして|こうして)アンタップした([^、。]{1,12}?)1体につき、?自分の山札の上から1枚目?を裏向きのまま、新しいシールドとして自分のシールドゾーンに加えてもよい。/g, "【PERTAPSH:$1】。"); // 続き7：豪遊！セイント・シャン・メリー
   // 続き7：《神聖祈 パーロック》クリーチャー以外か、能力が書かれているクリーチャーが出るまで見せ、それを手札に。残り（能力のないクリーチャー）は出す
   t = t.replace(/自分の山札の上から、クリーチャー以外のカードまたはカードに能力が書かれているクリーチャーが出るまで、カードをすべてのプレイヤーに見せる。そのカードを自分の手札に加える。その後、残りの見せたカードをバトルゾーンに出す。/g, "【PARLOCK】。");
   // 続き7：《罪・獄・殺》破壊したクリーチャーよりコストが小さいオーラは出し、そうでなければ手札へ
@@ -727,7 +727,7 @@ function cleanText0(e) {
   t = t.replace(/(^|\n)このクリーチャーが攻撃する時、可能(?:なら|であれば)相手プレイヤーを攻撃する。/g, "$1"); // 446：The ジョギラゴン・アバレガン（攻撃先は SoloPlay の atkTgtRule mustPlayer）
   t = t.replace(/相手のクリーチャー1体をタップする。それがコスト7以上のドラゴン\/ハンターなら、タップではなくシールド化する。/g, "【KOROLIN】。"); // 446：捕縛専機ガガ・コロリン
   t = t.replace(/(^|\n)このクリーチャーが攻撃する時、可能(?:なら|であれば)パワー\d+以下のクリーチャーを攻撃する。/g, "$1"); // 436：ホンヤクツーヤク（攻撃先は SoloPlay の atkTgtRule が攻撃する時に決める）
-  t = t.replace(/このクリーチャーが破壊された時、または、?自分のシールドがブレイクされた時にこのクリーチャーがタップしていれば、そのターンの残りをとばす。/g, "このクリーチャーが破壊された時、そのターンの残りをとばす。\n自分のシールドがブレイクされた時、このクリーチャーがタップしていれば、そのターンの残りをとばす。"); // 434：時の宮殿 ベルファーレ
+  t = t.replace(/このクリーチャーが破壊された時、または、?自分のシールドがブレイクされた時にこのクリーチャーがタップしていれば、そのターンの残りをとばす。/g, "このクリーチャーが破壊された時、このクリーチャーがタップしていれば、そのターンの残りをとばす。\n自分のシールドがブレイクされた時、このクリーチャーがタップしていれば、そのターンの残りをとばす。"); // 434：時の宮殿 ベルファーレ
   t = t.replace(/(相手がバトルゾーンにクリーチャーを出した時、このクリーチャーがタップされていれば、)その2体をバトルさせる。/g, "$1【KATSUDON】。"); // 432：超法 カツドンGO！
   t = t.replace(/(このクリーチャーがバトルゾーンに出た時、)そのターン、相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ。/g, "$1【GITARO】。"); // 428：ギギギのギタロー（選ぶ先は相手の画面で自動）
   t = t.replace(/相手は自身の山札の上から1枚目を見せ、山札の一番下に置く。そのカードのコストが(\d+)以上なら、このクリーチャーを攻撃の後アンタップする。/g, "【POKARD:$1】。"); // 427：奇天烈 ポーカード
@@ -843,6 +843,7 @@ function cleanText0(e) {
   t = t.replace(/、((?:《[^》]+》)(?:または《[^》]+》)*)と名前にある(クリーチャー|カード)/g, "、名前に$1とある$2"); // 中途半端の点検 28：「《漢》と名前にある」＝「名前に《漢》とある」（The ガッツリ漢）
   t = t.replace(/(^|\n)各ターン、自分がはじめて(コスト\d+以上の(?:進化)?クリーチャー)を召喚した時、/g, "$1各ターンに1度、自分の$2を召喚した時、"); // 中途半端の点検 28：神将縫合 ディアブロシンオー
   t = t.replace(/(^|\n)[<＜]アバレチェーン[>＞]\s*(自分の攻撃しているクリーチャーがバトルに勝った時、)それがこのターン最初の攻撃なら、/g, "$1$2それがこのターン最初の攻撃【ABARE】なら、"); t = t.replace(/(^|\n)[<＜]アバレチェーン[>＞]\s*(自分の攻撃しているクリーチャーがバトルに勝った時、)/g, "$1$2"); // 中途半端の点検 28：震空の鎖 メタルモグラ（「それがこのターン最初の攻撃なら」は if の atkNth で見る）
+  t = t.replace(/。それ以外(?:のカード)?(?:であれば|の場合は?)、?/g, "。それ以外なら、").replace(/それがゴッドか無色クリーチャー/g, "それがゴッドまたは無色クリーチャー"); // Q&A 36608：グレートブルー・天草（出さない・唱えないなら、山札の上に残る）
   t = t.replace(/(山札の上から1枚目を表向きにする。それが[^。\n]{1,30}?(?:なら|であれば)[^。\n、]*?)(加え|置き|出し)、それ以外(?:のカード)?(?:なら|であれば)、?/g, (x, a, v) => `${a}${{ 加え: "加える", 置き: "置く", 出し: "出す" }[v]}。それ以外なら`); // 中途半端の点検 28：「〜なら手札に加え、それ以外なら山札の下に置く」（伝説妖精サエポヨ’26・レココン・ミスター・アメッチ隊長など）
   t = t.replace(/(破壊された時、)そのクリーチャーを自分の墓地から(このクリーチャーの下に置(?:いてもよい|く)|手札に戻(?:してもよい|す)|マナゾーンに置(?:いてもよい|く)|バトルゾーンに出(?:してもよい|す))。/g, "$1【THATGRV:$2】。"); // 常在2：破壊されたそのクリーチャーを墓地から（ベル・ヘル・デ・バランなど）
   t = t.replace(/(^|\n)自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、?このクリーチャーの下に置いてもよい。?/g, "$1"); // 常在2：不夜城艦 クランヴィア（SoloPlay の doUse で処理するので、誘発としては読まない）
@@ -1392,7 +1393,12 @@ export function faceHits(f, c) {
 // コスト∞・パワー∞（ゲンムエンペラー・モモムゲンなど）は∞として比べる（前は読めずに、「コスト6以上のクリーチャー」などのどれにも合わなかった。総合ルール108.1c）
 const costK = (k) => (String(k == null ? "" : k).includes("∞") ? Infinity : parseInt(k, 10));
 const powK = (p) => (String(p || "").includes("∞") ? Infinity : parseInt(String(p || "").replace(/[^\d]/g, ""), 10));
+// Q&A 40411：種族・カードの種類の言葉（「自分のナイト」など）は、カード名に同じ言葉が入っていても数えない（《居合のアラゴナイト》）。名前は《》や「名前に〜とある」の時だけ（f.name・f.nameAny）。
+//   種族も種類も分からないカード（データがない物）だけは名前で見る
+const nameW = (x, w) => !(x.r || []).length && !x.t && (x.n || "").includes(w);
 // zone：カードのあるゾーン（分かるとき。"battle" ならツインパクトはクリーチャーの面だけで見る。ほかのゾーンなら両方の面）担当 twin
+const OKW = new WeakMap();
+const ownKwText = (x) => { let v = OKW.get(x); if (v == null || v.e !== x.e) OKW.set(x, (v = { e: x.e, t: String(x.e || "").normalize("NFKC").replace(/「[^」]*」/g, "").replace(/\([^()]*\)/g, "").replace(/クルー・ブレイカー[:：][^\n]*/g, "") })); return v.t; };
 export function matchFilter(f, c, zone) {
   if (f && f.elem && c && /呪文/.test(c.t || "") && ![c, ...(c.b || [])].some((x) => !/呪文/.test((x && x.t) || "呪文"))) return false; // エレメント：呪文だけのカードは入らない
   if (!f || !c) return true;
@@ -1417,18 +1423,19 @@ export function matchFilter(f, c, zone) {
   if (f.costNot != null && kIn(f, f.costNot, f.costNot)) return false; // 続き9：そのコストではない（麒麟のコード シューゲイザー）
   if (f.rar && c.x !== f.rar) return false; // 全カード点検 gb：スーパーレア（スパイク・スピーゲル）
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
-  if (f.name && !faces.some((x) => (x.n || "").includes(f.name) || nameHas(x.n, f.name) /* 全カード点検 hb：タイピング＝タップ。Q&A 48124：ルビも見る */)) return false;
+  if (f.name && !faces.some((x) => (x.n || "").includes(f.name) || nameHas(x.n, f.name) /* 全カード点検 hb：タイピング＝タップ。Q&A 48124：ルビも見る */) && !(c._ln || []).some((n) => n.includes(f.name))) return false; // _ln：リンクしているゴッドの名前
   if (f.nameSide && !faces.some((x) => (x.n || "") === f.nameSide || String(x.n || "").split("／").includes(f.nameSide)) && !String(c._full || "").split("／").includes(f.nameSide)) return false; // Q&A 40965：言った名前（ツインパクトはどちらかの側）
-  if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
+  if (f.nameSame) { const w = String(f.nameSame).split("／"); if (![...faces.map((x) => x.n), c._full, ...(c._ln || [])].some((n) => String(n || "").split("／").some((y) => w.includes(y)))) return false; } // Q&A 46513：「同じ名前」は、名前がすべて同じものだけ
+  if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq && !(c._ln || []).includes(f.nameEq)) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
   if (f.wordsAll && !f.wordsAll.every((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w))))) return false; // 303：「ハンターとエイリアンを種族に持つ」
   if (f.faEvoFrom && !evoFromFa(c, f.faEvoFrom)) return false; // 全カード点検 fa
   if (f.faUlt && !isUltFa(c)) return false; // 全カード点検 fa：究極進化クリーチャー
   if (f.rarity && String(c.x || "") !== f.rarity) return false; // 続き8：「VIC(ビクトリー)を持つ」（レアリティ。鬼姫ローリエ）
-  if (f.nameAny && !f.nameAny.some((w) => faces.some((x) => (x.n || "").includes(w)) || String(c._full || c.n || "").includes(w))) return false; // 296：名前に《A》または《B》とある
+  if (f.nameAny && !f.nameAny.some((w) => faces.some((x) => (x.n || "").includes(w)) || String(c._full || c.n || "").includes(w) || (c._ln || []).some((n) => n.includes(w)))) return false; // 296：名前に《A》または《B》とある
   if (f.notName && (faces.some((x) => (x.n || "") === f.notName) || c._full === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.notNameHas && (faces.some((x) => (x.n || "").includes(f.notNameHas)) || String(c._full || "").includes(f.notNameHas))) return false; // 335：名前に《X》とあるカード以外
-  if (f.kw && !(c._kwG || []).includes(f.kw) && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => String(x.e || "").normalize("NFKC").replace(/「[^」]+」(?:能力)?を与え/g, "").includes(f.kw))) return false; // 担当 qa3：条件で「S・トリガー」を与えるだけのカードは持っていない（公式Q&A 2026.4.10 ベンゾルス）
+  if (f.kw && !(c._kwG || []).includes(f.kw) && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => ownKwText(x).includes(f.kw))) return false; // Q&A 35091：「「ブロッカー」を持つクリーチャーを〜」のように、文の中に出てくるだけのカードは持っていない（いま得ている分は _kwG） // 担当 qa3：条件で「S・トリガー」を与えるだけのカードは持っていない（公式Q&A 2026.4.10 ベンゾルス）
   // orWord：文明が合わなくても、この言葉（種族など）を持てば合う（「闇、火、またはナイト呪文」担当 a 10回目）
   const cv = civsForFilter(f, c, zone); // 担当 twin：ツインパクトは両方の面の文明
   if (f.civ && !cv.some((v) => f.civ.includes(v)) && !(f.orWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.orWord)) || (x.t || "").includes(f.orWord)))) return false;
@@ -1439,9 +1446,9 @@ export function matchFilter(f, c, zone) {
   if (f.notColorless && !cv.filter((v) => v !== "無色").length) return false;
   if (f.txt && !String(c.e || "").normalize("NFKC").includes(f.txt)) return false; // 308
   if (f.vanilla && String(c.e || "").replace(/[（(][^）)]*[）)]/g, "").trim()) return false; // 担当 常在2
-  if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || (x.n || "").includes(f.notWord) || (x.t || "").includes(f.notWord))) return false;
-  if (f.notCiv && cv.includes(f.notCiv)) return false;
-  if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w)))) return false;
+  if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || nameW(x, f.notWord) || (x.t || "").includes(f.notWord))) return false;
+  if (f.notCiv && [].concat(f.notCiv).some((v) => cv.includes(v))) return false; // Q&A 36852：配列でも来る（剛厳の使徒シュライバー：光の呪文まで多くなっていた）
+  if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || nameW(x, w) || (x.t || "").includes(w)))) return false;
   if (f.notKw && ((c.a || []).some((a) => a.includes(f.notKw)) || faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.notKw)))) return false;
   if (f.notVanilla && /クリーチャー/.test(c.t || "") && !String(c.e || "").replace(/\s/g, "")) return false; // 続き7：能力が書かれていないクリーチャー（神聖祈 パーロック）
   if (f.p3 != null) { const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10); if (isNaN(pw) || pw % 1000 !== f.p3) return false; } // 続き6：パワーの最後の三桁（幸運の精霊ファイブスター）
@@ -1459,7 +1466,7 @@ export function matchFilter(f, c, zone) {
     if (g.type === "進化" && !/進化/.test(t)) return false;
     if (g.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
     const wordOk = (w) => {
-      if (faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w))) return true;
+      if (faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || nameW(x, w) || (x.t || "").includes(w))) return true;
       if (w === "無色") return !cv.some((v) => v !== "無色");
       let wm = w.match(/^無色(.+)$/);
       if (wm) return !cv.some((v) => v !== "無色") && wordOk(wm[1]);
@@ -2503,6 +2510,7 @@ function parseSentence(s0, ctx) { // 全カード点検 fa：決まった文を�
   return postHA(s0, sentHA(s0, ctx) || postHB(s0, postGA(s0, postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx)), ctx)), ctx); // ha：src/fx/ha.js・hb：src/fx/hb.js
 }
 function parseSentenceX(s0, ctx) {
+  s0 = String(s0 || "").replace(/^(\s*)このクリーチャーをバトルゾーンから(?=(?:自分の)?超次元ゾーンに置く。?\s*$)/, "$1このクリーチャーを"); // Q&A 48123
   { const y = sentGA(s0); if (y) return y; } // 全カード点検 ga（src/fx/ga.js）
   { const y = sentFC(s0); if (y) return y; } // 全カード点検（src/fx/fc.js）
   { // 続き14：「捨てたカード1枚につきクリーチャーを1体バトルゾーンから選び、持ち主の手札に戻す」（パルタン）：選ぶ数は直前に動かした枚数
@@ -2556,7 +2564,7 @@ function parseSentenceX(s0, ctx) {
   if (/^そうした場合、そのカードのコストの数と同じ枚数のカードを自分の山札の上から、裏向きのまま、自分のシールドいずれか1枚の下に置く。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "sel", ifPrev: true, f: {}, cond: "山札の上からカードを下に置くシールド" }, { k: "fxa", op: "underShMv", text: "墓地に置いたカードのコストの数だけ、山札の上から裏向きでそのシールドの下に置く" }]; // 続き9：無限の聖霊王アルカイザム
   if (/^【JHEART】。?$/.test(String(s0 || "").trim())) { const hs = [{ k: "pick", from: "battle", n: 1, upTo: true, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "残すクリーチャー（1体まで）" }, { k: "fxa", op: "heartKeep", text: "残すクリーチャーを覚える" }, { k: "pick", from: "battle", n: 1, upTo: true, may: false, to: "sel", f: { word: "タマシード" }, cond: "残すタマシード（1つまで）" }, { k: "fxa", op: "heartRest", text: "残すもの以外のクリーチャーとタマシードをすべて山札に加えてシャッフルし、その数だけ山札の上からシールド化する" }]; return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: hs, text: "相手の画面で相手が：自身のクリーチャーとタマシードを最大1つずつ残し、残りを山札に加えてシャッフルし、その数だけシールド化する" }, ...hs]; } // 続き9：ジョーカーズの心絵
   if (/^【TERAIG】。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, to: "sel", f: { type: "クリーチャー" }, cond: "タップしない自分のクリーチャー（ほかのクリーチャーはすべてタップ）" }, { k: "fxa", op: "tapExceptMoved", ifPrev: true, text: "選んだクリーチャー以外の自分のクリーチャーをすべてタップする" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "tap", ifPrev: true, f: { type: "クリーチャー" }, tapf: null, cond: "相手のクリーチャーすべて", text: "相手のクリーチャーをすべてタップする" }]; // 続き9：世界獣龍 テライグニス・アクアエル
-  if (/^その中から、バトルゾーンにある自分のゴッドとリンクできるゴッドを、好きな数リンクして出してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "grave", onlyMoved: true, n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { word: "ゴッド" }, cond: "リンクして出すゴッド（自分のゴッドとリンクできるもの）" }]; // 続き9：プロジェクト・ゴッド（出したゴッドはG・リンクの画面でつなぐ）
+  if (/^その中から、バトルゾーンにある自分のゴッドとリンクできるゴッドを、好きな数リンクして出してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "grave", onlyMoved: true, n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, glCan: true, f: { word: "ゴッド" }, cond: "リンクして出すゴッド（自分のゴッドとリンクできるもの）" }]; // 続き9：プロジェクト・ゴッド（出したゴッドはG・リンクの画面でつなぐ）
   if (/^その後、それにリンクできる好きな数のゴッドを、自分の墓地からリンクして出してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, ifPrev: true, f: { word: "ゴッド" }, cond: "出したクリーチャーにリンクして出すゴッド（好きな数）" }]; // 続き9：ヨミとイズモの計画
   if (/^バトルゾーンにある自分のクリーチャー1体につき、自然の侵略者である進化クリーチャーを1体、自分のマナゾーンからそのクリーチャーの上にタップして置いてもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "mana", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: true, f: parseFilter("自然の侵略者の進化クリーチャー"), cond: "自分のクリーチャーの上にタップして置く自然の侵略者の進化クリーチャー（クリーチャー1体につき1体まで（仮））" }]; // 続き9：獣軍隊 キンコング
   if (/^【OHIHO】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }] }, tapf: null, cond: "クリーチャーまたはタマシード", to: "hyper", text: "相手の、クリーチャー1体またはタマシードを1枚選び、持ち主の超次元ゾーンに置く" }, { k: "fxa", op: "keepOppSel", text: "超次元ゾーンに置いたカードを覚えておく" }]; // 続き9：王家の秘宝
@@ -2567,7 +2575,7 @@ function parseSentenceX(s0, ctx) {
   if (/^【LEOLD】。?$/.test(String(s0 || "").trim())) return [{ k: "ask", neg: false, text: "表向きにしたシールドに「S・トリガー」付きのカードが含まれていれば", g: 97301 }, { k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "表向きにしたシールド（墓地へ）", text: "そのシールドを持ち主の墓地に置く", ig: 97301 }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "flip", f: {}, upOnly: true, cond: "表向きにされたシールド（裏向きにする）" }], text: "相手の画面で相手が：表向きにされたシールドを裏向きにする", og: 97301 }]; // 続き9：楯神の賢者レオルド
   if (/^見せた1枚か見せなかった2枚のどちらかを相手に選ばせる。?$/.test(String(s0 || "").trim())) return [{ k: "note", text: "相手に、見せた1枚か見せなかった2枚のどちらかを選んでもらう（相手の答えを次で選ぶ）" }]; // 続き9：東大センセー（相手の答えを人が選ぶ）
   if (/^【COCOA】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: false, may: false, to: "battle", f: { type: "クリーチャー" }, tapf: null, cond: "相手が出すクリーチャー（相手は出さなくてもよい：出さない時は手で戻す（仮））", text: "相手の手札を見てクリーチャーを1体選び、相手はそれを出す" }]; // 続き9：恋葉ココア
-  if (/^その後、サイキック・クリーチャーを1体選び、それを次に大きいか小さいコストの面に裏返してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "flipface", f: { type: "クリーチャー", word: "サイキック" }, cond: "裏返す自分のサイキック・クリーチャー（相手のものは手で（仮））" }]; // 続き9：新世界の覚醒者サイバー・NX・ワールド
+  if (/^その後、サイキック・クリーチャーを1体選び、それを次に大きいか小さいコストの面に裏返してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "flipface", f: { type: "クリーチャー", word: "サイキック" }, kNe: true, cond: "裏返す自分のサイキック・クリーチャー（相手のものは手で（仮））" }]; // 続き9：新世界の覚醒者サイバー・NX・ワールド
     if (/^その後、その選んだクリーチャーよりコストが小さいウエポンまたはクロスギアを1枚、自分の超次元ゾーンから、その選んだクリーチャーに装備またはクロスして出す。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "hyper", n: 1, upTo: false, may: false, to: "xgOnPrev", f: { any: [{ word: "ウエポン" }, { word: "クロスギア" }], dynMax: "movedCostLt" }, cond: "選んだクリーチャーよりコストが小さいウエポンかクロスギア（装備・クロスして出す）" }]; // 続き9：仙界一の天才 ミロク
     if (/^自分の、光のタマシードを1枚含むアンタップしているタマシードを合計3枚、タップしてもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, to: "tap", tapf: "untapped", f: { type: "タマシード", civ: ["光"] }, cond: "タップする光のタマシード（1枚目）" }, { k: "pick", from: "battle", n: 2, upTo: false, may: false, to: "tap", tapf: "untapped", ifPrev: true, f: { type: "タマシード" }, cond: "タップするアンタップしているタマシード（残り2枚）" }]; // 続き9：サッヴァーク-MAX
   // 常在2：いくつかのゾーンから自分のカードを選ぶ（相手が処理する文 h3 を相手から見た形：クライシス・ボーラー・時空の封殺ディアス Z・切札混成 インビンシブル・キング・ジャックポット・燃えるデット・ソード・スカル・チェーンソー）
@@ -3135,7 +3143,7 @@ function parseSentenceCore(s0, ctx) {
     const om = s.match(/^自分の他の(.*?)(?:1体)?の、/);
     if (cm || om || /^(?:その|それ)/.test(s)) {
       const cond = cm ? cm[1] : om ? om[1] : "";
-      return [{ k: "borrow", ref: om ? "battle" : "prev", may: /てもよい/.test(s), f: cond ? parseFilter(cond) : {}, cond }];
+      return [{ k: "borrow", ref: om ? "battle" : "prev", may: /てもよい/.test(s), f: cond ? parseFilter(cond) : {}, cond, ...(om && !/1つ/.test(s) ? { all: true } : {}) }];
     }
   }
   if (/^Jトルネード(?:して|する)(?:もよい)?。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, may: /てもよい/.test(s), to: "hand", f: parseFilter("ジョーカーズ"), cond: "自分の他のジョーカーズ（Jトルネード）", other: true }];
@@ -3163,7 +3171,7 @@ function parseSentenceCore(s0, ctx) {
   if ((m = s.match(/^(?:(\d+)回)?GR召喚(?:を(\d+)回)?(?:する|してもよい)。?$/))) return [{ k: "gr", n: num(m[1] || m[2]), may: mayOf(s) }];
   if ((m = s.match(/^自分の山札の上から(\d+)枚目を(?:見る|表向きにする)。?$/))) {
     ctx.src = "look";
-    return [{ k: "look", n: 1 }];
+    return [{ k: "look", n: 1, ...(/表向き/.test(s) ? { open: true } : {}) }]; // 12-26：「1枚目を表向きにする」も公開（相手にも見え、合っていれば必ず選ぶ。Q&A 39323 の場面で見つけた）
   }
   // 「それを、山札の一番下に置いてもよい」「それがドラゴンなら出す」：直前に見たカードについて
   if (ctx.src && (m = s.match(/^それを、?(.+)$/))) {
@@ -3265,7 +3273,7 @@ function parseSentenceCore(s0, ctx) {
   // このクリーチャー自身を動かす
   // 墓地などで誘発する能力の「このクリーチャーが自分の墓地にあれば、」は、置き場所の条件なので読み飛ばす（誘発は置き場所で決める）
   if ((m = s.match(/^この(?:クリーチャー|カード|呪文)が自分の(?:墓地|マナゾーン|超次元ゾーン|手札)にあ(?:れば|り[^、。]*?ば)、(.+)$/))) return parseSentence2(m[1], ctx);
-  if ((m = s.match(/^この(?:クリーチャー|フィールド|タマシード)を(?:自分の(?:墓地|マナゾーン|手札)から)?(?:バトルゾーンに)?出(?:す|してもよい)。?$/))) return [{ k: "self", to: "battle", may: mayOf(s) }];
+  if ((m = s.match(/^この(?:クリーチャー|フィールド|タマシード)を(?:自分の(?:墓地|マナゾーン|手札)から)?(?:バトルゾーンに)?出(?:す|してもよい)。?$/))) return [{ k: "self", to: "battle", may: mayOf(s), ...(/墓地から/.test(s) ? { fz: "grave" } : {}) }];
   if ((m = s.match(/^このクリーチャーを(破壊|持ち主の手札に戻|手札に戻|マナゾーンに置|山札の(?:一番)?下に置)(?:する|す|く|してもよい|いてもよい)。?$/))) {
     const to = destOf(m[1]);
     return [{ k: "self", to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", may: mayOf(s) }];
@@ -3435,7 +3443,7 @@ export function parseSentence2(s, ctx) {
     if (/^【ATKSELFGRV】。?$/.test(String(s))) return [{ k: "self", to: "grave", bottom: false, tap: false, may: false, atk: true, text: "そのクリーチャーを墓地に置く" }];
     { const pi = String(s).match(/^【ATKPWIMM:(\d+)】。?$/); if (pi) return [{ k: "grant", target: "last", f: null, until: "turn", text: `このターン、このクリーチャーはパワー+${pi[1]}・バトル中破壊されない`, power: +pi[1], kws: [], bplus: 0 }]; }
     if (/^【KEEP1MANA】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "keep", rest: "mana", f: { type: "クリーチャー" }, cond: "残すクリーチャー（ほかはマナゾーンへ）" }];
-    { const sn = String(s).match(/^【OSAMEN:(hand|grave):(may|upto)】。?$/); if (sn) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: sn[2] === "may", to: sn[1], f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", dynN: "movedN", text: `相手のクリーチャーを${sn[2] === "may" ? "同じ数" : "その数以下"}選び、${sn[1] === "hand" ? "持ち主の手札に戻す" : "破壊する"}` }]; } // 283
+    { const sn = String(s).match(/^【OSAMEN:(hand|grave):(may|upto)】。?$/); if (sn) return [{ k: "oact", who: "me", zone: "battle", n: 1, ...(sn[2] === "may" ? { exN: 1 } : {}), upTo: sn[2] !== "may", may: sn[2] === "may", to: sn[1], f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", dynN: "movedN", text: `相手のクリーチャーを${sn[2] === "may" ? "同じ数" : "その数以下"}選び、${sn[1] === "hand" ? "持ち主の手札に戻す" : "破壊する"}` }]; } // 283
     if (/^その後、その(?:クリーチャー|エレメント)のコストと同じ枚数(?:のカードを)?、?自分の山札の上から墓地に置(?:く|いてもよい)。?$/.test(String(s))) return [{ k: "top", n: 1, up: false, tap: false, to: "grave", may: /よい。?$/.test(String(s)), dynN: "oppSelCost", text: "破壊したクリーチャーのコストと同じ枚数、山札の上から墓地に置く" }]; // 284：スーパー・デーモン・ハンド
     { const pg = String(s).match(/^パワーの合計が(\d+)以下になるよう(?:に)?、相手のクリーチャーを好きな数選び、持ち主の墓地またはマナゾーンに置く。?$/); if (pg) { const o = (to, w) => ({ text: `${w}に置く`, steps: [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to, sumPow: +pg[1], f: { type: "クリーチャー" }, cond: `クリーチャー（パワーの合計${pg[1]}以下）`, tapf: null, text: `パワーの合計が${pg[1]}以下になるよう、相手のクリーチャーを好きな数選び、${w}に置く` }] }); return [{ k: "modes", n: 1, text: "選んだクリーチャーを墓地かマナゾーンに置く（先に置き場所を選ぶ）", options: [o("grave", "墓地"), o("mana", "マナゾーン")] }]; } } // 286：バークアステカA
     { const mc = String(s).match(/^(?:その後、)?(?:表向きにしたカード|この呪文の効果でマナゾーンに置いたカード|その\d+枚のコストの合計)より、?コストが小さい相手の([^、。]*?)クリーチャーを1体(?:選び、)?(?:持ち主の)?(マナゾーンに置く|破壊する|手札に戻す)。?$/); if (mc) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: /マナ/.test(mc[2]) ? "mana" : /手札/.test(mc[2]) ? "hand" : "grave", f: { ...parseFilter((mc[1] || "") + "クリーチャー"), dyn: { key: "max", cnt: [/^(?:その後、)?表向きにしたカード/.test(String(s)) ? { ha: "lookCost" } /* 全カード点検 ha：まだ見ているカード（0になっていた） */ : "movedCost"], add: -1 } }, tapf: null, cond: `${mc[1] || ""}クリーチャー`, text: String(s).replace(/。$/, "") }]; } // 286：フェアリー・トラップ・フェイバリット・ムーブ・ボルシャック・大和・モモキング
@@ -3783,9 +3791,9 @@ export function parseSentence2(s, ctx) {
   // 読めない文（manual）か、「相手に頼む」（opp）になった「〜し、その後、〜」の文は、分けて読んでみる
   const oppJoin = r.length === 1 && r[0].k === "opp" && /し、(?:その後、)?/.test(s);
   // 「自分の手札をすべて捨て、カードを3枚引いてもよい」：前半だけ読めて引く手順が抜けたときも分けて読む
-  const lostDraw = r.length >= 1 && r.every((x) => x.k !== "manual" && x.k !== "draw" && x.k !== "opp") && /(?:捨て|置き|加え|戻し)、(?:その後、)?カードを\d+枚引(?:く|いてもよい)。?$/.test(s);
+  const lostDraw = r.length >= 1 && r.every((x) => x.k !== "manual" && x.k !== "draw" && x.k !== "opp") && /(?:捨て|置き|加え|戻し)、(?:その後、)?カードを\d+枚(?:まで)?引(?:く|いてもよい)。?$/.test(s);
   if (lostDraw) {
-    const m = s.match(/^(.*?)(捨て|置き|加え|戻し)、(?:その後、)?(カードを\d+枚引(?:く|いてもよい)。?)$/);
+    const m = s.match(/^(.*?)(捨て|置き|加え|戻し)、(?:その後、)?(カードを\d+枚(?:まで)?引(?:く|いてもよい)。?)$/);
     const b = { 捨て: "捨てる", 置き: "置く", 加え: "加える", 戻し: "戻す" }[m[2]];
     const may = /いてもよい。?$/.test(s);
     const c2 = { ...ctx };
@@ -4343,7 +4351,7 @@ export function parseFace(e, kind) {
     if (kind === "attack" && kw("キズナプラス")) kzAdd("キズナプラス：下のカードを1枚墓地に置いてもよい。そうしたら、このクリーチャーと他のクリーチャー1体のKZ能力を使う", [{ k: "kzplus", may: true }]);
     if (kind === "creature" && kw("超魂レイド"))
       kzAdd("超魂レイド：山札の上から3枚を表向きにし、このクリーチャーの進化元になれるカードを1枚、この下に置いてもよい。残りは好きな順序で山札の下へ", [
-        { k: "look", n: 3 },
+        { k: "look", n: 3, open: true },
         { k: "pick", from: "look", n: 1, may: true, to: "under", host: "self", f: { evoSrc: true }, cond: "進化元になれるカード" },
         { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true },
       ]);
@@ -4830,6 +4838,7 @@ export function matchCond(f, c, zone) {
       const g = f.wc && f.wc[w];
       if (g && ((g.min != null && !(k >= g.min)) || (g.max != null && !(k <= g.max)))) return false;
       if (w === "クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || ""));
+      if (w === "無色クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || "")) && !cv.some((v) => v !== "無色"); // Q&A 36769：アタック・チャンス：無色クリーチャー（前は一度も使えなかった）
       if (w === "進化クリーチャー") return /進化/.test(c.t || "");
       if (/^進化./.test(w)) return /進化/.test(c.t || "") && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w.slice(2)))); // 全カード点検 fb：「進化コマンド」（SSS級侵略 カリスマゾーン）
       if (w === "カード") return true;
@@ -4946,7 +4955,11 @@ export function altAbilities(card) {
   const ja = raw.slice(0, Math.max(0, raw.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l))) || raw.length);
   const lines = (ja.length ? ja : raw).map((l) => l.trim());
   const out = [];
-  const add = (x) => !out.some((y) => y.k === x.k) && out.push(x);
+  const add = (x) => {
+    const y0 = out.find((y) => y.k === x.k);
+    if (!y0) return void out.push(x);
+    if (x.k === "sympathy") y0.more = [...(y0.more || []), x]; // Q&A 31604：シンパシーをいくつか持つ時（もとから持つ分と、ゲイル・ヴェスパーなどが与える分）は、全部で少なくする
+  };
   for (const l of lines) {
     let m;
     if ((m = l.match(/^自分のマナゾーンに([^。]+?)の各文明があれば、このクリーチャーを\[([^\]]*?)\((\d+)\)\]支払って(召喚|唱え)/))) add({ k: "condcost", civs: m[1].split(/、|または|・/).map((x) => x.trim()).filter(Boolean), n: +m[3], spell: m[4] === "唱え" });
@@ -4970,7 +4983,7 @@ export function altAbilities(card) {
       const d = m[2] || "";
       const pm = d.match(/(\d+)(?:体|枚|つ)につき(\d+)少なく/);
       const mm = d.match(/コストは(\d+)(以下に|より少なく)/);
-      add({ k: "sympathy", cond: m[1].trim(), f: parseCond(m[1].trim()), per: pm ? +pm[1] : 1, red: pm ? +pm[2] : 1, spec: countSpec(m[1].trim(), "me"), min: mm ? +mm[1] + (mm[2] === "以下に" ? 1 : 0) : 1 });
+      add({ k: "sympathy", cond: m[1].trim(), f: parseCond(m[1].trim()), per: pm ? +pm[1] : 1, red: pm ? +pm[2] : /^(?:W|ダブル)・/.test(l) ? 2 : /^トリプル・/.test(l) ? 3 : 1 /* Q&A 31604・49428：注釈がない「W・シンパシー」も2ずつ */, spec: countSpec(m[1].trim(), "me"), min: mm ? +mm[1] + (mm[2] === "以下に" ? 1 : 0) : 1 });
     } else if ((m = l.match(/^J(チェンジ|クライム)\s*(\d+)/))) {
       const w = (l.match(/コスト\d+以下の([^\d体]+?)\s*\d*体/) || [])[1] || "ジョーカーズ";
       add({ k: m[1] === "チェンジ" ? "jchange" : "jclimb", n: +m[2], word: w.replace(/・クリーチャー$/, "") });
@@ -4984,7 +4997,7 @@ export function altAbilities(card) {
     else if (!/時、|ターンのはじめ|ターンの終わり|サバキ|チャンス/.test(l) && (m = l.match(/^(?:([^:−―、。]{1,16}?)\s*[:−―]\s*)?([^。]*?(?:なら|あれば|なければ))、この(クリーチャー|呪文|カード)をコストを支払わずに(?:召喚し|唱え|出し)てもよい/)))
       add({ k: "free", name: (m[1] || "").trim(), cond: m[2], spell: m[3] === "呪文", text: l });
   }
-  for (const x of altA14(card, lines)) add(x); // 担当 a14：トリプル・天才・ゴージャス・シンパシー（src/fx/a14.js）
+  for (const x of altA14(card, lines)) if (!/^トリプル・/.test(x.name || "")) add(x); // 担当 a14：トリプル・天才・ゴージャス・シンパシー（src/fx/a14.js）
   return out;
 }
 
@@ -5331,8 +5344,8 @@ export function noStartUntapCond(card) {
   if (!card) return null;
   for (const f of [card, ...(card.b || [])])
     for (const l of cleanText(f.e || "").split("\n")) {
-      const m = l.replace(/\s+/g, "").replace(/^(?:■|●)/, "").match(/^([^、。「」]{2,40}?(?:なら|なければ|あれば|れば))、(?:自分のターンのはじめに、?)?このクリーチャーは、?(?:離れず、)?(?:自分のターンのはじめに)?アンタップ(?:しない|されない)。?$/); // 担当 常在2：「離れず、アンタップしない」（DARK MATERIAL COMPLEX） // 担当 常在2：「アンタップされない」（ジュランデス：ターンのはじめのアンタップで見る）
-      if (m) return m[1];
+      const m = l.replace(/\s+/g, "").replace(/^(?:■|●)/, "").match(/^([^、。「」]{2,40}?(?:なら|なければ|あれば|れば|場合))、(?:自分のターンのはじめに、?)?このクリーチャー(?:は|を)、?(?:離れず、)?(?:自分のターンのはじめに)?アンタップ(?:しない|されない|できない)。?$/); // 担当 常在2：「離れず、アンタップしない」（DARK MATERIAL COMPLEX） // 担当 常在2：「アンタップされない」（ジュランデス：ターンのはじめのアンタップで見る）
+      if (m) return m[1].replace(/しかない場合$/, "なら").replace(/^自分のマナゾーンに自然のカードが/, "自分のマナゾーンに自然のカードが"); // Q&A 37248：ジュランネル
     }
   return null;
 }
@@ -5611,7 +5624,7 @@ function atkSpecial13(body) {
   if (/^自分の山札の上から1枚目を表向きにする。それがビートジョッキーまたはドラゴンで、攻撃しているクリーチャーのコスト以下なら、出す。それ以外なら山札の下に置く。?$/.test(body)) // 龍星装者 “B-我”ライザ
     return [S.look, A({ k: "pick", from: "look", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { any: [{ word: "ビートジョッキー" }, { word: "ドラゴン" }], dyn: { key: "max", cnt: ["srcCost"] } }, cond: "ビートジョッキーかドラゴン（攻撃しているクリーチャーのコスト以下）" }), { k: "rest", to: "deck", bottom: true, shuffle: false, elsePrev: true }];
   if (/^自分の山札の(?:上から)?1枚目を表向きにする。それが攻撃しているクリーチャーと同じコストの、クリーチャーまたはタマシードなら出す。そうでなければ、手札に加える。?$/.test(body)) // 暴竜爵の爪
-    return [S.look, A({ k: "pick", from: "look", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }], dyn: { key: "eq", cnt: ["srcCost"] } }, cond: "クリーチャーかタマシード（攻撃しているクリーチャーと同じコスト）" }), { k: "rest", to: "hand", bottom: false, shuffle: false, elsePrev: true }];
+    return [S.look, A({ k: "pick", from: "look", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }], dyn: { key: "eq", cnt: ["atkCost"] } }, cond: "クリーチャーかタマシード（攻撃しているクリーチャーと同じコスト）" }), { k: "rest", to: "hand", bottom: false, shuffle: false, elsePrev: true }];
   if (/^自分の山札の上から1枚目を墓地に置く。そのカードが、攻撃している自分のハンターよりコストが小さい、進化ではないハンター・クリーチャーであれば、バトルゾーンに出してもよい。?$/.test(body)) // 熱血ボス！バルス・カイザー
     return [{ k: "top", n: 1, up: false, tap: false, to: "grave", may: false }, A({ k: "pick", from: "grave", n: 1, upTo: true, may: true, to: "battle", tap: false, onlyMoved: true, f: { noEvo: true, type: "クリーチャー", word: "ハンター", dyn: { key: "max", cnt: ["srcCost"], add: -1 } }, cond: "進化ではないハンター・クリーチャー（攻撃しているハンターよりコストが小さい・いま墓地に置いたカード）" })];
   if (/^攻撃クリーチャー以外の、自分の水のクリーチャー1体を破壊してもよい。そうした場合、自分の山札の上から、そのクリーチャーよりコストが2大きい水の進化でないクリーチャーをバトルゾーンに出す。その後、山札をシャッフルする。?$/.test(body)) // エンペラー・キリエ
@@ -5982,7 +5995,7 @@ export function breakOpts(kws, power, ctx = {}) {
   o.push(...s3BreakOpts(kws, ctx)); // 担当 s3：H・バラエティ・ドラゴン・ワールド・ブレイカー
   if (!o.length) o.push({ k: "", n: 1 });
   const seen = new Set();
-  return o.sort((a, b) => b.n - a.n).filter((x) => !seen.has(x.n) && seen.add(x.n));
+  return o.sort((a, b) => b.n - a.n || /^マスター/.test(b.k) - /^マスター/.test(a.k) /* Q&A 41470：同じ数なら、もらったマスター・W・ブレイカーのほうを使う */).filter((x) => !seen.has(x.n) && seen.add(x.n));
 }
 
 // ---- ハイパー化／ハイパーモード ----
@@ -6047,7 +6060,11 @@ export function underLock(card) {
 
 // 行動の制限の文を、いま何ができないかの規則にする：[{ act: "spell"|"creature"|"any"|"attack"|"block", eq, max, min, civ }]
 // 読めない条件（種族など）がついているものは含めない（手で確かめる）
-export function restrictRules(text) {
+export function restrictRules(text, ...a) {
+  const r = restrictRules0(text, ...a);
+  return r && r.length && /コスト(?:\d+|∞)のカードを出せない/.test(String(text || "").normalize("NFKC")) ? r.map((y) => (y.act === "creature" ? { ...y, anyCard: true } : y)) : r;
+}
+function restrictRules0(text) {
   if (/^自分のクリーチャーは、?クリーチャーを攻撃できない。?$/.test(String(text || "").normalize("NFKC").trim())) return []; // 全カード点検 gb：攻撃先だけの制限（teamAtkBanP1）
   // Q&A 39753 の点検：「〜することができない」・「コストがNより小さい」・「各ターンN度（まで）しか、クリーチャーで攻撃（もブロックも）できない」・「〜のクリーチャーで攻撃できない」
   const t = rwRuleP1(String(text || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/(攻撃|ブロック)することが?できない$/, "$1できない").replace(/唱えることができず/g, "唱えられず").replace(/攻撃もブロックもできず/g, "攻撃もブロックもできない").replace(/コストが(\d+)より小さい/g, (a, n) => `コスト${n - 1}以下の`).replace(/コストが(\d+)より大きい/g, (a, n) => `コスト${+n + 1}以上の`).replace(/一(?=(?:度|回)(?:まで)?しか)/g, "1")) // 中途半端の点検 1：読めない言い方を言いかえる（src/fx/p1.js）
@@ -6167,6 +6184,7 @@ export function restrictRules(text) {
   return out;
 }
 export function restrictHits(rule, card, kind, from, used) {
+  if (card && card._ln && rule && (rule.nameEq || rule.name)) return card._ln.some((n) => restrictHits(rule, { ...card, n, _ln: null }, kind, from, used)); // 39751：リンクしているゴッドは、どの名前でもある
   // kind: "spell" | "creature"（呪文を唱える／クリーチャーを出す）| "attack" | "block" | "put"（担当 常在2：ゾーン from からバトルゾーンに出す）
   if (!rule || !card) return false;
   if (rule.act === "put" || kind === "put") {
@@ -6180,7 +6198,7 @@ export function restrictHits(rule, card, kind, from, used) {
     if (kind !== "spell" && kind !== "creature") return false;
   } else if (rule.act !== kind) return false;
   if (kind === "hmana") return true;
-  if (rule.act === "creature" && card.t && !/クリーチャー/.test(String(card.t))) return false; // 12-24：「クリーチャーを出せない」は、クリーチャーではないカード（タマシード・フィールドなど）には関係ない
+  if (rule.act === "creature" && card.t && !/クリーチャー/.test(String(card.t)) && !(rule.anyCard && !/^呪文$/.test(String(card.t))) /* 33725：「コストNのカードを出せない」は、クロスギア・タマシード・オーラなども */) return false; // 12-24：「クリーチャーを出せない」は、クリーチャーではないカード（タマシード・フィールドなど）には関係ない
   const k = costNum(card.k); // 12-25：コスト∞は、0 ではなく∞として見る
   if (rule.eq != null && !numHas(rule.eq, k)) return false;
   if (rule.max != null && k > rule.max) return false;
@@ -6189,7 +6207,7 @@ export function restrictHits(rule, card, kind, from, used) {
   if (rule.civ && !(card.c || []).includes(rule.civ)) return false;
   if (rule.notCiv && (card.c || []).includes(rule.notCiv)) return false; // 担当 silent
   if (rule.type && !String(card.t || "").includes(rule.type)) return false;
-  if (rule.name && !String(card.n || "").normalize("NFKC").replace(/\s+/g, "").includes(rule.name.normalize("NFKC").replace(/\s+/g, ""))) return false; // 担当 常在2
+  if (rule.name && !String(card.n || "").normalize("NFKC").replace(/\s+/g, "").includes(rule.name.normalize("NFKC").replace(/\s+/g, "")) && !nameHas(card.n, rule.name) /* 33227：ルビも見る */) return false; // 担当 常在2
   if (rule.nameEq) { const nz = (v) => String(v || "").normalize("NFKC").replace(/\s+/g, ""), cn = nz(card.n), rn = nz(rule.nameEq).split("/")[0]; if (cn !== nz(rule.nameEq) && cn.split("/")[0] !== rn && !(card.b || []).some((b) => b && nz(b.n) === rn)) return false; } // 374。ツインパクトはクリーチャー側の名前で比べる（Q&A 39753）
   if (rule.race && !(card.r || []).some((x) => String(x).includes(rule.race))) return false;
   if (rule.notRaces && (card.r || []).some((x) => rule.notRaces.some((w) => String(x).includes(w)))) return false; // 342
@@ -6374,7 +6392,7 @@ export const glinkSide = (gl, n) => { const i = gl && gl.line ? gl.line.indexOf(
 // 裏返した先の面の名前：「覚醒後⇒《…》」「龍解後⇒《…》」「《…》と覚醒リンク後⇒《…》」（up）、「覚醒前⇒《…》」「龍解前⇒《…》」（down）。なければ cards.json の fr
 export function flipName(card, dir = "up") {
   if (!card) return null;
-  const re = dir === "up" ? /^(?:[^⇒\n]*?)(?:覚醒|龍解|覚醒リンク|合体龍解|合体|禁断解放|禁断爆発|零龍卍誕|龍魂解放)後⇒《([^》]+)》/ : /^(?:覚醒|龍解|覚醒リンク|GP覚醒リンク|V覚醒リンク)前⇒《([^》]+)》/;
+  const re = dir === "up" ? /^(?:[^⇒\n]*?)(?:覚醒|龍解|覚醒リンク|デュエリスト・リンク|合体龍解|合体|禁断解放|禁断爆発|零龍卍誕|龍魂解放)後⇒《([^》]+)》/ : /^(?:覚醒|龍解|覚醒リンク|デュエリスト・リンク|GP覚醒リンク|V覚醒リンク)前⇒《([^》]+)》/;
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
     const m = l.trim().match(re);
     if (m) return m[1];

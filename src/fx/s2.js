@@ -211,6 +211,8 @@ export function teamHasteS2(src, card) {
     return m && !/墓地から|出した/.test(m[1]) && teamFits(m[1], card);
   });
 }
+// Q&A 45142：「自分の墓地から出たクリーチャーはすべて、出たターンに相手プレイヤーを攻撃できる」（邪魂龍 ジャビビルブラッド）。このカードより先に出ていた物にも働く
+export const gvHasteS2 = (src) => sentsS2(src).some((s) => /^自分の墓地から出たクリーチャーは、?(?:すべて、?)?出たターン(?:に|、|の間、?)?相手プレイヤーを攻撃できる$/.test(s));
 // 出たターンに攻撃できない（場のカード src が、どちらのプレイヤーのクリーチャー card にも効かせる）。kws：card の能力（Set）
 // side（担当 silent）："opp"＝src は card の持ち主の相手のカード（「相手のクリーチャーは、出たターン、攻撃できない」が効く）／"own"＝同じ持ち主
 export function newBanS2(src, card, kws, side) {
@@ -222,6 +224,7 @@ export function newBanS2(src, card, kws, side) {
       continue;
     }
     if ((m = s.match(/^(.{1,20}?)ではないクリーチャーは、?(?:バトルゾーンに)?出たターン(?:に|、)?攻撃できない$/))) {
+      if (/^相手の/.test(m[1])) { if (side === "opp" && !fitW(m[1].replace(/^相手の、?/, "") + "クリーチャー", card)) return s; continue; } // Q&A 47676：《爆熱王DX バトガイ銀河》は、自分のクリーチャーは止めない
       if (!fitW(m[1] + "クリーチャー", card)) return s;
       continue;
     }
@@ -236,6 +239,7 @@ const selOk = (s, how) => {
   // 「呪文によって」「呪文の効果によって」：呪文の時だけ
   const sp = /呪文(?:の効果)?によって|呪文で/.test(s) && !/クリーチャーの能力または呪文/.test(s);
   if (sp && !how.spell) return false;
+  if (how.gz && /クリーチャーの能力/.test(s)) return false; // Q&A 39639
   let m;
   if ((m = s.match(/コスト(\d+)以下の/)) && !(how.cost != null && how.cost <= +m[1])) return false;
   if ((m = s.match(/(光|水|闇|火|自然)以外の呪文/)) && (how.civs || []).includes(m[1])) return false;
@@ -328,8 +332,8 @@ export function teamBattleSafeS2(src, card, o = {}) {
 export function oppTapInS2(l) {
   const t = String(l || "").replace(/^(?:■|●)/, "").replace(/。$/, "");
   let m;
-  if (/^(?:相手のカードは、?(?:マナゾーンとバトルゾーンに|マナゾーンにタップして置かれ、バトルゾーンに)タップして(?:置かれる|出る)|相手のクリーチャーは、?タップしてバトルゾーンに置かれる)$/.test(t)) return { k: "" };
-  if ((m = t.match(/^水晶武装\d+[:：]自分のマナゾーンに裏向きのカードが(\d+)枚以上あれば、相手のカードはマナゾーンとバトルゾーンにタップして置かれる$/))) return { k: "down", n: +m[1] };
+  if (/^(?:相手のカードは、?(?:マナゾーンとバトルゾーンに|マナゾーンにタップして置かれ、バトルゾーンに)タップして(?:置かれる|出る)|相手のクリーチャーは、?タップしてバトルゾーンに置かれる)$/.test(t)) return { k: "", ...(/^相手のカード/.test(t) ? { ts: 1 } : {}) }; // ts：タマシードもタップして出る（Q&A 48475）
+  if ((m = t.match(/^水晶武装\d+[:：]自分のマナゾーンに裏向きのカードが(\d+)枚以上あれば、相手のカードはマナゾーンとバトルゾーンにタップして置かれる$/))) return { k: "down", n: +m[1], ts: 1 };
   return null;
 }
 // 相手のカードはマナゾーンにタップして置かれる（対戦の盤面の印 mt）。down：自分のマナの裏向きのカードの数（水晶武装）
