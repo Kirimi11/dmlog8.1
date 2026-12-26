@@ -1959,6 +1959,9 @@ function formatWeekLabel(weekKey) {
 }
 
 // points are aggregated in two seasons per year: Apr 1 - Sep 30, and Oct 1 - Mar 31
+function readPeriodHide() {
+  try { return localStorage.getItem("dmlog_period_hide"); } catch (e) { return null; }
+}
 function getPeriodKey(dateStr) {
   const d = new Date(dateStr + "T00:00:00");
   const y = d.getFullYear();
@@ -6981,9 +6984,10 @@ export default function BattleRecord() {
         </div>
       )}
 
-      {hasOlderPeriodData && !periodBannerDismissed && (
+      {/* 案11：ホームだけに出し、閉じたら同じ期間のあいだは出さない */}
+      {screen === "home" && hasOlderPeriodData && !periodBannerDismissed && readPeriodHide() !== currentPeriodKey && (
         <div style={styles.periodBanner}>
-          <span style={styles.periodBannerText}>
+          <span style={{ ...styles.periodBannerText, fontSize: 12.5, color: th("#5c5240") }}>
             この集計画面には前の集計期間（{formatPeriodLabel(currentPeriodKey)}より前）のデータが含まれています。新しい期間は別のタブで記録できます。
           </span>
           <div style={styles.periodBannerActions}>
@@ -6991,8 +6995,8 @@ export default function BattleRecord() {
               「{formatPeriodLabel(currentPeriodKey)}」タブを作成
             </button>
             <button
-              onClick={() => setPeriodBannerDismissed(true)}
-              style={styles.periodBannerDismiss}
+              onClick={() => { setPeriodBannerDismissed(true); try { localStorage.setItem("dmlog_period_hide", currentPeriodKey); } catch (e) {} }}
+              style={{ ...styles.periodBannerDismiss, color: th("#5c5240"), minWidth: 40, minHeight: 36 }}
               aria-label="閉じる"
             >
               <X size={14} />
