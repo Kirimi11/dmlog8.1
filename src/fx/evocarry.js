@@ -20,6 +20,8 @@ export function evoCarry(prev, n) {
     if (add.length) n.tmp = [...(n.tmp || []).filter((t) => !(t && t.id === p)), ...add.map((t) => ({ ...t, id: x }))];
     const pc = prev.cards[p] || {}, f = {};
     FLAGS.forEach((k) => { if (pc[k] != null && pc[k] !== false && n.cards[x][k] == null) f[k] = pc[k]; });
+    // Q&A 41656：能力を与えられたクリーチャー（MAX-Gジョラゴン）の上に進化しても、与えられた能力は残る
+    if (pc.cp && pc.cp.gv && n.cards[x].c && !n.cards[x].cp) { const c = n.cards[x].c, g = pc.cp.gv; n.cards[x] = { ...n.cards[x], c: { ...c, e: `${c.e || ""}\n${g.e}`, a: [...new Set([...(c.a || []), ...g.a])] }, cp: { n: n.cards[x].n, c, until: pc.cp.until, gv: g } }; }
     if (Object.keys(f).length) n.cards[x] = { ...n.cards[x], ...f };
     // Q&A 33709：「このターンの終わりに、このカードを〜」など、ターンの終わりの予約も引きつぐ（りんご娘で出したカードの上に進化）
     if ((n.later || []).some((r) => r && (r.src === p || (r.moved || []).includes(p)))) n.later = n.later.map((r) => {

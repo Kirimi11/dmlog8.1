@@ -394,7 +394,7 @@ export function fxaRun(x, api) {
     }
     case "kentT": {
       // 464：魔誕導師ブラックルシファー「次の自分のターンのはじめまで、相手のクリーチャーが出た時、そのクリーチャーを破壊する」：対戦の盤面の印（kent）
-      api.change(`効果：${x.text}`, (s) => void (s.kentT = { t: s.turn }));
+      api.change(`効果：${x.text}`, (s) => void (s.kentT = { t: s.turn, w: x.src != null ? x.src : null }));
       return [];
     }
     case "maT": {

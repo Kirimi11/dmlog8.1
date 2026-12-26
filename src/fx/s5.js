@@ -669,7 +669,7 @@ export function s5Hits(prev, n, ctx) {
       if (!zoneMatch(d, z) && !(z === "battle" && d.ev === "destroyed" && !d.zone)) return;
       switch (d.ev) {
         case "evo":
-          entered.forEach((x) => {
+          (n.ontoN && (!prev.ontoN || prev.ontoN.k !== n.ontoN.k) && !entered.includes(n.ontoN.id) ? [...entered, n.ontoN.id] : entered).forEach((x) => { // Q&A 40531
             const c = n.cards[x];
             if (!isEvo(c.c) || !(c.under || []).length) return;
             if (d.selfOnly && x !== w) return;
@@ -898,7 +898,7 @@ export function s5Use(s0, info, ctx) {
       // 中途半端の点検 29：召喚した時（info.summon）は「〜クリーチャーを召喚した時」だけ。墓地で働くのも、それだけ
       const rOf = (x) => [x, ...((x && x.b) || [])].flatMap((f) => (f && f.r) || []);
       if (d.who === "opp" && info.who !== "opp") return; // 並列 D
-      if (d.stk) { const sf = c && spell && isCr(c) ? (c.b || []).find((f) => f && /呪文/.test(f.t || "")) || c : c; if (!sf || info.put || !((sf.a || []).some((a) => /S・トリガー/.test(a)) || /(?:^|\n)\s*(?:スーパー・)?S・トリガー/.test(String(sf.e || "").normalize("NFKC")))) return; }
+      if (d.stk && !info.st /* Q&A 45802：シールドゾーンで得た「S・トリガー」として使った時も */) { const sf = c && spell && isCr(c) ? (c.b || []).find((f) => f && /呪文/.test(f.t || "")) || c : c; if (!sf || info.put || !((sf.a || []).some((a) => /S・トリガー/.test(a)) || /(?:^|\n)\s*(?:スーパー・)?S・トリガー/.test(String(sf.e || "").normalize("NFKC")))) return; }
       if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
       if (d.yobi) { // 並列 D：《魔誕の騎士ザガーン》はじめて手札から召喚した他のクリーチャーに、そのターン「ヨビニオン」（召喚によって出た時の能力として、そのクリーチャーで使う）
         if (!(d.yobi === true ? hsFirst : hsNow && c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.yobi)))) || !c || !isCr(c)) return; // yobi が種族名：その種族なら毎回（桜龍スプリング・アース）

@@ -133,7 +133,7 @@ export const s7Fits = fits;
 function parseBy(b) {
   if (!b) return null;
   const x = { spell: /呪文/.test(b), cr: /の能力|カードの効果/.test(b) || !/呪文/.test(b) }; // 担当 常在2：「エレメントの能力」も
-  if (/カードの効果/.test(b)) x.spell = true;
+  if (/カードの効果/.test(b)) x.spell = x.any = true;
   let m;
   if ((m = b.match(/コスト(\d+)以下/))) x.kmax = +m[1];
   if ((m = b.match(new RegExp(`(${CIV})以外の`)))) x.notCiv = m[1];
@@ -144,7 +144,7 @@ function parseBy(b) {
 // how：{ spell: 呪文の効果か, cost, civs } → 当てはまるか（how がなければ当てはまるとする）
 export function s7ByOk(by, how) {
   if (!by || !how) return true;
-  if (how.spell ? !by.spell : !by.cr) return false;
+  if (how.spell ? !by.spell : !by.cr || (how.gz && !by.any)) return false;
   if (by.kmax != null && !(how.cost != null && how.cost <= by.kmax)) return false;
   if (by.notCiv && (how.civs || []).includes(by.notCiv)) return false;
   if (by.civ && !(how.civs || []).includes(by.civ)) return false;
