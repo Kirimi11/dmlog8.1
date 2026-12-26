@@ -25,6 +25,7 @@ const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.j
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
+import { dropNewEmpty } from "./deckTools.js"; // 空の新しいデッキは保存しない
 import { openReport } from "./report/source.js"; // 不具合の報告
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
@@ -4064,6 +4065,9 @@ export default function BattleRecord() {
     }
   };
 
+  // 画面からの保存（デッキ作成・CPUと構築・カード図鑑から）：カードが1枚もない新しいデッキは入れない。書き出しの読み込みは persistDeckLists のまま
+  const saveDeckLists = (next) => persistDeckLists(dropNewEmpty(deckLists, next));
+
   // デッキのフォーマットの自動分類を入れたあと、はじめて開いた時に一度だけ「保存されているデッキを正しい分類に直すか」を聞く。
   // 答えはどちらでも dmlog_fmt_reclass に残し、二度と聞かない（書き出し・引き継ぎコードにも入るので、ほかの端末でも聞かない）。
   // 変わるデッキがなければ聞かずに済ませる。デッキがまだない時（引き継ぎ前など）は印を付けずに待つ
@@ -4157,7 +4161,7 @@ export default function BattleRecord() {
         cards: [{ n: cardName, q: 1 }],
         updatedAt: new Date().toISOString(),
       };
-      persistDeckLists([entry, ...deckLists]);
+      saveDeckLists([entry, ...deckLists]);
       return { id: entry.id, name: entry.name };
     }
     const l = deckLists.find((x) => x.id === listId);
@@ -7105,7 +7109,7 @@ export default function BattleRecord() {
             <section style={{ margin: "12px 16px" }}>
               {back}
               <React.Suspense fallback={<div style={{ padding: 16, fontSize: 13, color: th("#8a7a5c") }}>読み込んでいます…</div>}>
-                <BuildScreen onClose={() => setDeckHub("home")} lists={deckLists} onSave={persistDeckLists} metaShares={externalMetaShares} deckProfiles={deckProfiles} />
+                <BuildScreen onClose={() => setDeckHub("home")} lists={deckLists} onSave={saveDeckLists} metaShares={externalMetaShares} deckProfiles={deckProfiles} />
               </React.Suspense>
             </section>
           );
@@ -7118,7 +7122,7 @@ export default function BattleRecord() {
           return (
             <section style={{ margin: "12px 16px" }}>
               {back}
-              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} onVsRecord={recordVsMatch} onExit={() => setDeckHub("home")} />
+              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={saveDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} onVsRecord={recordVsMatch} onExit={() => setDeckHub("home")} />
             </section>
           );
         // デッキ作成：デッキリストの作成とカード検索を切り替える
@@ -7167,7 +7171,7 @@ export default function BattleRecord() {
           <section style={{ margin: "12px 16px" }}>
             {back}
             <div style={{ marginBottom: 10 }}>{seg}</div>
-            <DeckBuilder key={deckTopKey} styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} />
+            <DeckBuilder key={deckTopKey} styles={styles} lists={deckLists} matches={matches} onSave={saveDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} />
           </section>
         );
       })()}

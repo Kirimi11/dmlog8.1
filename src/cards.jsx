@@ -8,7 +8,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncE
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
-import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
+import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
 import { labOn, deckOn } from "./cpuLock.js";
 import { FoldSection } from "./Fold.jsx";
 import { loadTier, importTier, sampleToDeck, TIER_EVENT } from "./tierSamples.js";
@@ -2082,6 +2082,12 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         onSave={({ name, cards, format, fmtManual, starters, partner, memo, order }) => {
           const entry = withPrev(lists.find((l) => l.id === editing.id), { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, ...(fmtManual ? { fmtManual: true } : {}), starters, partner, ...(memo ? { memo } : {}), ...(order && order.length ? { order } : {}), updatedAt: new Date().toISOString() });
           const exists = lists.some((l) => l.id === editing.id);
+          if (!exists && !deckCount(entry)) {
+            // カードが1枚もない新しいデッキは残さない（前からあるデッキは、空にしても残す）
+            setEditing(null);
+            flash("カードが入っていないので、保存しませんでした");
+            return;
+          }
           onSave(exists ? lists.map((l) => (l.id === editing.id ? entry : l)) : [entry, ...lists]);
           setEditing(null);
           flash(`「${entry.name}」を保存しました`);
@@ -2153,6 +2159,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           onClose={() => setRoomEdit(null)}
           onSave={({ name, cards, format, fmtManual, starters, partner, memo, order }) => {
             const entry = withPrev(lists.find((l) => l.id === roomEdit.id), { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, ...(fmtManual ? { fmtManual: true } : {}), starters, partner, ...(memo ? { memo } : {}), ...(order && order.length ? { order } : {}), updatedAt: new Date().toISOString() });
+            if (roomEdit.fromSample && !deckCount(entry)) {
+              setRoomEdit(null);
+              flash("カードが入っていないので、保存しませんでした");
+              return;
+            }
             if (roomEdit.fromSample) {
               onSave([entry, ...lists]);
               pickSolo(entry.id);
@@ -3447,7 +3458,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
-            if (snap({ name, cards, fmtMode, starters, partner, memo, order }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
+            // カードが1枚もない新しいデッキは残さないので、確かめずに閉じる
+            if ((isNew && !cards.length) || snap({ name, cards, fmtMode, starters, partner, memo, order }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
           }}
           style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}
           aria-label="保存せずに閉じる"

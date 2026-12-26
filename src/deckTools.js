@@ -61,3 +61,12 @@ export function deckHints(s = {}) {
   if (civs >= 4) out.push({ k: "civ", t: "文明が多め", why: `4枚以上入っている文明が${civs}つ。マナの文明がそろわずに使えないカードが出やすくなります。` });
   return out;
 }
+
+// 空のデッキを残さない（2026-12-26 ユーザー指示「カードをなにも登録されてない空のデッキの場合は保存されないようにして」）：
+// 今回はじめて入る（前の一覧にない）デッキのうち、カードが1枚もない物だけを外す。
+// 前からあるデッキは、カードを全部外しても残す（まちがって消えないように。今ある空のデッキもそのまま）
+export const deckCount = (d) => ((d && d.cards) || []).reduce((a, x) => a + (x && x.n ? +x.q || 0 : 0), 0);
+export function dropNewEmpty(prev, next) {
+  const had = new Set((prev || []).map((d) => d && d.id));
+  return (next || []).filter((d) => d && (had.has(d.id) || deckCount(d) > 0));
+}
