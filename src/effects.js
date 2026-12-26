@@ -4946,7 +4946,11 @@ export function altAbilities(card) {
   const ja = raw.slice(0, Math.max(0, raw.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l))) || raw.length);
   const lines = (ja.length ? ja : raw).map((l) => l.trim());
   const out = [];
-  const add = (x) => !out.some((y) => y.k === x.k) && out.push(x);
+  const add = (x) => {
+    const y0 = out.find((y) => y.k === x.k);
+    if (!y0) return void out.push(x);
+    if (x.k === "sympathy") y0.more = [...(y0.more || []), x]; // Q&A 31604：シンパシーをいくつか持つ時（もとから持つ分と、ゲイル・ヴェスパーなどが与える分）は、全部で少なくする
+  };
   for (const l of lines) {
     let m;
     if ((m = l.match(/^自分のマナゾーンに([^。]+?)の各文明があれば、このクリーチャーを\[([^\]]*?)\((\d+)\)\]支払って(召喚|唱え)/))) add({ k: "condcost", civs: m[1].split(/、|または|・/).map((x) => x.trim()).filter(Boolean), n: +m[3], spell: m[4] === "唱え" });
@@ -4970,7 +4974,7 @@ export function altAbilities(card) {
       const d = m[2] || "";
       const pm = d.match(/(\d+)(?:体|枚|つ)につき(\d+)少なく/);
       const mm = d.match(/コストは(\d+)(以下に|より少なく)/);
-      add({ k: "sympathy", cond: m[1].trim(), f: parseCond(m[1].trim()), per: pm ? +pm[1] : 1, red: pm ? +pm[2] : 1, spec: countSpec(m[1].trim(), "me"), min: mm ? +mm[1] + (mm[2] === "以下に" ? 1 : 0) : 1 });
+      add({ k: "sympathy", cond: m[1].trim(), f: parseCond(m[1].trim()), per: pm ? +pm[1] : 1, red: pm ? +pm[2] : /^(?:W|ダブル)・/.test(l) ? 2 : /^トリプル・/.test(l) ? 3 : 1 /* Q&A 31604・49428：注釈がない「W・シンパシー」も2ずつ */, spec: countSpec(m[1].trim(), "me"), min: mm ? +mm[1] + (mm[2] === "以下に" ? 1 : 0) : 1 });
     } else if ((m = l.match(/^J(チェンジ|クライム)\s*(\d+)/))) {
       const w = (l.match(/コスト\d+以下の([^\d体]+?)\s*\d*体/) || [])[1] || "ジョーカーズ";
       add({ k: m[1] === "チェンジ" ? "jchange" : "jclimb", n: +m[2], word: w.replace(/・クリーチャー$/, "") });
@@ -4984,7 +4988,7 @@ export function altAbilities(card) {
     else if (!/時、|ターンのはじめ|ターンの終わり|サバキ|チャンス/.test(l) && (m = l.match(/^(?:([^:−―、。]{1,16}?)\s*[:−―]\s*)?([^。]*?(?:なら|あれば|なければ))、この(クリーチャー|呪文|カード)をコストを支払わずに(?:召喚し|唱え|出し)てもよい/)))
       add({ k: "free", name: (m[1] || "").trim(), cond: m[2], spell: m[3] === "呪文", text: l });
   }
-  for (const x of altA14(card, lines)) add(x); // 担当 a14：トリプル・天才・ゴージャス・シンパシー（src/fx/a14.js）
+  for (const x of altA14(card, lines)) if (!/^トリプル・/.test(x.name || "")) add(x); // 担当 a14：トリプル・天才・ゴージャス・シンパシー（src/fx/a14.js）
   return out;
 }
 

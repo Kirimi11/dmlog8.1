@@ -426,7 +426,7 @@ export function fxaRun(x, api) {
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {
-        s.mcT = { t: s.turn, until: x.until };
+        s.mcT = { t: s.turn, until: x.until, k: ((s.mcT && s.mcT.k) || 0) + 1 };
       });
       return [];
     }
