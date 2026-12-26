@@ -54,7 +54,12 @@ try {
     await click(b, /^閉じる$/); await invite(a, b, "たろう", "ゆうた");
     await menu(a); ok(!(await a.g.locator('[data-menu="friend"]').count()), "もうフレンドの部屋には、申請のボタンを出さない"); await a.g.keyboard.press("Escape"); await a.g.reload(); await a.g.waitForTimeout(2500);
     await openF(a); await shot(a, "7-部屋に戻る"); await click(a, /^部屋に戻る$/); await pick(a); ok(await a.g.waitForFunction(() => /続きから再開/.test(document.body.innerText), null, { timeout: 15000 }).then(() => true, () => false), "読み直しても、部屋に戻って続きから");
-    ok(await resign(a, b), "決着まで進む"); await a.g.waitForTimeout(4500); ok(await see(a, "text=対戦ルーム") && !(await a.g.locator("[data-friendask]").count()), "終わった後の待合画面");
+    ok(await resign(a, b), "決着まで進む");
+    // もう一戦：フレンドの部屋のまま次の対戦が始まり、手での移動は止まり、「臨時で動かす」へは行ける
+    for (const p of [a, b]) { await click(p, /^もう一戦/); await p.g.waitForTimeout(900); }
+    ok((await Promise.all([a, b].map((p) => p.g.waitForFunction(() => document.querySelectorAll('[data-zone="hand"] [data-cid]').length >= 5 && !document.querySelector('[data-rematch="1"]'), null, { timeout: 30000 }).then(() => true, () => false)))).every(Boolean), "フレンドの部屋で、もう一戦が始まる"); await a.g.waitForTimeout(3500);
+    const tmp = await menu(a).then(() => a.g.locator("button", { hasText: /臨時で動かす/ }).count()); ok(tmp > 0, "メニューに「臨時で動かす」がある"); await shot(a, "7-もう一戦"); await a.g.keyboard.press("Escape"); await a.g.waitForTimeout(500);
+    ok(await resign(b, a), "2戦目も決着"); await a.g.waitForTimeout(4500); ok(await see(a, "text=対戦ルーム") && !(await a.g.locator("[data-friendask]").count()), "終わった後の待合画面");
     await click(a, /^部屋を出る$/); await a.g.locator('[data-ask="ok"]').click(); await a.g.waitForTimeout(500);
     await openF(a); ok(!(await a.g.locator("text=部屋に戻る").count()), "出た部屋には戻るボタンを出さない"); ok(/対戦中/.test(await text(a, "[data-friend-row]")), "相手はまだ部屋にいるので「対戦中」"); await shot(a, "8-対戦中");
   }
