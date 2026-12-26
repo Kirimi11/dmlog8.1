@@ -208,7 +208,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
       for (const d of oppEnterC4(me.c)) {
         if (d.what === "cre" && !isCre) continue;
         if (d.what === "creTama" && !isCre && !isTama) continue;
-        if (d.turn && (d.turn === "opp") !== !!ctx.oppTurn) continue;
+        if (d.turn && (d.turn === "opp") !== (e.eo != null ? !e.eo : !!ctx.oppTurn)) continue; // eo：出た時のターン（1＝出した側から見て相手のターン）。Q&A 39854
         if (d.max != null && !(cost <= d.max)) continue;
         if (d.first && (crNo < 0 || (ctx.crBefore || 0) + crNo !== 0)) continue; // 並列 D：そのターン最初のクリーチャー
         if (d.min2 && (crNo < 0 || (ctx.crBefore || 0) + crNo < 1)) continue; // 全カード点検 fc：このターン2体目以降

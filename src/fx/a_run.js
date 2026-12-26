@@ -257,6 +257,7 @@ export function fxaRun(x, api) {
       const top = s0.z.deck[0];
       if (sid == null || top == null) return api.flash("入れ替えるシールドか山札のカードがありません", 3000), [];
       api.change(`効果：見たシールドと山札の上から1枚目を入れ替える`, (s) => {
+        s.shSw = [top, sid]; // 置けなければ入れ替えない（change の shieldBanUndo の後で見る）
         api.place(s, top, "shield");
         api.place(s, sid, "deck");
       });

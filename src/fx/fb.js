@@ -219,7 +219,7 @@ export function condEvalFB(t0, v) {
   if (/^クリーチャーが1体もないプレイヤーがいれば$/.test(t)) return !B.some((id) => v.isCr(s0.cards[id].c)) || (theirs ? !theirs.some((b) => v.isCr(v.opp(b.n))) : null);
   if ((m = t.match(/^(?:(\d+)枚以上手札を持つプレイヤー|手札が(\d+)枚以上あるプレイヤー)がいれば$/))) return s0.z.hand.length >= +(m[1] || m[2]) || (v.vs && os && typeof os.hand === "number" ? os.hand >= +(m[1] || m[2]) : null);
   if ((m = t.match(/^このターン、自分がクリーチャーではないカードを(\d+)枚以上実行していれば$/))) return usedList(s0, v, v.src).filter((u) => u.as !== "クリーチャー").length >= +m[1]; // 12-25：ツインパクトの呪文側で使った分も数える
-  if (/^バトルゾーンに5文明すべてのカードがそろっていれば$/.test(t)) { const cs = new Set([...B.flatMap((id) => s0.cards[id].c.c || []), ...(theirs || []).flatMap((b) => v.opp(b.n).c || [])]); const ok = CIVS5.every((c) => cs.has(c)); return ok || (v.vs && theirs) ? ok : null; }
+  if (/^バトルゾーンに5文明すべてのカードが(?:そろ|揃)っていれば$/.test(t)) { const cs = new Set([...B.flatMap((id) => s0.cards[id].c.c || []), ...(theirs || []).flatMap((b) => v.opp(b.n).c || [])]); const ok = CIVS5.every((c) => cs.has(c)); return ok || (v.vs && theirs) ? ok : null; }
   if ((m = t.match(/^カードタイプに(.{1,8}?)または(.{1,8}?)とあるエレメントがあれば$/))) { const h = (c) => [c, ...((c && c.b) || [])].some((f) => N(f && f.t).includes(m[1]) || N(f && f.t).includes(m[2])); return B.some((id) => h(s0.cards[id].c)) || (theirs ? theirs.some((b) => h(v.opp(b.n))) : null); }
   if (/^自分のマナゾーンにあるカードの枚数が相手以下なら$/.test(t)) return v.vs && os && Array.isArray(os.mana) ? s0.z.mana.length <= os.mana.length : null;
   if ((m = t.match(/^(このターン、.+?ていて)、(自分の.+)$/))) { const a = v.sub(m[1].replace(/ていて$/, "ていれば")), b = v.sub(m[2]); return a === false || b === false ? false : a == null || b == null ? null : true; }

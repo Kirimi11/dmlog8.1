@@ -1392,6 +1392,9 @@ export function faceHits(f, c) {
 // コスト∞・パワー∞（ゲンムエンペラー・モモムゲンなど）は∞として比べる（前は読めずに、「コスト6以上のクリーチャー」などのどれにも合わなかった。総合ルール108.1c）
 const costK = (k) => (String(k == null ? "" : k).includes("∞") ? Infinity : parseInt(k, 10));
 const powK = (p) => (String(p || "").includes("∞") ? Infinity : parseInt(String(p || "").replace(/[^\d]/g, ""), 10));
+// Q&A 40411：種族・カードの種類の言葉（「自分のナイト」など）は、カード名に同じ言葉が入っていても数えない（《居合のアラゴナイト》）。名前は《》や「名前に〜とある」の時だけ（f.name・f.nameAny）。
+//   種族も種類も分からないカード（データがない物）だけは名前で見る
+const nameW = (x, w) => !(x.r || []).length && !x.t && (x.n || "").includes(w);
 // zone：カードのあるゾーン（分かるとき。"battle" ならツインパクトはクリーチャーの面だけで見る。ほかのゾーンなら両方の面）担当 twin
 export function matchFilter(f, c, zone) {
   if (f && f.elem && c && /呪文/.test(c.t || "") && ![c, ...(c.b || [])].some((x) => !/呪文/.test((x && x.t) || "呪文"))) return false; // エレメント：呪文だけのカードは入らない
@@ -1440,9 +1443,9 @@ export function matchFilter(f, c, zone) {
   if (f.notColorless && !cv.filter((v) => v !== "無色").length) return false;
   if (f.txt && !String(c.e || "").normalize("NFKC").includes(f.txt)) return false; // 308
   if (f.vanilla && String(c.e || "").replace(/[（(][^）)]*[）)]/g, "").trim()) return false; // 担当 常在2
-  if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || (x.n || "").includes(f.notWord) || (x.t || "").includes(f.notWord))) return false;
+  if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || nameW(x, f.notWord) || (x.t || "").includes(f.notWord))) return false;
   if (f.notCiv && cv.includes(f.notCiv)) return false;
-  if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w)))) return false;
+  if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || nameW(x, w) || (x.t || "").includes(w)))) return false;
   if (f.notKw && ((c.a || []).some((a) => a.includes(f.notKw)) || faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.notKw)))) return false;
   if (f.notVanilla && /クリーチャー/.test(c.t || "") && !String(c.e || "").replace(/\s/g, "")) return false; // 続き7：能力が書かれていないクリーチャー（神聖祈 パーロック）
   if (f.p3 != null) { const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10); if (isNaN(pw) || pw % 1000 !== f.p3) return false; } // 続き6：パワーの最後の三桁（幸運の精霊ファイブスター）
@@ -1460,7 +1463,7 @@ export function matchFilter(f, c, zone) {
     if (g.type === "進化" && !/進化/.test(t)) return false;
     if (g.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
     const wordOk = (w) => {
-      if (faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w))) return true;
+      if (faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || nameW(x, w) || (x.t || "").includes(w))) return true;
       if (w === "無色") return !cv.some((v) => v !== "無色");
       let wm = w.match(/^無色(.+)$/);
       if (wm) return !cv.some((v) => v !== "無色") && wordOk(wm[1]);
@@ -3164,7 +3167,7 @@ function parseSentenceCore(s0, ctx) {
   if ((m = s.match(/^(?:(\d+)回)?GR召喚(?:を(\d+)回)?(?:する|してもよい)。?$/))) return [{ k: "gr", n: num(m[1] || m[2]), may: mayOf(s) }];
   if ((m = s.match(/^自分の山札の上から(\d+)枚目を(?:見る|表向きにする)。?$/))) {
     ctx.src = "look";
-    return [{ k: "look", n: 1 }];
+    return [{ k: "look", n: 1, ...(/表向き/.test(s) ? { open: true } : {}) }]; // 12-26：「1枚目を表向きにする」も公開（相手にも見え、合っていれば必ず選ぶ。Q&A 39323 の場面で見つけた）
   }
   // 「それを、山札の一番下に置いてもよい」「それがドラゴンなら出す」：直前に見たカードについて
   if (ctx.src && (m = s.match(/^それを、?(.+)$/))) {
@@ -4344,7 +4347,7 @@ export function parseFace(e, kind) {
     if (kind === "attack" && kw("キズナプラス")) kzAdd("キズナプラス：下のカードを1枚墓地に置いてもよい。そうしたら、このクリーチャーと他のクリーチャー1体のKZ能力を使う", [{ k: "kzplus", may: true }]);
     if (kind === "creature" && kw("超魂レイド"))
       kzAdd("超魂レイド：山札の上から3枚を表向きにし、このクリーチャーの進化元になれるカードを1枚、この下に置いてもよい。残りは好きな順序で山札の下へ", [
-        { k: "look", n: 3 },
+        { k: "look", n: 3, open: true },
         { k: "pick", from: "look", n: 1, may: true, to: "under", host: "self", f: { evoSrc: true }, cond: "進化元になれるカード" },
         { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true },
       ]);

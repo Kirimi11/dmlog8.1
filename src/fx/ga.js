@@ -69,10 +69,10 @@ const evoOkGA = (s, steps) => steps.map((x) => {
   return { ...x, evoOk: true, f: { ...rest, any: [{ type: "進化" }, { type: "クリーチャー", word: "NEO" }] }, cond: String(x.cond || "").replace(/進化クリーチャー/, "進化クリーチャー（NEOもよい）") };
 });
 // 候補のうち、base の上に進化できるもの（info＝effects.js の evoInfo、match＝evoMatch）
-export const evoOkIds = (ids, cards, base, evoInfo, evoMatch) => ids.filter((id) => {
+export const evoOkIds = (ids, cards, base, evoInfo, evoMatch, canMeet) => ids.filter((id) => {
   const c = cards[id] && cards[id].c;
   const info = c && evoInfo(c);
-  return !!info && (info.froms || [info.from]).includes("battle") && !(info.n > 1 && !info.many) && evoMatch(info, base);
+  return !!info && (info.froms || [info.from]).includes("battle") && (info.n > 1 || info.many ? (canMeet ? canMeet(info, id) : info.many) : true) && evoMatch(info, base);
 });
 
 // 「相手のパワー3000以下のクリーチャーをすべて破壊する。こうして破壊したクリーチャー1体につき、カードを1枚引く」：
