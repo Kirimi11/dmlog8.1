@@ -3,6 +3,7 @@
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import { otherFaceFC, faceCardFC } from "./fx/face.js";
 import KwText from "./KwText.jsx";
+import { EDIT_LAND_CSS } from "./ideas/editLand.js"; // 案35
 import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
@@ -3091,6 +3092,7 @@ function FilterPanel({ f, styles, onClose }) {
         const a = el && el.offsetParent;
         if (a) el.style.maxHeight = `${Math.round(Math.max(160, Math.min(rvh() * 0.62, rectIn(a.getBoundingClientRect()).top - 12)))}px`;
       }}
+      data-fp35="1"
       style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "calc(var(--vh, 1vh) * 62)", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
       <div style={{ position: "sticky", top: 0, zIndex: 1, background: P.card, display: "flex", borderBottom: `1px solid ${P.line}`, margin: "0 -14px 12px" }}>
         {[["cond", "条件"], ["kw", "タグ編集"]].map(([v, l]) => (
@@ -3529,8 +3531,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const roundBtn = (color) => ({ width: 30, height: 30, borderRadius: 15, border: "none", background: "#fff", color, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 });
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
-      <style>{"@keyframes dmlogFlash{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-18px}}"}</style>
+    <div className="dmEd35" style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+      <style>{EDIT_LAND_CSS + "@keyframes dmlogFlash{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-18px}}"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
@@ -3552,7 +3554,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       </div>
       {title && <div style={{ padding: "6px 12px", fontSize: 12, color: "#fff", background: P.accent }}>{title}</div>}
 
-      <div style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }} onClick={() => setSelected(null)}>
+      <div className="dmEd35b" style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }} onClick={() => setSelected(null)}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, margin: "0 0 4px" }} onClick={(e) => e.stopPropagation()}>
           <select value={fmtMode} onChange={(e) => setFmtMode(e.target.value)} aria-label="フォーマット" style={{ ...styles.input, width: "auto", padding: "5px 8px", fontSize: 12.5 }}>
             <option value="auto">自動（{formatOf(autoFmt).label}）</option>
@@ -3788,7 +3790,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         )}
       </div>
 
-      <div style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
+      <div className="dmEd35t" style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
         {panel && <FilterPanel f={f} styles={styles} onClose={() => setPanel(false)} />}
         {toast && (
           <div style={{ position: "absolute", left: 12, right: 12, bottom: "calc(100% + 8px)", padding: "8px 12px", borderRadius: 8, background: "rgba(0,0,0,.82)", color: "#fff", fontSize: 13, textAlign: "center", zIndex: 3, pointerEvents: "none" }}>
