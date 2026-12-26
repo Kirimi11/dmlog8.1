@@ -52,6 +52,7 @@ import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } from "./gemini.js";
 import { rangeStat, RangeTabs } from "./ideas/StatRange.jsx"; // 案26
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
+import { profileStats, byMet, MetNote } from "./ideas/profileRecord.jsx"; // 案28
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
@@ -5680,6 +5681,8 @@ export default function BattleRecord() {
     return map;
   }, [matches]);
 
+  const metStats = useMemo(() => profileStats(matches), [matches]); // 案28
+
   // 日付ごとの出場大会（試合の大会名と、獲得ポイントの大会名をまとめる）。大会名のない試合は「大会外」
   const tournamentsByDate = useMemo(() => {
     const map = {};
@@ -8129,6 +8132,7 @@ export default function BattleRecord() {
                       .some((t) => normDeckName(t).includes(q))
                   );
                 })
+                .sort(byMet(metStats))
                 .map((p) => (
                 <div key={p.id} style={styles.profileCard}>
                   <div style={styles.profileCardTop}>
@@ -8152,6 +8156,7 @@ export default function BattleRecord() {
                       </button>
                     </div>
                   </div>
+                  <MetNote stats={metStats} name={p.deckType} color={th("#8a7a5c")} strong={th("#2b2620")} />
                   {p.finish && <div style={styles.profileFinish}>フィニッシュ：{p.finish}</div>}
                   {Array.isArray(p.aliases) && p.aliases.length > 0 && (
                     <div style={styles.profileFinish}>
