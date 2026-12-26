@@ -7349,6 +7349,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return false;
   };
   // 進化元を選んだあとの続き（進化元を選ぶ画面の「進化して出す」・山札進化の自動）
+  // 12-26 combo：効果で出すカードの進化元を選ぶ画面を開いたまま、別のカードに選び直して効果が進んだら、開いたままの画面を閉じる
+  const evoTagRef = useRef("");
+  useEffect(() => {
+    const t = evo && evo.kind === "fx" ? `${fx ? fx.key : ""}|${fx ? fx.i : ""}` : "";
+    if (t && evoTagRef.current && evoTagRef.current !== t) (evoTagRef.current = ""), setEvo(null);
+    else evoTagRef.current = t;
+  }, [evo, fx]);
   const evoGo = (e, ids) => {
     if (e.a14rest && (e.kind === "move" || e.kind === "fx")) {
       // 担当 evo-rare：Mデッキ進化（効果・手で出す）で表向きにした残りは墓地へ
@@ -7362,7 +7369,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (e.kind === "fx") {
       // 効果で出すとき：選んだ進化元を覚えて、同じ手順をもう一度実行する
       const cur = fxRef.current;
-      if (!cur || !cur.steps) return; // 12-25：効果を中止したあとに進化元を選んだ
+      if (!cur || !cur.steps || !cur.steps[cur.i]) return; // 12-25：効果を中止したあとに進化元を選んだ。12-26 combo：別のカードに選び直して、効果が終わったあとも
       const f2 = { ...cur, evo: ids, evoDone: true };
       fxRef.current = f2;
       setFx(f2);
