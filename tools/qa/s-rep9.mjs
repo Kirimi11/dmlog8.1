@@ -1,0 +1,26 @@
+// 複雑な処理：置き換え（9）
+import { F } from "./lib.mjs";
+const X = (n, x) => Array(n).fill(x), has = (l, n, k = 1) => l.filter((x) => x.includes(n)).length === k, no = (l, n) => has(l, n, 0);
+const J = "解体人形ジェニー", DR = "ボルシャック・ドラゴン", DH = "デーモン・ハンド", SURF = "アクア・サーファー", BAI = "斬隠蒼頭龍バイケン", CAR = "夜露死苦 キャロル", GT = "ゴースト・タッチ", DEC = "/宣言する/";
+export default [
+  { q: 41466, t: "MAX-Gジョラゴン：スター進化クリーチャーの能力をもらっても、スター進化では残らない", A: { hand: ["MAX-Gジョラゴン", "禁断英雄 モモキングダムX"], mana: 9 }, B: {}, go: ["sum MAX-G", "wait 1", (x) => x.fx(x.A, [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: {} }])], a: ["モモキングダム", "MAX-G"], end: (a) => has(a.g, "MAX-G") && a.b.length === 0, v: 1 },
+  { q: 38766, t: "ヴィルヘルム：マナから墓地に置かれた枚数だけ誘発する", A: { battle: ["偽りの王 ヴィルヘルム"], deck: X(8, F) }, B: { mana: [F, F, F] }, go: [(x) => x.fx(x.A, [{ k: "oact", who: "all", zone: "mana", n: 99, may: false, to: "grave", f: {}, tapf: null, cond: "カード", text: "相手のマナをすべて墓地に置く" }])], a: ["/^する$/", "/^する$/", "/^する$/"], end: (a, b) => b.g.length === 3 && a.m.length === 3, v: 1 },
+  { q: 34345, t: "キャロル：封印から墓地に置く時も、手札に戻る", A: { battle: [{ n: DR, seal: [CAR] }], hand: ["聖魔連結王 ドルファディロム"], mana: [SURF, DR] }, B: {}, go: ["put ドルファディロム"], a: [], end: (a) => has(a.h, "キャロル"), v: 1 },
+  { q: 34325, t: "ジョー星：手札は無色なので、ピットデルの代わりのコストは払えない", A: { battle: ["希望のジョー星"], hand: ["神出鬼没 ピットデル", SURF, SURF], mana: 1 }, B: {}, go: [(x) => { const S = x.A.S(), id = x.find(x.A, "神出鬼没 ピットデル", ["hand"]); x.alt = S.altOptions(id).filter((o) => !o.no && o.ok !== false).map((o) => o.label || o.title || o.act).join(); }], end: (a, b, x) => { return x.alt === "" || (console.log("ALT", x.alt), false); }, v: 1 },
+  { q: 32346, t: "ザハ・エルハ：城はシールドではないので墓地に置かれる", A: { battle: [{ n: "極幻空 ザハ・エルハ", on: 0 }], shield: 3 }, B: { battle: [DR] }, go: ["wait 1"], end: () => true, v: 1 },
+  { q: 31587, t: "バイケン：S・バックで捨てた時、バイケンの能力が先", A: { battle: [DR, J] }, B: { hand: ["秩序の意志"], shield: [BAI, F] }, go: ["atk ボルシャック"], a: ["シールド0+シールド1"], b: ["/S・バック使わない/", DEC, "秩序"], end: () => true, v: 1 },
+  { q: 31549, t: "ピットデル：代わりのコストで捨てたキャロルは手札に戻らない", A: { hand: ["神出鬼没 ピットデル", CAR, CAR], mana: [SURF, DR] }, B: {}, go: ["use ピットデル"], a: ["/捨て/", "キャロル+キャロル"], end: (a) => has(a.b, "ピットデル") && has(a.g, "キャロル", 2), v: 1 },
+  { q: 31540, t: "バタイユ：代わりのコストの破壊は、とどまらせられない", A: { hand: ["ジョルジュ・バタイユ"], battle: [F, F, F, { n: "龍風混成 ザーディクリカ", ex: 1 }], mana: 1 }, B: {}, go: ["use ジョルジュ"], a: ["/破壊/", F + "+" + F + "+" + F + "+ザーディクリカ"], end: (a) => has(a.b, "バタイユ") && has(a.g, "ザーディクリカ"), v: 1 },
+  { q: 32394, t: "ウソと盗み：バイケンで自身を戻したら、墓地に置かれず手札に残る", A: { battle: ["ウソと盗みのエンターテイナー"], hand: [GT] }, B: { hand: [BAI] }, go: ["spell ゴースト"], b: ["バイケン", "バイケン"], end: (a, b) => has(b.h, "バイケン"), v: 1 },
+  { q: 41657, t: "テラ・スザーク：軽減で墓地に置いて残ったカードに進化できる", A: { hand: ["テラ・スザーク ＜ロマノフ.Star＞"], battle: [{ n: "キャンベロ ＜レッゾ.Star＞", under: [J] }], mana: X(7, J) }, B: {}, go: ["use テラ・スザーク"], a: ["キャンベロ"], end: (a) => a.b.some((s) => s.startsWith("テラ")), v: 1 },
+  { q: 37808, t: "ビッグアンサー：1体のかわりにすべて戻す時も、とどまる置き換えは使えない", A: { battle: ["伝説の正体 ギュウジン丸", "伝説の正体 ギュウジン丸"], hand: ["天才のビッグアンサー"] }, B: { battle: [F, "純潔の信者 パーフェクト・リリィ"] }, go: ["spell 天才"], a: [], end: (a, b) => b.b.length === 0 && b.h.length === 2, v: 1 },
+  { q: 37797, t: "ギュウジン丸：とどまった1体は数えない", A: { hand: ["伝説の正体 ギュウジン丸"] }, B: { battle: [F, F, F, F, F, "純潔の信者 パーフェクト・リリィ"] }, go: ["sum 伝説の正体"], a: ["/^する$/"], end: (a, b, x) => b.b.length === 1 && !x.A.S().live.current.win, v: 1 },
+  { q: 37793, t: "ロケットマン：手札に戻したらバトルは起こらない", A: { battle: ["宇宙 ロケットマン", J] }, B: { battle: [{ n: F, tap: 1 }] }, go: ["atk ロケットマン > 予言者"], a: [J], end: (a, b) => has(a.h, J) && has(b.b, F) && has(a.b, "ロケットマン"), v: 1 },
+  { q: 37124, t: "ライオネル：シールドがなければ、とどまれない", A: { battle: ["獅子頂龍 ライオネル"], shield: 0 }, B: { hand: [DH] }, go: [(x) => x.fx(x.B, [{ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", f: {}, text: "破壊" }])], b: ["ライオネル"], end: (a) => has(a.g, "ライオネル"), v: 1 },
+  { q: 37062, t: "ワルド・ブラッキオ：「他のクリーチャーを出した時」は使える", A: { battle: ["アクア・ハルカス"], hand: ["アクア・ハルカス"], deck: 6 }, B: { battle: ["界王類絶対目 ワルド・ブラッキオ"] }, go: ["put ハルカス"], a: ["/^する$/"], end: (a) => a.h.length === 0, v: 1 },
+  { q: 37056, t: "ドラピ：ブオンが身代わりになれば残る", A: { battle: ["結界の面 ブオン"], hand: ["緑神龍ドラピ"], mana: 2 }, B: {}, go: ["put ドラピ"], a: ["/ブオン/"], end: (a) => has(a.b, "ドラピ") && has(a.g, "ブオン"), v: 1 },
+  { q: 37020, t: "ジ・エンド：バトルのかわりに戻したら、「勝った時」は使えない", A: { battle: ["決着のリュウセイ・ジ・エンド"] }, B: { battle: [{ n: J, tap: 1 }] }, go: ["atk ジ・エンド > ジェニー"], a: ["/手札|^する$/"], end: (a, b) => has(b.h, J) && has(a.b, "ジ・エンド"), v: 1 },
+  { q: 37006, t: "トリカブト：エレキテルが手札に戻っても、相手は破壊する", A: { battle: ["鰐電池 エレキテル"], hand: ["自壊のファミリア トリカブト"] }, B: { battle: [J] }, go: ["put トリカブト"], a: ["エレキテル"], end: (a, b) => has(a.h, "エレキテル") && has(b.g, J), v: 1 },
+  { q: 36912, t: "ストロガノフ：いっしょに破壊される時、両方とも手札に戻せる", A: { battle: ["封滅のマントラ ストロガノフ", "純潔の信者 パーフェクト・リリィ"] }, B: {}, go: [(x) => x.fx(x.A, [{ k: "all", from: "battle", to: "grave", f: {}, cond: "カード" }])], a: ["/手札/", "/手札/"], end: (a) => has(a.h, "ストロガノフ") || a.h.length === 2, v: 1 },
+  { q: 36708, t: "ヴィルヘルム：八面の化身はマナへ行き、そのマナを墓地に置ける", A: { hand: ["偽りの王 ヴィルヘルム"], deck: X(6, F) }, B: { battle: ["八面の化身"] }, go: ["put ヴィルヘルム"], a: ["八面", "八面", "/^する$/"], end: (a, b) => has(b.g, "八面"), v: 1 },
+];

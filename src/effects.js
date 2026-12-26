@@ -14,7 +14,7 @@ import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
 import { pre_handes2, normH2Mad } from "./fx/handes2.js"; // 担当 handes2
 import { jagaistBody, jagaistWhat, jagaistExact, jagaistMekRest, jagaistBoja } from "./fx/jagaist.js"; // 担当 jagaist
-import { abyssRushMark } from "./fx/bswap.js"; // 担当 abyssbattle
+import { insteadN, abyssRushMark } from "./fx/bswap.js"; // 担当 abyssbattle
 import { fixAM } from "./fx/askmemo.js"; // 担当 askmemo：条件を聞く・覚えておくだけの置きかえ
 import { pre_viva } from "./fx/viva.js";
 import { pre_zeron } from "./fx/zeron.js"; // 担当 leftover-b
@@ -294,7 +294,7 @@ function expandRare(t, kind) {
   // 地獄返霊N：攻撃する時、墓地のカードをN枚山札の下へ置いてもよい。そうしたら HR 能力を使う
   if ((m = t.match(/(?:^|\n)\s*地獄返霊\s*(\d+)/)) && /(?:^|\n)\s*HR\s*[−\-―]/.test(t)) {
     const body = t.match(/(?:^|\n)\s*HR\s*[−\-―]\s*([^\n]*)/)[1];
-    t = t.replace(/(^|\n)\s*HR\s*[−\-―][^\n]*/, "").replace(/(^|\n)\s*地獄返霊[^\n]*/, (m0, a) => a + `このクリーチャーが攻撃する時、自分の墓地からカードを${m[1]}枚、好きな順序で山札の一番下に置いてもよい。そうした場合、${body}`);
+    t = t.replace(/(^|\n)\s*HR\s*[−\-―][^\n]*/, "").replace(/(^|\n)\s*地獄返霊[^\n]*/, (m0, a) => a + `このクリーチャーが攻撃する時、【HENREI:${m[1]}】` + body); // Q&A 37632：何度でもくり返せる（N枚ごとに1回）
   }
   // フリーズ／ダブル・フリーズ：攻撃してブロックされなかった時、相手のクリーチャーを1体（2体まで）タップ。次の相手のターンのはじめにアンタップされない
   t = t.replace(/(^|\n)\s*(ダブル・)?フリーズ(?=\s*(?:[（(]|\n|$))[^\n]*/g, (m0, a, d) => a + `このクリーチャーが攻撃してブロックされなかった時、【FRZ:${d ? 2 : 1}】`);
@@ -3905,7 +3905,7 @@ const OST_TEXT = {
   OMOTE: [{ k: "all", from: "battle", to: "grave", bottom: false, tap: false, may: false, f: { notType: "クリーチャー" }, cond: "クリーチャーではない表向きのカード" }, { k: "all", from: "shield", to: "grave", bottom: false, tap: false, may: false, upOnly: true, f: {}, cond: "シールドゾーンにある表向きのカード" }],
   NARUTO: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "hand", f: { tapS: "untapped", type: "クリーチャー" }, tapf: "untapped", cond: "自分のアンタップしているクリーチャー（手札に戻す）" }],
   JURA: [{ k: "pick", from: "battle", from2: "mana", n: 3, upTo: false, may: false, to: "grave", f: {}, cond: "バトルゾーンかマナゾーンの自分の表向きのカード（合計3枚・墓地に置く）" }],
-  GOKUMON: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", brk: true, f: {}, cond: "自分のシールド（相手のシールドより多い分・手札に加える）" }],
+  GOKUMON: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "自分のシールド（相手のシールドより多い分・手札に加える）" }],
   EMRA: [{ k: "pick", from: "battle", from2: "shield", from3: "mana", n: 6, upTo: false, may: false, to: "grave", f: {}, cond: "バトルゾーン・シールド・マナゾーンの自分の表向きのカード（合計6枚・墓地に置く）" }],
   QUESTION: [{ k: "modes", n: 1, text: "選ばれたクリーチャーを破壊するか、自分のクリーチャーをすべて手札に戻す", options: [{ text: "選ばれたクリーチャーを破壊する", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameSel: true }, cond: "選ばれたクリーチャー" }] }, { text: "自分のクリーチャーをすべて手札に戻す", steps: [{ k: "all", from: "battle", to: "hand", bottom: false, tap: false, may: false, f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }] }] }],
   JAOU: [{ k: "modes", n: 1, text: "どちらかを選ぶ", options: [{ text: "自分のマナゾーンのカードをすべてタップする（次の自分のターンのはじめにアンタップしない）", steps: [{ k: "fxa", op: "frzmana", text: "マナゾーンのカードをすべてタップする（次のターンのはじめにアンタップしない）" }] }, { text: "自分のクリーチャーをすべて破壊する", steps: [{ k: "all", from: "battle", to: "grave", bottom: false, tap: false, may: false, f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }] }] }],
@@ -4429,6 +4429,7 @@ const optTx = (r) => {
   ((r && r.steps) || []).forEach((y) => y && y.k === "modes" && (y.options || []).forEach((o) => { if (/【ANYGRAVE2】/.test(o.text || "")) o.text = "いずれかの墓地からカードを2枚選び、持ち主の山札の下に好きな順序で置く。"; }));
   return r;
 };
+const insN = (r) => (r && Array.isArray(r.steps) ? { ...r, steps: insteadN(r.steps), ...(Array.isArray(r.abil) ? { abil: r.abil.map((a) => (a && a.steps ? { ...a, steps: insteadN(a.steps) } : a)) } : {}) } : r); // よくある質問 36160
 export function effectsOf(card, mode) {
   if (!card) return null;
   trigC();
@@ -4438,9 +4439,9 @@ export function effectsOf(card, mode) {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     // Q&A 45117：「それが超化獣であれば、〜。その後、〜」：超化獣でなければ「その後」もしない（ハイパー・キャストオフ）
     const hy = (r) => { const i = ((r && r.steps) || []).findIndex((y) => y.k === "hyperon" && y.ig != null); return i < 0 ? r : { ...r, steps: r.steps.map((y, j) => (j > i && y.ig == null && y.fighter ? { ...y, ig: r.steps[i].ig } : y)) }; };
-    return face && face.e ? hy(optTx(parseFace(face.e, "spell"))) : null;
+    return face && face.e ? insN(hy(optTx(parseFace(face.e, "spell")))) : null;
   }
-  const r = card.e ? shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature"))) : null; // 全カード点検 fa：ランダムに選ぶ
+  const r = card.e ? insN(shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature")))) : null; // 全カード点検 fa：ランダムに選ぶ
   return r && /(?:^|\n)\s*(?:地獄)?返霊\s*\d/.test(String(card.e).normalize("NFKC")) ? gateHR(r) : r;
 }
 // 返霊：墓地のカードを山札に戻さなければ、HR能力は1文目だけでなく全部使わない（Q&A 36043：終末の覇王アザファウスト。前は戻さなくても自分のシールドをブレイクしていた）

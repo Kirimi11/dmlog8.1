@@ -567,6 +567,7 @@ export function s1Hits(prev, n, ctx) {
             if (x === w && !d.self && !d.selfOnly) return;
             if (x !== w && d.selfOnly) return;
             if (x === w && d.other && !d.self) return;
+            if (x !== w && entered.indexOf(w) > entered.indexOf(x)) return; // Q&A 34916・36512：1体ずつ出るので、後から出たクリーチャーは、先に出た分では誘発しない
             if (x !== w && !fOk(d.f, n.cards[x].c)) return;
             if (x !== w && d.f && !Object.keys(d.f).length && /クリーチャー/.test(d.what || "") && !isCr(n.cards[x].c)) return;
             const from = zoneIn(prev, x);
@@ -593,7 +594,7 @@ export function s1Hits(prev, n, ctx) {
           break;
         case "disc": {
           const hit = disc.filter((x) => fOk(d.f, n.cards[x].c));
-          if (d.each) hit.forEach((x) => push(w, d, i, x, `:${x}`));
+          if (d.each || (d.n == null && !d.first)) hit.forEach( /* Q&A 45463・39439：「手札を捨てた時」は、1枚捨てるたびに1回トリガーする */ (x) => push(w, d, i, x, `:${x}`));
           else if (d.n != null ? hit.length >= d.n : hit.length) push(w, d, i, hit[0], `:${hit[0]}`);
           break;
         }

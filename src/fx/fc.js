@@ -277,7 +277,7 @@ const BODY_FC = {
   "【RIRIN】": () => [PK({ from: "grave", n: 99, upTo: true, may: true, to: "battle", sumMax: 5, wasU: true, f: { type: "クリーチャー" }, cond: "下にあったクリーチャー（コストの合計5以下）" }), PK({ from: "grave", n: 99, upTo: true, may: true, to: "hand", wasU: true, cond: "下にあった残りのカード" })],
   "【ZENTO:opp】": () => [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [PK({ from: "hand", from2: "battle", to: "grave", cond: "手札またはバトルゾーンの自分のカード" })], f: {}, tapf: null, cond: "", text: "相手は自身の手札またはバトルゾーンにあるカードを1枚選び、墓地に置く" }],
   "【FCマナから召喚】": () => [{ k: "fxa", op: "zsT", n: 1, mf: true, text: "このターン、クリーチャーを1体、自分のマナゾーンから召喚してもよい（そのターン「マッハファイター」）" }],
-  "【FCアンヤク】": (b) => [{ k: "self", to: "deck", bottom: true, may: true, text: "手札のこのクリーチャーを表向きにし、山札の下に置く（相手のパワー3000以下のクリーチャーを1体破壊）" }, ...b("相手のパワー3000以下のクリーチャーを1体選び、破壊する。").map((x) => ({ ...x, ifPrev: true }))],
+  "【FCアンヤク】": (b) => { const g = "yk"; return [{ k: "if", g, text: "自分のマナゾーンに闇文明と火文明があれば", c: { fb: { k: "manaCivs", civs: ["闇", "火"] }, neg: false } }, { k: "self", to: "deck", bottom: true, may: true, ig: g, text: "手札のこのクリーチャーを表向きにし、山札の下に置く（相手のパワー3000以下のクリーチャーを1体破壊）" }, ...b("相手のパワー3000以下のクリーチャーを1体選び、破壊する。").map((x) => ({ ...x, ig: g, ifPrev: true }))]; }, // Q&A 39093：マナは解決する時に見る（同時に誘発した能力でマナがそろえば使える）
   "【FCヤッタレ】": () => [{ k: "self", to: "hyper", may: true, text: "手札のこのカードを超次元ゾーンに置く（攻撃しているクリーチャーのパワー+4000）" }, { k: "grant", target: "self", f: null, until: "turn", power: 4000, kws: [], bplus: 0, text: "このターン、そのクリーチャーのパワーを+4000する", onThat: true, ifPrev: true }],
   "【FC脈動】": () => [{ k: "if", c: { fc: { k: "atkF", w: "水または闇のクリーチャー" } }, text: "攻撃先が水または闇のクリーチャーなら", g: 98707 }, { k: "grant", target: "self", f: null, until: "turn", power: 3000, kws: [], bplus: 0, text: "このターン、このクリーチャーのパワーを+3000する", og: 98707 }, { k: "fxa", op: "later", text: "ターンの終わりに：このクリーチャーをアンタップする", steps: [{ k: "tapself", tap: false, may: false }], og: 98707 }],
   "【ZENTO:me】": () => [PK({ from: "hand", from2: "battle", to: "grave", cond: "手札またはバトルゾーンの自分のカード" })],
@@ -528,7 +528,7 @@ export function looseFC(x, env) {
     if (!r) return null;
     if (/多色/.test(m[2] || "") && r === env.atk && env.mf && !env.mf(env.parseFilter("多色クリーチャー"), r)) return null; // Q&A 44829：進化して多色でなくなったら、コストを見る相手がいない
     const self = m[3] && /^この/.test(m[3]) && r === env.src;
-    const add = rel[1](env.usedSpell && r === env.used ? env.usedCost : env.costOf(r) || 0, self && env.srcPow != null ? env.srcPow : env.powOf(r), rel[0], r);
+    const add = rel[1](env.usedSpell && r === env.used ? env.usedCost : env.costOf(r) || 0, self && env.srcPow != null ? env.srcPow : r === env.atk && env.atkPow != null ? env.atkPow : env.powOf(r), rel[0], r);
     const note = add.costAny ? `コスト${add.costAny[0]}` : add.max != null ? `コスト${add.max}以下` : add.pmax != null ? `パワー${add.pmax}以下` : add.nameEq ? `《${add.nameEq}》` : `《${r.n}》と同じ種族`;
     return done({ ...f, ...add }, note);
   }
