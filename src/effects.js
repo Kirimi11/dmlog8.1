@@ -4410,7 +4410,9 @@ export function effectsOf(card, mode) {
   trigA13(TRIG); // 担当 a（13回目）：手札から捨てられた時（src/fx/a13.js）
   if (mode === "spell") {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
-    return face && face.e ? optTx(parseFace(face.e, "spell")) : null;
+    // Q&A 45117：「それが超化獣であれば、〜。その後、〜」：超化獣でなければ「その後」もしない（ハイパー・キャストオフ）
+    const hy = (r) => { const i = ((r && r.steps) || []).findIndex((y) => y.k === "hyperon" && y.ig != null); return i < 0 ? r : { ...r, steps: r.steps.map((y, j) => (j > i && y.ig == null && y.fighter ? { ...y, ig: r.steps[i].ig } : y)) }; };
+    return face && face.e ? hy(optTx(parseFace(face.e, "spell"))) : null;
   }
   const r = card.e ? shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature"))) : null; // 全カード点検 fa：ランダムに選ぶ
   return r && /(?:^|\n)\s*(?:地獄)?返霊\s*\d/.test(String(card.e).normalize("NFKC")) ? gateHR(r) : r;
