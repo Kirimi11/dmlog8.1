@@ -18,6 +18,7 @@ import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { VsNote } from "./ideas/VsNote.jsx"; // 案7
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
+import { WhyChips, WhySection } from "./ideas/LoseWhy.jsx"; // 案8
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
 const SceneHost = React.lazy(() => importRetry(() => import("./SceneHost.jsx"))); // 好きな盤面で練習・リプレイの途中から
@@ -10905,6 +10906,8 @@ export default function BattleRecord() {
         </section>
       )}
 
+      {filter === "all" && <WhySection matches={matches} styles={styles} icon={Target} open={!!folds.why} onToggle={() => toggleFold("why")} hintColor={thA()} bar={rCol("lose")} />}
+
       {filter === "all" && <KeyCardStatsSection styles={styles} matches={matches} fold={{ open: !!folds.keycard, onToggle: () => toggleFold("keycard"), hintColor: thA() }} />}
 
       </>
@@ -11502,6 +11505,7 @@ export default function BattleRecord() {
                   style={styles.input}
                 />
                 </>)}
+                {result === "lose" && <WhyChips note={note} setNote={setNote} styles={styles} />}
                 {liveMode && !editingId && (
                   <button onClick={() => setLiveMore((v) => !v)} style={{ ...styles.weekNavBtn, width: "auto", padding: "4px 12px", fontSize: 12, margin: "2px 0 10px" }}>
                     {liveMore ? "くわしい欄をとじる" : "くわしく入れる（相手の名前・カード・メモ・デッキ）"}
