@@ -22670,7 +22670,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             </div>
           )}
           {/* 担当 turnwait：相手が効果（S・トリガー・送った効果・依頼）を処理している間は、次の行動をしない（15秒たったら「待たずに進める」） */}
-          {actWait && vs && !vsWait && !turnHold && !atkHold && (
+          {actWait && vs && !vsWait && !turnHold && !atkHold && (!duel || multi || demoOn || actWait.long) /* 12-26：シンプル表示では枠を出さず、相手の欄の小さい字だけ（待たずに進める時は出す） */ && (
             <div data-actwait="1" className="abP" style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px dashed ${P.accent}`, fontSize: 12.5, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
               <span style={{ flex: 1, minWidth: 160 }}>{atkEndWaitRef.current.length ? "相手がS・トリガーなどを処理しています。終わるまで次の攻撃・召喚などはできません" : "相手が効果を処理しています。終わるまで次の行動はできません"}</span>

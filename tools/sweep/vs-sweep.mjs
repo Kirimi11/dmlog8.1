@@ -350,6 +350,7 @@ for (const n of names.slice(FROM, TO)) {
       await tick(200); clearSide(SA); clearSide(SB);
       w.__dmlogSweepLog = []; w.__dmlogSweepSeen = new Set(); // 盤面づくりで入ったものは数えない
       w.__dmlogVsMsgs = [];
+      if (process.env.ERGO === "inv") await tick(1500); // 盤面づくりで誘発した効果を、相手が片づけて知らせるまで（ターンの人の効果が先：101.4）。すぐ攻撃すると止められる
       await o.go();
       const ok = await settle(o);
       await tick(150);
