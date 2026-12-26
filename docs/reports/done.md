@@ -5,6 +5,8 @@
 ## 攻撃まわりの宣言・選ぶ画面・盤面の広さ（12-26・枝 claude/attack-window＝main ecfae4b3 の上・公開前）
 - 攻撃する時・受ける時に使う物をまとめて宣言 → 順番 → 処理（strigOrder.js・SoloPlay の openDc/dcDecide_/atkdecl、場面 s-dcl1）。盤面の広さを固定。公式マットは1つの一覧・自分の画像は何枚でも（playmat.js・MatSettings.jsx）。数字と種族は画面のボタン（NumPad.jsx）。選んだモードなどを相手に見せる（pickTell.js・PickShow）。昔の選ぶ画面17か所を今の形に（ownSel・cardTray・optOne）。画面を点けたまま（wake.js）。window.confirm はアプリの中の窓（askBox.jsx。試験は window.__dmAsk）
 - バトルの前の確認は batQs/batAsk（場面 s-bat1）。ターンの終わりの選択中に読み直しても番を渡す（VS_RESUME の pa）。くわしくは共有の reports/attack-window.md
+## CPUに組み方を教える・チャット2つの整理・空のデッキ・CPUの候補・消したデッキを戻す・固定（12-26・枝 claude/teach-build＝release-1226a の上・未公開）
+- 「CPUと構築する」のチャットで組み方を教えられる（buildTeach・buildTeachUse・buildTalk、覚えたことの画面、引き継ぎに入る）。チャット2つと振り返りは同じ形（ChatKit.jsx）。新しい空のデッキは保存しない。CPUの使用デッキに「《X》《Y》型」（記録からの予測）を出さない。テスト teach-build。「最近消したデッキ」（30日・元に戻す）とデッキの「上に固定」（deckKeep.js）。レポート teach-build.md
 
 ## release-1226a：朝の分をまとめて公開（12-26・本番。戻す版 a5ac370）
 - 本物のマット36枚、攻撃・ブレイク中の細い帯（「相手が効果を処理しています」の枠も出さない）、公式の決まりとの違い（rule-gaps）、よくある質問 約1,320場面（qa-sweep、cbcc3ebe まで）、鬼エンド、創世竜の下のタマシード（48038）、CPU対戦の「続きから」。確かめと残り：release-1226a.md

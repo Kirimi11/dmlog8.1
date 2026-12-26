@@ -1,0 +1,26 @@
+// 組み方の教えの確かめ用（tools/teach-build-test.mjs・teach-build-show.mjs）：カード・環境・案づくりをそろえる
+import { readFileSync } from "node:fs";
+const R = new URL("..", import.meta.url).pathname;
+const mem = {};
+globalThis.localStorage = globalThis.localStorage || { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k] };
+globalThis.window = globalThis.window || { dispatchEvent() {}, addEventListener() {} };
+export const { findCard } = await import(R + "tools/cpu-cards.mjs");
+const RG = await import(R + "src/regulation.js");
+const { envDecks } = await import(R + "src/build/buildEnv.js");
+export const G = await import(R + "src/build/buildGen.js");
+export const BB = await import(R + "src/build/buildBase.js");
+export const TE = await import(R + "src/build/buildTeach.js");
+export const TU = await import(R + "src/build/buildTeachUse.js");
+export const HE = await import(R + "src/build/buildHear.js");
+const list = JSON.parse(readFileSync(R + "public/cards.json", "utf8"));
+const text = JSON.parse(readFileSync(R + "public/cards-text.json", "utf8"));
+list.forEach((c) => { const tx = text[c.n]; if (tx) [c, ...(c.b || [])].forEach((f, i) => tx[i] && (f.e = tx[i])); });
+export const races = [...new Set(list.flatMap((c) => [c, ...(c.b || [])].flatMap((f) => f.r || [])))];
+export const tier = JSON.parse(readFileSync(R + "public/tier-lists.json", "utf8"));
+const P = new Set(RG.PREMIUM), H = new Set(RG.HALL);
+export const env = envDecks(tier, []);
+export const ctx = G.makeCtx({ list, find: findCard, races, tier, lists: [], learn: null, owned: {}, maxCopies: (n, r) => (r === "zero" ? 4 : P.has(n) ? 0 : H.has(n) ? 1 : 4), env });
+export const hints = { decks: env.decks.map((d) => d.name), races, name: (s) => G.resolveName(ctx, s) };
+export const prefs = (deck, o = {}) => ({ ...HE.emptyPrefs(), axis: { cards: [], deck, races: [], auto: false }, reg: "original", discard: [], ...o });
+export const forge = (p, teach = []) => BB.forge(p, ctx, env, { teach, soloRuns: 30 });
+export const read = (s) => TE.readTeach(s, hints).map((l, i) => ({ ...l, id: "t" + i + s.length, at: i + 1 }));

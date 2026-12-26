@@ -8,7 +8,8 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncE
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
-import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
+import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
+import { KEEP_EV, isPinned, setPinned, pinSort, trashList, revive, purgeDeck, TRASH_DAYS } from "./deckKeep.js"; // デッキの固定・最近消したデッキ
 import { labOn, deckOn } from "./cpuLock.js";
 import { FoldSection } from "./Fold.jsx";
 import { loadTier, importTier, sampleToDeck, TIER_EVENT } from "./tierSamples.js";
@@ -40,7 +41,7 @@ export function LazyFallback() {
     </div>
   );
 }
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, MoreHorizontal, ArrowUpDown, ArrowUp, ArrowDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows, Trophy, RefreshCw } from "lucide-react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, MoreHorizontal, Pin, PinOff, RotateCcw, ArrowUpDown, ArrowUp, ArrowDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows, Trophy, RefreshCw } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -1743,8 +1744,8 @@ export function DeckImageButton({ list, title, style }) {
   );
 }
 
-export function DeckListView({ list, label, title }) {
-  const [open, setOpen] = useState(false);
+export function DeckListView({ list, label, title, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
   const { db } = useCards(open);
   const [copied, setCopied] = useState(false);
   const [mode, setMode] = useState("grid");
@@ -2009,7 +2010,15 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   // 外部（DUEL HUB の CS 結果）のサンプルは、自分のデッキの下ではなく「サンプルリスト」のタブで見る
   const sampleTabOn = deckOn() && (samples.length > 0 || !pickMode);
   const [listTab, setListTab] = useState("mine");
-  const allLists = useMemo(() => (samples.length ? [...lists, ...samples] : lists), [lists, samples]);
+  // 固定したデッキは、固定した順に先頭へ（見せる順だけ。保存している順は変えない）。デッキ選び（一人回し・対戦・CPU対戦）も同じ順
+  const [keepV, setKeepV] = useState(0);
+  useEffect(() => {
+    const on = () => setKeepV((v) => v + 1);
+    window.addEventListener(KEEP_EV, on);
+    return () => window.removeEventListener(KEEP_EV, on);
+  }, []);
+  const pinned = useMemo(() => pinSort(lists), [lists, keepV]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allLists = useMemo(() => (samples.length ? [...pinned, ...samples] : pinned), [pinned, samples]);
   const isSample = (id) => samples.some((x) => x.id === id);
   // CPUと対戦：先にデッキを選ばず、すぐCPUを選ぶ画面へ（自分のデッキは対戦の待合画面で選ぶ）。前にCPU対戦で使ったデッキ、なければ一覧の最初
   const cpuAuto = useRef(false);
@@ -2043,7 +2052,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   // 保存したデッキの絞り込み：デッキ名・カード名（よみも）・フォーマット
   const shown = useMemo(() => {
     const q = normCard(findQ.trim());
-    return lists
+    return pinned
       .filter((l) => !findFmt || formatOf(l.format).id === findFmt)
       .map((l) => {
         if (!q) return { l, hitCards: [] };
@@ -2056,7 +2065,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         return { l, hitCards };
       })
       .filter(Boolean);
-  }, [lists, findQ, findFmt, db]);
+  }, [pinned, findQ, findFmt, db]);
 
   const newId = () => `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   if (scanning) {
@@ -2083,6 +2092,12 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         onSave={({ name, cards, format, fmtManual, starters, partner, memo, order }) => {
           const entry = withPrev(lists.find((l) => l.id === editing.id), { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, ...(fmtManual ? { fmtManual: true } : {}), starters, partner, ...(memo ? { memo } : {}), ...(order && order.length ? { order } : {}), updatedAt: new Date().toISOString() });
           const exists = lists.some((l) => l.id === editing.id);
+          if (!exists && !deckCount(entry)) {
+            // カードが1枚もない新しいデッキは残さない（前からあるデッキは、空にしても残す）
+            setEditing(null);
+            flash("カードが入っていないので、保存しませんでした");
+            return;
+          }
           onSave(exists ? lists.map((l) => (l.id === editing.id ? entry : l)) : [entry, ...lists]);
           setEditing(null);
           flash(`「${entry.name}」を保存しました`);
@@ -2154,6 +2169,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           onClose={() => setRoomEdit(null)}
           onSave={({ name, cards, format, fmtManual, starters, partner, memo, order }) => {
             const entry = withPrev(lists.find((l) => l.id === roomEdit.id), { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, ...(fmtManual ? { fmtManual: true } : {}), starters, partner, ...(memo ? { memo } : {}), ...(order && order.length ? { order } : {}), updatedAt: new Date().toISOString() });
+            if (roomEdit.fromSample && !deckCount(entry)) {
+              setRoomEdit(null);
+              flash("カードが入っていないので、保存しませんでした");
+              return;
+            }
             if (roomEdit.fromSample) {
               onSave([entry, ...lists]);
               pickSolo(entry.id);
@@ -2245,6 +2265,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             <div key={l.id} style={{ ...styles.profileCard, marginBottom: 8 }}>
               <div style={{ ...styles.profileCardTop, flexWrap: "wrap" }}>{/* 狭い画面ではボタンを次の行へ（カードの外にはみ出さない） */}
                 <span style={{ ...styles.profileDeckName, flex: "1 1 0" }}>
+                  {isPinned(l.id) && <Pin size={13} role="img" aria-label="固定中" color={T("#b5432e")} fill={T("#b5432e")} style={{ marginRight: 5, verticalAlign: "-1px" }} />}
                   {l.name}
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
                   <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle", display: "inline-block", whiteSpace: "nowrap" }}>{formatOf(l.format).label}</span>
@@ -2301,6 +2322,9 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
               </div>
               {!pickMode && moreFor === l.id && (
               <div style={{ marginTop: 6, borderTop: `1px solid ${T("#ece3cf")}` }}>
+                <button onClick={() => (setPinned(l.id, !isPinned(l.id)), setMoreFor(null), flash(isPinned(l.id) ? `「${l.name}」を上に固定しました` : `「${l.name}」の固定を外しました`))} style={deckMenuBtn()}>
+                  {isPinned(l.id) ? <><PinOff size={16} />固定を外す</> : <><Pin size={16} />上に固定</>}
+                </button>
                 {/* このデッキをコピーして新しいデッキを作る（元のデッキは変えない。保存するまで一覧には入らない） */}
                 <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, fmtManual: !!l.fmtManual, starters: l.starters, partner: l.partner, memo: l.memo || "", order: [...(l.order || [])] })} style={deckMenuBtn()}>
                   <Copy size={16} />コピーを作る
@@ -2377,7 +2401,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
               )}
                 <button
                   onClick={() => {
-                    if (window.confirm(`「${l.name}」を削除しますか？（図鑑に追加済みのリストは残ります）`)) onSave(lists.filter((x) => x.id !== l.id));
+                    if (window.confirm(`「${l.name}」を削除しますか？（${TRASH_DAYS}日間は、一覧の一番下の「最近消したデッキ」から戻せます）`)) onSave(lists.filter((x) => x.id !== l.id));
                   }}
                   style={{ ...deckMenuBtn(), color: "#e2603f" }}
                 >
@@ -2396,6 +2420,17 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             </div>
           );
         })
+      )}
+      {!pickMode && (
+        <TrashSection
+          ver={keepV}
+          styles={styles}
+          lists={lists}
+          onBack={(x) => {
+            onSave([...revive([x.d]), ...lists]);
+            flash(`「${x.d.name || "デッキ"}」を一覧に戻しました`);
+          }}
+        />
       )}
       </>)}
       {sampleTabOn && listTab === "sample" && (
@@ -2420,6 +2455,38 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
       )}
       </>)}
     </section>
+  );
+}
+
+// 最近消したデッキ（2026-12-26 ユーザー指示）：一覧の一番下に小さく。30日は「元に戻す」で戻せる。なければ何も出さない
+function TrashSection({ styles, lists, onBack }) {
+  const [open, setOpen] = useState(false);
+  const items = trashList(lists);
+  if (!items.length) return null;
+  const b = { ...styles.chip, padding: "8px 12px", fontSize: 12.5, flexShrink: 0 };
+  return (
+    <div style={{ marginTop: 14 }}>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ display: "flex", alignItems: "center", gap: 5, minHeight: 40, background: "transparent", border: "none", padding: "6px 2px", color: T("#8a7a5c"), fontSize: 12.5, fontFamily: "inherit", cursor: "pointer" }}>
+        <Trash2 size={14} />最近消したデッキ（{items.length}）{open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+      </button>
+      {open && (
+        <div>
+          <div style={{ fontSize: 11.5, color: T("#8a7a5c"), margin: "0 2px 4px" }}>消してから{TRASH_DAYS}日たつと、ここからも消えます。</div>
+          {items.map((x) => (
+            <div key={x.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, padding: "8px 2px", borderTop: `1px solid ${T("#ece3cf")}` }}>
+              <span style={{ flex: "1 1 120px", minWidth: 0, fontSize: 13, fontWeight: 700, overflowWrap: "anywhere" }}>
+                {x.d.name || "名前のないデッキ"}
+                <span style={{ display: "block", fontSize: 11, fontWeight: 400, color: T("#8a7a5c") }}>{deckCount(x.d)}枚・あと{x.left}日</span>
+              </span>
+              <button onClick={() => onBack(x)} style={{ ...b, ...styles.chipActive, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <RotateCcw size={13} />元に戻す
+              </button>
+              <button onClick={() => window.confirm(`「${x.d.name || "デッキ"}」を完全に消しますか？もう戻せません。`) && purgeDeck(x.id)} style={b}>完全に消す</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -3448,7 +3515,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
-            if (snap({ name, cards, fmtMode, starters, partner, memo, order }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
+            // カードが1枚もない新しいデッキは残さないので、確かめずに閉じる
+            if ((isNew && !cards.length) || snap({ name, cards, fmtMode, starters, partner, memo, order }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
           }}
           style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}
           aria-label="保存せずに閉じる"

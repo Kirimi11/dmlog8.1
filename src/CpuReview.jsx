@@ -10,6 +10,7 @@ import { propose } from "./cpuPropose.js";
 import { turningPoints, reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
 import { stockReview } from "./cpu.js";
 import { loadNickEnv } from "./cardNick.js"; // カードの呼び名（略称）
+import { ChatSheet, Bubble, ChatInput, Empty, pill } from "./ChatKit.jsx"; // チャットと同じ形
 import { talkTurn, talkCpu, thinkPlan } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話・作戦
 
 const sn = (n) => String(n || "").split("／")[0];
@@ -43,22 +44,6 @@ export function Board({ P, s }) {
       <Row P={P} label="あなたの場">{(s.ob || []).length ? s.ob.map((b, i) => <Chip key={i} P={P} c={sn(b.n)} dim={b.tap} sub={`${b.p || 0}${b.blk ? "・ブロッカー" : ""}${b.tap ? "・タップ" : ""}`} />) : none}</Row>
       <Row P={P} label="CPUの場">{(s.bz || []).length ? s.bz.map((b, i) => <Chip key={i} P={P} c={sn(b.n)} dim={b.tap} sub={`${b.p || 0}${b.blk ? "・ブロッカー" : ""}${b.sick ? "・召喚酔い" : ""}${b.tap ? "・タップ" : ""}`} />) : none}</Row>
       <Row P={P} label="CPUの手札">{(s.hand || []).length ? s.hand.map((h, i) => <Chip key={i} P={P} c={sn(h.n)} sub={h.k != null ? `コスト${h.k}` : ""} />) : none}</Row>
-    </div>
-  );
-}
-
-export function ReviewSwitch({ style = {} }) {
-  const P = palette();
-  const [on, setOn] = useState(() => reviewOn());
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, ...style }}>
-      <div style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
-        <div style={{ fontSize: 13, fontWeight: 700 }}>対戦後の振り返り：{on ? "オン" : "オフ"}</div>
-        <div style={{ fontSize: 11, color: P.sub }}>{on ? "CPUと対戦が終わったら、ターンごとのCPUの考えと盤面を出します" : "対戦後に振り返りを出しません（この画面からは見られます）"}</div>
-      </div>
-      <button role="switch" aria-checked={on} aria-label="対戦後の振り返り" onClick={() => setOn(setReviewOn(!on))} style={{ flexShrink: 0, position: "relative", width: 52, height: 30, borderRadius: 15, border: "none", padding: 0, background: on ? P.accent : P.line, cursor: "pointer" }}>
-        <span style={{ position: "absolute", top: 3, left: on ? 25 : 3, width: 24, height: 24, borderRadius: 12, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.3)" }} />
-      </button>
     </div>
   );
 }
@@ -114,70 +99,56 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const picks = ths.filter((e) => e.cands && e.cands.length > 1);
   // 見直すとよいターン（持ち主が「改善の提案」で入れた時だけ）
   const tps = cpuFlags().review ? turningPoints(G, th) : [];
+  const menu = [
+    G && !stocked && { label: "あとでにする", desc: "「振り返り」の一覧に残して閉じます", onClick: stock },
+    trainOn() && G && G.end && turns.length > 0 && { label: "次の作戦を考える", desc: "この対戦と教えから、次の対戦の考え方を出します", disabled: plan === "考えているよ…", onClick: () => (setTi(turns.length - 1), makePlan()) },
+  ].filter(Boolean);
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "86vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, fontSize: 15 }}>対戦の振り返り{G && G.end ? `（CPUの${G.cpuWin ? "勝ち" : "負け"}）` : ""}</b>
-          {G && !stocked && (
-            <button onClick={stock} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12, fontFamily: "inherit" }}>
-              あとでにする
-            </button>
-          )}
-          <button onClick={onClose} style={{ padding: "5px 12px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>
-            閉じる
-          </button>
-        </div>
-        {!turns.length ? (
-          <div style={{ padding: 20, fontSize: 13, color: P.sub, lineHeight: 1.7 }}>この対戦のCPUの考えは残っていませんでした。</div>
-        ) : (
-          <>
-            <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "8px 12px", borderBottom: `1px solid ${P.line}` }}>
-              {turns.map((x, i) => (
-                <button key={i} onClick={() => setTi(i)} aria-label={`${x.t}ターン目`} style={{ flexShrink: 0, padding: "5px 11px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: i === ti ? P.accent : "transparent", color: i === ti ? "#fff" : P.accent, fontSize: 12.5, fontFamily: "inherit" }}>
-                  {x.t}ターン目{(talk[x.t] || []).length ? "・話した" : ""}{tps.some((p) => p.t === x.t) ? "・見直す" : ""}
-                </button>
-              ))}
-            </div>
-            {tps.length > 0 && (
-              <div style={{ padding: "6px 12px", fontSize: 12, color: P.sub, borderBottom: `1px solid ${P.line}` }}>
-                見直すとよいターン：{tps.map((p) => `${p.t}ターン目（勝率 ${p.from}%→${p.to}%）`).join("、")}
-              </div>
-            )}
-            <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
-              <Board P={P} s={T.snap} />
-              <div style={{ padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, fontSize: 13, lineHeight: 1.6 }}>
-                <div style={{ fontSize: 11, color: P.sub }}>CPUの考え</div>
-                {aim ? <div>狙い：<b>{aim.aim.text}</b>{aim.aim.why ? `（${aim.aim.why}）` : ""}{(aim.aim.plan || []).length ? <div style={{ fontSize: 12, color: P.sub }}>計画：{aim.aim.plan.join(" → ")}</div> : null}</div> : null}
+    <ChatSheet
+      P={P}
+      zIndex={zIndex}
+      title="振り返り"
+      sub={G && G.end ? `CPUの${G.cpuWin ? "勝ち" : "負け"}` : ""}
+      onClose={onClose}
+      menu={menu}
+      scrollKey={(talk[T && T.t] || []).length ? `${T.t}:${talk[T.t].length}:${talk[T.t].slice(-1)[0].t}` : null}
+      foot={turns.length ? <ChatInput P={P} value={txt} onChange={setTxt} onSend={send} label="このターンへのアドバイス" placeholder={`${T.t}ターン目に教える・「なぜ？」`} /> : null}
+    >
+      {!turns.length ? (
+        <Empty P={P}>この対戦のCPUの考えは残っていませんでした。</Empty>
+      ) : (
+        <>
+          <div style={{ flexShrink: 0, display: "flex", gap: 6, overflowX: "auto", margin: "-4px -12px 0", padding: "0 12px 2px" }}>
+            {turns.map((x, i) => (
+              <button key={i} onClick={() => setTi(i)} aria-label={`${x.t}ターン目`} aria-pressed={i === ti} style={pill(P, i === ti, { flexShrink: 0 })}>
+                {x.t}ターン目{(talk[x.t] || []).length ? "・話した" : ""}{tps.some((p) => p.t === x.t) ? "・見直す" : ""}
+              </button>
+            ))}
+          </div>
+          {tps.length > 0 && <div style={{ fontSize: 12, color: P.sub }}>見直すとよいターン：{tps.map((p) => `${p.t}ターン目（勝率 ${p.from}%→${p.to}%）`).join("、")}</div>}
+          <Board P={P} s={T.snap} />
+          <Bubble P={P} sub={`した事：${(T.acts || []).length ? T.acts.map(actText).join("、") : "なし"}`}>
+            {aim ? <>狙いは<b>{aim.aim.text}</b>{aim.aim.why ? `（${aim.aim.why}）` : ""}{(aim.aim.plan || []).length ? <div style={{ fontSize: 12, color: P.sub }}>計画：{aim.aim.plan.join(" → ")}</div> : null}</> : "このターンの狙いは残っていないよ。"}
+            {picks.length > 0 && (
+              <details style={{ marginTop: 4, fontSize: 12.5 }}>
+                <summary style={{ cursor: "pointer", color: P.accent, fontWeight: 700, minHeight: 28 }}>考えた手と勝率（{picks.length}）</summary>
                 {picks.map((e, i) => (
                   <div key={i} style={{ marginTop: 4 }}>
                     {{ charge: "マナ", use: "使うカード", atk: "攻撃" }[e.kind] || e.kind}：{e.cands.map((c) => `${c.label} ${c.rate}%`).join("・")} → <b>{e.pick}</b>{e.teach ? <div style={{ fontSize: 12, color: P.sub }}>{e.teach}</div> : null}
                   </div>
                 ))}
-                <div style={{ marginTop: 4 }}>した事：{(T.acts || []).length ? T.acts.map(actText).join("、") : "なし"}</div>
-              </div>
-              {trainOn() && G.end && ti === turns.length - 1 && (
-                <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-                  <button onClick={makePlan} disabled={plan === "考えているよ…"} style={{ padding: "6px 14px", borderRadius: 16, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12.5, fontFamily: "inherit" }}>この対戦と教えから、次の作戦を考える</button>
-                  {plan && <div role="status" style={{ marginTop: 6, padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, whiteSpace: "pre-wrap" }}>{plan}</div>}
-                </div>
-              )}
-              {(talk[T.t] || []).map((m, i) => (
-                <div key={i} style={{ alignSelf: m.who === "you" ? "flex-end" : "flex-start", maxWidth: "88%", padding: "7px 10px", borderRadius: 12, background: m.who === "you" ? P.accent : P.card, color: m.who === "you" ? "#fff" : P.text, fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
-                  {m.t}
-                </div>
-              ))}
-            </div>
-            <form onSubmit={(e) => (e.preventDefault(), send())} style={{ display: "flex", gap: 6, padding: "8px 12px", borderTop: `1px solid ${P.line}` }}>
-              <input value={txt} onChange={(e) => setTxt(e.target.value)} placeholder={`${T.t}ターン目へのアドバイス・「なぜ？」`} aria-label="このターンへのアドバイス" style={{ flex: 1, minWidth: 0, padding: "9px 12px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
-              <button type="submit" disabled={!txt.trim()} style={{ padding: "8px 14px", borderRadius: 18, border: "none", background: txt.trim() ? P.accent : P.line, color: "#fff", fontSize: 13, fontFamily: "inherit" }}>
-                送る
-              </button>
-            </form>
-          </>
-        )}
-      </div>
-    </div>
+              </details>
+            )}
+          </Bubble>
+          {ti === turns.length - 1 && plan && <Bubble P={P} sub="次の作戦">{plan}</Bubble>}
+          {(talk[T.t] || []).map((m, i) => (
+            <Bubble key={i} P={P} me={m.who === "you"}>
+              {m.t}
+            </Bubble>
+          ))}
+        </>
+      )}
+    </ChatSheet>
   );
 }
 
@@ -189,6 +160,8 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
   const [sel, setSel] = useState(() => new Set());
   const [bulk, setBulk] = useState("");
   const [msg, setMsg] = useState("");
+  const [many, setMany] = useState(false); // まとめて選ぶ
+  const [on, setOn] = useState(() => reviewOn());
   const list = [...loadReviews()].filter((g) => g.turns && g.turns.length).sort((a, b) => (b.stock ? 1 : 0) - (a.stock ? 1 : 0) || (b.at || 0) - (a.at || 0));
   const re = () => setN((n) => n + 1);
   const { db: bulkDb } = useCards(true);
@@ -206,21 +179,22 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
   const btn = (c) => ({ padding: "5px 10px", borderRadius: 14, border: `1px solid ${c || P.line}`, background: "transparent", color: c || P.text, fontSize: 12, fontFamily: "inherit" });
   return (
     <>
-    <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "82vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, fontSize: 15 }}>振り返り</b>
-          <button onClick={onClose} style={btn()}>閉じる</button>
-        </div>
-        <ReviewSwitch style={{ padding: "8px 14px", borderBottom: `1px solid ${P.line}` }} />
-        <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUと対戦した後の、ターンごとの盤面とCPUの考えです。開いてターンごとにアドバイスや「なぜ？」を送ると、CPUが答えて覚えます。「あとで」にしたものが上に出ます。</div>
+    <ChatSheet
+      P={P}
+      title="振り返り"
+      onClose={onClose}
+      menu={[
+        { label: "対戦後の振り返り", desc: on ? "オン：CPUと対戦が終わったら、盤面と考えを出します" : "オフ：対戦後に出しません（ここからは見られます）", on, onClick: () => setOn(setReviewOn(!on)) },
+        list.length > 0 && { label: many ? "選ぶのをやめる" : "まとめて選ぶ", desc: "選んだ対戦にまとめて教える・消す", onClick: () => (setMany(!many), setSel(new Set())) },
+      ].filter(Boolean)}
+    >
+          <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.5 }}>対戦を開くと、ターンごとの盤面とCPUの考えを見ながら話せます。</div>
           {msg && <div style={{ padding: "8px 10px", borderRadius: 10, border: `1.5px solid ${P.accent}`, fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{msg}</div>}
           {!list.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30 }}>まだ振り返りはありません。CPUと対戦すると、ここにたまります。</div>}
-          {list.length > 0 && (
+          {many && list.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, border: `1px dashed ${P.line}` }}>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <button onClick={() => setSel(sel.size === list.length ? new Set() : new Set(list.map((g) => g.id)))} style={btn()}>{sel.size === list.length ? "選ぶのをやめる" : "全部選ぶ"}</button>
+                <button onClick={() => setSel(sel.size === list.length ? new Set() : new Set(list.map((g) => g.id)))} style={btn()}>{sel.size === list.length ? "全部はずす" : "全部選ぶ"}</button>
                 {sel.size > 0 && <button onClick={async () => (await askBox(`選んだ${sel.size}件の振り返りを消しますか？`, { ok: "消す", danger: true })) && (dropReviews([...sel]), setSel(new Set()), re())} style={btn()}>選んだ{sel.size}件を消す</button>}
                 <button onClick={async () => (await askBox(`振り返り${list.length}件を全部消しますか？`, { ok: "消す", danger: true })) && (dropAllReviews(), setSel(new Set()), re())} style={btn(P.accent)}>全部消す</button>
               </div>
@@ -235,7 +209,7 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
           {list.map((g) => (
             <div key={g.id} style={{ padding: "9px 10px", borderRadius: 10, background: P.card, border: `1px solid ${g.stock ? P.accent : P.line}` }}>
               <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                <input type="checkbox" checked={sel.has(g.id)} onChange={() => toggle(g.id)} aria-label="この振り返りを選ぶ" style={{ marginTop: 3 }} />
+                {many && <input type="checkbox" checked={sel.has(g.id)} onChange={() => toggle(g.id)} aria-label="この振り返りを選ぶ" style={{ marginTop: 3 }} />}
                 <span style={{ flex: 1, fontSize: 13.5, lineHeight: 1.5 }}>
                   {reviewTitle(g)}
                   <span style={{ display: "block", fontSize: 11, color: P.sub }}>{g.stock ? "あとで振り返る" : g.done ? "話した" : "まだ話していない"}</span>
@@ -247,9 +221,7 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
               </div>
             </div>
           ))}
-        </div>
-      </div>
-    </div>
+    </ChatSheet>
     {openId && <CpuReview id={openId} zIndex={130} onClose={() => (setOpenId(""), re())} keys={keys} meKeys={meKeys} cards={cards} cardAttr={cardAttr} />}
     </>
   );

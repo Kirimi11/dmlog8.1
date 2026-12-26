@@ -45,3 +45,15 @@ ok(m.data.deckLists && m.data.deckLists[0].prev && m.data.deckLists[0].prev.name
 }
 console.log(fail ? `NG ${fail}件` : "ALL OK");
 process.exit(fail ? 1 : 0);
+
+// ---- 空のデッキを残さない（2026-12-26） ----
+{
+  const { dropNewEmpty, deckCount } = await import("../src/deckTools.js");
+  const c = (n) => [{ n: "a", q: n }];
+  const prev = [{ id: "x", cards: c(40) }, { id: "old0", cards: [] }];
+  const ids = (l) => l.map((d) => d.id).join();
+  const chk = (t, v) => { if (!v) process.exitCode = 1; console.log(`${v ? "OK" : "NG"} ${t}`); };
+  chk("新しい空のデッキは入れない", ids(dropNewEmpty(prev, [{ id: "n", cards: [] }, ...prev])) === "x,old0" && ids(dropNewEmpty(prev, [{ id: "n" }, { id: "m", cards: [{ n: "a", q: 0 }] }, ...prev])) === "x,old0");
+  chk("1枚でも入っていれば入れる", ids(dropNewEmpty(prev, [{ id: "n", cards: c(1) }, ...prev])) === "n,x,old0" && deckCount({ cards: c(1) }) === 1);
+  chk("前からあるデッキは、空にしても・もともと空でも残す", ids(dropNewEmpty(prev, [{ id: "x", cards: [] }, prev[1]])) === "x,old0");
+}

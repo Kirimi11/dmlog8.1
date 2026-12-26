@@ -9,6 +9,7 @@
 import { short, CIVS } from "./buildCards.js";
 import { axisOf, buildPool, autoAxes, generate, aimOf, resolveName } from "./buildGen.js";
 import { soloStats } from "./buildSolo.js";
+import { activeFor, sceneOf, teachPass, teachReport } from "./buildTeachUse.js"; // 組み方の教え
 
 const sumQ = (cards) => cards.reduce((a, x) => a + (+x.q || 0), 0);
 export const overlap = (a, b) => {
@@ -55,6 +56,12 @@ export function checkStats(cards, prof, infoOf) {
     if (s[k] < prof[k][0] || s[k] > prof[k][1]) bad.push(`${l}${s[k]}（目安${Math.round(prof[k][0] * 10) / 10}〜${Math.round(prof[k][1] * 10) / 10}）`);
   });
   return { ok: !bad.length, bad, s };
+}
+
+// 幅からはみ出した分（枚数の目安。教えに合わせる入れ替えで、ほかの役わりを崩さないため）
+export function bandOver(cards, prof, infoOf, free = new Set()) {
+  const s = statsOf(cards, infoOf);
+  return [["low", 1], ["trig", 1], ["rem", 1], ["avg", 5]].filter(([k]) => !free.has(k)).reduce((a, [k, w]) => a + Math.max(0, prof[k][0] - s[k], s[k] - prof[k][1]) * w, 0);
 }
 
 // 軸を含む実在のリスト。ctx.decks（今週のサンプル＋自分のデッキ）から、軸の入っている枚数の多い順
@@ -217,6 +224,22 @@ export function swapVariant(kind, base, ax, pool, ctx, prefs, reg, prof) {
   return { kind, label: P ? P.label : base.src === "mine" ? "あなたのリスト型" : "環境の定番型", cards, swaps, base: { name: base.name, src: base.src }, simBase, check: chk };
 }
 
+// 組み方の教えを、1つのデッキに当てはめる（案づくりと、直す画面の提案で使う）。当てはまる教えがなければ null
+// → { cards, swaps:[{ out, in, q, why, teach }], taught:[どの教えで何が変わったか] }
+export function withTeach(cards, base, o) {
+  if (!(o.lessons || []).length) return null;
+  const { ctx, ax, reg, pool } = o;
+  const by = o.byName || new Map(pool.map((x) => [x.n, x]));
+  const U = { infoOf: ctx.infoOf, meta: (n) => (by.has(n) ? { all: by.get(n).meta || 0, by: by.get(n).metaBy || {} } : null) };
+  const S = sceneOf({ cards, names: ax.names || [], deckNames: [base.name, ...(o.deckNames || [])].filter(Boolean), kind: o.kind, reg, env: o.env, lookup: ctx.find, infoOf: ctx.infoOf });
+  const les = activeFor(o.lessons, S);
+  if (!les.length) return null;
+  const inc = o.include || [];
+  const prof = o.prof || profileOf([base], ctx.infoOf);
+  const r = teachPass(cards, { ref: base.cards, pool, ctx, reg, U, lessons: les, core: new Set([...(ax.names || []), ...inc]), prot: protectedOf(base, { names: ax.names || [] }, inc, ctx.infoOf), exclude: new Set(o.exclude || []), band: (cs, free) => bandOver(cs, prof, ctx.infoOf, free), soft: o.soft });
+  return { ...r, taught: teachReport(les, r.cards, base.cards, U, (n) => ctx.maxCopies(n, reg)), now: teachReport(les, cards, base.cards, U, (n) => ctx.maxCopies(n, reg)) };
+}
+
 const civOf = (cards, infoOf) => [...new Set(cards.flatMap((c) => (infoOf(c.n) || { civ: [] }).civ.filter((v) => CIVS.includes(v))))];
 const pct = (x) => `${Math.round((x || 0) * 100)}%`;
 const pt = (d) => `${d >= 0 ? "+" : ""}${Math.round(d * 100)}ポイント`;
@@ -238,6 +261,18 @@ export function forge(prefs, ctx, env, opt = {}) {
   let firstAx = null;
   const pools = new Map();
   const lookup = (n) => ctx.find(n);
+  // 組み方の教え（opt.teach）を案に使う。base：比べる入賞リスト。soft：ふつうの教えで動かしてよい枚数
+  const maxOf = (n) => ctx.maxCopies(n, reg);
+  const teachOn = (c, base, ax, A, prof, pool, soft) => {
+    const r = withTeach(c.cards, base, { lessons: opt.teach, ax, ctx, env, reg, pool, prof, soft, kind: c.kind, deckNames: [A && A.name, prefs.axis && prefs.axis.deck], include: p2.includeN, exclude: p2.excludeN });
+    if (!r) return c;
+    c.cards = r.cards;
+    // 教えの前に入れた物を抜いた時は、入れ替えの記録も合わせる
+    c.swaps = [...(c.swaps || []), ...r.swaps].filter((w) => r.cards.some((x) => x.n === w.in));
+    c.taught = r.taught;
+    if (r.swaps.length) c.check = checkStats(c.cards, prof, ctx.infoOf);
+    return c;
+  };
   const finish = (c, ax, ref, A) => {
     c.id = `c${Date.now().toString(36)}${cands.length}`;
     c.ref = ref.key;
@@ -265,10 +300,25 @@ export function forge(prefs, ctx, env, opt = {}) {
     // 土台の幅：入賞リストと、それに似た（5割以上同じ）リスト
     const like = ctx.decks.filter((d) => overlap(d.cards, refUse.cards) >= 0.5);
     const prof = profileOf(like.length ? like : [refUse], ctx.infoOf);
+    // 教えどおりの型：入賞リストから、教えに合わせる所だけを入れ替える（入賞リストとの勝率の差が、そのまま教えの効き目になる）
+    if (ref && (opt.teach || []).length) {
+      const v = teachOn({ kind: "teach", label: "教えどおりの型", cards: ref.cards.map((c) => ({ n: c.n, q: Math.min(+c.q || 0, maxOf(c.n)) })).filter((c) => c.q > 0), swaps: [], base: { name: ref.name, src: ref.src } }, ref, ax, A, prof, pool, 10);
+      if (v.taught && v.taught.length && sumQ(v.cards) === 40) {
+        v.simBase = overlap(v.cards, ref.cards);
+        v.check = checkStats(v.cards, prof, ctx.infoOf);
+        v.same = !v.swaps.length; // 入賞リストが、もう教えに合っている
+        v.why = {};
+        v.cards.forEach((x) => (v.why[x.n] = [`入賞リスト（${ref.name}）のカード`]));
+        v.swaps.forEach((w) => (v.why[w.in] = [`${short(w.out)}と入れ替え：${w.why}`]));
+        v.aim = v.same ? `${ref.name}の入賞リストが、もう教えに合っています。` : `${ref.name}の入賞リストを、教えに合わせて${v.swaps.reduce((a, w) => a + w.q, 0)}枚入れ替え。`;
+        finish(v, ax, refUse, A);
+      }
+    }
     if (ref) {
       ["core", "aggro", "control", "meta", "cheat", "novel"].forEach((k) => {
         const v = swapVariant(k, ref, ax, pool, ctx, p2, reg, prof);
         if (!v || !v.swaps.length) return;
+        teachOn(v, ref, ax, A, prof, pool, 4);
         v.why = {};
         v.cards.forEach((x) => (v.why[x.n] = [`入賞リスト（${ref.name}）のカード`]));
         v.swaps.forEach((w) => (v.why[w.in] = [`${short(w.out)}と入れ替え：${w.why}（${w.num || ""}）`]));
@@ -283,6 +333,7 @@ export function forge(prefs, ctx, env, opt = {}) {
         .forEach((mine) => {
           const v = swapVariant("core", mine, ax, pool, ctx, p2, reg, profileOf([mine, refUse], ctx.infoOf));
           if (!v) return;
+          teachOn(v, mine, ax, A, profileOf([mine, refUse], ctx.infoOf), pool, 4);
           v.label = `あなたの${mine.name}型`;
           v.why = {};
           v.cards.forEach((x) => (v.why[x.n] = [`あなたのリスト（${mine.name}）のカード`]));
@@ -296,6 +347,12 @@ export function forge(prefs, ctx, env, opt = {}) {
     g.cands.forEach((c) => {
       const chk = checkStats(c.cards, profileOf(tierDecks.length ? tierDecks : [refUse], ctx.infoOf), ctx.infoOf);
       const v = { ...c, kind: "new", label: c.novel ? "新しい型" : `新しく組んだ${c.label}`, novel: true, swaps: [], base: null, simBase: overlap(c.cards, refUse.cards), check: chk };
+      if (sumQ(v.cards) === 40) {
+        teachOn(v, refUse, ax, A, profileOf(tierDecks.length ? tierDecks : [refUse], ctx.infoOf), pool, 6);
+        v.simBase = overlap(v.cards, refUse.cards);
+        v.swaps.forEach((w) => (v.why = { ...v.why, [w.in]: [w.why] }));
+        v.swaps = [];
+      }
       v.aim = `入賞リストを使わず新しく組んだ形。${c.aim || ""}`;
       finish(v, ax, refUse, A);
     });
