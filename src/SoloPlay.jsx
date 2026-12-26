@@ -10860,8 +10860,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const attack_ = (id, target, tidx, mzOk) => {
     if (actHold("atk")) return; // 担当 turnwait：前の攻撃の相手のS・トリガーなど、効果の処理が終わるまで次の攻撃をしない
-    atkTriedRef.current = { ...atkTriedRef.current, [id]: `${st.turn}|${st.atkN || 0}` };
     const c = st.cards[id];
+    atkTriedRef.current = { ...atkTriedRef.current, [id]: `${st.turn}|${st.atkN || 0}` };
     if (powAtkBan(id)) return flash(`《${c.n}》は、それよりパワーが大きいクリーチャーの効果で攻撃できません`, 3500); // 担当 常在2：光器ノーブル・アデル・恐・古代王 サウザールピオ
     if (target === "player" && auraNoPl(st, id)) return flash(`《${c.n}》は付いているオーラの効果で相手プレイヤーを攻撃できません`, 3500); // 担当 常在2：零星シェダス
     if (auraNoAtk(st, id)) return flash(`《${c.n}》は付いているオーラの効果で攻撃できません`, 3500); // 担当 常在2：楼罪 ビルデ漸ング
