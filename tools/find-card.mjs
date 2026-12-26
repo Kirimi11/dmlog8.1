@@ -8,9 +8,10 @@
 //      --card … 「同じ1行」でなく「同じカード」の中で かつ
 //      --names [上限]  名前を全部（ふつう100まで）　--text [上限]  文も（ふつう20まで・1行120字）　--read  代表の読み取りも出す
 //      --rep N … 代表の枚数　--out <ファイル>  名前と文を全部ファイルへ（画面には出さない）
+//      --seen <札> … 当たった行に「調べて正しかった」印を付ける（次からその札に出ない。文か読み取りが変わるとまた出る）。付けたら build.mjs --ok
 //   node tools/find-card.mjs --of <カード名>         そのカードの行ごとの札と、同じ札の組のカードの枚数・例
 import fs from "node:fs";
-import { lines, tagAll, loadRead, textOf, srcHash } from "./cardidx/lib.mjs"; import { RULES, AUTO } from "./cardidx/rules.mjs";
+import { lines, tagAll, loadRead, textOf, srcHash, SEEN, seenKey, loadSeen } from "./cardidx/lib.mjs"; import { RULES, AUTO } from "./cardidx/rules.mjs";
 const av = process.argv.slice(2), num = (k, d) => { const i = av.indexOf(k); if (i < 0) return 0; const v = /^\d+$/.test(av[i + 1] || "") ? +av.splice(i + 1, 1)[0] : d; av.splice(i, 1); return v; }, flag = (k) => { const i = av.indexOf(k); if (i >= 0) av.splice(i, 1); return i >= 0; }, val = (k) => { const i = av.indexOf(k); return i >= 0 ? av.splice(i, 2)[1] : null; };
 const D = loadRead(), L = lines(D), M = tagAll(L, RULES), cut = (s, n) => (s.length > n ? s.slice(0, n) + "…" : s), one = (s) => s.replace(/\n/g, " ⏎ ");
 const cards = (a) => new Set(a.map((i) => L[i].n)), desc = (k) => (RULES.find((q) => q.n === k) || {}).d || AUTO[k] || "";
@@ -35,7 +36,7 @@ if (av.includes("--tags")) {
     if (!c.size && me.length > 1) { const by = me.map((k) => [k, cards(L.filter((y) => y.n !== nm && me.every((z) => z === k || at[y.i].includes(z))).map((y) => y.i)).size]).filter((z) => z[1]).sort((a, b) => a[1] - b[1]).slice(0, 3); console.log(`  1つ外すと：${by.map(([k, n]) => `${k}を外す ${n}枚`).join("・") || "なし"}`); }
   }
 } else {
-  const byCard = flag("--card"), nN = num("--names", 100), nT = num("--text", 20), rep = num("--rep", 6) || 6, showR = flag("--read"), out = val("--out");
+  const byCard = flag("--card"), nN = num("--names", 100), nT = num("--text", 20), rep = num("--rep", 6) || 6, showR = flag("--read"), out = val("--out"), seenT = val("--seen");
   if (!av.length) { console.log(fs.readFileSync(import.meta.filename, "utf8").split("\nimport")[0]); process.exit(0); }
   const term = (t) => { const m = t.match(/^(文|読):\/(.*)\/$/s); if (m) { const re = new RegExp(m[2]); return L.filter((x) => re.test(m[1] === "文" ? x.T : x.j)).map((x) => x.i); } if (!M.has(t)) { console.log(`札「${t}」はない。近い札：${near(t).join("・") || "なし"}（一覧は --tags）`); process.exit(1); } return M.get(t); };
   const orOf = (a) => (/^(?:文|読):/.test(a) ? [a] : a.split(",")).flatMap(term);
@@ -46,6 +47,7 @@ if (av.includes("--tags")) {
   const C = cards(H.map((x) => x.i)), g = new Map(); for (const x of H) { const k = tpl(x); (g.get(k) || g.set(k, []).get(k)).push(x); }
   console.log(`${av.join(" ")}：${C.size}枚・${H.length}行・文の型 ${g.size}（環境 ${[...cards(H.filter((x) => x.env).map((x) => x.i))].length}枚）`);
   if (!H.length) process.exit(0);
+  if (seenT) { if (!RULES.some((q) => q.n === seenT)) { console.log(`札「${seenT}」はない`); process.exit(1); } const o = loadSeen(), a = new Set((o[seenT] || "").split(" ").filter(Boolean)), n0 = a.size; for (const x of H) a.add(seenKey(x)); o[seenT] = [...a].sort().join(" "); fs.writeFileSync(SEEN, JSON.stringify(o, null, 1) + "\n"); console.log(`「${seenT}」の印：${a.size - n0}行ふえて ${a.size}行。node tools/cardidx/build.mjs --ok で表に入れる`); process.exit(0); }
   if (out) { fs.writeFileSync(out, JSON.stringify([...C].map((n) => ({ n, l: H.filter((x) => x.n === n).map((x) => x.l) })), null, 0)); console.log("書き出した", out); }
   if (nN) { const a = [...C]; console.log(a.slice(0, nN).join("、") + (a.length > nN ? ` …ほか${a.length - nN}枚` : "")); }
   if (nT) { for (const x of H.slice(0, nT)) console.log(`《${x.n}》${cut(one(x.T), 120)}`); if (H.length > nT) console.log(`…ほか${H.length - nT}行`); }

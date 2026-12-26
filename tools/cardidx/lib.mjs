@@ -27,11 +27,16 @@ export function lines(D = loadRead()) {
   }
   return o;
 }
+// 「見た」印（seen.json）：疑いの札（読み取りなし・文は任意・読みは強制 など）のうち、調べて正しかった行。同じ行は次からその札に出ない
+// 印は「カード名・文・読み取り」から作るので、文か読み取りが変わった行は、また疑いの札に出る。付け方：find-card.mjs <条件> --seen <札>
+export const SEEN = path.join(import.meta.dirname, "seen.json");
+export const seenKey = (x) => createHash("sha1").update(`${x.n}\n${x.T}\n${x.j}`).digest("base64").slice(0, 8);
+export const loadSeen = () => { try { return JSON.parse(fs.readFileSync(SEEN, "utf8")); } catch { return {}; } };
 // 札を付ける：Map(札 → 行番号の並び)
 export function tagAll(L, RULES) {
-  const m = new Map(RULES.map((q) => [q.n, []])), auto = new Map(), add = (k, i) => { const a = auto.get(k) || auto.set(k, []).get(k); if (a[a.length - 1] !== i) a.push(i); };
+  const seen = Object.fromEntries(Object.entries(loadSeen()).map(([k, v]) => [k, new Set(v.split(" "))])), m = new Map(RULES.map((q) => [q.n, []])), auto = new Map(), add = (k, i) => { const a = auto.get(k) || auto.set(k, []).get(k); if (a[a.length - 1] !== i) a.push(i); };
   for (const x of L) {
-    for (const q of RULES) if (q.w(x)) m.get(q.n).push(x.i);
+    for (const q of RULES) if (q.w(x) && !(seen[q.n] && seen[q.n].has(seenKey(x)))) m.get(q.n).push(x.i);
     for (const s of x.S) if (/^[A-Za-z]/.test(s.k)) add("k:" + s.k, x.i);
     for (const k in x.r) add(k.startsWith("E:") ? "e:" + k.slice(2) : "fn:" + k, x.i);
   }

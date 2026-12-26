@@ -5,7 +5,7 @@ let ng = 0; const ok = (b, m) => { if (!b) ng++; console.log(b ? "OK" : "NG", m)
 const D = loadRead(), L = lines(D), M = tagAll(L, RULES), T = loadTable();
 { const a = [0, 1, 36, 37, 71, 72, 1400, 3000, 99999]; ok(unpack(pack(a)).join() === a.join(), "番号の詰め方がもどる"); }
 const names = new Set(), bad = [];
-for (const q of RULES) { if (names.has(q.n)) bad.push("同じ名前 " + q.n); names.add(q.n); if (/[\s,]|^-|^(?:文|読|k|e|fn):/.test(q.n)) bad.push("使えない字 " + q.n); if (!q.d || q.d.length < 6) bad.push("説明なし " + q.n); if (!M.get(q.n).length) bad.push("0枚 " + q.n); }
+for (const q of RULES) { if (names.has(q.n)) bad.push("同じ名前 " + q.n); names.add(q.n); if (/[\s,]|^-|^(?:文|読|k|e|fn):/.test(q.n)) bad.push("使えない字 " + q.n); if (!q.d || q.d.length < 6) bad.push("説明なし " + q.n); if (!M.get(q.n).length && !/疑い|どの読み取りの関数も/.test(q.d)) bad.push("0枚 " + q.n); }
 ok(!bad.length, "札の名前・説明・枚数" + (bad.length ? "：" + bad.join("／") : ""));
 if (T.src === D.src) {
   const d = RULES.filter((q) => T.tags[q.n] !== pack(M.get(q.n))).map((q) => (q.n in T.tags ? "変わった " : "表にない ") + q.n), gone = Object.keys(T.tags).filter((k) => !names.has(k));
