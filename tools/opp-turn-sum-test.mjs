@@ -1,5 +1,5 @@
 // 相手のターンのまとめ（12-26。src/oppTurnSum.js）：node tools/opp-turn-sum-test.mjs
-import { oppTurnSum } from "../src/oppTurnSum.js";
+import { oppTurnSum, cpuSecret } from "../src/oppTurnSum.js";
 import { two } from "./pvp/two.mjs";
 let ng = 0;
 const ok = (t, c, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${t}${c ? "" : " " + x}`); };
@@ -16,6 +16,8 @@ ok("前のターン・自分の番のあとの記録は入れない", !/前の�
   const es = [{ label: "3ターン目を終了", st: a }, { label: "相手の《A》の効果：《マイ》を破壊", st: a }, { label: "相手の《A》の効果：《手札1》を手札から墓地へ", st: b }, { label: "相手のターンの終わり", st: b }, { label: T0, st: { ...b, z: { ...b.z, battle: [] } } }];
   const r = tx(S(["《A》で相手プレイヤーを攻撃", "《A》の攻撃：相手のシールドを1枚ブレイク"], es));
   ok("自分が失ったものが先。進化で下に入ったカードは数えない", r[0] === "あなたの《マイ》が破壊された" && r[1] === "あなたの《戻り》が手札に戻された" && r[2] === "シールドが1枚減った（残り2枚）：《A》が攻撃" && r[3] === "手札を1枚捨てた：《手札1》" && !/進化元/.test(r.join()), r.join("/")); }
+{ const hid = ["CPUの計画：2ターン目に《A》", "CPUの判断：《A》はマナに置かず", "CPUのコンボ：《A》→《B》（1ターン後にそろう）", "CPU（AI）：迷ったので Gemini に聞いた →《A》をマナに置く", "CPUの手読み：《A》", "CPU：デッキに教えてもらったとおり、3ターン目に《A》を使う"], see = ["CPU（AI）：《A》で攻撃する（自信 90%）", "CPU（AI）：《A》は攻撃しない（自信 90%）", "CPUの読み：相手は「赤単」", "《A》を使う（マナ2枚をタップ）", "CPU：《A》の処理を進められないので、ここで中止しました"];
+  ok("対戦中のログ：CPUの手札が分かる行だけを隠す", hid.every(cpuSecret) && !see.some(cpuSecret)); }
 const T = await two("os"), KN = "予言者クルト", BG = "うごめく者ボーン・グール";
 await T.start();
 const { A, B } = T, box = (s) => s.w.document.querySelectorAll("button").find((b) => b.getAttribute("data-oppsum"));

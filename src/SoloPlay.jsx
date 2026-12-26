@@ -8,8 +8,11 @@ import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, flipDir, canRot } from "./rotate.js"; // 12-25：対戦中の画面の向き
-import { oppTurnSum } from "./oppTurnSum.js"; // 12-26：相手のターンのまとめ
+import { oppTurnSum, cpuSecret } from "./oppTurnSum.js"; // 12-26：相手のターンのまとめ
 import OppTurnSum, { OppTurnAll } from "./OppTurnSum.jsx";
+import { watchView } from "./watchView.js"; // 12-26：観戦
+import WatchBox, { WatchChip, watchStep, watchOn } from "./WatchBar.jsx";
+import WatchBtn from "./WatchBtn.jsx";
 import { useKeep, NK, startSaver, dropKeep, cpuClock } from "./cpuKeep.js"; // CPU対戦の「続きから」
 import { startReplay, endReplay } from "./cpuReplay.js"; // CPU対戦のリプレイ
 import ReplayBtn from "./CpuReplayBtn.jsx";
@@ -93,7 +96,7 @@ import { usePlaymats, MATS, matLoad } from "./playmat.js"; // 選ぶ所は「デ
 import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldView, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
 import { fitRows, rowWidth, zoneH as bzH, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
 import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
-import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
+import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, vsWatchAns, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
 import { bswapRule, bswapCondOk, bswapPick, bswapText, bswapOwnSteps } from "./fx/bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど）
@@ -2070,6 +2073,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const vsMidRef = useRef(new Set()); // 担当 hunt4：受け取ったメッセージの mid
   const vsRecv = useRef(null);
   const vsSnapRef = useRef({ last: "", timer: null });
+  // 12-26：観戦を頼んでいる人・している人 [{ wid, n, p1, p2 }]。2人とも許可した人がいる間だけ、盤面を送る時に観戦用の盤面（手札つき。src/watchView.js）を付ける。
+  // 置き場は相手には読めない所（api/room.js の wv）。送る回数は増やさない。だれも頼んでいない対戦は、送る物も前と同じ
+  const [watch, setWatch] = useState([], NK);
+  const [watchOpen, setWatchOpen] = useState(false, NK);
+  const watched = watchOn(watch).length > 0;
   const { db: cardDb } = useCards(!!vs);
   setIgnSrc(() => ({ me: live.current, opp: vs ? oppSnapRef.current : null, find: (n) => (cardDb ? findCard(cardDb, n) : null) })); // 12-24：名前を選んで能力を無視（エモーショナル・ハードコア）
   // 届いたメッセージと相手の盤面を1.2秒ごとに取りに行く（画面が見えているときだけ）
@@ -2304,18 +2312,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (matMt) snap.mt = matMt;
       if (tpTagRef.current) snap.tq = tpTagRef.current; // Q&A 47356
       if (keep.on) (keep.pw || (keep.pw = new WeakMap())).set(st, snap.battle); // リプレイ：その盤面のパワー
-      const key = JSON.stringify(snap);
-      if (key === r.last) return;
+      const key = (watched ? (vsResult ? "we" : "w") : "") + JSON.stringify(snap); // 観戦が始まった時は、同じ盤面でも1回送る
+      if (key === r.last || (!watched && r.last === "w" + key)) return;
       r.last = key;
       r.bad = false;
-      vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }).catch(() => {
+      let wv = null;
+      if (watched) try { wv = watchView(st, { dn: deckName, first: vs.first === vs.seat, me: vsTurn === "me", g: gameNo, ph: vsPhase, log: snap.log, eff: effOut, p: (snap.battle || []).map((b) => b && b.p), ds: doing, fx: fxRef.current, more: pendRef.current.length + ((fxRef.current && fxRef.current.wait) || []).length, res: vsResult }); } catch (e) { console.error("watch", e); }
+      vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }, wv).catch(() => {
         r.last = "";
         r.bad = true;
         setSnapRetry((n) => n + 1); // 送れなかったら、少し待ってもう一度送る
       });
     }, 300 + (r.bad ? 1500 : 0), ["-"]); // ["-"]：続きから始めた時は、この効果がもう一度送る
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry, vsTurn, oppSnap, rvSeen, doing, matMt, tmpMv]); // oppSnap：担当 s6（相手の盤面で変わるパワー「相手のクリーチャー1体につき」も送り直す。同じ中身なら送らない）
+  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry, vsTurn, oppSnap, rvSeen, doing, matMt, tmpMv, watched, vsResult]); // oppSnap：担当 s6（相手の盤面で変わるパワー「相手のクリーチャー1体につき」も送り直す。同じ中身なら送らない）
   // 担当 hunt4：対戦中の盤面をこの端末に覚える。画面を再読み込みしても、同じ合言葉で入りなおせば続きから（vsEnter で戻す）。CPU対戦の部屋は対象外
   useEffect(() => {
     if (!vs || String(vs.room).startsWith("cpu-")) return;
@@ -11264,6 +11274,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     try {
       const room = await roomKey(pass);
       const r = await vsJoin(room);
+      setWatch(Array.isArray(r.w) ? r.w : []);
       // 担当 hunt4：同じ部屋の対戦の途中で画面を再読み込みしていたら、覚えていた盤面から続ける（相手がまだ同じ対戦をしているときだけ）
       {
         let sv = null;
@@ -11389,6 +11400,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ } // 担当 hunt4
     setCpuJob(null);
     setVs(null);
+    setWatch([]);
     setVsPhase("lobby");
     setVsReady(false);
     setRoomRec([]);
@@ -11490,6 +11502,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       setVs((v) => v && { ...v, first: m.first });
       if (m.redo && String(vs.room).startsWith("cpu-")) redoClear(); // 担当 cpureset
       return vsBegin(m.first, vs.seat);
+    }
+    if (m.t === "watch") { // 12-26：観戦の知らせ（サーバーからの物だけ）
+      if (m.from !== "server" || cpuRoomAny()) return;
+      if (!cpuMode && m.k === "on") flash(`「${m.n}」さんの観戦が始まりました`, 3500);
+      if (!cpuMode && m.k === "off" && watch.some((x) => x.wid === m.wid)) flash(m.by && m.by !== vs.seat ? `相手が「${m.n}」さんの観戦を断りました` : `「${m.n}」さんの観戦は終わりました`, 3500);
+      return void setWatch((l) => watchStep(l, m));
     }
     if (m.from === vs.seat) return;
     if (m.rk != null && m.rk !== redoNRef.current) return; // 担当 cpureset：始め直す前の対戦のメッセージ
@@ -22785,6 +22803,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!osumOn) return { lines: [], all: [] };
     try { return oppTurnSum({ log: oppLog, entries: hist.entries, idx: hist.idx, spellOf: (n) => { const c = cardDb && findCard(cardDb, n); return !!c && isSpell(c); } }); } catch (e) { console.error("oppsum", e); return { lines: [], all: [] }; }
   }, [osumOn, oppLog, st.turn, gameNo]); // eslint-disable-line react-hooks/exhaustive-deps -- 自分の操作のたびには作り直さない
+  // 観戦：許可する・断る・止める（自分の席の分だけ。相手の分は相手の画面で）
+  const watchAns = async (x, ok) => {
+    try { await vsWatchAns(vs.room, vs.seat, x.wid, ok); setWatch((l) => watchStep(l, ok ? { k: "half", wid: x.wid, n: x.n, by: vs.seat } : { k: "off", wid: x.wid })); } catch { flash("送れませんでした。通信を確かめて、もう一度押してください", 4000); }
+  };
+  const watchBar = (style) => <WatchChip list={watch} seat={vs.seat} P={P} onOpen={() => setWatchOpen(true)} style={style} />;
   // 真ん中の区切り：いまどちらのターンか
   const centerLine = () => {
     const opp = vs && vsTurn === "opp";
@@ -22793,7 +22816,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return (
       <div data-midline="1" style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", margin: yoko ? "-2px 4px" : "0 4px", pointerEvents: "none" }}>
         {osum.lines.length > 0 && <OppTurnSum sum={osum} k={`${gameNo}:${st.turn}:${vsTurn}`} P={P} yoko={yoko} busy={!!(fx || trigAsk || pay || evo || drag)} onOpen={() => setOsumAll(true)} />}
+        {watch.length > 0 && !matOn && watchBar({ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", zIndex: 5 })}
         {LINE}
+        {watch.length > 0 && matOn && watchBar()}
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: ".06em", color: col, whiteSpace: "nowrap", ...(matOn ? { ...lb, boxShadow: `0 0 0 2px ${lbC}`, color: P.text } : {}) }}>
           <span style={{ width: 7, height: 7, borderRadius: 4, background: col, transform: opp ? "translateY(-3px)" : "translateY(3px)", transition: "transform .3s" }} />
           {t}
@@ -27905,6 +27930,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
 
+      {vs && !cpuMode && watch.length > 0 && <WatchBox list={watch} seat={vs.seat} P={P} onAns={watchAns} open={watchOpen} setOpen={setWatchOpen} />}
       {osumAll && osum.lines.length > 0 && (
         <Sheet P={P} onClose={() => setOsumAll(false)} z={46}>
           <OppTurnAll sum={osum} P={P} />
@@ -27997,6 +28023,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {cpuRoom() ? <span style={{ width: 80, display: "flex", justifyContent: "flex-end" }}><CpuChatButton compact onOpen={() => setChatOpen(true)} style={sbtn(false)} /></span> : <span style={{ width: 80 }} />}
             </div>
 
+            {watch.length > 0 && !cpuRoomAny() && <div style={{ textAlign: "center", marginBottom: 8 }}>{watchBar()}</div>}
             {/* 合言葉（CPU対戦では出さない） */}
             {cpuRoom() ? (
               <div style={{ fontSize: 12, color: P.sub, textAlign: "center", lineHeight: 1.6, margin: "2px 0 12px" }}>
@@ -28415,6 +28442,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {vsBusy || "部屋に入る"}
                 </button>
               </div>
+              <WatchBtn pass={vsPass} />
               </>)}
               {vsErr && <div style={{ fontSize: 12, color: P.accent, marginTop: 6 }}>{vsErr}</div>}
               {!cpuMode && (!cpuStart || labOn()) && <ReplayBtn style={{ marginTop: 8 }} />}
@@ -29195,7 +29223,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               onClick={async () => {
                 const mine = hist.entries.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0, i: e.i })).filter((e) => !(vs && /^相手の処理：/.test(e.l))); // 担当 hunt4：相手が自分で動かしたカードの行は相手の行と重なるので、合わせたログでは出さない
                 if (hist.old && hist.old.length) mine.splice(1, 0, ...hist.old.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0 })).filter((e) => !(vs && /^相手の処理：/.test(e.l)))); // 担当 a21：消した古い操作のログも
-                const theirs = vs ? oppLog.filter((e) => !/^相手の処理：/.test(String(e.l))).map((e) => ({ who: "opp", t: e.t, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0 })) : [];
+                const theirs = vs ? oppLog.filter((e) => !/^相手の処理：/.test(String(e.l)) && (vsResult || !cpuSecret(String(e.l)))).map((e) => ({ who: "opp", t: e.t, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0 })) : [];
                 const lines = [...mine.map((e, i) => ({ ...e, i })), ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? (x.i || 0) - (y.i || 0) : 0));
                 if (!lines.length) return flash("ログがありません");
                 let imgs;
@@ -29218,11 +29246,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             </button>
           </div>
           <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>自分の操作の「ここまで戻す」で、その操作をした直後の盤面に戻ります。戻したあとの操作は「進む」でやり直せます（新しく操作すると消えます）。</div>
+          {vs && !vsResult && logTab !== "me" && oppLog.some((e) => cpuSecret(String(e.l))) && <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>CPUの計画や判断（手札の中身が分かる行）は、勝ち負けが決まった後のログとリプレイで見られます。</div>}
           {(() => {
             const mine = hist.entries.map((e, i) => ({ who: "me", i, l: e.label, at: e.at || 0, t: e.turn, auto: e.auto }));
             if (hist.old && hist.old.length) mine.splice(1, 0, ...hist.old.map((e) => ({ who: "me", i: 0.5, old: 1, l: e.label, at: e.at || 0, t: e.turn }))); // 担当 a21：消した古い操作（戻せない）のログも出す
             // 相手の画面の「相手」はこちらのことなので「あなた」に言いかえる
-            const theirs = vs ? oppLog.filter((e) => !/^相手の処理：/.test(String(e.l))).map((e) => ({ who: "opp", i: e.i, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0, t: e.t })) : []; // 担当 hunt4：「相手の処理：」はこちらが動かしたカードの写しなので、相手の行には出さない
+            const theirs = vs ? oppLog.filter((e) => !/^相手の処理：/.test(String(e.l)) && (vsResult || !cpuSecret(String(e.l)))).map((e) => ({ who: "opp", i: e.i, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0, t: e.t })) : []; // 担当 hunt4：「相手の処理：」はこちらが動かしたカードの写しなので、相手の行には出さない
             const tab = vs ? logTab : "me";
             const list = (tab === "me" ? mine : tab === "opp" ? theirs : [...mine.filter((e) => !/^相手の処理：/.test(e.l)), ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? x.i - y.i : 0)));
             let prevHead = null;

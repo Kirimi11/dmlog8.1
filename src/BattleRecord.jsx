@@ -8,6 +8,7 @@ import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, 
 import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.js"; // 週間使用率の予想（先週のグラフを土台に、毎週の差から学ぶ）
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
 import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
+import WatchBtn from "./WatchBtn.jsx"; // 12-26：人との対戦の観戦
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
@@ -7116,6 +7117,7 @@ export default function BattleRecord() {
                 >
                   デッキを選ぶ
                 </button>
+                <WatchBtn pass={deckVsPass} style={{ color: th("#b5432e") }} />
               </div>
             </section>
           );

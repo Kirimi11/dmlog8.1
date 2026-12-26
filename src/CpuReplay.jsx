@@ -9,12 +9,12 @@ import { plEffects } from "./plEff.js";
 import { EffTags, EffDetail } from "./EffTags.jsx";
 import { loadOdd, canOdd, markOdd, unmarkOdd, exportOdd } from "./cpuOdd.js";
 
-const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
+export const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
 const day = (at) => { const d = new Date(at), p = (x) => String(x).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const foe = (m) => (m.vs ? "相手" : "CPU");
 const SPEED = [1300, 400]; // 1手を見せる長さ（ふつう・早送り）
 const HOT = "#f0a020";
-const btnOf = (P, on, o) => ({ minHeight: 44, padding: "0 12px", borderRadius: 10, fontSize: 13, fontWeight: 800, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, ...o });
+export const btnOf = (P, on, o) => ({ minHeight: 44, padding: "0 12px", borderRadius: 10, fontSize: 13, fontWeight: 800, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, ...o });
 const safe = "env(safe-area-inset-";
 
 export default function CpuReplay({ list, onList, onClose }) {
@@ -48,7 +48,7 @@ export default function CpuReplay({ list, onList, onClose }) {
   };
   const rows = [...list].sort((a, b) => (b.fav || 0) - (a.fav || 0) || b.at - a.at);
   return createPortal(
-    <div data-replay="screen" style={{ position: "fixed", inset: 0, zIndex: 320 /* 対戦の画面（300）より上 */, fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif", background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: `calc(${safe}top, 0px) calc(${safe}right, 0px) calc(${safe}bottom, 0px) calc(${safe}left, 0px)` }}>
+    <div data-replay="screen" style={{ position: "fixed", inset: 0, zIndex: 320 /* 対戦の画面（300）より上 */, fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif", background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: `${safe}top, 0px) ${safe}right, 0px) ${safe}bottom, 0px) ${safe}left, 0px)` }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", flexShrink: 0 }}>
         <button onClick={back} style={btnOf(P)}>{on ? "一覧" : "もどる"}</button>
         <b style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: on ? 12.5 : 17, lineHeight: 1.35, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{on ? `${on.m.me || "あなた"} 対 ${on.m.cpu || foe(on.m)}` : oddView ? "これは変にした手" : "リプレイ"}</b>
@@ -255,10 +255,10 @@ function Card({ ctx, s, side, id, w, bz }) {
     </button>
   );
 }
-function Half({ ctx, side, s, act, name, low }) {
+export function Half({ ctx, side, s, act, name, low }) {
   const { P, W } = ctx;
   if (!s) return <div style={{ flex: 1 }} />;
-  const n = s.z.battle.length, w = Math.max(38, Math.min(ctx.sh ? 44 : W < 420 ? 58 : 70, Math.floor((W - 24) / Math.max(4, Math.min(7, n))) - 6)), hw = 34;
+  const n = s.z.battle.length, w = Math.max(38, Math.min(ctx.bw || 99, ctx.sh ? 44 : W < 420 ? 58 : 70, Math.floor((W - 24) / Math.max(4, Math.min(7, n))) - 6)), hw = ctx.hw || 34;
   const chip = (k) => {
     const l = s.z[k], hot = l.some((id) => ctx.mv.has(`${side}:${id}`)), free = k === "mana" ? l.filter((id) => !cardOf(s, id, ctx.names).tap).length : 0;
     return (
@@ -296,15 +296,15 @@ function Half({ ctx, side, s, act, name, low }) {
       </div>
     </div>
   );
-  const es = side === "a" ? "me" : "opp", eff = ctx.effs.some((r) => r.side === es) && <EffTags rows={ctx.effs} side={es} mode="row" w={W - 16} still onOpen={ctx.effGo} style={{ position: "relative", flexShrink: 0, margin: "2px 8px" }} />; // 12-26：かかっている効果
+  const es = side === "a" ? "me" : "opp", eff = ctx.effs.some((r) => r.side === es) && <EffTags rows={ctx.effs} side={es} mode="row" w={W - 16} still who={ctx.who} onOpen={ctx.effGo} style={{ position: "relative", flexShrink: 0, margin: "2px 8px" }} />; // 12-26：かかっている効果
   return <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{low ? <>{eff}{bz}{hand}{head}</> : <>{head}{hand}{bz}{eff}</>}</div>;
 }
-function Pile({ ctx, s, side, k, onClose }) {
+export function Pile({ ctx, s, side, k, onClose }) {
   const { P } = ctx;
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "72%", overflowY: "auto", background: P.bg, borderRadius: "16px 16px 0 0", padding: `12px 12px calc(${safe}bottom, 0px) + 16px)`, boxSizing: "border-box" }}>
-        <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}><b style={{ flex: 1, fontSize: 15 }}>{side === "a" ? "あなた" : ctx.foe}の{PN[k]}（{s.z[k].length}）</b><button onClick={onClose} style={btnOf(P)}>閉じる</button></div>
+        <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}><b style={{ flex: 1, fontSize: 15 }}>{side === "a" ? ctx.me || "あなた" : ctx.foe}の{PN[k]}（{s.z[k].length}）</b><button onClick={onClose} style={btnOf(P)}>閉じる</button></div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{s.z[k].map((id) => <Card key={id} ctx={ctx} s={s} side={side} id={id} w={62} />)}</div>
       </div>
     </div>

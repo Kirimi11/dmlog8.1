@@ -64,7 +64,7 @@ const wOf = (t, fs) => [...String(t)].reduce((a, c) => a + (c.charCodeAt(0) < 0x
 
 // 札の列。mode "row"：w の幅に1行で。"col"：横の画面の左の列に縦に積む（入る数は高さを測って決める）
 // hit：いま操作を止めた効果 { key, k }。消えた札は、しばらく「終了」と出してから消す
-export function EffTags({ rows, side, mode, w, hit, dim, still /* リプレイ：動きなし */, onOpen, end, style }) {
+export function EffTags({ rows, side, mode, w, hit, dim, still /* リプレイ：動きなし */, onOpen, end, style, who = null /* 観戦：{ me:"先攻に", opp:"後攻に" } */ }) {
   const list = rows.filter((r) => r.side === side), K = list.map((r) => r.key).join("\n");
   const was = useRef(null), [ex, setEx] = useState({ add: {}, gone: [] }), el = useRef(null), [room, setRoom] = useState(0);
   useEffect(() => {
@@ -82,7 +82,7 @@ export function EffTags({ rows, side, mode, w, hit, dim, still /* リプレイ�
     return () => clearTimeout(t);
   }, [ex]);
   useLayoutEffect(() => { if (mode === "col" && el.current && Math.abs(el.current.offsetHeight - (end ? 7 : 0) - room) > 1) setRoom(el.current.offsetHeight - (end ? 7 : 0)); });
-  const S = SIDE[side], all = [...ex.gone.map((g) => ({ ...g.r, end: true })), ...(hit && list.some((r) => r.key === hit.key) ? [list.find((r) => r.key === hit.key), ...list.filter((r) => r.key !== hit.key)] : list)];
+  const S = who ? { ...SIDE[side], name: who[side] } : SIDE[side], all = [...ex.gone.map((g) => ({ ...g.r, end: true })), ...(hit && list.some((r) => r.key === hit.key) ? [list.find((r) => r.key === hit.key), ...list.filter((r) => r.key !== hit.key)] : list)];
   const cls = (r) => (r.end ? "dmTagEnd" : hit && hit.key === r.key ? "dmTagHit" : ex.add[r.key] ? "dmTagNew" : undefined);
   const base = { pointerEvents: "auto", boxSizing: "border-box", border: `1px solid ${S.line}`, background: S.bg, color: "#fff", fontFamily: "inherit", fontWeight: 700, cursor: "pointer", touchAction: "manipulation" };
   const open = (r) => (e) => { e.stopPropagation(); onOpen(r ? r.key : true); };
@@ -135,7 +135,8 @@ export function EffTags({ rows, side, mode, w, hit, dim, still /* リプレイ�
 }
 
 // 札を押した時の中身。at：押した札の key（true なら全部）。cardOf：名前 → カード
-export function EffDetail({ rows, at, cardOf, onZoom, onAll, P, sbtn }) {
+export function EffDetail({ rows, at, cardOf, onZoom, onAll, P, sbtn, who = null }) {
+  const nm = (s) => (who ? who[s] : SIDE[s].name);
   const one = at !== true && rows.find((r) => r.key === at), L = one ? [one] : rows;
   const row = (r) => (
     <div key={r.key} data-effrow={r.key} style={{ display: "flex", gap: 10, padding: "9px 0", borderTop: `1px solid ${P.line}` }}>
@@ -150,7 +151,7 @@ export function EffDetail({ rows, at, cardOf, onZoom, onAll, P, sbtn }) {
             <div style={{ color: P.sub, fontSize: 11.5 }}>
               いつまで：{i.until}
               {i.srcs.length > 0 && <><br />{i.srcs.map(([n, m]) => <button key={n} onClick={() => { const c = cardOf(n); if (c) onZoom({ c, n }); }} style={{ margin: "3px 6px 0 0", padding: "2px 8px", borderRadius: 8, border: `1px solid ${m ? SIDE.me.line : SIDE.opp.line}`, background: m ? SIDE.me.bg : SIDE.opp.bg, color: "#fff", fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", textAlign: "left" }}>{m ? "あなたの" : "相手の"}《{n}》</button>)}</>}
-              {!i.mine && /自分|相手/.test(i.text) && <><br />文の「自分」は相手、「相手」はあなたのことです</>}
+              {(who || !i.mine) && /自分|相手/.test(i.text) && <><br />{who ? `文の「自分」は${nm(i.mine ? "me" : "opp").replace(/に$/, "")}のことです` : "文の「自分」は相手、「相手」はあなたのことです"}</>}
               {r.kind === "note" ? <><br />自動では処理しません。手で確かめてください</> : i.cond ? <><br />条件つき（{i.cond}）。条件を確かめてください</> : null}
             </div>
           </div>
@@ -160,8 +161,8 @@ export function EffDetail({ rows, at, cardOf, onZoom, onAll, P, sbtn }) {
   );
   return (
     <div data-effdetail={one ? "one" : "all"}>
-      <b style={{ fontSize: 15 }}>{one ? `${SIDE[one.side].name}かかっている効果` : "かかっている効果"}</b>
-      {one ? row(one) : ["me", "opp"].map((s) => { const l = L.filter((r) => r.side === s); return l.length ? <div key={s} style={{ marginTop: 10 }}><div style={{ display: "inline-block", padding: "1px 9px", marginBottom: 5, borderRadius: 8, background: SIDE[s].head, color: "#fff", fontWeight: 700, fontSize: 12.5 }}>{SIDE[s].name}　{l.length}</div>{l.map(row)}</div> : null; })}
+      <b style={{ fontSize: 15 }}>{one ? `${nm(one.side)}かかっている効果` : "かかっている効果"}</b>
+      {one ? row(one) : ["me", "opp"].map((s) => { const l = L.filter((r) => r.side === s); return l.length ? <div key={s} style={{ marginTop: 10 }}><div style={{ display: "inline-block", padding: "1px 9px", marginBottom: 5, borderRadius: 8, background: SIDE[s].head, color: "#fff", fontWeight: 700, fontSize: 12.5 }}>{nm(s)}　{l.length}</div>{l.map(row)}</div> : null; })}
       {at !== true && !one && <div style={{ marginTop: 8, fontSize: 12.5, color: P.sub }}>この効果は終わりました</div>}
       {at !== true && rows.length > (one ? 1 : 0) && <button onClick={onAll} style={{ ...sbtn(false), marginTop: 8 }}>全部の一覧（{rows.length}）</button>}
     </div>

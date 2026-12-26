@@ -308,7 +308,7 @@ export function openReplay(json) {
   return { names: v.names, steps, dk: v.dk || null };
 }
 // 置き場が変わったカード。flags：場のカードは、タップ・表裏・重なりが変わった時も
-function moved(p, n, flags) {
+export function moved(p, n, flags) {
   const at = (s) => { const m = new Map(); ZN.forEach((k) => s.z[k].forEach((id) => m.set(id, k))); return m; };
   if (p.z === n.z && p.c === n.c) return [];
   const x = at(p), y = at(n), out = [];
