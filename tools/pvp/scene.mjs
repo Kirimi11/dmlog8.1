@@ -31,6 +31,8 @@ export const scene = async (name, o) => {
     await T.run(0.2);
     for (const P of o.cpu ? [A] : [A, B]) {
       if (!P) continue;
+      const dc = P.S().trigAskRef.current && P.S().trigAskRef.current.dc; // 12-26：宣言の画面。o.dc（使う物の種類）がなければ、鬼エンドなどもとからある効果だけ宣言する
+      if (dc) { dc.on = dc.items.filter((x) => (o.dc ? o.dc.includes(x.kind) : !!x.eff)).map((x) => x.k); tl.push({ tag: `${P.k}:decl:${dc.items.map((x) => x.kind).join()}` }); P.S().trigDecide(); continue; }
       const f = P.fx(), st = P.step(), tag = `${P.k}:${f && f.steps.length ? `${f.kind}:${f.name}:${st && st.k}` : f ? "wait" : ""}`;
       if (f && (tl[tl.length - 1] || {}).tag !== tag) tl.push({ tag, opp: B ? B.z().shield.length : A.st().opp, atk: !!A.st().atk, wait: f.wait.map((w) => w.kind) });
       if (f && o.step && st && (await o.step({ P, st, f, T, A, B }))) continue;

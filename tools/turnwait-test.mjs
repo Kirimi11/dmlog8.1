@@ -91,7 +91,7 @@ has(/data-turnwaitbtn="1"/, "待っている間は「Nターン目へ」を出�
 has(/vs && st\.turn > 0 && !st\.ended && startWaiting\(\) \? \(/, "ターンのはじめの効果を待っている間は「ターン終了」を出さない");
 has(/if \(vs && startWaiting\(\) && live\.current\.turn > 0 && !live\.current\.ended\) return flash/, "ドロー前はターンを終えない");
 has(/!WAIT_STEP_K\.has\(y\.k\)/, "「手順 N/M」に相手を待つ手順を数えない");
-has(/const WAIT_STEP_K = new Set\(\["oppwait", "atkwait"\]\)/, "待つだけの手順");
+has(/const WAIT_STEP_K = new Set\(\["oppwait", "atkwait", "atkdecl"\]\)/, "待つだけの手順");
 has(/const sqW = sqWrap\(fx\.steps, fx\.i, \(\) => vsOact\(h2rq \? \{ \.\.\.x, rq: h2rq \} : x/, "ハンデスの置き換え待ち（rq）と相手の処理待ち（sq）を両方付ける");
 has(/fx\.steps\[fx\.i\]\.k === "oppwait"\)\)\) \{/, "CPUは効果の途中で相手を待つ間は動かない");
 has(/if \(vs && \(\(!myFx && \(turnHoldRef\.current \|\| \(drawRef\.current && osWaitRef\.current\)\)\)/, "CPUは相手を待っている間は動かない");
