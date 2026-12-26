@@ -77,6 +77,7 @@ import { OppHand, EffTags, EffDetail, EFF_CSS } from "./EffTags.jsx"; // 12-26�
 import { plEffects, plMore } from "./plEff.js";
 import { nearStep } from "./loopNear.js"; // 12-26：ループしそうな場面の間だけ、ボタンを出す
 import ZoneView from "./ZoneView.jsx";
+import { sortHand } from "./ideas/handSort.js"; // 案34
 import { chargeCount, chargeMax, chargeStop, addCharge } from "./manaCharge.js"; // 12-26：マナチャージは1ターンに1回
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
 import KwText from "./KwText.jsx";
@@ -24008,7 +24009,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   );
   // 手札：画面の下のふちに扇形に重ねて並べる（タップで大きく見て操作、動かしてバトルゾーンやマナへ）
   const myHand = () => {
-    const ids = st.z.hand;
+    const ids = sortHand(st.z.hand, st, opt);
     const n = ids.length;
     const w = tate ? (handUp ? Math.floor((boardW - 26) / tHandN) - 5 : tHandW) : yoko ? (handUp ? landHandB : landHandW) : wide ? (shortH ? 52 : Math.round(Math.min(104, Math.max(64, vp.h * 0.11)))) : Math.round(Math.min(92, Math.max(58, vp.h * 0.086)) * (crowd ? 0.82 : 1));
     const h = Math.round(w * 1.4);
@@ -30498,6 +30499,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <MenuList P={P}>
                     <SetRow {...row("simple", "シンプル表示", "バトルゾーンと手札を大きくし、マナ・墓地・山札は数だけにします（タップで中身を見られます）。", true)} {...sw("simple")} />
                     <SetRow {...row("lap", "手札を重ねて1列にする", "")} {...sw("overlap")} />
+                    <SetRow {...row("hsort", "手札をコスト順に見せる", "手札を、コストの小さい順に左から並べて見せます。手札そのものの順番は変わりません。")} {...sw("handSort")} />
                     <SetRow {...row("osum", "相手のターンのまとめ", "対戦で、自分の番の始めに、相手がそのターンにした事を数行で出します（押すと全部見えます）。")} on={opt.oppSum !== false} onToggle={() => saveOpt({ ...opt, oppSum: opt.oppSum === false })} />
                     <SetRow {...row("endask", "マナを置かずに終える時に聞く", "対戦で、マナを置かないままターン終了を押した時に、1回聞きます（マナが7枚以上ある時は聞きません）。")} on={opt.endAsk !== false} onToggle={() => saveOpt({ ...opt, endAsk: opt.endAsk === false })} />
                     <SetRow {...row("fxd", "待機中の効果をくわしく", "オフにすると、待機中の効果をカード名だけの1行で並べます。")} {...sw("fxDetail")} />
