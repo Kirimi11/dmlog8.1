@@ -5180,6 +5180,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (outNgGC(d, prev, n, w)) return; // 全カード点検 gc
         entered.forEach((x) => {
           if (x === w && (d.other || (n.cards[x].noCip && n.cards[x].noCipA))) return;
+          // Q&A 42652（総合ルール 409.1f）：1つの効果で複数が出る時は、1つずつ出る。お互いに「自分の他の〜が出た時」を持つなら、先に出た方だけが後から出た方を見る（片方だけが持つ時は、それを先に出したことにする）
+          if (x !== w && entered.includes(w) && entered.indexOf(w) > entered.indexOf(x) && !sIg(n.cards[x]) && enterWatchers(n.cards[x].c).some((dd) => (dd.other || dd.self || dd.mine !== false) && dd.what === d.what && matchFilter(dd.f, wc.c, "battle"))) return;
           // 「このクリーチャーまたは自分の〜が出た時」：このクリーチャー自身は条件を見ない
           if (!(x === w && d.self) && !matchFilter(d.f, d.f && (d.f.pmin != null || d.f.pmax != null) ? pwCardNow(n, x).c : n.cards[x].c, "battle")) return;
           if (ordNgGC(d, "entN", entNthGC(n, entered, x, isCreature))) return; // 全カード点検 gc：「それがこのターン2体目のクリーチャーなら」
@@ -8011,6 +8013,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const rc = ce.match(/(?:^|\n)\s*リサイクル\s*\[([^\]]*?)\((\d+)\)\]/);
       if (zNow === "grave" && sp && rc) out.push({ key: "recycle", zone: true, zp: true /* 担当 zonepay2 */, spell: true, cost: +rc[2], title: `リサイクル（墓地から唱える・コスト${rc[2]}）`, note: "唱えた後は山札の下へ", free: false, run: () => useCard(id, "deckbottom", "spell", { label: "リサイクル", cost: +rc[2], fromZone: true, zp: true /* 担当 zonepay2 */ }) });
       if (zNow === "grave" && st.auraGT === st.turn && /オーラ/.test(String(c.t || "")) && !sp) out.push({ key: "auraG", zone: true, zp: true, spell: false, cost: k, title: `墓地から使う（コスト${k}）`, note: "このターン、オーラを墓地から使える", free: !k, run: () => useCard(id, "battle", "creature", { label: "墓地から", cost: k, fromZone: true, zp: true }) }); // 541：大罪十二宮
+      // Q&A 42147：選んだのは呪文側なので、ツインパクトは呪文側だけを墓地から唱えられる
+      if (zNow === "grave" && st.cards[id].gUseT === st.turn && !sp && !/タマシード/.test(String(c.t || "")) && spellFaceOf(c)) { const kS = costFor(spellFaceOf(c), "spell") ?? k; out.push({ key: "guseT", zone: true, zp: true, spell: true, cost: kS, title: `墓地から《${spellFaceOf(c).n || "呪文側"}》を唱える（コスト${kS}）`, note: "このターン、効果で墓地から使える", free: !kS, run: () => useCard(id, "grave", "spell", { label: "墓地から", cost: kS, fromZone: true, zp: true }) }); }
       if (zNow === "grave" && st.cards[id].gUseT === st.turn && (sp || /タマシード/.test(String(c.t || "")))) out.push({ key: "guseT", zone: true, zp: true, spell: sp, cost: k, title: `墓地から${sp ? "唱える" : "使う"}（コスト${k}）`, note: "このターン、効果で墓地から使える", free: !k, run: () => useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "墓地から", cost: k, fromZone: true, zp: true }) }); // 540：♪面白き こともなき墓地を 面白く
       // 「この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く」（絶望と反魂と滅殺の決断など）
       const gc = ce.match(/(?:^|\n)\s*この呪文を自分の墓地から唱えてもよい。(?:そうしたら、唱えた後、墓地のかわりに(山札の下|山札の一番下)に置く。)?/);
@@ -8089,7 +8093,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 常在2：効果で得た「このターン、クリーチャーを（1体）自分のマナゾーンから召喚してもよい」（ゴエモンキー・ワイルド・サファリ・蔑如と覚悟など）
       if ((zNow === "grave" || zNow === "mana") && isCreature(c) && st.cards[id].gUseCr === st.turn) { const kk = costFor(c, "creature") ?? k; const zn = zNow === "grave" ? "墓地" : "マナゾーン"; out.push({ key: "guseCr", zone: true, zp: true, spell: false, cost: kk, title: `${zn}から召喚（コスト${kk}）`, note: "このターン、効果で選んだクリーチャー", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zn}から`, cost: kk, fromZone: true, zp: true }) }); } // 全カード点検 fa：巨打傘打
-      if (zNow === "mana" && isCreature(c) && st.zsT && st.zsT.k === `${st.turn}:${vs && vsTurn === "opp" ? "o" : "m"}` && (!st.zsT.n || (st.zsT.used || 0) < st.zsT.n)) {
+      if (zNow === "mana" && isCreature(c) && st.zsT && st.zsT.k === `${st.turn}:${vs && vsTurn === "opp" ? "o" : "m"}` && (!st.zsT.ids || st.zsT.ids.includes(id)) /* Q&A 43048：効果を解決した時にマナゾーンにいたクリーチャーだけ */ && (!st.zsT.n || (st.zsT.used || 0) < st.zsT.n)) {
         const kk = costFor(c, "creature") ?? k;
         out.push({ key: "zsT", zone: true, zp: true, spell: false, cost: kk, title: `効果：マナゾーンから召喚（コスト${kk}）`, note: st.zsT.n ? `このターン${st.zsT.n}体まで` : "このターンの間", free: !kk, run: () => useCard(id, "battle", "creature", { label: "マナゾーンから", cost: kk, fromZone: true, zp: true, zsTuse: true }) });
       }
@@ -13451,7 +13455,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fromGrave = zoneOf(live.current, id) === "grave";
     // 担当 zonepay：カードの能力でコストを払って手札以外（マナ・墓地・シールド・超次元）から使うとき（alt.zp）は、手札から使うときと同じ軽減（「手札にある〜」などゾーンが決まった軽減は、そのゾーンだけ）
     const zp = !fromHand && !!(alt && alt.zp);
-    const reds0 = (fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)).filter((r) => !(r.free && alt && alt.buzz)) /* Q&A 43954：コストを支払わずに唱える時は、追加のコスト（バズレンダ）を支払えない */ : fromGrave && cost > 0 ? graveReds(id, mode) : [];
+    const redsK = (l) => { const kv = l.filter((r) => /^s3kv/.test(r.key || "")); return alt && alt.fix ? [] /* Q&A 42517：レディゴ・カリゾミダーマの[光(2)]は、コストの増減を受けない */ : kv.length ? kv /* Q&A 43362：Kl'avia Tune の「かわりに8になる」も増減を受けない */ : l; };
+    const reds0 = redsK((fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)).filter((r) => !(r.free && alt && alt.buzz)) /* Q&A 43954：コストを支払わずに唱える時は、追加のコスト（バズレンダ）を支払えない */ : fromGrave && cost > 0 ? graveReds(id, mode) : []);
     // 続き6：《勝熱龍主 モモキング》このターン、次に使うキリフダッシュのコストを最大N少なく（使ったら消える）
     const kdNow = !!alt && (alt.label === "キリフダッシュ" || alt.mark === "kfT");
     const kdR = live.current.kdRed && live.current.kdRed.k === `${live.current.turn}:${vsTurnRef.current || "me"}` ? live.current.kdRed : null;
@@ -13809,6 +13814,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.useLog = { t: s.turn, ids: [...(s.useLog && s.useLog.t === s.turn ? s.useLog.ids || [] : []), id] }; // 409：このターンに実行したカード
       if (s.cards[id]) s.cards[id] = { ...s.cards[id], paidN: (mana || []).length }; // 578：使う時にマナゾーンでタップした枚数
       if (mode === "spell" && s.cards[id]) s.castN = { ...(s.castN || {}), [s.cards[id].n]: ((s.castN || {})[s.cards[id].n] || 0) + 1 }; // 414：このゲームで唱えた回数（名前ごと）
+      if (alt && alt.fromZone && s.cards[id] && (s.cards[id].gUseT != null || s.cards[id].gUseCr != null)) s.cards[id] = { ...s.cards[id], gUseT: null, gUseCr: null }; // Q&A 42146：一度使ったら、「このターン、墓地から使ってもよい」は消える
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: alt.markVal != null ? alt.markVal : true };
       if (alt && alt.sasaGive && s.z.battle.includes(id)) s.tmp = [...(s.tmp || []), ...alt.sasaGive.map((by) => ({ id, text: "このターン、「スピードアタッカー」と「マッハファイター」を得る", until: "turn", power: 0, kws: ["スピードアタッカー", "マッハファイター"], bplus: 0, ref: null, srcName: by, n: 1 }))]; // 担当 idle-B：機勇 スタバ-2
       if (alt && alt.onceKey) s.zsOnce = { ...(s.zsOnce || {}), [alt.onceKey]: s.turn }; // 「各ターンに1度」使った
@@ -17004,6 +17010,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           steps.splice(i, 0, { k: "oppwait", sq: rk });
           continue;
         }
+      }
+      // Q&A 42651：「自分のシールドをすべて見て、その中から〜」：1つずつ選ばせず、そのまま次の「その中から」で全部見せる（アガサ・エルキュールなど）
+      if (x.k === "pick" && x.to === "view" && x.from === "shield" && x.n >= 99 && !x.may && !x.ifPrev && !x.elsePrev && steps[i + 1] && steps[i + 1].k === "pick" && steps[i + 1].from === "shield") {
+        const all = live.current.z.shield.slice();
+        if (all.length) change(`効果：自分のシールドをすべて見た（${all.length}つ）`, (s) => all.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], peekd: 1 })));
+        fxRef.current = { ...fxRef.current, moved: all };
+        i++;
+        continue;
       }
       // 「唱えた後、墓地のかわりに〜」（強制）：唱え終わったときの置き場所を変える
       if (x.k === "spellto" && !x.may && !(x.elsePrev && !skipIf)) { // 「そうしなければ、〜」（elsePrev）で、直前をしたときは下で飛ばす（担当 d 7回目）

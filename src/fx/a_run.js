@@ -365,7 +365,7 @@ export function fxaRun(x, api) {
     }
     case "zsT": {
       // 常在2：「このターン、クリーチャーを（N体）自分のマナゾーンから召喚してもよい」：このターンの印（SoloPlay の使う方法に出す）
-      api.change(`効果：${x.text}`, (s) => void (s.zsT = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, n: x.n || 0, used: 0, ...(x.mf ? { mf: 1 } : {}) /* 全カード点検 fc：蔑如と覚悟 */ }));
+      api.change(`効果：${x.text}`, (s) => void (s.zsT = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, n: x.n || 0, used: 0, ids: s.z.mana.slice(), ...(x.mf ? { mf: 1 } : {}) /* 全カード点検 fc：蔑如と覚悟 */ }));
       return [];
     }
     case "luT": {

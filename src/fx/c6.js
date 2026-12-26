@@ -213,7 +213,7 @@ function extraC6(s, ctx) {
   }
   if (s === "【C6:SHVIEWALL】")
     return [{ k: "modes", n: 1, text: "どちらのプレイヤーのシールドをすべて見るか選ぶ（任意。見たら元に戻す）", options: [
-      { text: "自分のシールドをすべて見る", steps: [{ k: "pick", from: "shield", n: 99, upTo: true, may: true, to: "view", f: {}, cond: "シールド" }] },
+      { text: "自分のシールドをすべて見る", steps: [{ k: "pick", from: "shield", n: 99, upTo: false, may: false, to: "view", f: {}, cond: "シールド" }] },
       { text: "相手のシールドをすべて見る", steps: [{ k: "oact", who: "me", zone: "shield", look: true, view: true, n: 0, to: "grave", f: {}, tapf: null, cond: "", text: "相手のシールドをすべて見る（元に戻す）" }] } /* 常在2：peek でシールドを見る */,
       { text: "見ない", steps: [] },
     ] }];
