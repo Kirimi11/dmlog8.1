@@ -74,7 +74,7 @@ const e = (n) => findCard(n).e;
 {
   const fit = (c) => (w) => { try { return matchFilter(parseFilter(w), c, "battle"); } catch { return false; } };
   const bd = findCard("ボルシャック・ドラゴン");
-  ok(teamStaticP1(findCard("メガ・カラクリ・ドラゴン"), bd, { fits: fit(bd) }).power === 3000, "メガ・カラクリ：火のドラゴン+3000");
+  ok(teamStaticP1(findCard("メガ・カラクリ・ドラゴン"), bd, { fits: fit(bd) }).power === 0, "メガ・カラクリ：火のドラゴン+3000 は buffsOf が足す（ここでも足すと 6000 になっていた。12-26 combo）");
   ok(teamStaticP1(findCard("護法の精霊アムシオン"), bd, { tapped: true }).power === 7000 && teamStaticP1(findCard("護法の精霊アムシオン"), bd, { tapped: true, attacking: true }).power === 0, "アムシオン：タップして攻撃していない時");
   ok(teamStaticP1(findCard("激相撲！ツッパリキシ"), bd, { civN: 2 }).power === 2000 && teamStaticP1(findCard("激相撲！ツッパリキシ"), bd, { civN: 2, self: true }).power === 0, "ツッパリキシ：他のクリーチャーの文明の数");
   ok(teamStaticP1(findCard("「正義星帝」 ＜鬼羅.Star＞"), { k: "3" }).kws.includes("ブロッカー") && !teamStaticP1(findCard("「正義星帝」 ＜鬼羅.Star＞"), { k: "5" }).kws.length, "正義星帝：コスト4以下にブロッカー");
