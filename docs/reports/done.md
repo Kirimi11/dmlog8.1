@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 好きな場面からCPUと対戦（12-26・枝 claude/start-from-scene＝opp-hand 54587d9 を合わせ済み・未公開）
+- リプレイの「ここからCPUと対戦」「分かれ目」、デッキの画面の「好きな盤面で練習」。場面→盤面は startScene.js（buildSide）、SoloPlay の prop scene。練習は記録・学習に入れない（CPUの画面は quietStorage）。盤面に新しい状態を足した時は、そのままリプレイに残る（cpuReplay.js の QNO・XNO だけ外す）。テスト start-scene。レポート start-scene.md
+
 ## release-1226b：昼の分をまとめて公開（12-26・本番。戻す版 ecfae4b）
 - 攻撃の宣言と画面（attack-window）、組み方を教える・デッキ一覧（teach-build）、攻撃の流れとコストの直し（qa-sweep-3 b96269f1 まで）。合わせた後に、CPUが数字・種族の新しい画面を押せず止まるのを直した。確かめと残り：release-1226b.md
 - **画面のボタンの字や形を変えたら**、SoloPlay のCPUの自動操作（press の字・data-*）も合わせる。wip/release-tools/cpusw.mjs で、CPUが止まらないかを手順の種類ごとに見られる
