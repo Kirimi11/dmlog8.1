@@ -628,7 +628,7 @@ export function fxaOact(x, fx, ids, api) {
 // opp：相手のターン中に予約したもの（相手のターンの終わりに処理する：熱血龍 バトクロス・バトルなど）
 // 担当 mera：予約した「それら」は、いったん離れて出直したカード（出た番号 ent が違う）を含めない（新しいカード）
 // Q&A 49914：進化元になっていれば、その上の（同じ）クリーチャーが対象
-const hostOf = (s0, id) => (s0.z.battle.includes(id) ? id : s0.z.battle.find((b) => ((s0.cards[b] || {}).under || []).includes(id)) ?? id);
+const hostOf = (s0, id) => { const B = (s0.z && s0.z.battle) || []; return B.includes(id) ? id : B.find((b) => ((s0.cards[b] || {}).under || []).includes(id)) ?? id; };
 const sameObj = (s0, r) => (r.ment ? r.moved.filter((id, i) => !r.ment[i] || (s0.cards[id] && s0.cards[id].entK === r.ment[i])).map((id) => hostOf(s0, id)) : r.moved); // 担当 tsweep：出た番号は entK
 export function fxaLater(s0, opp = false) {
   return (s0.later || []).filter((r) => (opp ? r.opp : r.t === s0.turn && !r.opp)).map((r0) => ({ ...r0, moved: sameObj(s0, r0) })).map((r) => ({ src: r.src, name: r.name || "効果", steps: r.steps.map((y) => ({ ...y, src: r.src, ...(y.k === "fxa" && y.op === "moved" ? { ids: r.moved } : {}) })), moved: r.moved }));
