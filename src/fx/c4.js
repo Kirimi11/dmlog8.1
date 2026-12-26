@@ -133,6 +133,8 @@ export function oppEnterC4(card) {
         b = b.replace(/^(?:その(?:クリーチャー|エレメント)|それ)を、?/, "相手のクリーチャーを1体選び、");
         that = true;
       }
+      const tb = /^相手はそれを山札の上か下に置く。$/.test(b); // 12-27：《カクラリコ》（上か下かは持ち主が選ぶ。前は何も起きなかった）
+      if (tb) (b = "相手のクリーチャーを1体選び、持ち主の山札の下に置く。"), (that = true);
       // 並列 F：《ツッコミ英雄 マトモくん》「「マナコストはちゃんとはらえよ！」とツッコんでもよい。そうしたら、相手はそれを山札の下に置く」（ツッコむ＝出たクリーチャーを1体まで選ぶ）
       if (/^「[^」]+」とツッコんでもよい。そうしたら、(?:相手はそれを山札の下に置く|そのクリーチャーを持ち主の山札の一番下に置く)。$/.test(b)) (b = "相手のクリーチャーを1体まで選び、持ち主の山札の下に置く。"), (that = true);
       // 並列 F：《アクア・バッド》「そのクリーチャーを山札に加えてシャッフルしてもよい。そのクリーチャーが山札に加えられたなら、相手はカードを1枚引く」（1体まで選ぶ＝してもよい）
@@ -151,7 +153,7 @@ export function oppEnterC4(card) {
       const st = body(b.replace(/【C4COST】/g, "99"));
       if (!st.length || hasMan(st) || st.some((y) => y.k === "opp" || (y.k === "ask" && !skipT))) continue;
       if (that && !(st[0].k === "oact" && st[0].who === "me" && st[0].zone === "battle" && st[0].n === 1)) continue;
-      out.push({ text: l, how, turn: turnW === "相手" ? "opp" : turnW === "自分" ? "me" : null, what: tamaW ? "creTama" : whatW === "エレメント" ? "elem" : "cre", max: maxW ? +maxW : null, multi: !!multiW, gtMana: gtW === "相手" ? "opp" : gtW === "自分" ? "me" : null, body: b, that, ...(evoO ? { evoO: true } : {}), lecost, ...(etb ? { etb } : {}), ...(first ? { first } : {}) });
+      out.push({ text: l, how, turn: turnW === "相手" ? "opp" : turnW === "自分" ? "me" : null, what: tamaW ? "creTama" : whatW === "エレメント" ? "elem" : "cre", max: maxW ? +maxW : null, multi: !!multiW, gtMana: gtW === "相手" ? "opp" : gtW === "自分" ? "me" : null, body: b, that, tb, ...(evoO ? { evoO: true } : {}), lecost, ...(etb ? { etb } : {}), ...(first ? { first } : {}) });
     }
   }
   return out;
@@ -230,6 +232,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
           const y = steps[0];
           steps = [{ ...y, f: { name: r0b ? r0b.n : e.n }, cond: `《${e.n}》`, text: String(y.text || "").replace(/^相手のクリーチャーを1体(?:まで)?選(?:び|んでもよい)、?(?:。)?/, `出た《${e.n}》を`).replace(/その選んだクリーチャー/, `《${e.n}》`) }, ...steps.slice(1)];
         }
+        if (d.tb) steps = [{ ...steps[0], to: "none", bottom: false, special: "c7", rop: "topbot", text: `出た《${e.n}》を、持ち主が山札の上か下に置く` }];
         out.push({ w: me.w, n: me.n, name: e.n, steps });
       }
     }

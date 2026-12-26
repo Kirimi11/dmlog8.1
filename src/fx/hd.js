@@ -2,6 +2,7 @@
 const N = (e) => String(e || "").normalize("NFKC");
 
 import { mandMark } from "./mand.js"; // 担当 mand：強制・任意の印
+import { idxFix } from "./idx1.js"; // 担当 card-index（12-27）
 
 // ---------- 「表向きにする。それがXなら出す（手札に加える）」 ----------
 // 「〜してもよい」と書かれていないのに、「選ばない」で出さないことも選べていた → force：条件に合うカードがあれば必ず行う。
@@ -173,7 +174,7 @@ export function ordRecvHD(m, api) {
 
 // ---------- 読んだ手順の後始末（parseBody の最後） ----------
 export function postHD(text, steps0) {
-  return mandMark(text, postHD0(text, steps0)); // 担当 mand：いちばん最後に見る
+  return mandMark(text, idxFix(text, postHD0(text, steps0))); // 担当 mand：いちばん最後に見る
 }
 function postHD0(text, steps0) {
   if (!Array.isArray(steps0)) return steps0;

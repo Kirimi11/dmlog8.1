@@ -6,6 +6,7 @@ import KwText from "./KwText.jsx";
 import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
+import { typoFix } from "./fx/idx1.js"; // 12-27：書き方のゆれ
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, deckZone, isMerged, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
@@ -160,8 +161,8 @@ export function loadCardText() {
           if (!t) return;
           [c, ...(c.b || [])].forEach((f, i) => {
             if (t[i]) {
-              f.e = dayFix(c.n, t[i]); // 続き5：曜日で能力が変わるカード
-              if (f.e !== t[i]) f._day = "日月火水木金土"[new Date().getDay()]; // 盤面の「○曜の能力」の印
+              const t1 = typoFix(t[i]); f.e = dayFix(c.n, t1); // 続き5：曜日で能力が変わるカード
+              if (f.e !== t1) f._day = "日月火水木金土"[new Date().getDay()]; // 盤面の「○曜の能力」の印
               { const nw = nightOf(f.e); if (nw) (f._night = nw), (f.e = nightText(f.e)); } // 12-24：時刻で決まる能力（ミッチー）
               { const sp = soulSplit(f.e); if (sp) (f.e = sp.e), (f.sx = sp.sx); } // 12-24：超魂X（下の能力は自分にも・下にある時は上のクリーチャーにも）
               faces.push(f);
