@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target } from "lucide-react";
 import { UNLOCKS } from "./unlockList.js";
+import { matchHit } from "./ideas/matchSearch.js"; // 案1
 import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
@@ -5637,7 +5638,7 @@ export default function BattleRecord() {
   const searchedMatches = useMemo(() => {
     const q = opponentSearchQuery.trim();
     if (!q) return filtered;
-    return filtered.filter((m) => (m.opponent || "").includes(q));
+    return filtered.filter((m) => matchHit(m, q));
   }, [filtered, opponentSearchQuery]);
 
   // matches grouped by local calendar date (YYYY-MM-DD)
@@ -10916,7 +10917,7 @@ export default function BattleRecord() {
         <input
           value={opponentSearchQuery}
           onChange={(e) => setOpponentSearchQuery(e.target.value)}
-          placeholder="対戦相手の名前で検索"
+          placeholder="デッキ・相手・大会・メモで検索"
           style={styles.opponentSearchInput}
         />
 
