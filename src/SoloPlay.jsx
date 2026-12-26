@@ -3042,6 +3042,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (q.length) late(() => queueRef.current && queueRef.current(q.filter((x) => live.current.cards[x.w]).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "a18"))));
     }
     if (n.segQ) { const q = n.segQ; delete n.segQ; setTimeout(() => segSendRef.current && segSendRef.current(q), 0); } // 担当 常在2：相手の《ベイB セガーレ》をマナゾーンへ（相手の画面で）
+    if (n.zakT) { const ids = n.zakT; delete n.zakT; late(() => trigDecl(ids.filter((y) => live.current.z.hand.includes(y)), true, false)); } // Q&A 33239：《英知ザクス・コット》：下から手札に加えた「S・トリガー」を使える
     if (n.exlMsg) {
       label += `（${n.exlMsg.join("・")}）`;
       const m = n.exlMsg.join("／");
@@ -6616,6 +6617,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     c.under = [];
     // 担当 a（10回目）：バトルゾーンを離れた時に下にあったカード（「下にあったカードをすべて〜」で使う。src/fx/a10.js の wasU）
     if (from === "battle" && to !== "battle") c.wasU = under.slice();
+    if (from === "grave" && c.c && (c.c._cvAdd || []).length) c.cvC = civsOf(c.c); else if (c.cvC) delete c.cvC; // Q&A 33431：《邪眼死龍ゴルドノフV世》で闇を足した墓地の呪文は、唱えている間も多色
     if (from !== to) delete c.peekd; // 担当 shieldview：ゾーンを移ったら「見た」の印は消す
     if (o.bottom) s.z[to].push(id);
     else if (to === "deck" || to === "gr") s.z[to].unshift(id);
@@ -6632,7 +6634,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (under.length) {
       if (to === "battle") c.under = under;
       // 進化クリーチャーなど複数枚のクリーチャーは、1枚ずつ別のカードとして置く
-      else if (from === "battle" && /このクリーチャーがバトルゾーンを離れる時、その下に重ねたカードをすべて自分の手札に加える/.test(String((c.c && c.c.e) || ""))) { under.forEach((u) => place(s, u, "hand")); s.exlMsg = [...(s.exlMsg || []), `《${c.n}》の効果で、下に重ねたカードを手札に加える（S・トリガーはコストを支払わずに使えます）`]; } // 337：英知ザクス・コット
+      else if (from === "battle" && /このクリーチャーがバトルゾーンを離れる時、その下に重ねたカードをすべて自分の手札に加える/.test(String((c.c && c.c.e) || ""))) { under.forEach((u) => place(s, u, "hand")); s.exlMsg = [...(s.exlMsg || []), `《${c.n}》の効果で、下に重ねたカードを手札に加える（S・トリガーはコストを支払わずに使えます）`]; if (opt.auto && under.length) s.zakT = [...(s.zakT || []), ...under]; } // 337：英知ザクス・コット
       else if (from === "battle" && to === "grave" && /(?:^|\n)\s*このクリーチャーが破壊される時、このクリーチャーの一番上にあるカードだけを墓地に置き、その進化元であったカードをすべて手札に戻す/.test(String((c.c && c.c.e) || "").normalize("NFKC"))) { under.forEach((u) => place(s, u, "hand")); s.exlMsg = [...(s.exlMsg || []), `《${c.n}》の効果で、進化元のカードを手札に戻す`]; } // 並列 F：レジェンダリー・デスペラード（破壊＝バトルゾーンから墓地へ）
       else under.forEach((u) => place(s, u, toU === "look" ? "grave" : toU, { bottom: btU, tap: toU === "mana" ? o.tap : undefined }));
     }
@@ -8925,8 +8927,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const selBanOpp = (c0, f, list, o) => {
     // Q&A 45471：「自分のクリーチャーが持つ、攻撃できない能力をすべて無視する」（エルボロム・ハッピー）がいれば、「攻撃できず、相手に選ばれない」（モモキングダムX）も丸ごと無視される
     const HR = /このクリーチャーは、?カードが(?:\d|[０-９])+枚以上含まれていなければ、攻撃できず、相手に選ばれない。?/, c = c0 && c0.e && HR.test(c0.e) && (list || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /攻撃できない能力をすべて無視/.test(String(oppCard(b.n).e || "")) && atkIgnoreS2(oppCard(b.n), c0)) ? { ...c0, e: c0.e.replace(HR, "") } : c0;
-    const sc = f && f.src != null && live.current.cards[f.src] ? live.current.cards[f.src].c : null;
-    const how = { spell: !!f && (f.kind === "spell" || (!!sc && isSpell(sc))), cost: sc ? costNum(sc.k) : null, civs: sc ? civsOf(sc) : [] };
+    const cs9 = f && f.steps && f.steps[f.i], sid = cs9 && cs9.src != null && cs9.src !== f.src && live.current.cards[cs9.src] && live.current.cards[cs9.src].c && isSpell(live.current.cards[cs9.src].c) ? cs9.src : f && f.src; // クリーチャーの効果で唱えた呪文なら、その呪文で見る（33431）
+    const sc = sid != null && live.current.cards[sid] ? live.current.cards[sid].c : null;
+    const how = { spell: !!f && (f.kind === "spell" || (!!sc && isSpell(sc))), cost: sc ? costNum(sc.k) : null, civs: sc ? live.current.cards[sid].cvC || civsOf(sc) : [] };
     if (selBanS2(c, how)) return true;
     if (how.spell && how.civs.includes("火") && ((c && c.r) || []).some((r) => /リキッド・ピープル/.test(r)) && (list || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /自分のリキッド・ピープルは、「相手の火の呪文によって、相手がクリーチャーを選ぶ時、このクリーチャーは選べない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) return true; // 全カード点検 gb：アクア・ウィッチ
     if (s7SelBan(c, how, list, o)) return true; // 担当 s7：「呪文の効果によって相手がクリーチャーを選ぶ時、このクリーチャーは選べない」など
@@ -13873,7 +13876,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     feRef.current[id] = mode === "creature" ? mana.slice() : [];
     // バズレンダ：BR能力を、追加で支払った回数ぶん多く使う
     const bz = (alt && alt.buzz) || 0;
-    const rep0 = (arr) => (!bz ? arr : mode === "spell" ? Array(bz + 1).fill(arr).flat() : arr.flatMap((x) => (x.br ? Array(bz + 1).fill(x) : [x])));
+    const rep0 = (arr) => (!bz ? arr : mode === "spell" ? Array(bz + 1).fill(arr).flat() : brTimes(arr, bz + 1));
     const rep = (arr) => rep0(arr).map((x) => (x && x.k === "ask" && /^そのBR能力を\d+回以上使った場合$/.test(String(x.text || "")) ? { ...x, brN: bz + 1 } : x)); // 502：コスパンダメソッド（BR能力を使った回数）
     // 手札などから召喚する（革命チェンジ・効果で出すときは doUse を通らない）：「召喚によって出た時」を使う
     sumRef.current = mode === "creature" && to === "battle" ? id : null;
@@ -14391,6 +14394,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return (noEnterRef.current.has(id) && !inB) || !!s4IgnoreBy(id, "creature") || !!(c && c.noCip && c.bt === live.current.turn && inB);
   };
   // 《つぶやきブルーバード》：このターンはじめての BR 能力なら、もう一度使うかを聞く手順（使った時・S・トリガーや効果で出した時に共通。Q&A 33590）
+  // BR能力が何手順かある時は、1回分をまとめてくり返す（Q&A 33601：シャッフル→表向き→使う、を1回ずつ。前は手順ごとに回数分をしていて、《ウマキン☆プロジェクト》は4枚をまとめて見ていた）
+  const brTimes = (arr, n) => {
+    const out = [];
+    for (let i = 0; i < arr.length; ) {
+      if (!arr[i].br) { out.push(arr[i++]); continue; }
+      let j = i;
+      while (j < arr.length && arr[j].br) j++;
+      const one = arr.slice(i, j);
+      for (let k = 0; k < n; k++) out.push(...one.map((x) => (k && (x.g != null || (x.ig != null && one.some((y) => y.g === x.ig))) ? { ...x, ...(x.g != null ? { g: x.g + 600000 * k } : {}), ...(x.ig != null && one.some((y) => y.g === x.ig) ? { ig: x.ig + 600000 * k } : {}) } : { ...x })));
+      i = j;
+    }
+    return out;
+  };
   const brAgain = (id, mode) => {
     const L = live.current, cc = L.cards[id];
     if (!opt.auto || !cc || !cc.c || !/バズレンダ/.test(String(cc.c.e || "").normalize("NFKC"))) return [];
@@ -16062,6 +16078,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         if (x.op === "dart") { // 552：ラッキー・ダーツ：相手が選ぶ自分のシールド1つ（裏向きなので見ないで選ぶのと同じ：ランダム）を見る
           if (!s0.z.shield.length) return flash("シールドがありません", 2500), [];
+          if (shSelfPick(s0) && s0.z.shield.length > 1) return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "look", f: {}, cond: "見るシールド（相手のかわりに自分が選ぶ）" }]; // Q&A 33417：《「古の守護者」》など
           const sid = s0.z.shield[Math.floor(Math.random() * s0.z.shield.length)];
           change(`効果：相手が選んだシールド（${s0.z.shield.indexOf(sid) + 1}つ目）を見る：《${s0.cards[sid].n}》`, (s) => { s.z.shield = s.z.shield.filter((y) => y !== sid); s.z.look = [...s.z.look, sid]; });
           return [];
@@ -25510,7 +25527,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         const g = actGateNow("use");
                         if (!g.go && g.why === "opp") return flash("相手の処理が終わってから使えます", 2500); // Q&A 39745：先に使ったカードの効果（ゲンムエンペラーを置くなど）が相手に届いてから
                         change("キリフダッシュを使う", (s) => { s.kiriL = (s.kiriL || []).filter((y) => y.h !== h); if (!kiriCards(s).length) s.kiri = null; });
-                        useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "キリフダッシュ", cost: a.n, mark: "kfT", markVal: st.turn /* 575 */ });
+                        useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "キリフダッシュ", cost: a.n, mark: "kfT", markVal: st.turn /* 575 */, ...(st.z.mana.includes(h) ? { zp: true } : {}) /* マナゾーンからも、コストを支払う（39108） */ });
                       }}
                       style={sbtn(true)}
                     >
