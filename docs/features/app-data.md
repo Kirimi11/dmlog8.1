@@ -91,3 +91,5 @@
 - Gemini の呼び方は src/gemini.js の1か所だけ（geminiRequest・callGemini・callGeminiVision。直に fetch しない）。混雑（503）・短い時間の使いすぎ・通信切れは間をあけて3回まで、だめなら次のモデル（GEMINI_MODELS。回数の上限はモデルごと）。考える量はここで決めるので、呼ぶ側は thinkingConfig を渡さない（モデルごとに通る形がちがい、thinkingBudget: 0 は 400 になるものがある）。画面に出す失敗の文は geminiErrText(e)（英語の文をそのまま出さない）。Google 検索つきは GEMINI_SEARCH_MODELS。テストは tools/gemini-test.mjs。
 - CSシミュレーターの分布は「デッキ名」と「使用人数」だけを読む（決勝の人数は読まない。2026-12-24 ユーザー指示）。
 - 2026-12-24 画面の整理：設定の項目は [キー, 名前, 説明, 絵, 開いているか, 押した時, 見出し]。見出しは7つ目で決まり、中身は togglePanel で1つだけ開く。持ち主だけの入口は見出し「持ち主だけ」に足す（CPUの自己対戦とCSシミュレーターは、デッキの「CPUに教える」の中。12-24 ユーザー指示。開いている間は bgScreen が "decktool" になり、自己対戦は休まない）。分析に箱を足す時は FoldSection（src/Fold.jsx）を使い、ふだんは答え1行だけにする。
+- 空のデッキ（2026-12-26 ユーザー指示）：新しいデッキは、カードが0枚なら保存しない（deckTools.js の dropNewEmpty・deckCount。DeckBuilder の onSave はみな BattleRecord の saveDeckLists を通る）。前からあるデッキを空にした時・引き継ぎや読み込みで来た物は消さない
+- CPUの使用デッキの候補（2026-12-26 ユーザー指示）：cpuRandom.js の isRealList だけ（自分で保存したデッキ・CPU用に編集したデッキ・大会の実際のリスト）。記録から自動で名前を付けた「《X》《Y》型」（dmlog_cpu_prof の dl）と AI の仮リストは出さない。CSシミュレーターの仮リストは、分布の計算に要るので「仮」の印つきのまま

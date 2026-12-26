@@ -299,7 +299,9 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
     if (r.nick) return say("cpu", r.reply);
     if (ed) setEditT(null);
     const changed = JSON.stringify(loadTeach().items.map((x) => [x.id, x.off, x.eff])) !== before;
-    say("cpu", r.reply, changed && gen && !r.ask ? ["いまの教えで組み直す"] : [], { learned: r.lessons.filter((l) => l.eff.length).map((l) => l.id), ideas: r.ideas || [] });
+    // 聞き取りの途中で教わった時：さっきの質問の返事のボタンを、もう一度出す（まだ答えを待っているため）
+    const held = (slot || !gen) && !r.ask ? ([...chat].reverse().find((m) => m.from === "cpu" && m.chips && m.chips.length) || {}).chips || [] : [];
+    say("cpu", r.reply, held.length ? held : changed && gen && !r.ask ? ["いまの教えで組み直す"] : [], { learned: r.lessons.filter((l) => l.eff.length).map((l) => l.id), ideas: r.ideas || [] });
   };
   const send = async (t0, chip = false) => {
     const t = String(t0 || "").trim();
@@ -698,7 +700,7 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
                     <>
                       {learned.length > 0 && (
                         <button onClick={() => setTab("learned")} style={{ marginTop: 5, border: "none", background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit", padding: "4px 6px", textAlign: "left", cursor: "pointer" }}>
-                          ✓ 覚えた：{learned.map((x) => teachLabel(x)).join("／")}　<span style={{ color: P.accent, fontWeight: 700 }}>見る・直す</span>
+                          ✓ 覚えた：{learned.map((x) => teachLabel(x)).join("／")}　<span style={{ color: P.accent, fontWeight: 700, whiteSpace: "nowrap" }}>見る・直す</span>
                         </button>
                       )}
                       {(m.ideas || []).map((l, k) => (
