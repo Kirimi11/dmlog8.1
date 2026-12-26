@@ -4806,7 +4806,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!ncE && hasKwLine(cc, "真・エスケープ") && s.z.shield.length) add(id, "esc2", "シールドを2つ手札に加える", [{ k: "pick", from: "shield", n: Math.min(2, s.z.shield.length), may: false, to: "hand", gUp: true, f: {}, cond: "真・エスケープ：手札に加えるシールド（S・トリガーは使えない）" }], 6);
     if (!ncE && hasKwLine(cc, "クリスターナル・Κ") && s.z.mana.filter((m) => s.cards[m].up === false).length >= 3) add(id, "crk", "マナゾーンの裏向きのカードを3枚表向きにする", [{ k: "pick", from: "mana", n: 3, may: false, downOnly: true, to: "flipup", f: {}, cond: "クリスターナル・Κ：表向きにするカード" }], 2);
     // Q&A 49400・45910：シールドとクリーチャーを同時に墓地に置く能力（モウジャキンガ・鬼ヶ覇覇覇 ジャオウガ）では、いっしょに置かれるシールドも、エスケープで手札に加えられる
-    const simSh = dest === "grave" && s.simSh && s.simSh.t === s.turn && s.simSh.by === simByNow() ? s.simSh.ids.filter((x) => s.z.grave.includes(x)) : [];
+    const simSh = dest === "grave" && s.simSh && s.simSh.t === s.turn && s.simSh.by === simByNow() ? s.simSh.ids.filter((x) => s.z.grave.includes(x) || (s.simSh.pre && s.z.shield.includes(x))) : [];
     if (simSh.length && (hasEscape(cc) || [...((bs[id] || {}).kws || [])].some((k) => /^エスケープ(?:P'S)?$/.test(k)))) add(id, "escsim", "いっしょに墓地に置かれるシールドを1つ手札に加える", [{ k: "pick", from: "grave", n: 1, may: false, to: "hand", f: {}, only: simSh, cond: "エスケープ：いっしょに墓地に置かれるシールドから、手札に加えるもの" }], 1);
     if (dest === "grave" && s.z.shield.length && (hasEscape(cc) || [...((bs[id] || {}).kws || [])].some((k) => /^エスケープ(?:P'S)?$/.test(k)))) add(id, "esc", "シールドを1つ手札に加える", [{ k: "pick", from: "shield", n: 1, may: false, to: "hand", gUp: true, f: {}, cond: "エスケープ：手札に加えるシールド（S・トリガーは使えない）" }], 3);
     for (const w of s.z.battle) {
@@ -6449,7 +6449,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // ゾロ・ア・スタートで超次元ゾーンに置いたカードが、ほかの効果で超次元ゾーンを離れたら、次のターンのはじめには出さない（公式Q&A 2026.6.12）担当 qa3
     if (from === "hyper" && to !== "hyper" && s.zoroBack && !o.zoro) s.zoroBack = s.zoroBack.filter((y) => y !== id);
     // S・トリガー・プラス：自分のターンのはじめからブレイクされた（シールドから手札に来た）自分のシールドの数
-    if (from === "shield" && to === "grave" && simByNow()) s.simSh = { t: s.turn, by: simByNow(), ids: [...(s.simSh && s.simSh.t === s.turn && s.simSh.by === simByNow() ? s.simSh.ids : []), id] }; // Q&A 49400
+    if (from === "shield" && to === "grave" && simByNow()) s.simSh = { t: s.turn, by: simByNow(), ids: [...new Set([...(s.simSh && s.simSh.t === s.turn && s.simSh.by === simByNow() ? s.simSh.ids : []), id])] }; // Q&A 49400
     if (from === "shield" && to === "hand" && !nbRef.current) s.brokenMe = (s.brokenMe || 0) + 1; // Q&A 43057：ブレイクせずに手札に加えた分は数えない
     // このターンに捨てた手札の数（マスターG・O・D・S）
     // discN：このゲームで手札から捨てた数（相手の「相手が自身の手札を捨てた時」に知らせる）。唱えた呪文が墓地へ行くのは捨てたのではない
@@ -18853,7 +18853,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           fxRef.current = { ...fxRef.current, heldK: more ? all : null };
           if (more) return fxNext([], false);
           const zz = (z) => all.filter(([w]) => w === z).flatMap(([, l]) => l), hd = zz("hand");
-          if (all.some(([, l]) => l.length)) change(`効果：残りの${[["shield", "シールド"], ["hand", "手札"], ["battle", "クリーチャー"]].filter(([w]) => zz(w).length).map(([w, n]) => `${n}${zz(w).length}枚`).join("・")}をまとめて墓地へ`, (s) => ["battle", "shield", "hand"].forEach((w) => zz(w).forEach((id) => s.z[w].includes(id) && place(s, id, "grave"))));
+          if (all.some(([, l]) => l.length)) change(`効果：残りの${[["shield", "シールド"], ["hand", "手札"], ["battle", "クリーチャー"]].filter(([w]) => zz(w).length).map(([w, n]) => `${n}${zz(w).length}枚`).join("・")}をまとめて墓地へ`, (s) => { if (simByNow() && zz("shield").length) s.simSh = { t: s.turn, by: simByNow(), pre: 1, ids: [...zz("shield")] }; /* Q&A 45910：いっしょに置かれるシールドを、クリーチャーのエスケープで選べる */ ["battle", "shield", "hand"].forEach((w) => zz(w).forEach((id) => s.z[w].includes(id) && place(s, id, "grave"))); });
           return fxNext([], false, hd.length && opt.auto ? discardTrig(hd) : []);
         }
       }
