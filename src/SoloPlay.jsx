@@ -8,6 +8,8 @@ import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, flipDir, canRot } from "./rotate.js"; // 12-25：対戦中の画面の向き
+import { oppTurnSum } from "./oppTurnSum.js"; // 12-26：相手のターンのまとめ
+import OppTurnSum, { OppTurnAll } from "./OppTurnSum.jsx";
 import { useKeep, NK, startSaver, dropKeep, cpuClock } from "./cpuKeep.js"; // CPU対戦の「続きから」
 import { startReplay, endReplay } from "./cpuReplay.js"; // CPU対戦のリプレイ
 import ReplayBtn from "./CpuReplayBtn.jsx";
@@ -1696,6 +1698,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setTrigAsk(boot.trig || null);
     oppSnapRef.current = boot.opp || null;
     setOppSnap(boot.opp || null);
+    if (boot.oppLog) setOppLog(boot.oppLog);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [chatOpen, setChatOpen] = useState(false, NK);
   const cpuJobNow = () => { try { return JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null") || {}; } catch { return {}; } };
@@ -22775,6 +22778,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       </div>
     );
   };
+  // 12-26：相手のターンのまとめ（自分の番の始め。src/oppTurnSum.js）。相手から届いた記録と、番を渡してからの自分の盤面の前後だけで作る
+  const [osumAll, setOsumAll] = useState(false, NK);
+  const osumOn = !!vs && !cpuMode && vsPhase === "game" && vsTurn === "me" && !vsResult && opt.oppSum !== false;
+  const osum = useMemo(() => {
+    if (!osumOn) return { lines: [], all: [] };
+    try { return oppTurnSum({ log: oppLog, entries: hist.entries, idx: hist.idx, spellOf: (n) => { const c = cardDb && findCard(cardDb, n); return !!c && isSpell(c); } }); } catch (e) { console.error("oppsum", e); return { lines: [], all: [] }; }
+  }, [osumOn, oppLog, st.turn, gameNo]); // eslint-disable-line react-hooks/exhaustive-deps -- 自分の操作のたびには作り直さない
   // 真ん中の区切り：いまどちらのターンか
   const centerLine = () => {
     const opp = vs && vsTurn === "opp";
@@ -22782,6 +22792,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const col = opp ? `rgb(${OPP_TINT})` : P.accent, LINE = matOn ? null : <span style={{ flex: 1, height: 1, background: col, opacity: 0.35 }} />; // 12-26：マットの時は線を出さず、番の字は右の端に小さい札で
     return (
       <div data-midline="1" style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", margin: yoko ? "-2px 4px" : "0 4px", pointerEvents: "none" }}>
+        {osum.lines.length > 0 && <OppTurnSum sum={osum} k={`${gameNo}:${st.turn}:${vsTurn}`} P={P} yoko={yoko} busy={!!(fx || trigAsk || pay || evo || drag)} onOpen={() => setOsumAll(true)} />}
         {LINE}
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: ".06em", color: col, whiteSpace: "nowrap", ...(matOn ? { ...lb, boxShadow: `0 0 0 2px ${lbC}`, color: P.text } : {}) }}>
           <span style={{ width: 7, height: 7, borderRadius: 4, background: col, transform: opp ? "translateY(-3px)" : "translateY(3px)", transition: "transform .3s" }} />
@@ -27894,6 +27905,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
 
+      {osumAll && osum.lines.length > 0 && (
+        <Sheet P={P} onClose={() => setOsumAll(false)} z={46}>
+          <OppTurnAll sum={osum} P={P} />
+          <button onClick={() => setOsumAll(false)} style={{ ...sbtn(true), width: "100%", marginTop: 12, minHeight: 42, justifyContent: "center", textAlign: "center" }}>閉じる</button>
+        </Sheet>
+      )}
+
       {/* 対戦：勝ち負けを大きく出す（このあと待合画面へ） */}
       {vs && splash && (
         <div key={splash.key} style={{ position: "fixed", inset: 0, zIndex: 58, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(20,16,12,.8)", pointerEvents: "none" }}>
@@ -29368,6 +29386,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <MenuList P={P}>
                     <SetRow {...row("simple", "シンプル表示", "バトルゾーンと手札を大きくし、マナ・墓地・山札は数だけにします（タップで中身を見られます）。", true)} {...sw("simple")} />
                     <SetRow {...row("lap", "手札を重ねて1列にする", "")} {...sw("overlap")} />
+                    <SetRow {...row("osum", "相手のターンのまとめ", "対戦で、自分の番の始めに、相手がそのターンにした事を数行で出します（押すと全部見えます）。")} on={opt.oppSum !== false} onToggle={() => saveOpt({ ...opt, oppSum: opt.oppSum === false })} />
                     <SetRow {...row("fxd", "待機中の効果をくわしく", "オフにすると、待機中の効果をカード名だけの1行で並べます。")} {...sw("fxDetail")} />
                   </MenuList>
                 </MenuSec>

@@ -13,7 +13,7 @@ const patch = { name: "shot", setup(b) {
     rep("const [vsTurn, setVsTurn] = useState(null)", "const [vsTurn, setVsTurn] = useState(globalThis.__shot ? globalThis.__shot.turn : null)");
     rep('const [vsPhase, setVsPhase] = useState("lobby")', 'const [vsPhase, setVsPhase] = useState(globalThis.__shot ? "game" : "lobby")');
     t = t.replace('=> !!vs && String(vs.room).startsWith("cpu-") && !cpuMode && labOn()', '=> !!vs && String(vs.room).startsWith("cpu-") && !cpuMode && (labOn() || !!(globalThis.__shot && globalThis.__shot.lab))');
-    t = t.replace("  const [showPeek, setShowPeek]", "  globalThis.__sp = { setShards, setDisc, setOppMove, setOppSnap, get st() { return st; }, get oppSnap() { return oppSnap; } }; // 写す時だけ：短く出る物を、その場で出す\n  const [showPeek, setShowPeek]");
+    t = t.replace("  const [showPeek, setShowPeek]", "  globalThis.__sp = { get end() { return { setSplash, setVsPhase, setVsReady, setRoomRec, setVsResult, setCpuLast, setCpuKnown, setCpuJob }; }, setShards, setDisc, setOppMove, setOppSnap, get st() { return st; }, get oppSnap() { return oppSnap; } }; // 写す時だけ：短く出る物を、その場で出す\n  const [showPeek, setShowPeek]");
     return { contents: t, loader: "jsx", resolveDir: path.dirname(a.path) }; });
 } };
 const out = await build({ entryPoints: [path.join(R, "tools/ui/shot-page.jsx")], bundle: true, format: "esm", write: false, jsx: "automatic", plugins: [patch], nodePaths: [path.join(R, "node_modules")], define: { "import.meta.env": '{"BASE_URL":"/","PROD":false,"DEV":true,"MODE":"test"}' }, loader: { ".png": "dataurl", ".svg": "dataurl", ".jpg": "dataurl", ".webp": "dataurl" }, logLevel: "error" });
