@@ -29,6 +29,7 @@ const replayOf = (x, a, b, old = false) => {
   return openReplay(JSON.stringify({ v: 1, names, th: [], dk: { me: dk(a), cpu: dk(b) }, a: S[0], b: S[1] }));
 };
 const NOC = new Set(["c", "hp", "btAt", "art", "xGids", "wasU", "shPick"]);
+const thinJ = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && typeof x.n === "string" && typeof x.t === "string" && "k" in x ? { $c: x.n } : x)); // カードの中身は、リプレイには名前だけ残る（atkLC：攻撃し始めた時の姿）
 const card = (st, id) => { const c = st.cards[id], o = {}; Object.keys(c).sort().forEach((k) => { if (!NOC.has(k) && c[k] != null && c[k] !== false && c[k] !== 0 && !(Array.isArray(c[k]) && !c[k].length)) o[k] = c[k]; }); return JSON.stringify(o); };
 const NOS = new Set(["cards", "z", "rv", "rva", "reveal", "lookFrom", "lookUp", "opp", "win", "atkHold", "atk", "oppAtk", "evoMn", "swOut", "noRepl", "desGo", "stolen"]);
 const dif = (t, s, full) => { // 本当の盤面と、作った盤面の違い
@@ -38,7 +39,7 @@ const dif = (t, s, full) => { // 本当の盤面と、作った盤面の違い
   if ([...t.z.deck].sort().join() !== [...s.z.deck].sort().join()) out.push("山札の中身");
   for (const z of ["hand", "battle", "mana", "shield", "grave"]) t.z[z].forEach((id) => { if (!s.cards[id]) return; if (t.cards[id].n !== s.cards[id].n || !!t.cards[id].tap !== !!s.cards[id].tap || (full && card(t, id) !== card(s, id))) out.push(`${z}:${t.cards[id].n} ${card(t, id)}→${card(s, id)}`); });
   if (t.turn !== s.turn) out.push(`番 ${t.turn}→${s.turn}`);
-  if (full) for (const k in t) if (!NOS.has(k) && t[k] != null && t[k] !== false && !(Array.isArray(t[k]) && !t[k].length) && JSON.stringify(t[k]) !== JSON.stringify(s[k])) out.push(`${k} ${JSON.stringify(t[k]).slice(0, 80)}→${JSON.stringify(s[k] === undefined ? null : s[k]).slice(0, 80)}`);
+  if (full) for (const k in t) if (!NOS.has(k) && t[k] != null && t[k] !== false && !(Array.isArray(t[k]) && !t[k].length) && thinJ(t[k]) !== thinJ(s[k])) out.push(`${k} ${JSON.stringify(t[k]).slice(0, 80)}→${JSON.stringify(s[k] === undefined ? null : s[k]).slice(0, 80)}`);
   return out;
 };
 const m0 = { id: "t", first: 1, me: "A", cpu: "B" };

@@ -30436,7 +30436,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 12-26：臨時で動かしている印（盤面のまわりの線）と、処理が止まった時に「臨時で動かす」へ行く帯 */}
       {tmpMv && <div data-tmpon="1" aria-hidden="true" style={{ position: "fixed", inset: 0, zIndex: 11, pointerEvents: "none", boxShadow: "inset 0 0 0 3px #e07a10" }} />}
       {tmpAsk && !tmpMv && !cpuMode && (
-        <div data-tmpask="1" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: `calc(${yoko ? 8 : footH + 8}px + env(safe-area-inset-bottom, 0px))`, zIndex: 56, width: "min(420px, calc(100vw - 24px))", boxSizing: "border-box", padding: "8px 10px", borderRadius: 10, background: P.card, border: "1.5px solid #e07a10", color: P.text, fontSize: 12, lineHeight: 1.45, boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}>
+        <div data-tmpask="1" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: `calc(${yoko ? 8 : footH + 8}px + var(--sa-bottom, env(safe-area-inset-bottom, 0px)))`, zIndex: 56, width: "min(420px, calc(100% - 24px))", boxSizing: "border-box", padding: "8px 10px", borderRadius: 10, background: P.card, border: "1.5px solid #e07a10", color: P.text, fontSize: 12, lineHeight: 1.45, boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}>
           <div style={{ marginBottom: 6 }}>{tmpAsk.t}</div>
           <div style={{ display: "flex", gap: 6 }}>
             <button data-tmpgo="1" onClick={tmpGo} style={sbtn(true, { minHeight: 40, background: "#c25b00", color: "#fff" })}>臨時で動かす</button>
