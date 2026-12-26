@@ -163,7 +163,7 @@ export function oppEnterC4(card) {
 // GR召喚はコストを支払ったものとして召喚する（総合ルール 701.30a）。マナはタップしない（仮）
 export function enterHowC4(nm, from, logs) {
   const esc = String(nm).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《${esc}》を(?:([^《]*?)で)?(使う|コストを支払わずに召喚)`); // 担当 twin：「効果：《X》をコストを支払わずに召喚」（メクレイドなど）も召喚
+  const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《${esc}》を(?:((?:[^《》]|《[^》]*》)*?)で)?(使う|コストを支払わずに召喚)`); // 担当 twin：「効果：《X》をコストを支払わずに召喚」（メクレイドなど）も召喚
   const grRe = new RegExp(`GR召喚[：:]?《${esc}》`);
   let use = null;
   for (const l of logs || []) {
@@ -173,7 +173,7 @@ export function enterHowC4(nm, from, logs) {
   const gr = !use && (logs || []).some((l) => grRe.test(String(l || "")));
   const summoned = !!use || gr;
   const label = use ? use[2] || "" : "";
-  const free = !summoned ? true : gr ? false : !!(use[1] === "S・トリガー：" || use[1] === "ニンジャ・ストライク：" || use[3] === "コストを支払わずに召喚" || /^G・ゼロ$/.test(label));
+  const free = !summoned ? true : gr ? false : !!(use[1] === "S・トリガー：" || use[1] === "ニンジャ・ストライク：" || use[3] === "コストを支払わずに召喚" || /^G・ゼロ$/.test(label) || /コスト0$|コストを支払わず/.test(label));
   const PUBZ = ["mana", "grave", "shield"];
   return {
     summoned,
@@ -273,7 +273,10 @@ export function allyAtkC4(card) {
         if (buf) steps.push(...body(buf));
         buf = "";
       };
-      for (const sen of rest.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean)) {
+      // Q&A 41446：EVE-鬼MAX「自分のクリーチャーが相手を攻撃する時、相手のクリーチャーを1体選んでもよい。その2体をバトルさせる」（前は読めず、何も起きなかった）
+      const duo = /^相手のクリーチャーを1体選んでもよい。その2体をバトルさせる。?$/.test(rest);
+      if (duo) steps.push(...body("相手のクリーチャーを1体選んでもよい。その選んだクリーチャーとこのクリーチャーをバトルさせる。").map((x) => ({ ...x, atk: true })));
+      for (const sen of duo ? [] : rest.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean)) {
         if (/そのクリーチャー|^それ/.test(sen)) {
           if (/このクリーチャー/.test(sen) || !/^(?:このターン、)?そのクリーチャー/.test(sen)) {
             ok = false;

@@ -37,17 +37,21 @@ export function oppDiscardedNames(mv, played, dn) {
 export const ocastStep = (name, by) => ({ k: "ocast", names: [name], may: true, by: by || "", text: `相手が捨てた《${name}》を、相手の墓地からコストを支払わずに唱える（任意）` });
 
 // 唱えた時の手順：呪文の効果。カード自身を動かす手順（self）は相手への知らせにする
+const OCMV = { battle: "相手のバトルゾーンに出す（相手のカード）", deck: "相手の山札に加えてシャッフルする", mana: "相手のマナゾーンに置く", hand: "相手の手札に加える" };
 export function ocastSteps(card, name, effectsOf, stepLabel) {
   const r = effectsOf(card, "spell");
   const steps = ((r && r.steps) || []).filter((y) => y && y.k !== "finish");
   return steps.map((y) => {
-    if (y.k !== "self") return y;
+    if (y.k !== "self" && y.k !== "spellto") return y;
     let l = "";
     try {
       l = stepLabel ? stepLabel(y) : "";
     } catch (e) {
       l = "";
     }
+    // Q&A 49667・47370・47369：カードは相手のもの。「このカードを出す」は相手のクリーチャーとして出て、「出た時」も相手が使う。「山札に加える」は相手の山札へ
+    const mv = OCMV[y.to] && (y.to !== "deck" || /シャッフル/.test(`${l}${y.text || ""}`) || y.shuffle);
+    if (mv) return { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, h3may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: y.to, f: { name }, cond: `《${name}》` }, ...(y.to === "deck" ? [{ k: "shuffle" }] : [])], text: `唱えた《${name}》を${OCMV[y.to]}`, ...(y.ig != null ? { ig: y.ig } : {}) };
     const where = y.to === "battle" ? "バトルゾーンに出す（相手のクリーチャーとして）" : l || "持ち主のところへ置く";
     return { k: "opp", text: `唱えた《${name}》は相手のカードなので、持ち主（相手）が処理：${where}` };
   });

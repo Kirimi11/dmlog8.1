@@ -64,6 +64,7 @@ const sentences0 = (card) => linesOf(card).flatMap((l) => {
 
 // ---------- 置き場所の置換・残る置換 ----------
 const DEST = [
+  [/^(?:(?:このクリーチャー|それ|そのクリーチャー)を)?表向きにして、?(?:新しいシールドとして)?(?:自分の|持ち主の)?シールド(?:ゾーン)?に(?:置く|加える)$/, { to: "shield", upf: true }], // 超救命主 タイヨー（表向き。Q&A 39393）
   [/^(?:(?:このクリーチャー|それ|そのクリーチャー)を)?(?:自分の|持ち主の)?手札に戻(?:す|る)$/, { to: "hand" }],
   [/^(?:(?:このクリーチャー|それ|そのクリーチャー)を)?タップして(?:自分の|持ち主の)?マナゾーンに置く$/, { to: "mana", tap: true }],
   [/^(?:(?:このクリーチャー|それ|そのクリーチャー)を)?(?:自分の|持ち主の)?マナゾーン(?:に|へ)置く$/, { to: "mana" }],
@@ -102,7 +103,7 @@ export function s4Repl(card) {
       f = w === "クリーチャー" || !w ? { type: "クリーチャー" } : w === "【ブロッカー持ち】" ? { kw: "ブロッカー", type: "クリーチャー" } : parseFilter(w); // 続き7：「ブロッカー」を持つ
       if (!f || f.loose) continue;
     }
-    let body = body0.replace(/(?:し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
+    let body = body0.replace(/(?:し|出し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 出し: "出す", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
     if (may) body = body.replace(/て$/, "");
     const dh = selfPayGB(who, body) ? null : DEST.find(([r]) => r.test(body)); // 全カード点検 gb
     const e = { who, f, other, tapped, ev, civCost, byOpp: label === "龍解O", once: !!once || once1, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };

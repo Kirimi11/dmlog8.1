@@ -576,7 +576,7 @@ function zones(s, ctx) {
   // 「自分の手札を好きな枚数、山札の下に置き、その後、同じ枚数のカードを引く」
   if ((m = s.match(/^自分の手札を好きな枚数、?(?:山札の(?:一番)?下に置き|捨て)、(?:その後、)?同じ枚数のカードを引く。?$/))) return [{ k: "pick", from: "hand", n: 99, upTo: true, may: true, to: /捨て/.test(s) ? "grave" : "deck", bottom: !/捨て/.test(s), f: {}, cond: "" }, { k: "draw", n: 1, per: MOVED, may: false }];
   // 「自分の手札を2枚まで捨て、その枚数より1枚多くカードを引く」
-  if ((m = s.match(/^自分の手札を(\d+)枚まで捨て、(?:その後、)?その枚数より(\d+)枚多く(?:カードを)?引く。?$/))) return [{ k: "pick", from: "hand", n: +m[1], upTo: true, may: true, to: "grave", f: {}, cond: "" }, { k: "draw", n: 1, per: MOVED, may: false }, { k: "draw", n: +m[2], may: false }];
+  if ((m = s.match(/^自分の手札を(\d+)枚まで捨て、(?:その後、)?その枚数より(\d+)枚多く(?:カードを)?引く。?$/))) return [{ k: "pick", from: "hand", n: +m[1], upTo: true, may: true, to: "grave", f: {}, cond: "" }, { k: "draw", n: 1, per: { ...MOVED, tried: true }, may: false }, { k: "draw", n: +m[2], may: false }];
   // 「カードを2枚引き、自分の手札2枚を山札に加えてシャッフルする」「カードを5枚引き、自分の手札3枚を山札の下に置く」
   if ((m = s.match(/^カードを(\d+)枚引き、(?:その後、)?自分の手札(?:を)?(\d+)枚(?:を)?、?(山札に加えてシャッフルする|(?:好きな順序で)?山札の(?:一番)?(?:上|下)に置く|山札の(?:一番)?(?:上か下|上または下)に置く)。?$/))) {
     const d = m[3];

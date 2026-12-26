@@ -1,0 +1,35 @@
+// 進化・再構築しても「同じクリーチャー」なので、受けていた効果を引きつぐ（総合ルール 801.4c、公式Q&A 47066・44670・44117）
+//   進化した時：進化元（バトルゾーンにいたもの）→ 進化クリーチャー。一番上だけが離れた時：離れたもの → 残ったカード
+//   下に置いただけ（創世竜・エンドレスなど）・無月の門（n.noInh）では引きつがない（47069・49083・49536）
+const FLAGS = ["noAtkT", "noAtkOwn", "noBlkT", "lockBy", "frz", "jd", "eot", "luT", "joe", "bad", "abyss", "ninja" /* Q&A 31554・31593：B・A・D・J・O・E などで出たクリーチャーが進化しても、ターンの終わりの処理は残る */];
+export function evoCarry(prev, n) {
+  const pb = new Set(prev.z.battle), B = n.z.battle, out = [];
+  for (const x of B) {
+    if (pb.has(x) || !n.cards[x]) continue;
+    const bases = (n.cards[x].under || []).filter((u) => pb.has(u) && !B.includes(u));
+    if (bases.length) {
+      if (n.noInh !== x) bases.forEach((p) => out.push([p, x, false]));
+      continue;
+    }
+    const p = prev.z.battle.find((b) => !B.includes(b) && ((prev.cards[b] && prev.cards[b].under) || []).includes(x));
+    if (p != null && !B.some((b) => ((n.cards[b] && n.cards[b].under) || []).includes(p))) out.push([p, x, true]);
+  }
+  for (const [p, x, left] of out) {
+    const own = (n.tmp || []).filter((t) => t && t.id === p), old = (prev.tmp || []).filter((t) => t && t.id === p);
+    const add = own.length ? own : left ? old : [];
+    if (add.length) n.tmp = [...(n.tmp || []).filter((t) => !(t && t.id === p)), ...add.map((t) => ({ ...t, id: x }))];
+    const pc = prev.cards[p] || {}, f = {};
+    FLAGS.forEach((k) => { if (pc[k] != null && pc[k] !== false && n.cards[x][k] == null) f[k] = pc[k]; });
+    if (Object.keys(f).length) n.cards[x] = { ...n.cards[x], ...f };
+    // Q&A 33709：「このターンの終わりに、このカードを〜」など、ターンの終わりの予約も引きつぐ（りんご娘で出したカードの上に進化）
+    if ((n.later || []).some((r) => r && (r.src === p || (r.moved || []).includes(p)))) n.later = n.later.map((r) => {
+      if (!r || (r.src !== p && !(r.moved || []).includes(p))) return r;
+      const mv = r.moved || [], i = mv.indexOf(p);
+      return { ...r, src: r.src === p ? x : r.src, moved: mv.map((id) => (id === p ? x : id)), ...(i >= 0 && r.ment ? { ment: r.ment.map((v, k) => (k === i ? n.cards[x].entK || 0 : v)) } : {}) };
+    });
+    if (left) n.topNx = { ...(n.topNx || {}), [p]: x };
+    else if (pc.hy && pc.hp && !pc.hp.zrush && n.cards[x].hp && !n.cards[x].hy) n.cards[x] = { ...n.cards[x], c: n.cards[x].hp.on, hy: 1 }; // 「ハイパー化」で解放した分は引きつぐ（49084）。Zラッシュは引きつがない（49085）
+  }
+  delete n.noInh;
+  return out;
+}

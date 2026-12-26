@@ -1,3 +1,4 @@
+import { costNum } from "../numSet.js";
 // 中途半端の点検 1（2026-12-23・ユーザーの依頼「部分的にしか処理できていないカードを全部直して」）：
 // 表示だけで止めていなかった常在の制限などを、盤面の処理で効かせるための判定。テストは tools/p1-test.mjs。
 const N = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "");
@@ -78,7 +79,7 @@ export const brkOneP1 = (card) => /相手のクリーチャーは、?(?:攻撃1�
 // 審絆の勇み 陽彩「自分のコスト6以下のクリーチャーは「ブロッカー」を得、相手プレイヤーを攻撃できない」・FORBIDDEN STAR「自分は、コマンド、イニシャルズ、あるいは名前に《禁断》とあるクリーチャーでしか攻撃できない」
 export function teamAtkBanP1(card, team = []) {
   if (!card) return null;
-  const k = parseInt(card.k, 10) || 0;
+  const k = costNum(card.k);
   const races = [card, ...(card.b || [])].flatMap((f) => (f && f.r) || []).join("・");
   let player = false, creature = false, why = "";
   for (const src of team) {
@@ -203,7 +204,8 @@ export function strigGiveP1(line, ctx = {}) {
   if ((m = l.match(/^マナ武装(\d+)[:：]自分のマナゾーンに(光|水|闇|火|自然)のカードが\d+枚以上あれば、(.+)$/))) { if (!ctx.manaN || ctx.manaN(m[2]) < +m[1]) return false; l = m[3]; }
   if ((m = l.match(/^レインボーナス[:：]バトルゾーンに自分の多色クリーチャーがあれば、(.+)$/))) { if (!ctx.multiCre) return false; l = m[1]; }
   if ((m = l.match(/^相手のターン中、(.+)$/))) { if (!ctx.oppTurn) return false; l = m[1]; }
-  if ((m = l.match(/^革命(\d+)[―\-−:：]自分のシールドが\d+つ以下なら、(.+)$/))) { if (ctx.shN == null || ctx.shN > +m[1]) return false; l = m[2]; } // 全カード点検 fc：デュエゼウス・ウルトラスター
+  if ((m = l.match(/^革命(\d+)[―\-−:：]自分のシールドが\d+つ以下なら、(.+)$/))) { const n = /^自分のシールドゾーンにある/.test(m[2]) ? ctx.shB : ctx.shN; if (n == null || n > +m[1]) return false; l = m[2]; } // Q&A 44344：「シールドゾーンにあるカードに与える」（レオ）は、ブレイクされる前の数で見る
+  // 全カード点検 fc：デュエゼウス・ウルトラスター
   if (/^「[^」]+」を持つ(?:光|水|闇|火|自然)または(?:光|水|闇|火|自然)$/.test((l.match(/^自分の手札に加える、(.+?)のシールドカード/) || [])[1] || "")) return !!ctx.fits && ctx.fits(l.match(/^自分の手札に加える、(.+?)のシールドカード/)[1]); // 全カード点検 gb：電脳護聖ビョイト（前は水のカードすべてに付いた）
   const px = (w) => (w.match(/^([^、]*の)、(?=.+(?:、|または))/) || [])[1]; // 全カード点検 gb：「コスト9以下の、呪文またはナイト・カード」（～そして覚醒へ…～。前は「コスト9以下の」だけで、コスト9以下のすべてのカードに付いた）
   const fits = (w0) => px(w0) ? w0.slice(px(w0).length + 1).split(/、|または/).some((x) => x && !!ctx.fits && ctx.fits(px(w0) + x)) : fits1(w0);

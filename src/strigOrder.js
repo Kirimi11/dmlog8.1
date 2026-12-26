@@ -8,17 +8,25 @@
 // 12-25（ユーザー「公式通りの正しい処理にして」）：S・トリガーなどを使っている途中・効果の途中で新しくシールドが割れたら、新しい分が必ず先（101.4g・Q&A 49146・49147・40961）。
 //   dg：宣言した組の番号（新しいほど大きい）。cont：割り込まれて止めている効果の続き（新しい分のあと、前の宣言の残り・「出た時」より先）。どちらも 3 以上 4 未満の中で、新しい物が先
 const grpPri = (e) => 3 + (e.dg || 0) / ((e.dg || 0) + 1);
-export const waitPri = (e) => (e.sba ? 5 : e.cont ? grpPri(e) : (e.kind === "spell" && !e.decl) || e.kind === "manabonus" || e.use ? 4 : e.decl ? grpPri(e) : e.ap || 0);
+// 12-26：「かわりに」を使うか選ぶ物（s4repl・escape）は置き換えなので、同時に誘発したほかの効果より先
+export const waitPri = (e) => (e.sba || e.kind === "s4repl" || e.kind === "escape" ? 5 : e.cont ? grpPri(e) : (e.kind === "spell" && !e.decl) || e.kind === "manabonus" || e.use ? 4 : e.decl ? grpPri(e) : e.ap || 0);
 // 新しい宣言の番号。間を1つあけて、止める効果の続き（番号 −1）を入れられるようにする
 export const nextDg = (list) => Math.max(0, ...(list || []).filter(Boolean).map((e) => e.dg || 0)) + 2;
 // 効果の続きを止めずに、先に済ませてよい手順（唱え終わった呪文を置く・注意書きなど）
 const TAIL = new Set(["finish", "castend", "castput", "note", "oppwait"]);
 // 効果の途中（次の手順 x の前）で、割り込む宣言（cut）が待機にあるか
-export const cutNow = (x, wait) => !!x && !x.skipped && !TAIL.has(x.k) && (wait || []).some((w) => w.decl && w.cut);
+export const cutNow = (x, wait) => !!x && !x.skipped && !TAIL.has(x.k) && (wait || []).some((w) => (w.decl || w.sba) && w.cut) /* sba：S-MAX進化が2体以上（12-25） */;
 // 割り込む：f＝止める効果（いまの手順 i から続ける）。戻り値：待機の一覧
 export const cutIn = (f, skipIf, wait) => {
   const { wait: _w, hold: _h, only: _o, settle: _s, cut: _c, ...b } = f;
-  return [...wait.map(unCut), { ...b, sel: [], all: false, cont: true, contSkip: !!skipIf, dg: Math.min(...wait.filter((w) => w.decl && w.cut).map((w) => w.dg || 0)) - 1 }];
+  const dl = wait.filter((w) => w.decl && w.cut);
+  return [...wait.map(unCut), { ...b, sel: [], all: false, cont: true, contSkip: !!skipIf, dg: dl.length ? Math.min(...dl.map((w) => w.dg || 0)) - 1 : nextDg(wait) }];
+};
+// 12-25：効果が相手の返事を待っている（oppwait）間に、相手の効果で自分のシールドが割れて宣言した分は、返事を待たずに割り込む（101.4g・Q&A 49146・49147。
+// おたがいのS・トリガーが3段以上重なる時）。相手は、こちらの宣言した分が終わるまで待っている（turnwait.js の sqBusy）。割り込むなら待機の一覧、割り込まないなら null
+export const cutHold = (f) => {
+  const x = f && f.steps && f.steps[f.i];
+  return x && x.k === "oppwait" && !x.skipped && !/^rv/.test(String(x.sq || "")) && (f.wait || []).some((w) => w.decl && w.cut) ? cutIn(f, false, f.wait) : null;
 };
 export const unCut = (w) => { if (!w.cut) return w; const { cut, ...b } = w; return b; };
 

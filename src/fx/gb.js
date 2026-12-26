@@ -137,7 +137,7 @@ export function fxgbRun(x, api) {
     if (!w) return;
     if (x.op === "gbDisc" && s.z.hand.includes(x.src)) api.place(s, x.src, "grave");
     if (x.op === "gbAura") aurasOn(s, x.src).sort((a, b) => (parseInt(s.cards[a].c && s.cards[a].c.k, 10) || 0) - (parseInt(s.cards[b].c && s.cards[b].c.k, 10) || 0)).slice(0, x.n).forEach((g) => api.place(s, g, "deck", { bottom: true, noRedir: true }));
-    if (x.op === "gbSeal" && x.vid != null && s.z.battle.includes(x.vid) && s.z.deck.length) { const top = s.z.deck.shift(); s.cards[top] = { ...s.cards[top], up: false }; s.cards[x.vid] = { ...s.cards[x.vid], seal: [...(s.cards[x.vid].seal || []), top] }; }
+    if (x.op === "gbSeal" && x.vid != null && s.z.battle.includes(x.vid)) api.sealPut(s, x.vid, 1);
     if (x.op === "gbContro") {
       if (!s.z.grave.includes(x.src)) return;
       const us = (w.wasU || []).filter((u) => s.z.grave.includes(u));

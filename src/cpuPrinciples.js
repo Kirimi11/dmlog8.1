@@ -67,7 +67,7 @@ export function summarizeGame(entries, o = {}) {
     g.turn = Math.max(g.turn, t);
     let m;
     if ((m = l.match(/^《([^》]+)》を手札からマナゾーンへ/))) t <= 3 && g.ch3++;
-    else if ((m = l.match(/^(?:S・トリガー：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) {
+    else if ((m = l.match(/^(?:S・トリガー：)?《([^》]+)》を(?:(?:[^《》]|《[^》]*》)*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) {
       const tg = tags(m[1]) || {};
       (usedBy[t] = usedBy[t] || []).push(m[1]);
       if (tg.creature && t <= 3) g.cr3 = true;

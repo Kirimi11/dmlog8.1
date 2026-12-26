@@ -1,3 +1,4 @@
+import { zoneLocks } from "./handprot.js"; // 48749
 // 担当 a の手順を一人回し・対戦で実行する部分（src/fx/a.js が作る手順用）
 // SoloPlay.jsx からは api（盤面・change・place など）を渡して呼ぶ。ここは React に依存しない。
 //   fxaRun(x, api)        … { k: "fxa", op } の手順（ターンの終わりの予約・選んだカードのタップ／アンタップ・フリーズなど）
@@ -5,6 +6,7 @@
 //   fxaPick(x, ids, api)  … pick の to: "sel"（選ぶだけ）／"fight"（自分のクリーチャー2体をバトル）。処理したら true
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
+import { topOffHQ } from "./hq.js";
 import { oselStepsFC } from "./fc.js"; // 全カード点検 fc
 import { krisOnP1, krisCostP1 } from "./p1.js"; // 並列 E
 import { fxa4Run } from "./a4.js";
@@ -17,6 +19,7 @@ import { fxa13Run } from "./a13.js";
 const hiddenAt = (s0, id) => !!s0.z && ((s0.z.shield || []).includes(id) ? !(s0.cards[id] && s0.cards[id].up) : (s0.z.deck || []).includes(id) || (s0.z.hand || []).includes(id));
 const nm = (s0, id) => (hiddenAt(s0, id) ? ((s0.z.shield || []).includes(id) ? "裏向きのシールド" : "カード") : `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`);
 const powOf = (api, s0, id) => {
+  if (api.atkPw && s0.atk && s0.atk.id === id) { const v = api.atkPw(s0, id); if (v != null) return v; } // Q&A 40955：攻撃しているクリーチャーは「攻撃中、パワーを+N」も数える
   const bs = api.boardStats(s0)[id];
   if (bs) return bs.power;
   return parseInt(String((s0.cards[id] && s0.cards[id].c && s0.cards[id].c.p) || "0").replace(/[^\d]/g, ""), 10) || 0;
@@ -49,7 +52,7 @@ export function fxaDyn(x, api) {
     const d = x.f.dyn;
     const { dyn, ...rest } = x.f;
     let v = null;
-    if (d.srcPower) v = api.s0.z.battle.includes(api.src) ? powOf(api, api.s0, api.src) : null;
+    if (d.srcPower) v = api.s0.z.battle.includes(api.src) ? powOf(api, api.s0, api.src) : api.lki && api.lki[api.src] ? api.lki[api.src].pw : null; // lki：Q&A 45925（離れる直前のパワー）
     else if (d.hostPower) { const h = api.s0.cards[api.src] && api.s0.cards[api.src].cross; v = h != null && api.s0.z.battle.includes(h) ? powOf(api, api.s0, h) : null; } // 386：これをクロスしたクリーチャーのパワー
     else if (Array.isArray(d.cnt) && d.cnt.length === 1 && d.cnt[0] === "movedCost" && !((api.cur && api.cur.moved) || []).length && x.that != null && api.s0.cards[x.that]) v = parseInt(String(api.s0.cards[x.that].c && api.s0.cards[x.that].c.k || "0").replace(/[^\d]/g, ""), 10) || 0; // 302：「それより」＝きっかけになったカード（動かしたカードがないとき）
     else v = countDyn(d.cnt, api);
@@ -185,13 +188,21 @@ export function fxaRun(x, api) {
     }
     case "heartRest": {
       // 続き9：ジョーカーズの心絵：残すもの以外の自分のクリーチャーとタマシードをすべて山札に加えてシャッフルし、その枚数だけ山札の上からシールド化する
+      // Q&A 43448：「離れる時、かわりに」も使え、この効果で実際に山札に加わった枚数をシールド化する（置き換えを選び終えてから数える）
       const keep = [...(s0.heartKeep || []), ...((api.cur && api.cur.moved) || [])];
       const ids = s0.z.battle.filter((id) => !keep.includes(id) && s0.cards[id] && s0.cards[id].c && /クリーチャー|タマシード/.test(s0.cards[id].c.t || ""));
+      const d0 = s0.z.deck.length;
       api.change(`効果：${x.text}`, (s) => {
         delete s.heartKeep;
-        ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "deck", { noExl: true }));
+        ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "deck"));
+      });
+      return [api.mkEff(api.src, "ジョーカーズの心絵", [{ k: "fxa", op: "heartSh", d0, text: "山札に加えた枚数だけシールド化する" }], "oppfx")];
+    }
+    case "heartSh": {
+      const n = s0.z.deck.length - x.d0;
+      if (n > 0) api.change(`効果：山札をシャッフルし、上から${n}枚をシールド化`, (s) => {
         for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
-        for (let k = 0; k < ids.length && s.z.deck.length; k++) api.place(s, s.z.deck[0], "shield", { noExl: true });
+        for (let k = 0; k < n && s.z.deck.length; k++) api.place(s, s.z.deck[0], "shield", { noExl: true });
       });
       return [];
     }
@@ -214,7 +225,7 @@ export function fxaRun(x, api) {
       const ns = (api.src != null && s0.cards[api.src] && s0.cards[api.src].kOpp) || [];
       if (!ns.length) return api.flash(`${x.text}：覚えているカードがないので、手で処理してください`, 3500), [];
       if (!api.vsOact) return [];
-      ns.forEach((n) => api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hyper", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { nameEq: n }, cond: `超次元ゾーンから出す《${n}》` }], text: `相手の画面で相手が：《${n}》を超次元ゾーンから出す` }));
+      ns.forEach((n) => api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hyper", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { nameEq: n }, hyOf: n, cond: `超次元ゾーンから出す《${n}》` }], text: `相手の画面で相手が：《${n}》を超次元ゾーンから出す` }));
       return [];
     }
     case "tapCrStack": {
@@ -292,8 +303,10 @@ export function fxaRun(x, api) {
     case "memoCnt": {
       // 461：数えた枚数を覚える（perCount の memoCnt で使う）：myGrave＝自分の墓地、oppGrave＝相手の墓地
       const o = api.oppSnap;
-      const n = x.of === "myGrave" ? s0.z.grave.length : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
-      if (api.setMemo) api.setMemo("cnt", n);
+      const n = x.of === "myGrave" ? s0.z.grave.length : x.of === "oppHand" ? (o ? (Array.isArray(o.hand) ? o.hand.length : +o.hand || 0) : 0) /* Q&A 40653：セブ・シュテロン */ : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
+      // Q&A 48749：相手の墓地が離れないなら（自分の《若き大長老 アプル》など）、「こうして山札の下に置かれた」のは0枚
+      const lockO = x.of === "oppGrave" && o && (s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && zoneLocks(s0.cards[b].c).some((r) => r.who !== "me" && r.zones.includes("grave"))) || (o.battle || []).some((b) => b && b.n && !b.sl && api.oppCard && zoneLocks(api.oppCard(b.n)).some((r) => r.who !== "opp" && r.zones.includes("grave"))));
+      if (api.setMemo) api.setMemo("cnt", lockO ? 0 : n);
       api.change(`効果：${x.text}（${n}枚）`, () => {});
       return [];
     }
@@ -389,7 +402,7 @@ export function fxaRun(x, api) {
     }
     case "uaT": {
       // 続き15：《下町のナポレたん》「次の自分のターンのはじめまで、すべてのクリーチャーはアンタップしているクリーチャーを攻撃でき、攻撃クリーチャーは、可能ならクリーチャーを攻撃する」：盤面の印（ua）。自分の分は SoloPlay の untapHit と攻撃先で見る
-      api.change(`効果：${x.text}`, (s) => void (s.uaT = { t: s.turn }));
+      api.change(`効果：${x.text}`, (s) => void (s.uaT = { t: s.turn, k: ((s.uaT && s.uaT.k) || 0) + 1, ids: [...s.z.battle] }));
       return [];
     }
     // 全カード点検 fc
@@ -541,7 +554,7 @@ export function fxaRun(x, api) {
       // このカード自身を、from にあるときだけ to へ（ターンの終わりの予約など。ほかのゾーンへ移っていたら何もしない）
       const z = api.zoneOf ? api.zoneOf(s0, x.src) : null;
       if (!s0.cards[x.src] || z !== x.from) return api.flash(`${x.text || "効果"}：${nm(s0, x.src)}が${{ battle: "バトルゾーン", grave: "墓地", hand: "手札", mana: "マナゾーン" }[x.from] || x.from}にないので、何もしません`, 3000), [];
-      api.change(`効果：${nm(s0, x.src)}を${{ battle: "バトルゾーン", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: x.bottom ? "山札の下" : "山札の上" }[x.to] || x.to}へ`, (s) => api.place(s, x.src, x.to, { bottom: !!x.bottom }));
+      api.change(`効果：${nm(s0, x.src)}を${{ battle: "バトルゾーン", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: x.bottom ? "山札の下" : "山札の上" }[x.to] || x.to}へ`, (s) => (x.from === "battle" && /^このカードを/.test(x.text || "") ? void topOffHQ(s, x.src, { to: x.to, place: api.place }) /* Q&A 33709：「このカードを」は一番上のカードだけが離れ、下は残る */ : api.place(s, x.src, x.to, { bottom: !!x.bottom })));
       if (x.to === "battle" && x.etb && api.effFor) return [api.effFor(x.src, "creature")].filter(Boolean);
       return [];
     }
@@ -558,20 +571,7 @@ function fightOwn(a, b, api, tapAlso) {
     api.bswapOwnFight(a, b);
     return;
   }
-  const s0 = api.s0;
-  const krisO = krisOnP1(s0, api.oppSnap && api.oppSnap.battle, api.oppCard); // 並列 E：クリス＝ゼ＝ブブ
-  const pa = krisO ? krisCostP1(s0.cards[a] && s0.cards[a].c) : powOf(api, s0, a) - qa5BattleMinus(s0, b); // 担当 qa5
-  const pb = krisO ? krisCostP1(s0.cards[b] && s0.cards[b].c) : powOf(api, s0, b) - qa5BattleMinus(s0, a); // 担当 qa5
-  const dead = [pa <= pb ? a : null, pb <= pa ? b : null].filter(Boolean);
-  api.change(`バトル：${nm(s0, a)}（${pa}）と${nm(s0, b)}（${pb}）→ ${dead.length === 2 ? "相打ち" : `${nm(s0, dead[0])}の負け`}`, (s) => {
-    if (tapAlso) [a, b].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true }));
-    dead.forEach((id) => api.place(s, id, "grave"));
-    // 担当 qa6：「このターン」の-N（ジャリ）はバトルのあとも残る
-    [[a, b], [b, a]].forEach(([x, y]) => {
-      const t = dead.includes(x) ? 0 : qa5BattleMinus(s0, y, true);
-      if (t > 0 && s.z.battle.includes(x)) s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(x, t, nm(s0, y), api.oppNow ? "mystart" : "turn")];
-    });
-  });
+  api.ownBattle(a, b, tapAlso); // 12-25：勝った時・負けた時・スレイヤーも働く（SoloPlay の ownBattle）
 }
 
 export function fxaPick(x, ids, api) {
@@ -605,17 +605,11 @@ export function fxaOact(x, fx, ids, api) {
       api.bswapOppPair(ids[0], ids[1], by);
       return true;
     } // 担当 abyssbattle
-    const [o1, o2] = [snap.battle[ids[0]], snap.battle[ids[1]]];
-    const krisN = krisOnP1(s0, snap.battle, api.oppCard); // 並列 E：クリス＝ゼ＝ブブ（コストで比べる）
-    const [p1, p2] = krisN ? [o1, o2].map((o) => krisCostP1(o && o.n && api.oppCard ? api.oppCard(o.n) : null)) : [oppPow(api, o1), oppPow(api, o2)];
-    const lose = [p1 <= p2 ? ids[0] : null, p2 <= p1 ? ids[1] : null].filter((v) => v != null);
-    api.change(`バトル：相手の《${(o1 && o1.n) || "クリーチャー"}》（${p1}）と《${(o2 && o2.n) || "クリーチャー"}》（${p2}）`, () => {});
-    if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 2));
-    if (lose.length) api.vsOact({ ...x, to: "grave", text: "バトルに負けたクリーチャーを破壊" }, by, lose);
+    api.oppPairBattle(ids[0], ids[1], by, x); // 12-25
     return true;
   }
   // 選んだ（出した）自分のクリーチャーと
-  const me = ((fx.moved || (api.cur && api.cur.moved)) || []).find((id) => s0.z.battle.includes(id));
+  const me = ((fx.moved || (api.cur && api.cur.moved)) || (x.that != null ? [x.that] : []) /* 12-25：「出た時、その2体をバトルさせる」の出たクリーチャー（レッド・プロミネンス） */).find((id) => s0.z.battle.includes(id));
   if (me == null) return api.flash("バトルさせる自分のクリーチャーがバトルゾーンにないので、バトルしません", 3000), true;
   if (api.bswapFight && api.bswapFight(me, ids[0], by, true)) {
     if (x.tapAlso) api.change(`効果：${nm(s0, me)}をタップ`, (s) => (s.cards[me] = { ...s.cards[me], tap: true }));
@@ -623,20 +617,8 @@ export function fxaOact(x, fx, ids, api) {
     api.bswapFight(me, ids[0], by);
     return true;
   } // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど）
-  const o = snap.battle[ids[0]];
-  const krisM = krisOnP1(s0, snap.battle, api.oppCard); // 並列 E：クリス＝ゼ＝ブブ
-  const op = krisM ? krisCostP1(o && o.n && api.oppCard ? api.oppCard(o.n) : null) : oppPow(api, o) - qa5BattleMinus(s0, me); // 担当 qa5
-  const mp = krisM ? krisCostP1(s0.cards[me] && s0.cards[me].c) : powOf(api, s0, me) - qa5CardMinus(o && o.n && api.oppCard ? api.oppCard(o.n) : null) - qa6OppTeamMinus(snap, api.oppCard, ids[0]); // 担当 qa5／担当 qa6：相手の場のローズ・キャッスルなど
-  const oppLose = mp >= op;
-  const meLose = op >= mp;
-  api.change(`バトル：${nm(s0, me)}（${mp}）と相手の《${(o && o.n) || "クリーチャー"}》（${op}）${oppLose && meLose ? "→ 相打ち" : oppLose ? "→ 勝ち" : "→ 負け"}`, (s) => {
-    if (x.tapAlso) s.cards[me] = { ...s.cards[me], tap: true };
-    if (meLose) api.place(s, me, "grave");
-  });
-  if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 1));
-  if (oppLose) api.vsOact({ ...x, to: "grave", text: `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` }, by, ids.slice(0, 1));
-  if (api.setFight) api.setFight({ me, oppLose, meLose, oppCost: o && o.n && api.oppCard && api.oppCard(o.n) ? api.oppCard(o.n).k : null }); // 続き7：「相手のクリーチャーがそのバトルに負けたら」（ジョラゴン・ビッグ100）
-  if (api.qa6AfterFight) api.qa6AfterFight(me, meLose, oppLose, o && o.n && api.oppCard ? api.oppCard(o.n) : null, ids[0], by); // 担当 qa6
+  const o = snap.battle[ids[0]], r = api.effBattle(me, ids[0], by, x); // 12-25：効果によるバトル（SoloPlay の effBattle）
+  if (r && api.setFight) api.setFight({ me: r.me, oppLose: r.oppLose, meLose: r.meLose, oppCost: o && o.n && api.oppCard && api.oppCard(o.n) ? api.oppCard(o.n).k : null }); // 続き7：「相手のクリーチャーがそのバトルに負けたら」（ジョラゴン・ビッグ100）
   return true;
 }
 

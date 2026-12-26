@@ -47,5 +47,5 @@ export const faceCosts = (c, type, word) => {
   const tyOk = (x) => !type || (type === "クリーチャー" ? /クリーチャー/.test(x.t || "") : type === "呪文" ? /呪文/.test(x.t || "") : type === "進化" ? /進化/.test(x.t || "") : true);
   // 種族などの言葉：その面の種族・名前・種類で見る（下の面に種族がなければ種族なし）
   const wOk = (x) => !word || word === "ツインパクト" || (x.r || []).some((r) => r.includes(word)) || (x.n || "").includes(word) || (x.t || "").includes(word);
-  return [top, ...(top.b || [])].filter((x) => tyOk(x) && wOk(x)).map((x) => parseInt(x.k != null ? x.k : top.k, 10));
+  return [top, ...(top.b || [])].filter((x) => tyOk(x) && wOk(x)).map((x) => { const k = x.k != null ? x.k : top.k; return String(k).includes("∞") ? Infinity : parseInt(k, 10); });
 };

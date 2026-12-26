@@ -56,15 +56,20 @@ export const SQ_KINDS = new Set(["oppfx", "selfdisc", "selfdisco", "s4repl"]);
 // 12-25：送った効果で割れたシールドのS・トリガーなど（decl）と、それで唱えた呪文（stg）も、終わるまで待つ（公式Q&A 40961・49147：S・トリガーはほかの効果より先に、割り込んで解決する）
 const sqHit = (e) => !!e && (SQ_KINDS.has(e.kind) || !!e.decl || !!e.stg);
 // 相手の画面：送られた効果と置換の効果がまだ残っているか（cur：処理中の効果、pend：待機に入れたばかりの効果）
-export function sqBusy(cur, pend) {
+// base（12-25）：この依頼を受けた時にあった効果の番号。その後に宣言したS・トリガーなど（自分の効果が相手を待っている間に割り込む：strigOrder.js の cutHold）は、
+// 自分の側がまた相手を待っていても、終わるまで返事をしない（いちばん新しい分が先：101.4g・Q&A 49146・49147）。新しい分だけを待つので、お互いに待ち合って止まることはない
+export function sqBusy(cur, pend, base) {
   // 担当 turnwait：自分の効果も相手の返事を待っている（oppwait）ときは、お互いに待ち合って止まらないように返事をする
   // （例：相手の効果で動いた自分の効果が相手へ効果を送って待っている間に、相手がまた効果を送ってきた）
   const y = cur && cur.steps && cur.steps[cur.i];
-  if (y && y.k === "oppwait") return false;
+  if (y && y.k === "oppwait") return !!base && [cur, ...(cur.wait || []), ...(pend || [])].some((e) => e && (e.decl || e.stg) && !base.has(e.key));
   if (cur && (sqHit(cur) && cur.steps && cur.i < cur.steps.length)) return true;
   if (cur && (cur.wait || []).some(sqHit)) return true;
   return (pend || []).some(sqHit);
 }
+// 効果によるバトルの返事：この依頼のあとに待機に入った効果（バトルの結果の誘発）が全部終わるまで。「バトルの後」（ab）と「攻撃の終わりに」は、相手も待っているので数えない
+export const batBusy = (cur, pend, base) => !!base && [...(cur ? [cur, ...(cur.wait || [])] : []), ...(pend || [])].some((e) => e && e.key != null && !base.has(e.key) && !e.ab && e.kind !== "atkend" && !(e.steps && !e.steps.length));
+export const sqKeys = (cur, pend) => new Set([...(cur ? [cur, ...(cur.wait || [])] : []), ...(pend || [])].map((e) => e && e.key));
 // 送った効果のあとに、まだこの効果の続き（「このカードを出す」など）があるか
 const SQ_TAIL_SKIP = new Set(["finish", "castend", "oppwait", "note"]);
 export function sqWaitNeed(steps, i) {
@@ -93,4 +98,21 @@ export function mainAckTag(msg, myTurn, mkId) {
   if (!myTurn || !msg || !MAIN_ACK_T.has(msg.t) || msg.aq) return { msg, aq: null };
   const aq = mkId();
   return { msg: { ...msg, aq }, aq };
+}
+
+// ---------- Q&A 47356・46830（総合ルール 101.4）：同時に誘発した効果は、ターン・プレイヤーのものから ----------
+// 相手のターン中に、自分の画面で誘発した効果（出た時・離れた時など）。S・トリガーで唱えた呪文や、相手から送られた効果は入れない
+export const TPQ_KINDS = new Set(["creature", "leave", "destroy", "entero", "leaveo", "destroyo", "s1", "s5", "oppenter", "oppuse", "sc", "manain", "fromgrave"]);
+// 相手がしたことで誘発した効果：相手の側にも「出た時」などが残っていることがあるので、いつも聞く（Q&A 40191：相手が呪文を唱えた時）
+export const TPQ_BY = new Set(["oppenter", "oppuse"]);
+// 相手（ターン・プレイヤー）の場に、こちらの動きで誘発する能力（「相手のクリーチャーが出た時」「相手のシールドが離れた時」など）を書いたカードがあるか
+const TPW = /(?:相手の|相手が|いずれかの|プレイヤーが|(?:^|[、。:：\n])(?:コスト\d+以[上下]の)?クリーチャーが)[^。\n「」]{0,40}(?:出て、|(?:出た|出した|離れた|破壊された|唱えた|召喚した|実行した|使った|引いた|捨てた|捨てられた|置かれた|ブレイクされた|トリガーした)時)/;
+const TPC = new Map();
+export function tpWatch(snap, oppCard) {
+  const l = snap && Array.isArray(snap.battle) ? snap.battle : [];
+  return l.some((b) => {
+    if (!b || !b.n || b.sl || b.na) return false;
+    if (!TPC.has(b.n)) { const c = oppCard(b.n); if (!c) return false; TPC.set(b.n, TPW.test(String(c.e || "").normalize("NFKC").replace(/[（(][^）)]*[）)]/g, ""))); }
+    return TPC.get(b.n);
+  });
 }

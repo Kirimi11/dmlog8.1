@@ -1,3 +1,4 @@
+import { atkAfterSwap } from "./atkSwap.js"; // 入れ替わったクリーチャーが攻撃を引き継ぐ
 // 追加の文の読み取り（担当 c・7回目）
 // normC8：cleanText の中（normC7 のはじめ）で、読める書き方に言いかえる（まとめて印にする）
 // extra_c8：本体で「手で処理」になった文を手順にする（extra_c7 から呼ぶ）
@@ -99,7 +100,7 @@ function extraC8(s, ctx) {
   if ((m = s.match(/^自分の墓地にあるコスト(\d+)以下の進化ではないクリーチャー1体とこのクリーチャーを入れ替えてもよい$/)))
     return [
       { k: "pick", from: "grave", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", max: +m[1], noEvo: true }, cond: `入れ替える墓地のコスト${m[1]}以下の進化ではないクリーチャー` },
-      { k: "self", to: "grave", ifPrev: true },
+      { k: "fxc8", op: "swapatk", ifPrev: true, text: "このクリーチャーを墓地に置く（入れ替わったクリーチャーが攻撃を続ける）" },
     ];
   // 「他のコスト5以下のクリーチャーを1体選ぶ」（ゼーロJr.＆ゲンムエンペラー）：続く「そのクリーチャーの〜」の対象
   if ((m = s.match(/^他のコスト(\d+)以下のクリーチャーを1体選ぶ$/))) return [{ k: "fxc8", op: "selx", f: { type: "クリーチャー", max: +m[1], other: true }, cond: `他のコスト${m[1]}以下のクリーチャー`, text: `他のコスト${m[1]}以下のクリーチャーを1体選ぶ` }];
@@ -178,12 +179,14 @@ export function fxc8Run(x, api) {
   const moved = (cur.moved || []).filter((id) => s0.cards[id]);
   const flash = (t) => (api.flash(t, 3500), []);
   const oNames = (cur.oNames || []).filter(Boolean);
-  switch (x.op) {
+  switch (x.op === "atkstop" && !s0.atk && s0.oppAtk ? "oppAtkStop" /* 12-25：相手の攻撃中なら、相手の攻撃を中止する（カエリバンホーム・STARSCREAM） */ : x.op) {
     case "oppAtkStop": {
       // 続き10：相手の攻撃を中止する（賢者の紋章）：攻撃している相手の画面に送る
       if (!s0.oppAtk) return flash("相手は攻撃していないので、中止するものはありません");
       if (!api.vs) return flash("相手の攻撃を中止してください（一人回しでは手で）");
-      sendC8(api, x, "atkstop", {}, "この攻撃を中止する");
+      // 12-25：相手の攻撃は、こちらに届いた時には相手の画面で「通した」後なので、中止はこちらで決めて、結果として返す（前は相手に「攻撃中ではない」とされ、そのままブレイクしていた）
+      api.change(`効果：相手の《${s0.oppAtk.by || "クリーチャー"}》の攻撃を中止する${x.srcName ? `（《${x.srcName}》）` : ""}`, (s) => void (s.oppAtk = false));
+      api.vsSend({ t: "atkres", broke: 0, stop: x.srcName || "効果" });
       return flash("相手の攻撃を中止しました");
     }
     case "atkstop": {
@@ -274,6 +277,17 @@ export function fxc8Run(x, api) {
       const st = [{ k: "all", from: "battle", to: "grave", f, cond: `コスト${k - 1}以下のクロスギア` }];
       if (api.vs) st.push({ k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f, tapf: null, cond: `コスト${k - 1}以下のクロスギア`, text: `相手のコスト${k - 1}以下のクロスギアをすべて墓地に置く` });
       return api.insert(st);
+    }
+    case "swapatk": { // Q&A 33625：入れ替わったクリーチャーが攻撃を引き継ぐ（Jクライムと同じ）
+      const id = moved.find((i) => s0.z.battle.includes(i));
+      if (id == null || !s0.z.battle.includes(x.src)) return [];
+      api.change(`入れ替え：${nm(s0, x.src)}を墓地へ置き、${nm(s0, id)}と入れ替える`, (s) => {
+        const tp = !!s.cards[x.src].tap, at = s.atk && s.atk.id === x.src;
+        api.place(s, x.src, "grave");
+        s.cards[id] = { ...s.cards[id], tap: tp };
+        if (at) s.atk = atkAfterSwap(s.atk, id, { jsw: 1 });
+      });
+      return [];
     }
     case "overcost": {
       const id = moved.find((i) => s0.z.battle.includes(i));

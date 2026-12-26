@@ -19,7 +19,7 @@ const F = (n) => { const c = findCard(n); if (!c) { ng++; console.log("NG カー
   const r = mugenGrantPJ([g], F("ヤッタレマン"), matchFilter, parseFilter);
   ok(r.length === 1 && r[0].n === 3 && r[0].cost === 3 && r[0].civs[0] === "闇", "ゲンムエンペラー：墓地のクリーチャーにムゲンクライム3");
   ok(!mugenGrantPJ([F("ヤッタレマン")], F("ヤッタレマン"), matchFilter, parseFilter).length, "ゲンムエンペラー：ほかのカードは与えない");
-  ok(/mugenGrantPJ\(st\.z\.battle/.test(src) && /\.\.\.altAbilities\(c\), \.\.\.mgG/.test(src), "ゲンムエンペラー：altOptions で使う");
+  ok(/mugenGrantPJ\(st\.z\.battle/.test(src) && /\.\.\.altAbilities\(c\), (?:\.\.\.joeX, )?\.\.\.mgG/.test(src), "ゲンムエンペラー：altOptions で使う");
 }
 // カイザー・ルピア：表向きのシールドがあれば追加で1少なく
 {

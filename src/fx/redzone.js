@@ -28,7 +28,7 @@ export function atkIgnoreRules(card) {
     if (/^[A-Z]{1,3}[-−ー]/.test(l)) return; // HF−・OD光− など、条件で働く能力は自動では扱わない
     if (/自分のクリーチャーは、?相手のカードによる攻撃できない効果を無視して攻撃できる/.test(l)) out.push({ who: "team", opp: true, tgt: true });
     else if (/相手のカードの効果によって、?このクリーチャーが攻撃できない時、?その効果を無視する/.test(l)) out.push({ who: "self", opp: true, tgt: true });
-    else if (/^自分のクリーチャーが攻撃できない効果をすべて無視する/.test(l)) out.push({ who: "team", opp: false, tgt: false });
+    else if (/^自分のクリーチャーが攻撃できない効果をすべて無視する/.test(l)) out.push({ who: "team", opp: false, tgt: true }); // メタルモグラ：「攻撃されない」クリーチャーも攻撃できる（Q&A 39079）
     else {
       const m = l.match(/^(?:バトルゾーンに自分のGRクリーチャーが(\d+)体以上あれば、?(?:[^、]*、)*?)?(自分の「ブロッカー」を持つクリーチャー|自分のクリーチャー|このクリーチャー)の、?攻撃できない効果は(?:すべて)?無効になる/);
       if (m) out.push({ who: m[2] === "このクリーチャー" ? "self" : "team", opp: false, tgt: false, ...(/ブロッカー/.test(m[2]) ? { blk: 1 } : {}), ...(m[1] ? { gr: +m[1] } : {}) });

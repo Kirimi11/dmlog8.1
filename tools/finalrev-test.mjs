@@ -54,14 +54,14 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
 ok(/STAT_CACHE\.delete\(n\);[^\n]*担当 frev/.test(src), "change：動かしている途中の常在効果の計算を残さない（革命チェンジ後の攻撃のパワーが送れず「バトルは手で処理」になっていた）");
 ok(/case "oppstay":/.test(src) && /oppStay: true/.test(src), "oppstay：解決時にいる自分のクリーチャーに「相手のカードの効果では離れない」");
 ok(/!o\.bl && \(o\.oppEff \|\| \(vs && \(oppFxRef\.current/.test(src), "place：相手の効果の時だけ残る（バトルに負けた破壊 bl は防げない）");
-ok(/const myKept = myDies && !myLoss && oppStayOf\(s0, myId\)/.test(src), "vsBattle：スレイヤーだけの破壊は、離れない効果で防ぐ（守る側）");
+ok(/const myKept = mySlay && oppStayOf\(s0, myId\)/.test(src), "vsBattle：スレイヤーだけの破壊は、離れない効果で防ぐ（守る側）");
 ok(/const keptSl = !!\(m\.atkDies && m\.atkSl && wid && oppStayOf\(live\.current, wid\)\)/.test(src), "atkres：スレイヤーだけの破壊は、離れない効果で防ぐ（攻撃側）");
-ok(/const meSl = meSl0 && !oppStayOf\(s0, fx\.src\)/.test(src) && /スレイヤー：バトルした/.test(src), "効果のバトル（ドギラゴン悪など）でもスレイヤーが働く");
+ok(/case "fxslay": \{/.test(src) && /x\.by && oppStayOf\(s0, x\.src\)/.test(src), "効果のバトル（ドギラゴン悪など）でもスレイヤーが働く");
 ok(/cipStart\(faceOf\(/.test(src) && cipStart("極限ファイナル革命：このクリーチャーが出た時、カードを1枚引く。"), "地封龍 ギャイア：極限ファイナル革命も「このクリーチャーが出た時」で始まる能力（Q&A 3075）");
 ok(/const why = qa4RevWhy\(live\.current, h\)/.test(src), "革命チェンジが失敗した時もログに残す");
 ok(/if \(via \? r\.ext : !r\.ext\) return \[\];/.test(src), "ファイナル革命は革命チェンジで出た時、極限は出た時");
 ok(/const frE = opt\.auto && mode === "creature" && to === "battle"/.test(src), "召喚して出た時も極限ファイナル革命が誘発する（前は革命チェンジで出た時だけ）");
-ok(/\[deckLeft, vsTurn, st\.deck0, vs \? st\.turn : 0\]/.test(src), "対戦：自分のターンが進んだ時も山札0枚を確かめる（負けない効果が切れたら負け）");
+ok(/\[deckLeft, vsTurn, st\.deck0, vs \? st\.turn : 0, /.test(src), "対戦：自分のターンが進んだ時も山札0枚を確かめる（負けない効果が切れたら負け）");
 
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

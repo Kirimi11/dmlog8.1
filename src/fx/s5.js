@@ -289,7 +289,7 @@ const HEADS = [
   [/^相手のクリーチャーがブロックした時/, () => ({ ev: "blocked", any: true })], // 全カード点検 gc：自分の攻撃がブロックされた時
   [/^相手のクリーチャーが攻撃またはブロックした時/, () => ({ ev: "oatk", target: "" })],
   [/^自分の(.{0,20}?)クリーチャーが攻撃(?:された|される)時/, (m) => ({ ev: "atked", what: m[1] + "クリーチャー" })],
-  [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:、?相手プレイヤーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "unblk", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
+  [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:、?相手プレイヤーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "unblk", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]), pl: /相手プレイヤーを攻撃/.test(m[0]) })],
   [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:相手プレイヤーを攻撃して)?ブロックされ(?:た|る)(?:時|とき)/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "blocked", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
   [/^このクリーチャーの攻撃がブロックされた場合/, () => ({ ev: "blocked", selfOnly: true })],
   [/^自分の(.{1,30}?)がブロックした時または攻撃された時/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "block", what: m[1], alsoAtked: true })], // 手が空いた時の点検 A：聖霊龍王 プロテジェレ
@@ -308,6 +308,7 @@ const HEADS = [
   [/^自分のクリーチャーが出たターンに攻撃する時/, () => ({ ev: "atk", what: "クリーチャー", newOnly: true })], // 手が空いた時の点検 3：堕チシ八叉ノ蛇神
   [/^クリーチャーが(プレイヤー|クリーチャー)を攻撃する時/, (m) => ({ ev: "atk", any: true, target: m[1] === "クリーチャー" ? "creature" : "player" })],
   // ---- 相手の出来事（対戦） ----
+  [/^相手が、?「S・トリガー」を持つカードを使った時/, () => ({ ev: "use", who: "opp", stk: true })], // ビックリーノ：「S・トリガー」として使った時だけでなく、手札から唱えた時・スマッシュ・バーストでも（公式Q&A 45549）
   [/^相手(?:は、?|が、?)(?:自分自身の|自身の)?(?:シールドの)?「S・トリガー」(?:を持つカード|能力)?を使(?:った|う)時/, () => ({ ev: "ostrig" })],
   [/^このクリーチャーがシールドをブレイクし、相手が「S・トリガー」を使った場合/, () => ({ ev: "ostrig", atkSelf: true })], // 464：ポコルル（このクリーチャーの攻撃中に使われたものだけ）
   [/^相手が、?自身の(山札|手札以外)からカードをマナゾーンに置いた時|^相手が、?自身の手札以外から自身のマナゾーンにカードを置いた時/, (m) => ({ ev: "omana", from: /山札/.test(m[0]) ? "deck" : "notHand" })],
@@ -625,14 +626,15 @@ export function s5Hits(prev, n, ctx) {
   const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false);
   const manaIn = into("mana");
   const manaOut = outOf("mana");
-  const destroyed = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && isCr(prev.cards[id].c));
+  const destroyedA = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && (isCr(prev.cards[id].c) || /タマシード/.test(String((prev.cards[id].c || {}).t || ""))));
+  const destroyed = destroyedA.filter((id) => isCr(prev.cards[id].c));
   const shG = outOf("shield").filter((id) => (n.z.grave || []).includes(id));
   const g2b = entered.filter((id) => (prev.z.grave || []).includes(id));
   const g2h = into("hand").filter((id) => (prev.z.grave || []).includes(id)); // 中途半端の点検 29
   const shOut = outOf("shield"); // 手が空いた時の点検 3
   const nd2h = into("hand").filter((id) => !(prev.z.deck || []).includes(id) && Object.values(prev.z || {}).some((zz) => (zz || []).includes(id)) && n.cards[id] && n.cards[id].c && /呪文/.test(n.cards[id].c.t || "") && !isCr(n.cards[id].c)); // 手が空いた時の点検 3
   const disc = into("grave").filter((id) => (prev.z.hand || []).includes(id)); // 中途半端の点検 29：手札から直接墓地へ（唱えた呪文は使うゾーンを通るので入らない）
-  const b2db = outOf("battle").filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && i >= dk.length - 3 && !(prev.z.deck || []).includes(id); }); // 中途半端の点検 29：バトルゾーンから山札の下へ
+  const b2db = outOf("battle").flatMap((id) => [id, ...((prev.cards[id] || {}).under || [])]) /* Q&A 31661：進化元も1枚ずつ数える */.filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && !(prev.z.deck || []).includes(id) && !dk.slice(i + 1).some((y) => (prev.z.deck || []).includes(y)); }); // 中途半端の点検 29：バトルゾーンから山札の下へ
   const zAll = (s) => Object.values(s.z || {}).flat();
   const underG = into("grave").filter((id) => !zAll(prev).includes(id) && prev.cards[id] && prev.cards[id].c); // 中途半端の点検 29：クリーチャーの下から墓地へ
   const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
@@ -660,6 +662,7 @@ export function s5Hits(prev, n, ctx) {
     }
     out.push({ w, name: c ? c.n : "カード", steps, that, d });
   };
+  const undP = new Set((((prev || {}).z || {}).battle || []).flatMap((b) => ((prev.cards || {})[b] || {}).under || []));
   sources(n).forEach(({ w, z }) => {
     s5Watchers(n.cards[w].c).forEach((d, i) => {
       if (!zoneMatch(d, z) && !(z === "battle" && d.ev === "destroyed" && !d.zone)) return;
@@ -669,6 +672,7 @@ export function s5Hits(prev, n, ctx) {
             const c = n.cards[x];
             if (!isEvo(c.c) || !(c.under || []).length) return;
             if (d.selfOnly && x !== w) return;
+            if (n.cards[c.under[0]] && n.cards[c.under[0]].c && !isCr(n.cards[c.under[0]].c)) return; // Q&A 45789：タマシードの上に進化した時は「クリーチャーの上に重ねた」ではない
             if (d.nonEvo && (c.under || []).some((u) => n.cards[u] && isEvo(n.cards[u].c) && (c.under || []).length === 1)) return;
             push(w, d, i, x);
           });
@@ -692,8 +696,9 @@ export function s5Hits(prev, n, ctx) {
           });
           break;
         case "destroyed":
+          if (z === "battle" && undP.has(w)) break; // Q&A 43345：離れる直前まで下にあったカードは、まだ能力がない
           if ((z === "grave" || z === "hand") && !((prev.z || {})[z] || []).includes(w)) break; // 全カード点検 gc：同時に墓地に置かれたもの（公式Q&A 34315）
-          destroyed.forEach((x) => {
+          (d.what && !/クリーチャー|カード|エレメント|タマシード/.test(d.what) ? destroyedA : destroyed).forEach((x) => { // Q&A 41067：「ドラゴンが破壊された時」のように種族だけなら、タマシード（ヴィオラの黒像）も
             if (d.other && x === w) return;
             const pc = prev.cards[x];
             if (d.notName && pc.n === d.notName) return;
@@ -807,6 +812,7 @@ export function s5Atk(s0, ev, info, ctx) {
   const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk", "block", "atk"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
   const handSeen = new Set();
   atkSrc.forEach(([w, wz]) => {
+    if (ctx.onlyW && !ctx.onlyW.includes(w)) return; // Q&A 45922：先に離れたカードの分だけ
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
       if ((d.zone || "battle") !== wz || (ev === "atk" && wz === "hand" && !d.handAtk)) return;
       if (!turnOk(d, ctx)) return;
@@ -820,6 +826,7 @@ export function s5Atk(s0, ev, info, ctx) {
           else if (d.any) ok = true;
           else ok = isCr(ac.c) && fOk(d.f, ac.c);
           if (ev === "atk" && d.target && info.target && d.target !== (info.target === "player" ? "player" : "creature")) ok = false;
+          if (ev === "unblk" && d.pl && info.target === "creature") ok = false; // 12-25
           if (ok && d.newOnly && ac.bt !== s0.turn) ok = false; // 出たターンの攻撃だけ
           if (ok && d.nth && (s0.atkN || 0) !== d.nth) ok = false; // このターン N 度目の攻撃だけ
           if (ok && d.kf && s0.cards[w].kfT !== s0.turn) ok = false; // 並列 D：キリフダッシュで出たターンの間だけ
@@ -890,6 +897,7 @@ export function s5Use(s0, info, ctx) {
       // 中途半端の点検 29：召喚した時（info.summon）は「〜クリーチャーを召喚した時」だけ。墓地で働くのも、それだけ
       const rOf = (x) => [x, ...((x && x.b) || [])].flatMap((f) => (f && f.r) || []);
       if (d.who === "opp" && info.who !== "opp") return; // 並列 D
+      if (d.stk) { const sf = c && spell && isCr(c) ? (c.b || []).find((f) => f && /呪文/.test(f.t || "")) || c : c; if (!sf || info.put || !((sf.a || []).some((a) => /S・トリガー/.test(a)) || /(?:^|\n)\s*(?:スーパー・)?S・トリガー/.test(String(sf.e || "").normalize("NFKC")))) return; }
       if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
       if (d.yobi) { // 並列 D：《魔誕の騎士ザガーン》はじめて手札から召喚した他のクリーチャーに、そのターン「ヨビニオン」（召喚によって出た時の能力として、そのクリーチャーで使う）
         if (!(d.yobi === true ? hsFirst : hsNow && c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.yobi)))) || !c || !isCr(c)) return; // yobi が種族名：その種族なら毎回（桜龍スプリング・アース）

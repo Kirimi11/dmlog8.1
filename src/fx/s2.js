@@ -1,3 +1,4 @@
+import { costNum } from "../numSet.js";
 // 担当 s2：攻撃・ブロック・選ぶことの制限と許可、タップして出る、攻撃先の変更（読み取りだけ。盤面の処理は SoloPlay.jsx の小さなフック）
 //   atkBanS2(card, ctx)     … 「攻撃できない。」（主語なし）・「〜なければ、このクリーチャーは攻撃できない」（条件つき）など
 //   atkIgnoreS2(src, card)  … 「自分の（「ブロッカー」を持つ）クリーチャーの、攻撃できない能力を無効にする」
@@ -175,7 +176,7 @@ export function teamNoBlockS2(src, ac, o = {}) {
 export function unattackS2(tc, ac) {
   for (const s of sentsS2(tc)) {
     if (/^このクリーチャーは、?攻撃もブロックもされない$|^このクリーチャーは、?ブロックされず、攻撃されない$/.test(s)) return true;
-    if (/^このクリーチャーは、?(?:これ|このクリーチャー)よりコストが小さいクリーチャーに攻撃されない$/.test(s) && ac) return (parseInt(ac.k, 10) || 0) < (parseInt(tc.k, 10) || 0);
+    if (/^このクリーチャーは、?(?:これ|このクリーチャー)よりコストが小さいクリーチャーに攻撃されない$/.test(s) && ac) return costNum(ac.k) < costNum(tc.k);
     // 「このクリーチャーは、火または自然のクリーチャーから攻撃されない」「コスト6以下のクリーチャーに攻撃されない」
     const m = s.match(/^このクリーチャーは、?(.{1,20}?)クリーチャー(?:から|に)攻撃されない$/);
     if (m && ac && !/より|それ|これ/.test(m[1]) && fitW(m[1].replace(/の$/, "") + "クリーチャー", ac)) return true;

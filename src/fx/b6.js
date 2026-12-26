@@ -217,7 +217,8 @@ export function fxb6Run(x, api) {
       if (!rest.length) return [];
       api.change(`効果：山札のカードを${keep.length}枚残し、残り${rest.length}枚を墓地へ`, (s) => {
         rest.forEach((id) => api.place(s, id, "grave"));
-        s.z.deck = keep.slice();
+        const back = s.z.deck.filter((id) => !keep.includes(id)); // Q&A 41288：墓地に置くかわりに山札へ戻ったカード（《フォーエバー・プリンセス》など。前は消えていた）
+        s.z.deck = back.length ? s.z.deck.slice() : keep.slice();
       });
       return [];
     }

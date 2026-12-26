@@ -55,7 +55,7 @@ const mk = (zs, o = {}) => { const cards = {}, z = { battle: [], mana: [], grave
   const s = mk({ battle: ["ザーク卍ウィンガー", "無修羅デジルムカデ", "無修羅デジルムカデ"], deck: ["ホーリー・スパーク"], grave: ["奇石 コントロ", "アクア・ハルカス"] });
   s.cards[2].aura = s.cards[3].aura = 1;
   const place = (q, id, to, o = {}) => { for (const z in q.z) q.z[z] = q.z[z].filter((x) => x !== id); o.bottom ? q.z[to].push(id) : q.z[to].unshift(id); };
-  const api = { change: (t, f) => f(s), place, stackOnShield: (q, u, t) => { for (const z in q.z) q.z[z] = q.z[z].filter((x) => x !== u); q.cards[t].under = [...(q.cards[t].under || []), u]; } };
+  const api = { change: (t, f) => f(s), place, sealPut: (q, id, n) => { for (let k = 0; k < n; k++) q.cards[id] = { ...q.cards[id], seal: [...(q.cards[id].seal || []), q.z.deck.shift()] }; }, stackOnShield: (q, u, t) => { for (const z in q.z) q.z[z] = q.z[z].filter((x) => x !== u); q.cards[t].under = [...(q.cards[t].under || []), u]; } };
   ok(G.fxgbCan({ op: "gbAura", src: 1, n: 2 }, s), "オーラ2枚");
   G.fxgbRun({ op: "gbAura", src: 1, n: 2 }, api); ok(s.z.deck.length === 3 && s.z.battle.length === 1, "ザーク卍ウィンガー");
   G.fxgbRun({ op: "gbSeal", src: 9, vid: 1 }, api); ok(s.z.deck.length === 3, "場にないカードの封印はしない");

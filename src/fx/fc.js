@@ -1,4 +1,6 @@
+import { costNum } from "../numSet.js";
 import { otherFaceFC, faceCardFC } from "./face.js";
+import { cameIn } from "../upCards.js"; // 12-25：再構築で残ったカードは「出た」ではない
 import { marsStepsHQ } from "./hq.js"; // 全カード点検（質問5）
 // 全カード点検（12-24・担当 fc）：書き方が少し違うだけで読めていなかったカードの言いかえと、その条件の判定（純粋な関数だけ）
 // fcText(t)：効果の文を、いまある読み取りに合う書き方へそろえる（expandKw と cleanText0 の先頭で呼ぶ。何度かけても同じ結果）
@@ -267,7 +269,7 @@ const GR = (until, text, o) => ({ k: "grant", target: "last", f: null, until, te
 const PK = (o) => ({ k: "pick", n: 1, upTo: false, may: false, bottom: false, tap: false, f: {}, cond: "カード", ...o });
 const BODY_FC = {
   "【PANDORA】": () => [{ k: "if", c: { anyDestN: 3 }, text: "このターン、クリーチャーが3体以上破壊されていたら", g: 98702 }, PK({ from: "grave", n: 2, upTo: true, may: true, to: "hand", f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }] }, cond: "クリーチャーまたはタマシード", og: 98702 })],
-  "【FC裏向き4】": () => { const c = { zone: "mana", down: true, n: 4, op: "以上" }; const p = (max, og) => PK({ from: "grave", to: "battle", f: { max, type: "クリーチャー" }, cond: `コスト${max}以下のクリーチャー`, og }); return [{ k: "if", c, text: "自分のマナゾーンに裏向きのカードが4枚以上あれば", g: 98703 }, p(8, 98703), { k: "if", c: { ...c, neg: true }, text: "自分のマナゾーンの裏向きのカードが3枚以下なら", g: 98704 }, p(3, 98704)]; },
+  "【FC裏向き4】": () => { const c = { zone: "mana", down: true, n: 4, op: "以上" }; const p = (max, og) => PK({ from: "grave", to: "battle", f: { max, type: "クリーチャー" }, cond: `コスト${max}以下のクリーチャー`, og, ...(max === 8 ? { noRp: true } : {}) /* Q&A 44595：「かわりに出す」ので、出る時の置き換えは受けない */ }); return [{ k: "if", c, text: "自分のマナゾーンに裏向きのカードが4枚以上あれば", g: 98703 }, p(8, 98703), { k: "if", c: { ...c, neg: true }, text: "自分のマナゾーンの裏向きのカードが3枚以下なら", g: 98704 }, p(3, 98704)]; },
   "【FCドラグハート選択】": (b, F) => [{ k: "modes", ifPrev: false, n: 1, rep: false, text: "次のうちいずれか1つを選ぶ", options: [{ text: "コスト3以下のドラグハート・フォートレスを2枚まで出す", steps: [PK({ from: "hyper", n: 2, upTo: true, may: true, to: "battle", f: F("コスト3以下のドラグハート・フォートレス"), cond: "コスト3以下のドラグハート・フォートレス" })] }, { text: "コスト5以下の火のドラグハートを1枚出す", steps: [PK({ from: "hyper", to: "battle", f: F("コスト5以下の火のドラグハート"), cond: "コスト5以下の火のドラグハート" })] }] }],
   "【FC破壊かブレイク】": (b) => [{ k: "modes", ifPrev: false, n: 1, rep: false, text: "次のうちいずれか1つを選ぶ", options: ["相手のタップしているクリーチャーを1体破壊する。", "相手のシールドを1つブレイクする。"].map((w) => ({ text: w, steps: b(w) })) }],
   "【FC終わりにアンタップ】": () => [{ k: "fxa", op: "later", text: "ターンの終わりに：自分のクリーチャーを1体アンタップする。進化クリーチャーならカードを1枚引いてもよい", steps: [PK({ from: "battle", to: "untap", f: { type: "クリーチャー" }, cond: "クリーチャー" }), { k: "if", c: { ref: "it", w: "進化クリーチャー", neg: false }, text: "それが進化クリーチャーであれば", g: 98705 }, { k: "draw", n: 1, may: true, upTo: false, og: 98705 }] }],
@@ -373,7 +375,7 @@ export function sentFC(s0) {
   const bm = s.match(/^【FCバトル:([^:】]+):(\d+)】$/); // 自分のクリーチャーと相手のクリーチャーを1体ずつ選んでバトル
   if (bm) return [SEL(bm[1] === "クリーチャー" ? null : { word: bm[1].replace(/・クリーチャー$/, ""), type: "クリーチャー" }, `バトルさせる自分の${bm[1]}`), ...(+bm[2] ? [GR("turn", `このターン、そのクリーチャーのパワーを+${bm[2]}する`, { power: +bm[2] })] : []), OA({ to: "battle", fighter: "moved", text: "相手のクリーチャーを1体選び、選んだ自分のクリーチャーとバトルさせる" })];
   const km = s.match(/^【FCかわりに:(\d+):(\d+):([^】]+)】$/);
-  if (km) return [{ k: "if", c: /ドラゴン/.test(km[3]) ? { zone: "battle", w: "ドラゴン", n: 1, op: "以上", neg: false } : { zone: "mana", w: "ツインパクトカード", n: 1, op: "以上", neg: false }, text: `${km[3]}があれば`, g: 98762 }, ...[km[2], km[1]].map((n, i) => OA({ to: "grave", f: { pmax: +n, type: "クリーチャー" }, cond: `パワー${n}以下のクリーチャー`, text: `相手のパワー${n}以下のクリーチャーを1体選び、破壊する`, ...(i ? { og: 98762 } : { ig: 98762 }) }))];
+  if (km) return [{ k: "if", c: /ドラゴン/.test(km[3]) ? { zone: "battle", w: "ドラゴン", n: 1, op: "以上", neg: false } : { zone: "mana", w: "ツインパクトカード", n: 1, op: "以上", neg: false }, text: `${km[3]}があれば`, g: 98762 }, ...[km[2], km[1]].map((n, i) => OA({ to: "grave", f: { pmax: +n, type: "クリーチャー" }, cond: `パワー${n}以下のクリーチャー`, text: `相手のパワー${n}以下のクリーチャーを1体選び、破壊する`, ...(i ? { og: 98762 } : { ig: 98762, nch: 1 /* 48748 */ }) }))];
   const fm = s.match(/^【FC(面を変える|面を変えてもよい|ドラゴンを下に):([^】]+)】$/);
   if (fm) {
     const flip = (g) => ({ k: "flipself", may: fm[1] !== "面を変える", untap: false, name: fm[2], etb: true, ...g, text: `このカードを《${fm[2]}》側に${fm[1] === "面を変える" ? "する" : "してもよい"}` });
@@ -606,7 +608,7 @@ export function hyperPutFC(prev, n) {
 }
 // 《魅惑のロイヤル・エイリアン》「自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい」：いま出たエイリアンがいて、超次元ゾーンにある（同じ名前は1枚だけ）
 export function hyperEnterFC(prev, n) {
-  const ent = ((n.z && n.z.battle) || []).filter((id) => !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].up !== false && n.cards[id].c && [n.cards[id].c, ...(n.cards[id].c.b || [])].some((f) => (f.r || []).some((r) => r.includes("エイリアン"))));
+  const ent = ((n.z && n.z.battle) || []).filter((id) => cameIn(prev, n, id) && n.cards[id] && n.cards[id].up !== false && n.cards[id].c && [n.cards[id].c, ...(n.cards[id].c.b || [])].some((f) => (f.r || []).some((r) => r.includes("エイリアン"))));
   if (!ent.length) return [];
   const seen = new Set();
   return ((n.z && n.z.hyper) || []).filter((id) => { const c = n.cards[id]; if (!c || !c.c || seen.has(c.n) || !/(?:^|\n)自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい/.test(String(c.c.e || "").normalize("NFKC"))) return false; seen.add(c.n); return true; });
@@ -662,9 +664,9 @@ export const topFaceFC = (c) => (otherFaceFC(c) ? { ...c, n: c.n.split("／")[0]
 export function faceUseFC(c) {
   const f = otherFaceFC(c);
   if (!f) return null;
-  if (/WDフィールド/.test(c.t || "")) return { n: f.n, k: parseInt(f.k, 10) || 0, not: "" }; // 欲望の邪道／支配の邪道・自由の王道／心の王道
+  if (/WDフィールド/.test(c.t || "")) return { n: f.n, k: costNum(f.k), not: "" }; // 欲望の邪道／支配の邪道・自由の王道／心の王道
   const m = String(c.e || "").normalize("NFKC").match(/\((?:自分の([^()。、]+?)がなければ、)?このカード(?:は|を)、?《[^》]+》として(?:召喚|展開)してもよい\)/);
-  return m ? { n: f.n, k: parseInt(f.k, 10) || 0, not: m[1] || "" } : null;
+  return m ? { n: f.n, k: costNum(f.k), not: m[1] || "" } : null;
 }
 // 名前 nm の面にしたカード（このカードの2つの面のどちらか。ちがう名前なら null）
 const nkFC = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "");
@@ -863,7 +865,7 @@ export function manaCivAddFC(s0, civs, sIg) {
 // 「コストN以下のクリーチャーを攻撃中、このクリーチャーに「スレイヤー」を与える」（Disカルセ・ドニー）：攻撃しているカード atk・攻撃されているカード tgt
 export function atkSlayFC(atk, tgt) {
   const m = String((atk && atk.e) || "").normalize("NFKC").match(/(?:^|\n)コスト(\d+)以下のクリーチャーを攻撃中、このクリーチャーに「スレイヤー」を与える/);
-  return !!m && !!tgt && (parseInt(tgt.k, 10) || 0) <= +m[1];
+  return !!m && !!tgt && costNum(tgt.k) <= +m[1];
 }
 const upFC = (s, w) => { const x = s.cards[w]; return !!x && x.up !== false && !!x.c && !(x.seal || []).length; };
 const teFC = (s, w) => String(s.cards[w].c.e || "").normalize("NFKC");

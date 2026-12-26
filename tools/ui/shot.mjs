@@ -25,7 +25,7 @@ const svg = (i) => { const c = byI.get(i) || { n: "?", c: [] }, a = CC[(c.c || [
 const srv = http.createServer((q, s) => { const p = decodeURIComponent(q.url.split("?")[0]); const send = (t, b) => (s.setHeader("content-type", t), s.end(b));
   if (p === "/") return send("text/html", '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0"><div id="root"></div><script type="module" src="/b.js"></script>');
   if (p === "/b.js") return send("text/javascript", js);
-  if (/^\/(cardimg|prodimg)\//.test(p)) return send("image/svg+xml", svg(p.replace(/^\/\w+\//, "").replace(/\.jpg$/, "")));
+  if (/^\/(cardimg|prodimg|matimg)\//.test(p)) return send("image/svg+xml", svg(p.replace(/^\/\w+\//, "").replace(/\.jpg$/, "")));
   const f = path.join(R, "public", path.normalize(p)); if (f.startsWith(path.join(R, "public")) && fs.existsSync(f) && fs.statSync(f).isFile()) return send(/json$/.test(f) ? "application/json" : "application/octet-stream", fs.readFileSync(f));
   s.statusCode = 404; s.end("{}"); }).listen(0, "127.0.0.1"); await new Promise((r) => srv.on("listening", r));
 const O = process.argv[3]; fs.mkdirSync(O, { recursive: true });

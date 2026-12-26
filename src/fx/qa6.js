@@ -2,6 +2,7 @@
 // - 相手の場の「自分のクリーチャーがバトルする時、バトルしている相手クリーチャーのパワーを-N」（相手のバトルゾーン・表向きのG城 我竜塔最高層 ローズ・キャッスル）を、効果によるバトルでも見る
 // - 「このターン、バトルしている相手クリーチャーのパワーを-N」（ジャリ ＜デスマ.Star＞）：バトルのあとも、そのターンの間は残す
 import { qa5FoeMinus } from "./qa5.js";
+import { cardLv, sealOk } from "../upCards.js";
 
 // 相手の見えている盤面（snap）から、相手のクリーチャーがバトルする時に、こちらのクリーチャーのパワーから引く数のうち、
 // そのクリーチャー自身ではないもの（相手のほかのクリーチャー・表向きのG城が与える「自分のクリーチャーがバトルする時」）。
@@ -36,10 +37,13 @@ export function qa6TurnMinusTmp(id, n, by, until) {
 // 「バトルゾーンにある（コストN以下の）カードを1枚選び」を相手のカードから選ぶとき（step の und）：相手の盤面の un（下のカードの名前）から候補を作る。
 // 候補のキーは "u:クリーチャーの位置:下の何枚目"（data-ocand は付けない：CPUは選ばない（仮））
 export function qa6UndCands(x, list, oppCard, fit) {
-  if (!x || !x.und || x.zone !== "battle" || !Array.isArray(list)) return [];
+  if (!x || !(x.und || cardLv(x)) || x.zone !== "battle" || !Array.isArray(list)) return []; // 12-25：「カード」を選ぶ効果すべて
   const out = [];
   list.forEach((o, i) => {
-    if (!o || typeof o !== "object" || !Array.isArray(o.un)) return;
+    if (!o || typeof o !== "object") return;
+    // 封印そのものは、特性のないコスト0のカードとして選べる（41189・45574）。番号は下のカードの続き
+    if (o.sl && !o.ig && sealOk(x.f)) for (let k = 0; k < o.sl; k++) out.push({ key: `u:${i}:${(o.un || []).length + k}`, i, j: (o.un || []).length + k, n: "封印", c: { n: "封印", k: "0", c: [], r: [], t: "", e: "" }, seal: 1 });
+    if (!Array.isArray(o.un) || o.sl || o.n === "零龍") return; // 封印・《零龍》の下は選べない（41575・41459）
     o.un.forEach((n, j) => {
       const c = n ? oppCard(n) : null;
       if (c && (!fit || fit(c))) out.push({ key: `u:${i}:${j}`, i, j, n, c });
@@ -54,7 +58,7 @@ export function qa6SplitUnd(idx, list) {
   const und = idx.filter(qa6IsUnd).map((k) => {
     const [, i, j] = k.split(":").map(Number);
     const o = list && list[i];
-    return { i, j, n: (o && Array.isArray(o.un) && o.un[j]) || null };
+    return { i, j, n: (o && Array.isArray(o.un) && o.un[j]) || null, ...(o && o.sl && !o.ig && j >= (o.un || []).length ? { sl: j - (o.un || []).length } : {}) };
   });
   return { idx: idx.filter((k) => !qa6IsUnd(k)), und };
 }
@@ -66,6 +70,7 @@ export function qa6UndIds(s0, und) {
       const top = s0.z.battle[u.i];
       const c = top != null && s0.cards[top];
       if (!c) return null;
+      if (u.sl != null) return (c.seal || [])[u.sl] || null;
       const list = (c.under || []).filter((v) => !(c.seal || []).includes(v));
       const at = (c.under || [])[u.j];
       if (at != null && list.includes(at) && (!u.n || (s0.cards[at] && s0.cards[at].n === u.n))) return at;

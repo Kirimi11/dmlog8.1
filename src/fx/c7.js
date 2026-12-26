@@ -1,3 +1,4 @@
+import { costNum } from "../numSet.js";
 // 追加の文の読み取り（担当 c・6回目）
 // normC7：cleanText の中（normC6 のはじめ）で、読める書き方に言いかえる（まとめて印にする）
 // extra_c7：本体で「手で処理」になった文を手順にする（extra_c6 から呼ぶ）
@@ -10,6 +11,7 @@ import { ordRecvHD } from "./hd.js"; // 全カード点検 hd
 import { faRun, faAnsRecv, deckAtRecv, faShowRecv, faDiscRecv } from "./fa.js"; // 全カード点検 fa
 import { parseFace } from "../effects.js";
 import { normC8, extra_c8 } from "./c8.js";
+import { qa6UndIds } from "./qa6.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
 const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
@@ -564,12 +566,12 @@ export function fxc7Run(x, api) {
       if (!og.length) return api.flash("相手の墓地に呪文がありません", 3000), [];
       const uniq = [...new Set(og)];
       const st = [];
-      for (let i = 0; i < Math.min(x.n || 1, og.length); i++) st.push({ k: "ocast", names: uniq, may: true, by: x.srcName || "", text: `相手の墓地の呪文を1枚、コストを支払わずに唱える（任意${x.n > 1 ? `・${i + 1}枚目` : ""}）` }, ...(x.bot ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : []));
+      for (let i = 0; i < Math.min(x.n || 1, og.length); i++) st.push({ k: "ocast", names: uniq, may: true, ...(x.must ? { must: true } : {}) /* 12-25：断れない */, by: x.srcName || "", text: x.must ? "相手の墓地の呪文を1枚、コストを支払わずに唱える" : `相手の墓地の呪文を1枚、コストを支払わずに唱える（任意${x.n > 1 ? `・${i + 1}枚目` : ""}）` }, ...(x.bot ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : []));
       return api.insert(st);
     }
     case "omanacast": { // 全カード点検 fa：ミノガミ＆オウ禍武斗：相手のマナゾーンのツインパクト呪文（相手のマナゾーンの枚数以下のコスト）を1枚まで唱え、その後そのエレメント側を相手のバトルゾーンに出す
       const mn = ((api.oppSnap && api.oppSnap.mana) || []).map((o) => (o && typeof o === "object" ? (o.dn ? null : o.n) : o)).filter(Boolean);
-      const ns = [...new Set(mn)].filter((n) => { const c = api.oppCard && api.oppCard(n); const sf = c && (c.b || []).find((b) => /呪文/.test(String((b && b.t) || ""))); return !!sf && !/呪文/.test(String(c.t || "")) && (parseInt(sf.k, 10) || 0) <= mn.length; });
+      const ns = [...new Set(mn)].filter((n) => { const c = api.oppCard && api.oppCard(n); const sf = c && (c.b || []).find((b) => /呪文/.test(String((b && b.t) || ""))); return !!sf && !/呪文/.test(String(c.t || "")) && costNum(sf.k) <= mn.length; });
       if (!api.vs) return api.flash("一人回しでは、相手のマナゾーンがわからないので省略します", 3000), [];
       if (!ns.length) return api.flash("相手のマナゾーンに、選べるツインパクトの呪文がありません", 3000), [];
       return api.insert([{ k: "ocast", names: ns, may: true, by: x.srcName || "", text: "相手のマナゾーンのツインパクト呪文を1枚まで、コストを支払わずに唱える（任意）" }, { k: "fxc7", op: "omanaput", text: "唱えた相手のカードのエレメント側を、相手のバトルゾーンに出す" }]);
@@ -606,11 +608,11 @@ export function fxc7Run(x, api) {
       });
       return api.insert(st);
     }
-    case "difown": { // 315：見ているカードから、自分のどのクリーチャーともコストが異なる（選ぶものどうしも異なる）クリーチャー
+    case "difown": { // 315：見ているカードから、自分のどのクリーチャーともコストが異なるクリーチャー（選ぶものどうしは同じコストでもよい。公式Q&A 45924）
       const own = s0.z.battle.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c)).map((id) => costN(s0.cards[id].c));
       const ok = s0.z.look.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c) && !/進化/.test(String(s0.cards[id].c.t || "")) && costN(s0.cards[id].c) <= x.max && !own.includes(costN(s0.cards[id].c)));
       if (!ok.length) return api.flash("出せるクリーチャーがありません", 3000), [];
-      return api.insert([{ k: "pick", from: "look", n: ok.length, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { difCost: true }, only: ok, cond: `コスト${x.max}以下で、自分のどのクリーチャーともコストが異なるクリーチャー` }]);
+      return api.insert([{ k: "pick", from: "look", n: ok.length, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: {}, only: ok, cond: `コスト${x.max}以下で、自分のどのクリーチャーともコストが異なるクリーチャー` }]);
     }
     case "samecost":
     case "samename": { // 312：自分のクリーチャーと同じコスト（名前）のクリーチャーを、その数まで出す
@@ -903,7 +905,7 @@ export function fxc7Recv(m, api) {
   const s0 = api.s0;
   const by = m.by ? `相手の《${m.by}》` : "相手の効果";
   const zone = s0.z[m.zone] || [];
-  const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]);
+  const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && (!s0.cards[zone[i]] || s0.cards[zone[i]].n !== m.names[j]) ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]).concat(m.zone === "battle" && m.und ? qa6UndIds(s0, m.und) : []); // 12-25：下のカード
   const fl = (t) => api.flash(`${by}の効果：${t}`, 4000);
   switch (m.rop) {
     case "fadeckat": deckAtRecv(m, api, ids[0], by); return []; // 全カード点検 fa：終葬 5.S.D.
@@ -1043,11 +1045,11 @@ export function fxc7Recv(m, api) {
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: "選ばれた2体のうち、どちらを破壊するか選ぶ（もう1体は手札へ）", options: [opt(two[0], two[1]), opt(two[1], two[0])] }], "oppfx")]);
     } // 277
     case "choose2": {
-      const id = ids.find((i) => s0.z.battle.includes(i));
+      const id = ids[0]; // 12-25：クリーチャーの下のカードも（ウェイブの伝説）
       if (id == null) return fl("対象がありませんでした");
       const ZJ = { mana: "マナゾーンに置く", hand: "手札に戻す", grave: "墓地に置く", deck: "山札の上に置く" };
       const tos = m.tos || ["mana", "hand"];
-      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}をどうするか選ぶ`, options: tos.map((t) => ({ text: ZJ[t] || t, steps: [{ k: "all", from: "battle", to: t, bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) }] })) }], "oppfx")]);
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}をどうするか選ぶ`, options: tos.map((t) => ({ text: ZJ[t] || t, steps: [{ k: "all", cl: 1, from: "battle", to: t, bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) }] })) }], "oppfx")]);
     } // 283
     case "destTop": {
       const id = ids.find((i) => s0.z.battle.includes(i));

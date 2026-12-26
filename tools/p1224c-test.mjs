@@ -29,7 +29,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   ok(/効果の途中で出したクリーチャーは、出るまでが処理/.test(src), "効果で出したクリーチャーの出た時は割り込まない");
   ok(/x\.stay && ncmRepl\(id\)/.test(src) && /const ncmRepl = /.test(src), "うららかもも：バトルゾーンから唱える時もクリーチャーごとマナへ");
   ok(/x\.stay && !x\.sb\) \{ const g0/.test(src), "輪廻∞で唱えた時も「呪文を唱えた時」");
-  ok(/もうバトルゾーンにないので、下に置けない/.test(src), "創世竜：対象がもうバトルゾーンにいなければ下に置かない");
+  ok(/もうバトルゾーンにない"}ので、下に置けない/.test(src), "創世竜：対象がもうバトルゾーンにいなければ下に置かない");
   ok(/const mk = `mub:\$\{b\}:\$\{bc\.entK \|\| 0\}:\$\{wi\}`/.test(src) && /onceKey: `mub:/.test(src), "創世竜：マナから実行は1体ごとにそのターン1回");
 }
 {

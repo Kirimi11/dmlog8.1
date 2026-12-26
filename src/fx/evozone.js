@@ -23,6 +23,7 @@ export function evoSrcOk(info, card) {
   return [c, ...(c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || ""));
 }
 
+const isCr = (c) => !!c && [c, ...(c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || ""));
 // 進化元の候補（id の一覧）。s：盤面 { z, cards }、id：出す進化クリーチャー、isHost(c)：バトルゾーンで進化元になれるか（クリーチャー・シンカライズ）
 export function evoPoolOf(s, id, info, isHost) {
   if (!info || !s || !s.z) return [];
@@ -32,6 +33,7 @@ export function evoPoolOf(s, id, info, isHost) {
   for (const z of evoZones(info)) {
     for (const x of s.z[z] || []) {
       if (x === id || seen.has(x)) continue;
+      if (z === "battle" && ((s.cards[x] || {}).seal || []).length && isCr(s.cards[x].c)) continue; // 封印されているクリーチャーは無視される（Q&A 37771）
       if (z === "battle" && isHost && !gear && !isHost((s.cards[x] || {}).c || {})) continue;
       if (z !== "battle" && !evoSrcOk(info, s.cards[x])) continue;
       seen.add(x);
