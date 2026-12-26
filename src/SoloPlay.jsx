@@ -18830,6 +18830,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (hs == null || !live.current.z.battle.includes(hs)) return fxNext();
         fx = { ...fx, src: hs };
       }
+      if (x.opFight) { // Q&A 39777：《The邪悪 寄成ギョウ》でかわりに使った相手の「このクリーチャーとバトルさせる」：バトルするのはその相手のクリーチャー
+        const oi = ((oppSnapRef.current && oppSnapRef.current.battle) || []).findIndex((o, i) => o && o.n === x.opFight && !ids.includes(i));
+        if (oi >= 0) { const { opFight, ...x2 } = x; oppPairBattle(oi, ids[0], fx.name || "", { ...x2, n: 1, upTo: false, may: false }); } // eslint-disable-line no-unused-vars
+        return fxNext();
+      }
       if (!live.current.z.battle.includes(fx.src)) {
         flash("このクリーチャーがバトルゾーンにないので、バトルしません", 3000);
         return fxNext();
@@ -25452,7 +25457,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                   frUse(ab);
                                   change(`相手の《${o.n}》の「出た時」の能力を使う`, () => {});
                                   // Q&A 40255：《寄成ギョウ》の「かわりに」で使うので、選ばれたクリーチャーは「離れる時、かわりに」を使えない（バトルに負けた時などは使える：40252）
-                                  fxNext(ab.steps.map((y) => (x.nch && y.k === "self" && y.to !== "battle" ? { k: "oact", who: "me", zone: "battle", n: 1, upTo: !!y.may, may: !!y.may, to: y.to === "deck" ? "deck" : y.to, ...(y.bottom ? { bottom: true } : {}), f: { type: "クリーチャー", name: o.n }, tapf: null, cond: `《${o.n}》`, text: `《${o.n}》を${ZN[y.to] || y.to}へ`, ...(y.ifPrev ? { ifPrev: true } : {}), ...(y.ig != null ? { ig: y.ig } : {}) } /* Q&A 39776：「このクリーチャー」は、出た相手のクリーチャーのまま */ : y)).map((y) => ({ ...y, src: fx.src, ...(x.nch && y.k === "oact" && !y.fighter && y.to !== "fight" ? { nch: 1 } : x.nch && y.k === "pick" && y.from === "battle" && y.to !== "fight" ? { noRp: true } : {}) })));
+                                  fxNext(ab.steps.map((y) => (x.nch && y.k === "oact" && y.to === "battle" && /このクリーチャー/.test(y.text || "") ? { ...y, opFight: o.n } : x.nch && y.k === "self" && y.to !== "battle" ? { k: "oact", who: "me", zone: "battle", n: 1, upTo: !!y.may, may: !!y.may, to: y.to === "deck" ? "deck" : y.to, ...(y.bottom ? { bottom: true } : {}), f: { type: "クリーチャー", name: o.n }, tapf: null, cond: `《${o.n}》`, text: `《${o.n}》を${ZN[y.to] || y.to}へ`, ...(y.ifPrev ? { ifPrev: true } : {}), ...(y.ig != null ? { ig: y.ig } : {}) } /* Q&A 39776：「このクリーチャー」は、出た相手のクリーチャーのまま */ : y)).map((y) => ({ ...y, src: fx.src, ...(x.nch && y.k === "oact" && !y.fighter && y.to !== "fight" ? { nch: 1 } : x.nch && y.k === "pick" && y.from === "battle" && y.to !== "fight" ? { noRp: true } : {}) })));
                 };
                 if (optOn) return optOne({ title: `使う「出た時」の能力を1つ選んでください${x.may ? "（使わなくてもよい）" : ""}`, note: "相手のカードの能力を、自分の効果として使います", no: { l: "使わない" }, list: oc.flatMap((o, j) => usableCip(o.c).map((ab, k) => ({ k: `${j}:${k}`, title: `《${o.n}》（相手のカード）`, text: ab.text, card: { c: o.c, n: o.n, art: o.art }, run: () => obRun(o, ab) }))) });
                 body = (
