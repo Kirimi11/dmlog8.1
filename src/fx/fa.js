@@ -564,7 +564,8 @@ export const tmpPreBreakFa = (tmp, id) => (tmp || []).filter((t) => t.id === id)
 export function oppShLeaveFa(s0, prev, next, parse) {
   const pool = next.slice();
   const lostUp = prev.filter((n) => { if (!n) return false; const i = pool.indexOf(n); if (i < 0) return true; pool.splice(i, 1); return false; }).length;
-  const lost = Math.max(lostUp, prev.length - next.length);
+  const cn = (l) => l.length + (l.sb || []).reduce((a, k) => a + (k || 0), 0); // 45604：重なったシールドは枚数で数える
+  const lost = Math.max(lostUp, cn(prev) - cn(next));
   if (lost <= 0) return [];
   const out = [];
   s0.z.battle.forEach((b) => {

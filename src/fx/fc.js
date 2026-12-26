@@ -412,7 +412,7 @@ export function condFcOk(q, s0, src, env) {
     const c = o && o.n ? env.oppCard(o.n) : null;
     return !!c && env.matchFilter(env.parseFilter(q.w), c, "battle");
   }
-  if (q.k === "barom") return (!s0.z.shield.length || (env.os && (Array.isArray(env.os.shield) ? env.os.shield.length : env.os.shield) === 0)) && s0.z.hand.includes(src) && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].n === "悪夢神バロム・ナイトメア");
+  if (q.k === "barom") return (!s0.z.shield.length || (env.os && (Array.isArray(env.os.shield) ? env.os.shield.length : env.os.shield) === 0)) && s0.z.hand.includes(src) && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && !(s0.cards[b].seal || []).length /* Q&A 47065：封印された物は無視 */ && s0.cards[b].n === "悪夢神バロム・ナイトメア");
   if (q.k === "kaigen") { const up = s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up !== false && x.c); return !(s0.z.grave.includes(src) && up.some((x) => /タマシード/.test(x.c.t || "")) && !up.some((x) => x.n === q.n)); } // parseIf が「なければ」を neg にするので、ここは逆の値
   if (q.k === "miraPay" || q.k === "miraNo") { const n = oppNoCivFC(env); const fr = ((env.os || {}).mana || []).filter((m) => m && !m.tap).length; return n > 0 && (q.k === "miraPay" ? fr >= n : fr < n); }
   if (q.k === "oselBig") { const n = ((env.cur || {}).oppSel || [])[0]; const c = n ? env.oppCard(n) : null; return !!c && (env.costOf(c) || 0) >= ((env.os || {}).mana || []).length; } // コットン
@@ -500,10 +500,11 @@ export function looseFC(x, env) {
     return env.moved && env.moved.length ? done({ ...f, nameEq: env.moved[0].n }, `《${env.moved[0].n}》`) : null;
   }
   const refOf = (w, self) => {
-    if (self && /^この/.test(self)) return env.atk && x.atk ? env.atk : env.src;
+    if (/攻撃している/.test(w)) return env.atk; // Q&A 42052：「攻撃しているクリーチャーと同じコスト」は、いま攻撃しているクリーチャー
+    if (self && /^この/.test(self)) return env.atk && x.atk ? (env.atkT !== undefined ? env.atkT : env.atk) /* Q&A 34245：入れ替わったら、はじめに攻撃していたクリーチャー */ : env.src;
     if (/選んだ/.test(w)) return (env.oppSel && env.oppSel[0]) || (env.moved && env.moved[0]) || env.that;
     if (/破壊した|捨てた|置いた/.test(w)) return (env.moved && env.moved[0]) || env.that;
-    return env.that || env.used || (env.moved && env.moved[0]) || (env.oppSel && env.oppSel[0]) || env.atk;
+    return env.that || env.used || (env.moved && env.moved[0]) || (env.oppSel && env.oppSel[0]) || (env.atkT !== undefined ? env.atkT : env.atk);
   };
   // コストの合計が〜のコスト以下（より少なく）なるよう
   if ((m = c0.match(new RegExp(`^コストの合計が(?:${DIR_FC})のコスト(以下に|より少なく)なるよう(?:に)?、?(.+)$`)))) {
@@ -523,6 +524,7 @@ export function looseFC(x, env) {
     if (!f) return undefined;
     const r = refOf(m[2] || "", m[3]);
     if (!r) return null;
+    if (/多色/.test(m[2] || "") && r === env.atk && env.mf && !env.mf(env.parseFilter("多色クリーチャー"), r)) return null; // Q&A 44829：進化して多色でなくなったら、コストを見る相手がいない
     const self = m[3] && /^この/.test(m[3]) && r === env.src;
     const add = rel[1](env.usedSpell && r === env.used ? env.usedCost : env.costOf(r) || 0, self && env.srcPow != null ? env.srcPow : r === env.atk && env.atkPow != null ? env.atkPow : env.powOf(r), rel[0], r);
     const note = add.costAny ? `コスト${add.costAny[0]}` : add.max != null ? `コスト${add.max}以下` : add.pmax != null ? `パワー${add.pmax}以下` : add.nameEq ? `《${add.nameEq}》` : `《${r.n}》と同じ種族`;

@@ -114,8 +114,8 @@ has(/const useAny = \(id, skipAlt, battle\) => \{\s*if \(actHold\("use"\)\) retu
 has(/const attack_ = \(id, target, tidx(?:, mzOk)?\) => \{\s*if \(actHold\("atk"\)\) return;/, "攻撃（ドラッグ・CPU）を止める");
 has(/const endTurn = \(\) => \{\s*if \(st\.turn > 0 && !st\.ended && actHold\("end"\)\) return;/, "ターン終了を止める");
 has(/const draw_ = \(n = 1\) => \{\s*if \(actHold\("draw"\)\) return;/, "ドローのボタンを止める");
-has(/const chargeNote = \(\) => \{\s*if \([^\n]*actHold\("charge"\)\) return true;/, "マナチャージを止める");
-ok((src.match(/if \(chargeNote\(\)\) return;/g) || []).length >= 2 && /from === "hand" && chargeNote\(\)\) return;/.test(src), "マナに置くボタン・ドラッグの両方で止める");
+has(/if \(!why && actHold\("charge"\)\) return null;/, "マナチャージを止める");
+ok((src.match(/chargeGo\(/g) || []).length === 1 && (src.match(/if \(!handMove\(\[sel\], "mana"/g) || []).length === 2 && /handMove\(\[id\], to,/.test(src), "マナに置くボタン・ドラッグのどれも、同じ1か所（moveGate）で止める");
 has(/if \(actHold\("use"\)\) return; \/\/ 担当 turnwait\s*done\(\);\s*o\.run\(\);/, "手札以外から使うボタンも止める");
 has(/if \(kind === "use" && vs && vsTurnRef\.current === "opp"\) return \{ go: true \};/, "相手のターン中の対応（ニンジャ・ストライクなど）は止めない");
 has(/const g = st\.turn > 0 \? actGateNow\("draw"\)[\s\S]{0,300}data-drawbtn=\{why \? "off" : "on"\}/, "ドローできないときはドローのボタンを薄くして理由を出す");
@@ -136,7 +136,7 @@ has(/\(drawRef\.current && myIdle\) \|\| \(vsTurn === "me" && !s0\.atk && myIdle
 // ブロック後、バトルの前に「ブロックした時」「ブロックされた時」
 has(/vsSend\(\{ t: "blkq", q, blocked: nm \}\)/, "ブロックしたら相手に「ブロックされた時」を処理してもらう");
 has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| \(waitNow\(\) - at > TURN_ACK_MAX && !oppLive\(\)\)\)/, "自分の「ブロックした時」と相手の返事（blkqa）を待ってからバトル");
-has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,300}blkqaWatch\(m\.q\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
+has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,900}blkqaWatch\(m\.q\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
 has(/const blkqaWatch = [\s\S]{0,400}vsSend\(\{ t: "blkqa", q \}\)/, "blkqa は処理が落ち着いてから送る");
 has(/if \(m\.blocked && !bDone\) startFx\(wid0, "blocked"\)/, "「ブロックされた時」を二度処理しない");
 

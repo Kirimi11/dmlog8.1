@@ -6,6 +6,8 @@ let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
 const C = (n) => findCard(n);
 { const dp = C("ダイナマイト・ピーク"), x = { n: "x", t: "クリーチャー", e: "" };
+  { const all = { fits: () => true }, p = (e) => P.teamStaticP1({ n: "甲", e }, { n: "乙", k: "3", r: [] }, all).power;
+    ok(p("自分のマナゾーンにあるカード1枚につき、このクリーチャーのパワーを+1000する。") === 0 && p("自分のターン中、このクリーチャーのパワーを+4000する。") === 0 && p("自分のドラゴンすべてのパワーを+2000する。") === 0, "「このクリーチャーのパワーを+N」は、ほかのクリーチャーに足さない。「自分の〜のパワーを+N」は buffsOf が足すので、ここでは足さない（12-26 combo）"); }
   ok(P.teamStaticP1(dp, x, { srcTapped: true, manaN: 7 }).kws.join() === "パワーアタッカー+3000,W・ブレイカー", "ダイナマイト・ピーク：タップ中・マナ7枚で与える");
   ok(!P.teamStaticP1(dp, x, { srcTapped: true, manaN: 6 }).kws.length && !P.teamStaticP1(dp, x, { srcTapped: false, manaN: 7 }).kws.length, "ダイナマイト・ピーク：マナ6枚・アンタップでは与えない");
   const aj = C("あじさいさい");

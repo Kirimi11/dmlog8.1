@@ -211,6 +211,7 @@ export function fxb4Run(x, api) {
       const nmO = (api.cur && api.cur.oNames && api.cur.oNames[0]) || null;
       const cd = nmO && api.oppCard ? api.oppCard(nmO) : null;
       const n = cd ? api.costOf(cd) || 0 : null;
+      if (n == null && api.vs && !nmO) return api.flash("選んだクリーチャーがいないので、山札からは置きません", 2500), []; // 12-26 combo：《昇邪淵》を相手のクリーチャーがいない時に唱えた（605.2b）
       if (n == null) return api.flash(`${x.text}：選んだクリーチャーのコストがわからないので、手で処理してください`, 3500), [];
       if (!n || !s0.z.deck.length) return api.flash(`${x.text}：コスト${n}なので置きません`, 2500), [];
       const go = () => api.change(`効果：選んだ《${nmO}》のコスト${n}と同じ枚数、山札の上から墓地へ`, (s) => {

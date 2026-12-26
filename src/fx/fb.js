@@ -613,6 +613,7 @@ export function atkCondFB(cond0, neg, v) {
   if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV})のカードと(${CV})の(?:文明|カード)が$`)))) return yes([m[1], m[2]].every((c) => s0.z.mana.some((x) => v.civs(s0, x).includes(c))));
   if (/^相手にシールドが1枚も$/.test(t)) return v.oppSh == null ? undefined : yes(v.oppSh > 0);
   if ((m = t.match(/^このターン(?:中)?に?、?自分のクリーチャー(?:が(\d+)体以上バトルゾーンに出てい|をバトルゾーンに出してい)$/))) return yes((rec.ent || []).length >= +(m[1] || 1));
+  if ((m = t.match(/^このターン(?:中)?に?、?自分の([^、。]+?クリーチャー)をバトルゾーンに出してい$/)) && !(r = parseFilter(m[1])).loose) return yes((s0.entT || []).some((x) => s0.cards[x] && s0.cards[x].c && matchFilter(r, s0.cards[x].c, "battle"))); // Q&A 35806：白騎士の精霊アルドラ
   if (/^このターン(?:中)?に?、?(?:カードが自分のシールドゾーンに|自分のシールドゾーンにカードが)置かれてい$/.test(t)) return yes((rec.si || 0) > 0);
   if (/^このターン(?:中)?に?、?カードが自分のシールドゾーンを離れてい$/.test(t)) return yes((rec.so || 0) > 0);
   if ((m = t.match(/^このターン(?:中)?に?、?他のクリーチャーが(\d+)体以上攻撃してい$/))) return yes(other.length >= +m[1]);

@@ -211,6 +211,8 @@ export function teamHasteS2(src, card) {
     return m && !/墓地から|出した/.test(m[1]) && teamFits(m[1], card);
   });
 }
+// Q&A 45142：「自分の墓地から出たクリーチャーはすべて、出たターンに相手プレイヤーを攻撃できる」（邪魂龍 ジャビビルブラッド）。このカードより先に出ていた物にも働く
+export const gvHasteS2 = (src) => sentsS2(src).some((s) => /^自分の墓地から出たクリーチャーは、?(?:すべて、?)?出たターン(?:に|、|の間、?)?相手プレイヤーを攻撃できる$/.test(s));
 // 出たターンに攻撃できない（場のカード src が、どちらのプレイヤーのクリーチャー card にも効かせる）。kws：card の能力（Set）
 // side（担当 silent）："opp"＝src は card の持ち主の相手のカード（「相手のクリーチャーは、出たターン、攻撃できない」が効く）／"own"＝同じ持ち主
 export function newBanS2(src, card, kws, side) {
@@ -222,6 +224,7 @@ export function newBanS2(src, card, kws, side) {
       continue;
     }
     if ((m = s.match(/^(.{1,20}?)ではないクリーチャーは、?(?:バトルゾーンに)?出たターン(?:に|、)?攻撃できない$/))) {
+      if (/^相手の/.test(m[1])) { if (side === "opp" && !fitW(m[1].replace(/^相手の、?/, "") + "クリーチャー", card)) return s; continue; } // Q&A 47676：《爆熱王DX バトガイ銀河》は、自分のクリーチャーは止めない
       if (!fitW(m[1] + "クリーチャー", card)) return s;
       continue;
     }

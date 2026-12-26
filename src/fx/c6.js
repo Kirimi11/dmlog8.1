@@ -311,6 +311,7 @@ export function fxc6Run(x, api) {
         api.change(`効果：バトルゾーン・手札・シールドゾーン・墓地の自分のカード${ids.length}枚を山札に加えてシャッフルする`, (s) => {
           ids.forEach((id) => s.cards[id] && api.zoneOf(s, id) && api.place(s, id, "deck"));
           s.z.deck = sh(s.z.deck);
+          s.allDel = (s.allDel || 0) + 1; // 46622：両方のプレイヤーのカードが同時に離れる（相手の「離れた時」は誘発しない）
         });
         return [];
       }

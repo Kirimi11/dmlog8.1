@@ -1,9 +1,10 @@
 // 12-25：プレイマットの設定（「デッキ」のタブの中）。選んだ1つを、対戦・CPU対戦・一人回しの全部で使う
-// 保存先は前と同じ：端末の dmlog_solo_opt（mat・matPic・matVeil・matOpp）と、自分の画像（playmat.js の IndexedDB）
+// 保存先は前と同じ：端末の dmlog_solo_opt（mat・matPic・matVeil・matOpp）と、自分の画像（playmat.js の IndexedDB）と、その位置と大きさ（dmlog_mat_adj。src/MatAdjust.jsx）
 import React, { useEffect, useState } from "react";
 import { palette } from "./cards.jsx";
 import { SetRow } from "./SoloMenu.jsx";
 import { MATS, matList, matSave, matShrink, matErr } from "./playmat.js";
+import MatAdjust from "./MatAdjust.jsx";
 import { offMat, offMatList } from "./officialMats.js";
 
 const KEY = "dmlog_solo_opt";
@@ -20,7 +21,7 @@ function MatPic({ m }) {
 export default function MatSettings({ onClose }) {
   const P = palette();
   const [o, setO] = useState(() => ({ mat: "none", matVeil: 45, matOpp: true, ...read() }));
-  const [pics, setPics] = useState([]), [err, setErr] = useState(""), [help, setHelp] = useState(false), [del, setDel] = useState(null); // pics：自分の画像（新しい順）、del：消すか聞いている画像
+  const [pics, setPics] = useState([]), [err, setErr] = useState(""), [help, setHelp] = useState(false), [del, setDel] = useState(null), [adj, setAdj] = useState(null); // pics：自分の画像（新しい順）、del：消すか聞いている画像、adj：位置と大きさを決めている画像
   useEffect(() => { let on = true; matList().then((d) => on && setPics(d), () => {}); return () => { on = false; }; }, []);
   const save = (x) => { setO((v) => ({ ...v, ...x })); try { localStorage.setItem(KEY, JSON.stringify({ ...read(), ...x })); } catch { setErr("保存できませんでした"); } };
   const pickImg = async (e) => {
@@ -29,7 +30,7 @@ export default function MatSettings({ onClose }) {
     setErr("");
     try {
       const src = await matShrink(f), key = "m" + String(Date.now()).padStart(14, "0");
-      await matSave(src, key); setPics((l) => [{ key, src }, ...l]); save({ mat: "img", matPic: key });
+      await matSave(src, key); setPics((l) => [{ key, src }, ...l]); save({ mat: "img", matPic: key }); setAdj({ key, src }); // 足した直後に、位置と大きさを決める画面を開く（「やめる」なら自動の置き方）
     } catch (x) { setErr(matErr(x)); }
   };
   const delPic = async (key) => {
@@ -70,6 +71,7 @@ export default function MatSettings({ onClose }) {
               <button data-delpic={p.key} aria-label={`${nm}を消す`} onClick={() => setDel(p)} style={{ position: "absolute", top: 0, right: 0, width: 44, height: 44, padding: 0, border: 0, background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <span style={{ width: 26, height: 26, borderRadius: 13, background: "rgba(0,0,0,.72)", color: "#fff", fontSize: 16, lineHeight: "26px", textAlign: "center" }}>×</span>
               </button>
+              <button data-adjpic={p.key} aria-label={`${nm}の位置と大きさ`} onClick={() => setAdj(p)} style={{ display: "block", width: "calc(100% - 11px)", minHeight: 40, margin: "2px 5.5px 8px", padding: "4px 2px", boxSizing: "border-box", borderRadius: 9, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>位置と大きさ</button>
             </div>
           ); })}
         </div>
@@ -88,6 +90,7 @@ export default function MatSettings({ onClose }) {
           </label>
         </div>
       </div>
+      {adj && <MatAdjust key={adj.key} pic={adj} veil={o.matVeil ?? 45} onClose={() => setAdj(null)} />}
       {del && (
         <div onClick={() => setDel(null)} style={{ position: "fixed", inset: 0, zIndex: 2, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "rgba(0,0,0,.6)" }}>
           <div role="alertdialog" aria-label="画像を消す" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 320, boxSizing: "border-box", padding: 16, borderRadius: 14, background: P.card, border: `1px solid ${P.line}` }}>

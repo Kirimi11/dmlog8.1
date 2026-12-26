@@ -10,7 +10,7 @@ import { makePair } from "../../src/headless/sim.js";
 globalThis.__scr = globalThis.__scr || {};
 const { makeWindow } = await import(new URL("../../src/headless/dom.js", import.meta.url));
 const pub = path.join(ROOT, "public"), files = new Map();
-export const readPub = (p) => { if (!files.has(p)) { const f = path.join(pub, p); files.set(p, fs.existsSync(f) && fs.statSync(f).isFile() ? fs.readFileSync(f, "utf8") : null); } return files.get(p); };
+export const readPub = (p) => { if (!files.has(p)) { const f = path.join(pub, p); let t = fs.existsSync(f) && fs.statSync(f).isFile() ? fs.readFileSync(f, "utf8") : null; if (t && globalThis.__pubPatch) t = globalThis.__pubPatch(p, t); files.set(p, t); /* __pubPatch：試すためのカードを足す（tools/qa/combo.mjs） */ } return files.get(p); };
 export const load = (name, w) => { globalThis.__scr[name] = w; return import(`file://${path.join(ROOT, "src/headless/entry.js")}?s=${name}`); };
 let wn = 0;
 // 簡単な先読み（src/cpuLookWorker.js）：別の入れ物で動かし、答えは仮の時計で lookMs（450）後に返す

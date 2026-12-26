@@ -81,7 +81,9 @@ export function h3Recv(m, api) {
   const steps = (m.steps || []).map((x) => ({ ...x, h3: true }));
   if (!steps.length) return;
   api.flash(`相手の《${m.by || "カード"}》の効果：${m.text || ""}（あなたが処理します）`, 4000);
-  return api.queue([api.mkEff(null, m.by || "相手のカード", steps, "oppfx")]);
+  // Q&A 47488：相手の画面を通って戻ってきた自分のカードの効果（水神 ミヅハノメノカミなど）は、そのカードが発生源（「このクリーチャーのパワー」も、そのカードを見る）
+  const own = steps.some((y) => y && y.k === "borrow") && api.own ? api.own(m.by) : null;
+  return api.queue([api.mkEff(own == null ? null : own, m.by || "相手のカード", own == null ? steps : steps.map((y) => ({ ...y, src: own })), "oppfx")]);
 }
 
 

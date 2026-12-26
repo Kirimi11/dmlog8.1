@@ -26,6 +26,7 @@ export default function CpuHost() {
         localStorage.setItem("dmlog_cpu_job", JSON.stringify(q)); // この画面のメモリだけに入る
       }
       const j = q || JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
+      if (j && j.scene) quietStorage(window, ["dmlog_cpu_think", "dmlog_cpu_plan", "dmlog_cpu_cand"]); // 練習：CPUの学習などを端末に残さない（リプレイに出す考えと、続きからに要る物だけ残す）
       if (j && j.flags) window.__dmlogFlags = j.flags; // 自己対戦：席ごとに違う考え方で戦わせる（cpuSelfReal.js）
       return j;
     } catch {
@@ -48,7 +49,7 @@ export default function CpuHost() {
       return null;
     }
   }, []);
-  const text = useCardText(!!boot);
+  const text = useCardText(!!boot || !!(job && job.scene));
   // 自己対戦：デッキの回し方（TopTier のまとめ）も、この画面の中だけで覚える
   const [ready, setReady] = React.useState(!(job && job.guides));
   React.useEffect(() => {
@@ -57,9 +58,9 @@ export default function CpuHost() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!job) return <div>CPU：内容がありません</div>;
   if (!db || !ready) return <div>CPU：カードを読み込み中…</div>;
-  if (boot && !text.ready) return <div>CPU：カードを読み込み中…</div>; // 効果文がそろってから続きを始める
+  if ((boot || job.scene) && !text.ready) return <div>CPU：カードを読み込み中…</div>; // 効果文がそろってから続きを始める
   const rows = (job.cards || []).map((x) => ({ n: x.n, q: x.q, c: findCard(db, x.n) })).filter((x) => x.c);
   // 選んだ記録に、似ているデッキの記録も足したもの（なければふつうのCPU）
   const prof = (job.prof && buildCpuProfile(job.prof, job.cards)) || {};
-  return <SoloPlay rows={rows} onZoom={() => {}} vsAuto={job.pass} deckName={job.deckName || "CPU"} cpu={prof} keepBoot={boot} deckVer={swap ? `swap${swap.n}` : ""} />;
+  return <SoloPlay rows={rows} onZoom={() => {}} vsAuto={job.pass} deckName={job.deckName || "CPU"} cpu={prof} keepBoot={boot} scene={job.scene || null} deckVer={swap ? `swap${swap.n}` : ""} />;
 }

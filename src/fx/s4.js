@@ -227,6 +227,7 @@ export function s4Ignored(ig, c, civN) {
     const k = parseInt(c.k, 10);
     return Number.isFinite(k) && k <= ig.kmax;
   }
+  if (ig.k != null) return parseInt(c.k, 10) === ig.k; // ♪立ち上がる 悪魔に天使 堕ちるかな（選んだ数字と同じコスト）
   if (ig.mono) return civN <= 1;
   return false;
 }

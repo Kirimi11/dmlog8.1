@@ -36,7 +36,7 @@ ok(E.parseIf(EE.selfStrigCond(gs)).oppFreeCr === true && !JSON.stringify(E.effec
 // 続き14：エクスプロード・カタストロフィー・ブラックダイヤ・パニック！・Dの寺院 タブラサ・チャンタラム
 const ex = E.eqBwinWatchers({ ...card("エクスプロード・カタストロフィー") })[0].steps.find((y) => y.k === "oact" && y.who === "opp");
 ok(ex && ex.special === "h3" && ex.loserName && ex.steps.length === 4 && ex.steps.every((y) => y.k === "all" && y.to === "deck" && y.bottom), "エクスプロード：相手が負けたクリーチャーと同じ名前のカードを4つのゾーンから山札の下へ（相手の画面で）");
-ok(/a\.special === "h3" && a\.loserName\)[\s\S]{0,200}bwinDiffRef\.current\.ln/.test(src) && /ln: m\.mine/.test(src), "負けたクリーチャーの名前を覚えて相手に送る");
+ok(/a\.special === "h3" && a\.loserName\)[\s\S]{0,200}bwinDiffRef\.current\.ln/.test(src) && /ln: m\.(?:dw \? null : m\.)?mine/.test(src), "負けたクリーチャーの名前を覚えて相手に送る");
 const tb = E.enterWatchers({ ...card("Dの寺院 タブラサ・チャンタラム"), t: "D2フィールド" })[0];
 ok(tb && tb.steps[0].k === "dsw" && tb.steps[1].k === "tapall" && tb.steps[1].downOnly && tb.steps[1].ifPrev, "タブラサ：ゼニスが出た時、Dスイッチしたら裏向きのマナをアンタップ");
 // 続き14：ガイアールの伝説（龍魂解放）
