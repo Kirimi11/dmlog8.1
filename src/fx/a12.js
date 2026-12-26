@@ -107,7 +107,7 @@ export function ifA12(c, s0, src, o) {
 
 // ---------- 数える ----------
 export function perA12(p, s0, src) {
-  if (p.a12 === "sumKill") return (src != null && s0.cards[src] && s0.cards[src].sumKill) || 0;
+  if (p.a12 === "sumKill") { const x = src != null && s0.cards[src]; return x ? Math.max(0, (x.sumKill || 0) - (x.sumKillL || []).filter((h) => s0.z.battle.includes(h)).length) : 0; } // Q&A 45900：置き換えで残ったクリーチャーは「破壊された」に数えない（コストの軽減は選んだ数のまま）
   return 0;
 }
 
