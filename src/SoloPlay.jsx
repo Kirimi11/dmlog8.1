@@ -54,7 +54,7 @@ import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./
 import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, deckRisk, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
-import { randPool, pickRand, randName, loadRand, saveRand, RAND_NAME, RAND_HINT } from "./cpuRandom.js"; // CPUのデッキ：ランダムな環境デッキ
+import { isRealList, randPool, pickRand, randName, loadRand, saveRand, RAND_NAME, RAND_HINT } from "./cpuRandom.js"; // CPUのデッキ：ランダムな環境デッキ
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
 import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
 import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存容量がいっぱいのときに知らせる
@@ -1435,7 +1435,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   });
   const [cpuEdit, setCpuEdit] = useState(null, NK); // 編集画面に渡すデッキ { name, cards }
-  const [cpuDeck, setCpuDeck] = useState(() => (!cpuMode && loadRand().on && loadTier().decks.length ? "rand" : cpuCustom ? "custom" : "mine")); // "mine"＝自分と同じデッキ／"list:"＝保存したデッキ／"rec:"＝対戦の記録で覚えたデッキ
+  const [cpuDeck, setCpuDeck] = useState(() => (!cpuMode && loadRand().on && loadTier().decks.length ? "rand" : cpuCustom ? "custom" : "mine")); // "mine"＝自分と同じデッキ／"list:"＝保存したデッキ
   const [cpuRev, setCpuRev] = useState(0);
   // ランダムな環境デッキ（cpuRandom.js）
   const [cpuEven, setCpuEven] = useState(() => !!loadRand().even); // どれも同じ確率
@@ -10928,25 +10928,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const cpuSel = () => {
     const profs = loadProfiles();
     const cur = profs[ALL_ME] || null;
-    // 記録で覚えたデッキ（相手のデッキなど）
-    const recs = Object.values(profs).filter((p) => p && Array.isArray(p.dl) && p.dl.length);
-    const useOpp = cpuDeck.startsWith("rec:") ? recs.find((p) => "rec:" + p.name === cpuDeck) || null : null;
+    // 記録から自動で名前を付けただけのデッキ（「《X》《Y》型」）は候補に出さない（2026-12-26 ユーザー指示。isRealList）
     // 保存しているデッキ（デッキ一覧）からも選べる
     let saved = [];
     try {
-      saved = (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).filter((d) => d && Array.isArray(d.cards) && d.cards.length);
+      saved = (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).filter(isRealList);
     } catch {
       saved = [];
     }
     // 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ。src/tierSamples.js）もCPUのデッキに選べる
-    if (labOn()) saved = [...saved, ...loadTier().decks.filter((d) => d && Array.isArray(d.cards) && d.cards.length)];
+    if (labOn()) saved = [...saved, ...loadTier().decks.filter(isRealList)];
     const pickSaved = cpuDeck.startsWith("list:") ? saved.find((d) => "list:" + d.id === cpuDeck) : null;
     const useCustom = cpuDeck === "custom" && cpuCustom;
     const canRand = labOn() && loadTier().decks.length > 0;
     const useRand = canRand && cpuDeck === "rand"; // 中身は対戦を始める時に決める（cpuDraw）。それまでは自分のデッキを仮に置く
-    const deckCardsSel = useCustom ? cpuCustom.cards.map((x) => ({ n: x.n, q: x.q })) : useOpp ? useOpp.dl.filter((x) => Array.isArray(x)).map((x) => ({ n: x[0], q: x[1] })) : pickSaved ? pickSaved.cards.map((x) => ({ n: x.n, q: x.q })) : rows.map((x) => ({ n: x.n, q: x.q }));
-    const dName = useCustom ? cpuCustom.name || "デッキ" : useOpp ? useOpp.name.replace(/^(自分|相手)：/, "") : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ";
-    return { profs, cur, recs, useOpp, saved, pickSaved, useCustom, canRand, useRand, deckCardsSel, dName: useRand ? RAND_NAME : dName };
+    const deckCardsSel = useCustom ? cpuCustom.cards.map((x) => ({ n: x.n, q: x.q })) : pickSaved ? pickSaved.cards.map((x) => ({ n: x.n, q: x.q })) : rows.map((x) => ({ n: x.n, q: x.q }));
+    const dName = useCustom ? cpuCustom.name || "デッキ" : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ";
+    return { profs, cur, saved, pickSaved, useCustom, canRand, useRand, deckCardsSel, dName: useRand ? RAND_NAME : dName };
   };
   // ランダムな環境デッキ：「対戦開始」を押した時に選んで、CPUの画面（CpuHost.jsx）のデッキを入れかえる
   const cpuDraw = () => {
@@ -27280,7 +27278,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
             {/* CPUのデッキを選ぶ（変えたら、CPUの部屋を作り直す） */}
             {cpuDeckPick && cpuJob && (() => {
-              const { recs, useOpp, saved, pickSaved, useCustom, canRand, useRand, deckCardsSel } = cpuSel();
+              const { saved, pickSaved, useCustom, canRand, useRand, deckCardsSel } = cpuSel();
               const lab = { width: 72, flexShrink: 0, fontSize: 12.5, fontWeight: 700, color: P.sub };
               return (
                 <Sheet P={P} onClose={() => setCpuDeckPick(false)} z={52}>
@@ -27293,7 +27291,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                           <span style={lab}>CPU</span>
                           <select
-                          value={useRand ? "rand" : useCustom ? "custom" : useOpp || pickSaved ? cpuDeck : "mine"}
+                          value={useRand ? "rand" : useCustom ? "custom" : pickSaved ? cpuDeck : "mine"}
                           onChange={(e) => setCpuDeck(e.target.value)}
                           aria-label="CPUのデッキ"
                           style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}
@@ -27304,11 +27302,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           {saved.map((d) => (
                             <option key={d.id} value={"list:" + d.id}>
                               {d.name || "名前のないデッキ"}
-                            </option>
-                          ))}
-                          {recs.map((p) => (
-                            <option key={p.name} value={"rec:" + p.name}>
-                              記録したデッキ（{p.name.replace(/^(自分|相手)：/, "")}）
                             </option>
                           ))}
                         </select>
@@ -27336,7 +27329,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           <button
                           onClick={() =>
                             setCpuEdit({
-                              name: useCustom ? cpuCustom.name : useOpp ? useOpp.name.replace(/^(自分|相手)：/, "") : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ",
+                              name: useCustom ? cpuCustom.name : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ",
                               cards: deckCardsSel.map((x) => ({ n: x.n, q: +x.q || 1 })),
                               // 自分で並べた順（CPU用に直したデッキ・元のデッキの並び）も引きつぐ
                               order: (useCustom ? cpuCustom.order : pickSaved ? pickSaved.order : null) || [],

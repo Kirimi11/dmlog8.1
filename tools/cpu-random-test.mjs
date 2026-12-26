@@ -4,7 +4,7 @@ import { DECKS } from "./headless/resume.mjs";
 import { newPair } from "./headless/match.mjs";
 import { ROOT } from "./headless/hooks.mjs";
 import { buildTier } from "../src/tierSamples.js";
-import { randPool, pickRand, randName, RAND_NAME } from "../src/cpuRandom.js";
+import { isRealList, randPool, pickRand, randName, RAND_NAME } from "../src/cpuRandom.js";
 let ng = 0;
 const ok = (t, c, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${t}${c ? "" : " " + x}`); };
 
@@ -14,6 +14,8 @@ const ok = (t, c, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${t
   ok("候補：40枚でない・読めないカードがあるリストは入れない", randPool([d("x", 9), d("y", 9, 39), d("z", 9, 40, "？"), { id: "w", cards: [{ n: "a", q: 40 }, { n: "h", q: 8 }] }, null, { id: "v" }], zone).map((x) => x.id).join() === "x,w");
   const L = [d("a", 16), d("b", 4)], cnt = (even) => { let a = 0; for (let i = 0; i < 3000; i++) if (pickRand(L, { even, rnd: () => (i + 0.5) / 3000 }).id === "a") a++; return a / 3000; };
   ok("出やすさ：多いデッキほど少し・どれも同じ", Math.abs(cnt(false) - 2 / 3) < 0.01 && Math.abs(cnt(true) - 0.5) < 0.01, `${cnt(false)} ${cnt(true)}`);
+  ok("予測しただけのリストは候補に入れない", randPool([{ ...d("p", 9), prov: true }, { ...d("g", 9), guess: true }, { ...d("i", 9), src: "ai" }, d("r", 1)], zone).map((x) => x.id).join() === "r" && !isRealList({ cards: [] }) && isRealList(d("o")));
+  { const s = fs.readFileSync(`${ROOT}/src/SoloPlay.jsx`, "utf8"); ok("記録から名前を付けただけのデッキを、選ぶ欄に出さない", !s.includes("記録したデッキ（") && !s.includes('"rec:"')); }
   ok("候補がない時は選ばない", pickRand([]) === null);
 }
 
