@@ -161,7 +161,7 @@ export function oppEnterC4(card) {
 // logs：今回はじめて見えた相手のログの文。from：出る前のゾーン（相手の盤面の差から。"hand"・"mana"・"grave"・"shield"・"deck" など）
 // 召喚は「《X》を使う」（G・ゼロなどの別の方法も「〜で使う」）・「S・トリガー：《X》を使う」・「ニンジャ・ストライク：《X》をコストを支払わずに召喚」・GR召喚
 // GR召喚はコストを支払ったものとして召喚する（総合ルール 701.30a）。マナはタップしない（仮）
-export function enterHowC4(nm, from, logs) {
+export function enterHowC4(nm, from, logs, k0) {
   const esc = String(nm).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《${esc}》を(?:((?:[^《》]|《[^》]*》)*?)で)?(使う|コストを支払わずに召喚|コストを支払ったものとして召喚|コストを支払って召喚)`); // 担当 twin：「効果：《X》をコストを支払わずに召喚」（メクレイドなど）も召喚
   const grRe = new RegExp(`GR召喚[：:]?《${esc}》`);
@@ -173,7 +173,7 @@ export function enterHowC4(nm, from, logs) {
   const gr = !use && (logs || []).some((l) => grRe.test(String(l || "")));
   const summoned = !!use || gr;
   const label = use ? use[2] || "" : "";
-  const free = !summoned ? true : gr ? false : !!(use[1] === "S・トリガー：" || use[1] === "ニンジャ・ストライク：" || use[3] === "コストを支払わずに召喚" || /^G・ゼロ$/.test(label) || /コスト0$|コストを支払わず/.test(label));
+  const free = !summoned ? true : gr ? false : !!(use[1] === "S・トリガー：" || use[1] === "ニンジャ・ストライク：" || use[3] === "コストを支払わずに召喚" || /^G・ゼロ$/.test(label) || /コスト0$|コストを支払わず/.test(label) || (k0 && !/コスト[1-9]/.test(label)) /* 40376：コスト0のカードの召喚は、コストを支払っていない */);
   const PUBZ = ["mana", "grave", "shield"];
   return {
     summoned,
@@ -203,7 +203,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
     const isTama = faces.some((f) => /タマシード/.test(f.t || ""));
     const crNo = isCre ? crSeenD++ : -1; // 並列 D：このターンに相手が出したクリーチャーの何体目か（ctx.crBefore：前の変化までの数）
     const cost = parseInt(oc.k, 10);
-    const how = enterHowC4(e.n, e.from, logs);
+    const how = enterHowC4(e.n, e.from, logs, cost === 0);
     for (const me of ctx.mine || []) {
       for (const d of oppEnterC4(me.c)) {
         if (d.what === "cre" && !isCre) continue;

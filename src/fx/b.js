@@ -930,7 +930,7 @@ function b2(s0, ctx) {
     const f = m[3] ? { name: m[3], type: "クリーチャー" } : flt2(w);
     if (f.loose) return null;
     if (/進化できる/.test(s) && !f.type) f.type = "進化";
-    return [{ k: "pick", from, n: 1, upTo: true, may: m[5] !== "く", to: "battle", evoOnSrc: true, f, cond: `${w}（このクリーチャーの上に置く${/進化できる/.test(s) ? "：進化できるものを選ぶ" : ""}）` }];
+    return [{ k: "pick", from, n: 1, upTo: true, may: m[5] !== "く", to: "battle", evoOnSrc: true, ...(/進化条件を無視して/.test(s) ? { evoAny: true } : {}) /* 46961 */, f, cond: `${w}（このクリーチャーの上に置く${/進化できる/.test(s) ? "：進化できるものを選ぶ" : ""}）` }];
   }
   // 山札から探して手札に加えたカードを使う：「自分の山札をシャッフルし、その後、そのカードを自分の手札からコストを支払わずに使う」
   if (/^自分の山札をシャッフルし、(?:その後、)?そのカードを自分の手札からコストを支払わずに使う$/.test(s))
