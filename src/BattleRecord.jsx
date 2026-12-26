@@ -33,6 +33,7 @@ import { FoldSection, useFolds } from "./Fold.jsx"; // たたむ箱（画面の�
 import { sortRows, SortPick } from "./ideas/SortPick.jsx"; // 案13
 import { SelfNowChip } from "./SelfNow.jsx"; // 「自己対戦中」の小さな印
 const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSelf.jsx")));
+import { TurnByDeck } from "./ideas/TurnByDeck.jsx"; // 案14
 // CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
 const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.jsx"))); // パスワードを変える（持ち主だけ）
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
@@ -10676,6 +10677,8 @@ export default function BattleRecord() {
               ))}
             </div>
           )}
+
+          {filter === "turnOrder" && <TurnByDeck matches={matchesBy("turnOrder")} colors={{ sub: th("#8a7a5c"), line: th("#d9cfb8"), bg: th("#fdfaf4"), strong: thA() }} />}
 
           {filter === "matchup" && (() => {
             const activeMatchupDeck =
