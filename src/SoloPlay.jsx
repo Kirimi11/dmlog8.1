@@ -7544,6 +7544,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.cards[id] = { ...tg, c: { ...tg.c, e: `${tg.c.e || ""}\n${g0.give.e}`, a: [...new Set([...(tg.c.a || []), ...g0.give.a])] }, cp: { n: tg.cp ? tg.cp.n : tg.n, c: tg.cp ? tg.cp.c : tg.c, until: g0.until, give: g0.give } };
         s.cards[gx] = { ...s.cards[gx], c: g0.c, cp: undefined };
       }
+      // 37261：効果で追加された種族は、進化した後も持っている（フォックの「種族にゲリラ・コマンドを追加」など）
+      const rx = ev.find((x) => s.cards[x] && s.cards[x].cp && !s.cards[x].cp.give && s.cards[x].cp.n === s.cards[x].n), r0 = rx != null ? s.cards[rx] : null, tr = s.cards[id];
+      const addR = r0 && r0.c ? (r0.c.r || []).filter((r) => !((r0.cp.c && r0.cp.c.r) || []).includes(r)) : [];
+      if (addR.length && zoneOf(s, id) === "battle" && tr.c && isCreature(tr.c)) s.cards[id] = { ...tr, c: { ...tr.c, r: [...new Set([...(tr.c.r || []), ...addR])] }, cp: tr.cp || { n: tr.n, c: tr.c, until: r0.cp.until } };
       ev.forEach((x) => { if (s.cards[x]) s.cards[x] = unBecome(s.cards[x]); });
     }
     if (vsWaitRef.current && ev.includes(vsWaitRef.current.id)) vsWaitRef.current = { ...vsWaitRef.current, id };
