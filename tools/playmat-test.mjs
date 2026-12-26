@@ -16,13 +16,13 @@ for (const [iw, ih] of [[1000, 583], [550, 943], [800, 800]]) for (const [W, H] 
 const matPos = new Function(`${src.match(/const matPos = [\s\S]*?\n};/)[0]} return matPos;`)(), near = (x, y, e = 0.6) => Math.abs(x - y) <= e;
 for (const [iw, ih] of [[900, 1600], [1200, 1600], [1600, 900], [1200, 1200]]) for (const [W, H, W2, H2] of [[440, 536, 390, 464], [956, 228, 844, 201]]) {
   let bad = "";
-  for (const z of [0, 0.4, 1, 1.7, 3]) for (const x of [-9, 0.1, 0.5, 0.8, 9]) for (const y of [-9, 0.3, 0.5, 9]) {
+  for (const z of [-1, 0, 0.4, 1, 1.7, 3]) for (const x of [-9, 0.1, 0.5, 0.8, 9]) for (const y of [-9, 0.3, 0.5, 9]) {
     const f = matFit(iw, ih, W, H, { x, y, z }), g = matFit(iw, ih, W, H, matPos(iw, ih, W, H, f)), s = matFit(iw, ih, W2, H2, matPos(iw, ih, W, H, f));
-    if (!near(f.w / f.h, iw / ih, 1e-6) || ![[f.x, f.w, W], [f.y, f.h, H]].every(([p, n, L]) => (n >= L ? p <= 1e-6 && p + n >= L - 1e-6 : p >= -1e-6 && p + n <= L + 1e-6))) bad ||= `はみ出し・空きすぎ ${[z, x, y]}`;
+    if (!near(f.w / f.h, iw / ih, 1e-6) || ![[f.x, f.w, W], [f.y, f.h, H], [s.x, s.w, W2], [s.y, s.h, H2]].every(([p, n, L]) => p <= 1e-6 && p + n >= L - 1e-6)) bad ||= `すきま ${[z, x, y]}`;
     if (![["x"], ["y"], ["w"], ["h"]].every(([k]) => near(f[k], g[k]))) bad ||= `保存して戻すとずれる ${[z, x, y]}`;
-    if (z >= 1 && (!near((W / 2 - f.x) / f.w, (W2 / 2 - s.x) / s.w, 0.02) || !near((H / 2 - f.y) / f.h, (H2 / 2 - s.y) / s.h, 0.02))) bad ||= `別の大きさの端末でまん中の所が変わる ${[z, x, y]}`;
+    if ((!near((W / 2 - f.x) / f.w, (W2 / 2 - s.x) / s.w, 0.02) || !near((H / 2 - f.y) / f.h, (H2 / 2 - s.y) / s.h, 0.02))) bad ||= `別の大きさの端末でまん中の所が変わる ${[z, x, y]}`;
   }
-  ok(!bad, `${iw}×${ih} を ${W}×${H} で決めた位置と大きさ：すきまを作らない・保存して同じ・別の端末でも同じ所 ${bad}`);
+  ok(!bad, `${iw}×${ih} を ${W}×${H} で決めた位置と大きさ：いつも埋まる（前に小さく決めた物も）・保存して同じ・別の端末でも同じ所 ${bad}`);
 }
 const rw = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")).rewrites.filter((r) => /matimg/.test(r.source));
 ok(OFF_MATS.length + EVENT_MATS.length === offMatList.length && new Set(offMatList.map((o) => o.id)).size === offMatList.length && offMatList.every((o) => /^\/(prodimg\/protect\/\d+_o|matimg\/[\w-]+)\.jpg$/.test(o.src) && (o.crop === null || (o.crop.every((x) => x >= 0 && x <= 1) && o.crop[0] + o.crop[2] <= 1 && o.crop[1] + o.crop[3] <= 1)) && o.label && o.group), "公式のマットは番号と名前だけ・読み込み先は決まった場所だけ");

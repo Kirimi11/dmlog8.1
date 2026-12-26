@@ -1,9 +1,9 @@
 // 12-26：自分で読み込んだプレイマットの画像の、位置と大きさを決める画面（プレイマットの設定から開く）
 // 1本指で動かす・2本指で広げる／縮める。つまみでも同じことができる。縦の画面と横の画面は、範囲の形が違うので別々に決める
-// 絵は対戦の画面と同じ matDraw で描く（薄さとカードの仮の並びも重ねる）。保存は playmat.js の matAdjSave（画像の割合で残す）
+// 絵は対戦の画面と同じ matDraw で描く（薄さとカードの仮の並びも重ねる）。保存は playmat.js の matAdjSave（画像の割合で残す）。マットの範囲より小さくはできない（いつもすきまなく埋まる）
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { matAdj, matAdjSave, matZone, matFit, matPos, matPrep, matBlur, matDraw } from "./playmat.js";
+import { matAdj, matAdjSave, matZone, matFit, matPos, matPrep, matDraw, MAT_MID } from "./playmat.js";
 
 const SA = (k, n) => `max(${n}px, var(--sa-${k}, env(safe-area-inset-${k}, 0px)))`;
 // 仮の並び（範囲を100とした [左, 上, 幅, 高さ]）。zone：うすい枠、box：中の見えない枠、b：操作ボタン
@@ -30,20 +30,19 @@ export default function MatAdjust({ pic, veil = 45, onClose }) {
   const k = room ? Math.max(0.1, Math.min(1.6, (room.w - 4) / W, (room.h - 4) / H)) : 0, fw = Math.round(W * k), fh = Math.round(H * k);
 
   // ---- 絵：対戦の画面と同じ描き方 ----
-  const a = adj[d], f = im ? matFit(im.width, im.height, W, H, a) : null;
-  const blur = useMemo(() => (im ? matBlur(im, W, H) : null), [im, W, H]);
+  const a = adj[d] || MAT_MID, f = im ? matFit(im.width, im.height, W, H, a) : null;
   useLayoutEffect(() => {
     const c = cv.current;
     if (!c || !im || !fw) return;
     const q = Math.min(2, window.devicePixelRatio || 1), w = Math.round(fw * q), h = Math.round(fh * q);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    matDraw(c.getContext("2d"), im, blur, w, h, a);
-  }, [im, blur, fw, fh, a, wide]);
+    matDraw(c.getContext("2d"), im, w, h, a);
+  }, [im, fw, fh, a, wide]);
 
   // ---- 動かす ----
-  // n：新しい大きさと場所（範囲 W×H の中の px）。はみ出しすぎ・空きすぎは matFit が直すので、直した後の物を残す
+  // n：新しい大きさと場所（範囲 W×H の中の px）。すきまができる所は matFit が直すので、直した後の物を残す
   const put = (n) => setAdj((o) => { const g = matFit(im.width, im.height, W, H, matPos(im.width, im.height, W, H, n)); return { ...o, [d]: matPos(im.width, im.height, W, H, g) }; });
-  const lo = im ? Math.min(W / im.width, H / im.height) : 1, hi = im ? Math.max(W / im.width, H / im.height) * 4 : 2; // 大きさの下と上（全体が見える〜埋まる大きさの4倍）
+  const lo = im ? Math.max(W / im.width, H / im.height) : 1, hi = lo * 4; // 大きさの下と上（ちょうど埋まる大きさ〜その4倍）
   // f0 の (cx, cy) にある所を (px, py) へ持って行き、m 倍にする
   const move = (f0, cx, cy, px, py, m) => { const w = Math.max(lo * im.width, Math.min(hi * im.width, f0.w * m)), r = w / f0.w; put({ w, x: px - (cx - f0.x) * r, y: py - (cy - f0.y) * r }); };
   const mid = (l) => ({ x: l.reduce((s, p) => s + p.x, 0) / l.length, y: l.reduce((s, p) => s + p.y, 0) / l.length, r: l.length > 1 ? Math.max(20, Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y)) : 0 });
@@ -62,8 +61,8 @@ export default function MatAdjust({ pic, veil = 45, onClose }) {
   }, [wide]); // 端末を回すと並べ方が変わり、枠が作り直される
 
   // ---- つまみ（0〜100）。左右・上下は、動かせる幅の中のどこか。右・下へ動かすと絵も右・下へ ----
-  const sx = f ? W - f.w : 0, sy = f ? H - f.h : 0, canX = Math.abs(sx) > 1, canY = Math.abs(sy) > 1;
-  const pc = (v, s) => Math.round((s < 0 ? 1 - v / s : v / s) * 100), un = (p, s) => (s < 0 ? (1 - p / 100) * s : (p / 100) * s);
+  const sx = f ? W - f.w : 0, sy = f ? H - f.h : 0, canX = sx < -1, canY = sy < -1;
+  const pc = (v, s) => Math.round((1 - v / s) * 100), un = (p, s) => (1 - p / 100) * s;
   const SL = f ? [
     ["size", "大きさ", Math.round((Math.log(f.w / im.width / lo) / Math.log(hi / lo)) * 100), true, (v) => move(f, W / 2, H / 2, W / 2, H / 2, (im.width * lo * (hi / lo) ** (v / 100)) / f.w)],
     ["x", "左右", canX ? pc(f.x, sx) : 50, canX, (v) => put({ ...f, x: un(v, sx) })],
@@ -90,7 +89,7 @@ export default function MatAdjust({ pic, veil = 45, onClose }) {
       </div>
       <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
         <button data-matcards="1" aria-pressed={cards} onClick={() => setCards(!cards)} style={{ ...bt(false), flex: 1 }}>{cards ? "カードを隠す" : "カードを重ねる"}</button>
-        <button data-matreset="1" disabled={!a} onClick={() => setAdj((o) => ({ ...o, [d]: null }))} style={{ ...bt(false, !a), flex: 1 }}>元に戻す</button>
+        <button data-matreset="1" disabled={!adj[d]} onClick={() => setAdj((o) => ({ ...o, [d]: null }))} style={{ ...bt(false, !adj[d]), flex: 1 }}>元に戻す</button>
       </div>
     </>
   );

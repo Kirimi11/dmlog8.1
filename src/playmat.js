@@ -61,10 +61,10 @@ export async function matSave(data, key = "mat") {
   });
 }
 // 12-26：自分の画像の位置と大きさ（src/MatAdjust.jsx で決める）。端末の dmlog_mat_adj に { 画像の番号: { t: 縦の画面, y: 横の画面 } }。決めていない向きは無し＝自動の置き方
-// 1つは { x, y, z }：x・y は範囲のまん中に来る所（画像の幅・高さを1とした割合）、z は大きさ（0＝全体が見える、1＝すきまなく埋まる、2＝その2倍、3＝4倍）。端末の大きさが変わっても同じ所が出る
+// 1つは { x, y, z }：x・y は範囲のまん中に来る所（画像の幅・高さを1とした割合）、z は大きさ（1＝ちょうど埋まる、2＝その2倍、3＝4倍。1より小さい値は1として扱う）。端末の大きさが変わっても同じ所が出る
 const ADJ = "dmlog_mat_adj", ZONE = "dmlog_mat_zone";
 const getLS = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch { return {}; } };
-export const matAdj = (key) => { const a = getLS(ADJ)[key || "mat"] || {}, ok = (v) => (v && [v.x, v.y, v.z].every(Number.isFinite) ? v : null); return { t: ok(a.t), y: ok(a.y) }; };
+export const matAdj = (key) => { const a = getLS(ADJ)[key || "mat"] || {}, ok = (v) => (v && [v.x, v.y, v.z].every(Number.isFinite) ? { ...v, z: Math.max(1, v.z) } : null); return { t: ok(a.t), y: ok(a.y) }; };
 export const matAdjSave = (key, a) => { try { const all = getLS(ADJ); if (a && (a.t || a.y)) all[key || "mat"] = { t: a.t || undefined, y: a.y || undefined }; else delete all[key || "mat"]; localStorage.setItem(ADJ, JSON.stringify(all)); return true; } catch { return false; } };
 // 自分のマットの範囲 [幅, 高さ]。この端末で最後に対戦した時の大きさ。まだ無ければ画面の大きさから
 export const matZone = (d) => { const s = getLS(ZONE)[d], S = Math.min(vw(), vh()), L = Math.max(vw(), vh()); return Array.isArray(s) && s[0] >= 250 && s[1] >= 100 ? s : d === "y" ? [L, Math.round(S * 0.52)] : [S, Math.round(L * 0.56)]; };
@@ -107,18 +107,19 @@ export function cutWhite(px, w, h) {
   k += 2; // にじみの分
   return [(x0 + k) / w, (y0 + k) / h, (x1 - x0 + 1 - 2 * k) / w, (y1 - y0 + 1 - 2 * k) / h];
 }
-// 範囲 W×H の中の絵の大きさと場所。ゆがめない。a（決めた位置と大きさ）が無い時は、全体が見える大きさの1.2倍まで（はみ出す分は端から約8%ずつ）でまん中
-// a がある時も、絵が範囲より大きければすきまを作らず、小さければ範囲の外へ出さない
+// 範囲 W×H の中の絵の大きさと場所。ゆがめない
+// a が無い時（公式のマット）：全体が見える大きさの1.2倍まで（はみ出す分は端から約8%ずつ）で、まん中
+// a がある時（自分の画像）：いつもすきまなく埋まる。範囲より小さくしない・端から先へは動かさない
 export const matFit = (iw, ih, W, H, a) => {
-  const all = Math.min(W / iw, H / ih), cov = Math.max(W / iw, H / ih), z = a ? Math.max(0, Math.min(3, a.z)) : 0;
-  const k = !a ? Math.min(cov, all * 1.2) : z >= 1 ? cov * 2 ** (z - 1) : all * (cov / all) ** z, w = iw * k, h = ih * k;
-  const put = (L, S, c) => (a ? Math.min(Math.max(0, L - S), Math.max(Math.min(0, L - S), L / 2 - c * S)) : (L - S) / 2);
+  const cov = Math.max(W / iw, H / ih), k = a ? cov * 2 ** (Math.max(1, Math.min(3, a.z)) - 1) : Math.min(cov, Math.min(W / iw, H / ih) * 1.2), w = iw * k, h = ih * k;
+  const put = (L, S, c) => (a ? Math.min(0, Math.max(L - S, L / 2 - c * S)) : (L - S) / 2);
   return { w, h, x: put(W, w, a && a.x), y: put(H, h, a && a.y) };
 };
+export const MAT_MID = { x: 0.5, y: 0.5, z: 1 }; // 自分の画像の「自動」：ちょうど埋まる大きさで、まん中
 // matFit の逆：いまの大きさと場所（f：w・x・y）から、保存する { x, y, z } を作る
 export const matPos = (iw, ih, W, H, f) => {
-  const all = Math.min(W / iw, H / ih), cov = Math.max(W / iw, H / ih), k = f.w / iw, r = (v) => Math.round(v * 1e5) / 1e5;
-  return { x: r((W / 2 - f.x) / f.w), y: r((H / 2 - f.y) / (ih * k)), z: r(Math.max(0, Math.min(3, k >= cov * 0.9999 ? 1 + Math.log2(k / cov) : Math.log(k / all) / Math.log(cov / all)))) };
+  const k = f.w / iw, r = (v) => Math.round(v * 1e5) / 1e5;
+  return { x: r((W / 2 - f.x) / f.w), y: r((H / 2 - f.y) / (ih * k)), z: r(Math.max(1, Math.min(3, 1 + Math.log2(k / Math.max(W / iw, H / ih))))) };
 };
 const loadImg = (src) => new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ng(new Error("img")); im.src = src; });
 const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return [c, c.getContext("2d")]; };
@@ -130,18 +131,20 @@ export async function matPrep(src, crop) {
   if (!crop) return im;
   const [c0, g0] = canvas(im.width * crop[2], im.height * crop[3]); g0.drawImage(im, -im.width * crop[0], -im.height * crop[1]); return c0;
 }
-// ぼかした絵：少しずつ小さく描いて引きのばす（一度に縮めると市松もようが出る）
-export const matBlur = (im, w, h) => { let s = im; for (const n of [160, 40, 12]) { const [c1, g1] = canvas(n, Math.max(6, (n * h) / w)); g1.imageSmoothingQuality = "high"; cover(g1, s, c1.width, c1.height); s = c1; } return s; };
-// 範囲 w×h の絵を g に描く（s：matBlur の絵、a：決めた位置と大きさ）。対戦の画面と、決める画面（MatAdjust.jsx）で同じ物を使う
-export function matDraw(g, im, s, w, h, a) {
+// ぼかした絵（公式のマットの余りに使う）：少しずつ小さく描いて引きのばす（一度に縮めると市松もようが出る）
+const matBlur = (im, w, h) => { let s = im; for (const n of [160, 40, 12]) { const [c1, g1] = canvas(n, Math.max(6, (n * h) / w)); g1.imageSmoothingQuality = "high"; cover(g1, s, c1.width, c1.height); s = c1; } return s; };
+// 範囲 w×h の絵を g に描く（a：自分の画像の位置と大きさ）。対戦の画面と、決める画面（MatAdjust.jsx）で同じ物を使う
+export function matDraw(g, im, w, h, a) {
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-  g.drawImage(s, 0, 0, w, h);
+  const f = matFit(im.width, im.height, w, h, a);
+  if (a) return void g.drawImage(im, f.x, f.y, f.w, f.h); // 自分の画像は余りが出ない
+  g.drawImage(matBlur(im, w, h), 0, 0, w, h);
   g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, 0, w, h);
-  const f = matFit(im.width, im.height, w, h, a), [m, mg] = canvas(w, h);
+  const [m, mg] = canvas(w, h);
   mg.imageSmoothingQuality = "high"; mg.drawImage(im, f.x, f.y, f.w, f.h);
   mg.globalCompositeOperation = "destination-in";
-  // 余りがある側だけ、絵の端をぼかした絵になじませる（p・q：手前と奥の余りの割合、b：なじませる幅。自分で決めた時は絵の1割まで。小さい絵が消えて見えないように）
-  const fade = (x1, y1, p, q) => { const b = a ? Math.min(0.06, (1 - p - q) * 0.1) : 0.06, P = p > 0.002, Q = q > 0.002, c = (p + 1 - q) / 2; if (!P && !Q) return; const l = mg.createLinearGradient(0, 0, x1, y1); [...(P ? [[p, 0], [Math.min(c, p + b), 1]] : []), ...(Q ? [[Math.max(c, 1 - q - b), 1], [1 - q, 0]] : [])].forEach(([o, v]) => l.addColorStop(o, `rgba(0,0,0,${v})`)); mg.fillStyle = l; mg.fillRect(0, 0, w, h); };
+  // 余りがある側だけ、絵の端をぼかした絵になじませる（p・q：手前と奥の余りの割合）
+  const fade = (x1, y1, p, q) => { const P = p > 0.002, Q = q > 0.002, c = (p + 1 - q) / 2; if (!P && !Q) return; const l = mg.createLinearGradient(0, 0, x1, y1); [...(P ? [[p, 0], [Math.min(c, p + 0.06), 1]] : []), ...(Q ? [[Math.max(c, 1 - q - 0.06), 1], [1 - q, 0]] : [])].forEach(([o, v]) => l.addColorStop(o, `rgba(0,0,0,${v})`)); mg.fillStyle = l; mg.fillRect(0, 0, w, h); };
   fade(w, 0, f.x / w, 1 - (f.x + f.w) / w); fade(0, h, f.y / h, 1 - (f.y + f.h) / h);
   g.drawImage(m, 0, 0);
 }
@@ -151,7 +154,7 @@ async function paint(src, W, H, flip, crop, adj) {
   const q = Math.min(2, window.devicePixelRatio || 1, 1800 / Math.max(W, H)), w = W * q, h = H * q;
   const [c, g] = canvas(w, h);
   if (flip) { g.translate(w, h); g.rotate(Math.PI); }
-  matDraw(g, im, matBlur(im, w, h), w, h, adj);
+  matDraw(g, im, w, h, adj);
   const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
   return b ? URL.createObjectURL(b) : null;
 }
@@ -203,7 +206,7 @@ export function usePlaymats({ root, list, id, img, vs, off, showOpp, oppMt, foot
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, z.w, H, wide]);
-  const a = usePainted(M.src, z.w, H, false, M.crop, id === "img" ? adj[wide ? "y" : "t"] : null), b = usePainted(O.src, z.w, z.y, true, O.crop);
+  const a = usePainted(M.src, z.w, H, false, M.crop, id === "img" ? adj[wide ? "y" : "t"] || MAT_MID : null), b = usePainted(O.src, z.w, z.y, true, O.crop);
   if (!any || !z.w) return { bg: null, mt };
   const L = (def, u, y, h) => (def && def.bg ? [...boxed(veil, y, h), ...boxed(def.bg, y, h)] : u ? [...boxed(veil, y, h), `url("${u}") 0 ${y}px / 100% ${h}px no-repeat`] : []);
   const l = [...L(M.def, a, z.y, H), ...L(O.def, b, 0, z.y)];
