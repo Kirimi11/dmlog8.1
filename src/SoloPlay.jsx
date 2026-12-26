@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, flipDir, canRot } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import { oppTurnSum, cpuSecret } from "./oppTurnSum.js"; // 12-26：相手のターンのまとめ
 import { CpuSkip } from "./ideas/CpuSkip.jsx"; // 案38
+import { takeWant, practising } from "./ideas/cpuPractice.js"; // 案40
 import OppTurnSum, { OppTurnAll } from "./OppTurnSum.jsx";
 import { watchView } from "./watchView.js"; // 12-26：観戦
 import WatchBox, { WatchChip, watchStep, watchOn } from "./WatchBar.jsx";
@@ -1569,7 +1570,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   });
   const [cpuEdit, setCpuEdit] = useState(null, NK); // 編集画面に渡すデッキ { name, cards }
-  const [cpuDeck, setCpuDeck] = useState(() => (!cpuMode && loadRand().on && loadTier().decks.length ? "rand" : cpuCustom ? "custom" : "mine")); // "mine"＝自分と同じデッキ／"list:"＝保存したデッキ
+  const [cpuDeck, setCpuDeck] = useState(() => (cpuStart && !cpuMode && !scene && takeWant()) || (!cpuMode && loadRand().on && loadTier().decks.length ? "rand" : cpuCustom ? "custom" : "mine")); // "mine"＝自分と同じデッキ／"list:"＝保存したデッキ
   const [cpuRev, setCpuRev] = useState(0);
   // ランダムな環境デッキ（cpuRandom.js）
   const [cpuEven, setCpuEven] = useState(() => !!loadRand().even); // どれも同じ確率
@@ -12384,7 +12385,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const cpuGo = () => {
     const { deckCardsSel, dName, pickSaved, useRand } = cpuSel();
     setCpuKnown(false), setCpuSame(false), setCpuLast(null);
-    saveRand({ on: useRand, even: cpuEven });
+    if (!practising(cpuDeck)) saveRand({ on: useRand, even: cpuEven }); // 案40：練習で選んだ物は覚えない
     // 担当 cpurl：CPUがサンプルリスト（今週の Tier）のデッキを使う：まだなら、そのデッキの回し方を解説記事から1回だけ学ぶ（裏で。cpuGuide.js）
     if (useRand) { /* 何のデッキかは、始まるまで決めない */ }
     else if (pickSaved && (String(pickSaved.id || "").startsWith("tier_") || pickSaved.archetype)) import("./cpuGuide.js").then((m) => m.learnGuide(pickSaved)).catch(() => {});

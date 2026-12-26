@@ -21,7 +21,7 @@ export function hardDecks(matches) {
     .filter((x) => x.t >= 5 && x.r < 50)
     .sort((a, b) => b.l - b.w - (a.l - a.w) || a.r - b.r);
 }
-export function HardSection({ matches, styles, icon, open, onToggle, hintColor, colors }) {
+export function HardSection({ matches, practiceOf, onPractice, styles, icon, open, onToggle, hintColor, colors }) {
   const rows = React.useMemo(() => hardDecks(matches), [matches]);
   if (!rows.length) return null;
   return (
@@ -33,8 +33,10 @@ export function HardSection({ matches, styles, icon, open, onToggle, hintColor, 
             <span style={{ color: colors.sub }}>{r.w}勝{r.l}敗</span>
             <b style={{ width: 44, textAlign: "right", color: colors.bad }}>{Math.round(r.r)}%</b>
           </div>
-          <div style={{ fontSize: 12, color: colors.sub, marginTop: 2 }}>
-            {r.best ? `勝てているデッキ：${r.best.d}（${r.best.w}勝${r.best.l}敗）` : "勝ち越しているデッキは、まだありません"}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: colors.sub, marginTop: 2 }}>
+            <span style={{ flex: 1, minWidth: 0 }}>{r.best ? `勝てているデッキ：${r.best.d}（${r.best.w}勝${r.best.l}敗）` : "勝ち越しているデッキは、まだありません"}</span>
+            {/* 案40：相手のデッキのリストがある時だけ */}
+            {(() => { const d = practiceOf && practiceOf(r.name); return d ? <button data-practice={d.id} onClick={() => onPractice(d)} style={{ ...styles.chip, minHeight: 36, whiteSpace: "nowrap" }}>CPUと練習</button> : null; })()}
           </div>
         </div>
       ))}

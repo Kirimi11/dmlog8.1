@@ -63,6 +63,7 @@ import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from ".
 import { profileStats, byMet, MetNote } from "./ideas/profileRecord.jsx"; // 案28
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 import { HardSection } from "./ideas/HardDecks.jsx"; // 案30
+import { practiceList, wantCpu } from "./ideas/cpuPractice.js"; // 案40
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
 // This shim backs the same get/set/delete/list interface with localStorage so the
@@ -6918,6 +6919,19 @@ export default function BattleRecord() {
     }
   };
 
+  // 案40：その相手のデッキを持ったCPUと練習する
+  const practiceOf = (name) => (deckOk && labOk ? practiceList(name, { lists: deckLists, profiles: deckProfiles }) : null);
+  const startPractice = (d) => {
+    wantCpu(d.id);
+    friendGoRef.current = screen !== "deck"; // デッキの選ぶ画面に戻さない
+    if (screen !== "deck") goTab("deck");
+    setMatOpen(false);
+    setCpuChatOpen(false);
+    setReviewOpen(false);
+    setDeckVsReady(false);
+    setDeckHub("cpu");
+  };
+
   // フレンドとの部屋に入る（招待を受けた・受けてもらった）：デッキを選ぶ画面へ
   const friendGo = ({ pass }) => {
     if (!deckOk || !isFrPass(pass)) return;
@@ -9448,7 +9462,7 @@ export default function BattleRecord() {
             )}
           </div>
       )}
-      {filter === "all" && <HardSection matches={matches} styles={styles} icon={Swords} open={!!folds.hard} onToggle={() => toggleFold("hard")} hintColor={thA()} colors={{ sub: th("#8a7a5c"), line: th("#ece5d2"), bad: rCol("lose") }} />}
+      {filter === "all" && <HardSection matches={matches} practiceOf={practiceOf} onPractice={startPractice} styles={styles} icon={Swords} open={!!folds.hard} onToggle={() => toggleFold("hard")} hintColor={thA()} colors={{ sub: th("#8a7a5c"), line: th("#ece5d2"), bad: rCol("lose") }} />}
 
       {/* Tournament win-rate trend chart */}
       {tournamentTrend.length > 0 && filter === "all" && (
