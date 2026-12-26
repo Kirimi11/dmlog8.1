@@ -43,7 +43,7 @@ ok(!!S4.s4CipLock(kn), "キーナリー：相手のクリーチャーの出た�
 // ⑤ Jの旅路：捨てたジョーカーズの「ジャストダイバー」も使う能力として選べる
 const jt = E.effectsOf(findCard("ジョギラゴン＆ジョニー 〜Jの旅路〜"), "creature");
 ok(jt && jt.steps.some((x) => x.k === "borrow"), "Jの旅路：捨てたジョーカーズの出た時の能力を使う（borrow）");
-ok(/data-borrow-jd="1"/.test(src) && /usableCip\(st\.cards\[id\]\.c\)\.length \|\| jdOk\(st\.cards\[id\]\.c\)/.test(src), "借りる能力の一覧にジャストダイバーも出る");
+ok(/data-borrow-jd="1"/.test(src) && /usableCip\(st\.cards\[id\]\.c(?:, x\.noFr)?\)\.length \|\| jdOk\(st\.cards\[id\]\.c\)/.test(src), "借りる能力の一覧にジャストダイバーも出る");
 // ⑥ 至高の魂 アビスベル＝ジャシン帝：はじめてタップしたアビスをアンタップ → 革命チェンジで出るクリーチャーは元の向き（アンタップ）を引きつぐ
 const jw = E.tapUntapWatchers(findCard("至高の魂 アビスベル＝ジャシン帝"));
 ok(jw.length === 1 && jw[0].per === "src", "ジャシン帝：「各ターン、はじめて自分の、進化クリーチャーまたはアビス・クリーチャーをタップした時、それをアンタップする」を読める");

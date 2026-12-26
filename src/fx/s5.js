@@ -887,8 +887,10 @@ export function s5Use(s0, info, ctx) {
   if (ssNow) mem[`s5ss:${tk}`] = 1;
   // 並列 D：このターンはじめて手札から召喚したクリーチャーか（魔誕の騎士ザガーン）
   const hsNow = !!info.summon && info.who === "me" && info.id != null && !!s0.cards[info.id] && s0.cards[info.id].ent === "hand";
-  const hsFirst = hsNow && !mem[`s5hs:${tk}`];
-  if (hsNow) mem[`s5hs:${tk}`] = 1;
+  // Q&A 45941：「はじめて召喚して出した他の」は、それ自身（ザガーン）を数えない
+  const hsSeen = mem[`s5hs:${tk}`] || [];
+  const hsFirst = (w) => hsNow && !hsSeen.some((id) => id !== w);
+  if (hsNow) mem[`s5hs:${tk}`] = [...hsSeen, info.id];
   // 中途半端の点検 28：手札で働く「呪文を唱えた時、このクリーチャーを自分の手札から出してもよい」（祭前音愛 ユルフワ）も見る
   [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" })), ...(s0.z.grave || []).map((w) => ({ w, z: "grave" })), ...(s0.z.shield || []).filter((w) => !s0.shIgnH && s0.cards[w] && s0.cards[w].up).map((w) => ({ w, z: "shield" }))].forEach(({ w, z }) => {
     if ((z === "battle" ? !live(s0, w) : !(s0.cards[w] && s0.cards[w].c)) || w === info.id) return;
@@ -902,7 +904,7 @@ export function s5Use(s0, info, ctx) {
       if (d.stk && !info.st /* Q&A 45802：シールドゾーンで得た「S・トリガー」として使った時も */) { const sf = c && spell && isCr(c) ? (c.b || []).find((f) => f && /呪文/.test(f.t || "")) || c : c; if (!sf || info.put || !((sf.a || []).some((a) => /S・トリガー/.test(a)) || /(?:^|\n)\s*(?:スーパー・)?S・トリガー/.test(String(sf.e || "").normalize("NFKC")))) return; }
       if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
       if (d.yobi) { // 並列 D：《魔誕の騎士ザガーン》はじめて手札から召喚した他のクリーチャーに、そのターン「ヨビニオン」（召喚によって出た時の能力として、そのクリーチャーで使う）
-        if (!(d.yobi === true ? hsFirst : hsNow && c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.yobi)))) || !c || !isCr(c)) return; // yobi が種族名：その種族なら毎回（桜龍スプリング・アース）
+        if (!(d.yobi === true ? hsFirst(w) : hsNow && c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.yobi)))) || !c || !isCr(c)) return; // yobi が種族名：その種族なら毎回（桜龍スプリング・アース）
         if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
         return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "until", may: true, f: { type: "クリーチャー", ...(d.yobi === true ? {} : { word: d.yobi }), ltSrc: true, ...(d.yobi === true ? {} : { word: d.yobi }) }, to: "battle", cond: `《${c.n}》よりコストが小さいクリーチャー（与えたヨビニオン）`, src: info.id }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true, src: info.id }], d });
       }
@@ -928,7 +930,7 @@ export function s5Use(s0, info, ctx) {
       if (d.fromHG && !(info.from === "hand" || info.from === "grave")) return; // 続き12：手札または墓地から唱えた
       if (d.minCost && !(c && +c.k >= d.minCost)) return;
       if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-      if (d.recast && info.who !== "me") return void out.push({ w, name: s0.cards[w].n, steps: man(`相手の${c ? `《${c.n}》` : "呪文"}を、相手の墓地からコストを支払わずに唱えてもよい（唱えた後は持ち主の墓地へ）`).map((y) => ({ ...y, src: w })), d, oppName: c ? c.n : null }); // 中途半端の点検 29
+      if (d.recast && info.who !== "me") return void out.push({ w, name: s0.cards[w].n, steps: (c ? [{ k: "ocast", names: [c.n], may: true, by: s0.cards[w].n, text: `相手の《${c.n}》を、相手の墓地からコストを支払わずに唱える（任意）` }] : man("相手の呪文を、相手の墓地からコストを支払わずに唱えてもよい（唱えた後は持ち主の墓地へ）")).map((y) => ({ ...y, src: w })), d, oppName: c ? c.n : null }); // 中途半端の点検 29
       const steps = bind(d.steps, w, d.fromHG || (info.who === "me" && d.steps.some((y) => y.thatPick || y.onThat || (y.f && y.f.nameThat))) ? info.id : null, s0).map((y) => (y.k === "manual" && info.who === "opp" && c ? { ...y, text: `（相手の《${c.n}》）${y.text}` } : y));
       out.push({ w, name: s0.cards[w].n, steps, d, oppName: info.who === "opp" && c ? c.n : null });
     });
