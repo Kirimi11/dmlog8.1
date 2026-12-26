@@ -155,6 +155,7 @@ import { condOppGA, oppCannotGA, eitherSplitGA, eitherRestGA, movedCountGA, plOp
 import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { askCostHD, answerFirstHD, tmpExtraHD, atkKillHD, linkFitHD, raceSetOkHD, exactSetHD, manualBtnHD } from "./fx/hd.js"; // 全カード点検 hd
+import { noManaCiv, millStay, millOk } from "./fx/idx1.js"; // 担当 card-index（12-27）
 import { evoCarry } from "./fx/evocarry.js"; // 進化・再構築で効果を引きつぐ
 import { oppUntapHQ, joDueHQ, joStepsHQ, joCleanHQ, colorlessAllHQ, CIV5 } from "./fx/hq.js"; // 全カード点検（質問3〜6）
 import { condHA, perHA } from "./fx/ha.js"; // 全カード点検（担当 ha）
@@ -3188,6 +3189,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     { const dup = (z) => { const l = (n.z[z] || []).map((x) => n.cards[x]).filter((x) => x && x.up !== false && x.n).map((x) => (x.c && x.c.n ? x.c : { n: x.n })); return l.some((a, i) => l.some((b, j) => i !== j && nameHas(a, b.n, b.y))); }; // Q&A 39756
       const am = n.z.battle.filter((id) => n.cards[id] && n.cards[id].up !== false && n.cards[id].c && !sIg(n.cards[id]) && /(?:^|\n)自分のマナゾーンまたは墓地に、同じ名前を持つカードが2枚以上あれば、このクリーチャーを破壊する/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
       if (am.length && (dup("mana") || dup("grave"))) setTimeout(() => { const L = live.current; const ids = am.filter((id) => L.z.battle.includes(id)); if (ids.length) change(`${ids.map((id) => `《${L.cards[id].n}》`).join("")}の能力：マナゾーンか墓地に同じ名前のカードが2枚以上あるので破壊する`, (s2) => ids.forEach((id) => place(s2, id, "grave"))); }, 0); }
+    // 12-27：《飢えと乾き ケローラ》「自分のマナゾーンに水のカードがなければ、このクリーチャーを破壊する」（状況で働く。前は何も起きなかった）
+    { const nk = (q) => noManaCiv(q, (i) => mCivs(q, i), sIg);
+      if (nk(n).length) setTimeout(() => { const ids = nk(live.current); if (ids.length) change(`${ids.map((id) => `《${live.current.cards[id].n}》`).join("")}の能力：マナゾーンに水のカードがないので破壊する`, (s2) => ids.forEach((id) => place(s2, id, "grave"))); }, 0); }
     // 中途半端の点検 28：《永炎の竜凰 ボルシャック・バクスザク》「このクリーチャーがバトルゾーンからマナゾーンに置かれた時、そのターン、自分はゲームに負けない」
     { const bm = n.z.mana.filter((id) => prev.z.battle.includes(id) && !prev.z.mana.includes(id) && n.cards[id] && n.cards[id].c && /(?:^|\n)このクリーチャーがバトルゾーンからマナゾーンに置かれた時、そのターン、自分はゲームに負けない/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
       if (bm.length) late(() => queueRef.current && queueRef.current(bm.map((id) => mkEff(id, n.cards[id].n, [{ k: "nolose", until: "turn", deck: false, opp: false, src: id, text: "このターン、自分はゲームに負けない" }], "tomana")))); }
@@ -4922,6 +4926,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const cc = cNow(s.cards[id]) /* 12-26 combo：無視されていればエスケープも使えない（34347） */, nm = s.cards[id].n, out = [], bs = boardStats(s);
     const add = (w, key, cost, steps, price) => out.push({ w, self: w === id, wn: s.cards[w].n, e: { cost, may: true, text: "" }, key: `kw:${key}:${w}`, steps: steps.map((y) => ({ ...y, src: id })), price });
     const ncE = !isCreature(cc) && !(bs[id] && bs[id].kws); // クリーチャーではないカード（フィールドなど）は、「ウルトラ・セイバー：火のドラゴン」のように、クリーチャーと書いていないセイバーだけ（Q&A 38631）
+    if (millStay(cc) && s.z.deck.length) add(id, "mill", "山札の上から1枚目を墓地に置く", [{ k: "top", n: 1, to: "grave" }], 1), (out[out.length - 1].mill = true); // 12-27：《夢幻界廊 ヴァリアント》
     if (!ncE && hasKwLine(cc, "真・エスケープ") && s.z.shield.length) add(id, "esc2", "シールドを2つ手札に加える", [{ k: "pick", from: "shield", n: Math.min(2, s.z.shield.length), may: false, to: "hand", gUp: true, f: {}, cond: "真・エスケープ：手札に加えるシールド（S・トリガーは使えない）" }], 6);
     if (!ncE && hasKwLine(cc, "クリスターナル・Κ") && s.z.mana.filter((m) => s.cards[m].up === false).length >= 3) add(id, "crk", "マナゾーンの裏向きのカードを3枚表向きにする", [{ k: "pick", from: "mana", n: 3, may: false, downOnly: true, to: "flipup", f: {}, cond: "クリスターナル・Κ：表向きにするカード" }], 2);
     // Q&A 49400・45910：シールドとクリーチャーを同時に墓地に置く能力（モウジャキンガ・鬼ヶ覇覇覇 ジャオウガ）では、いっしょに置かれるシールドも、エスケープで手札に加えられる
@@ -4957,9 +4962,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 qa8：表向きのシールドを選ぶ支払い（サッヴァーク・カクメイジン）は、束の下のカードがシールドに残る・裏返すだけで、ゾーンの数が減らないので、束の中の枚数と表向きの数で数える
       const zn = (s1, y) => qa8PayCount(s1, y.from, y.up);
       const askS = /相手に選ばせ$/.test(String(a.e.cost || "")); // Q&A 45570：選ばせれば残る（ブレイクされなくてもよい。ブレイクは a.steps に入っている）
-      loseFnRef.current[k0] = () => (st.base = need.map((y) => zn(live.current, y)));
+      loseFnRef.current[k0] = () => ((st.top = live.current.z.deck[0]), (st.base = need.map((y) => zn(live.current, y))));
       loseFnRef.current[k1] = () => {
         const s1 = live.current;
+        if (a.mill && !millOk(s1.cards[st.top])) return flash(`《${(s1.cards[st.top] || {}).n || ""}》はアウトレイジではないので、《${nm}》は残りません`, 3500); // 12-27
         const ok = askS || need.every((y, i) => st.base && st.base[i] - zn(s1, y) >= y.n); // 担当 qa8
         if (!ok) return;
         st.paid = true;
@@ -4967,7 +4973,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash(`《${nm}》はバトルゾーンに残りました（《${a.wn}》の効果）`, 3000);
       };
       const th = askS ? null : a.e.after ? { steps: a.e.after } : thenA15(s.cards[a.w] && s.cards[a.w].c, a.e.text); // 担当 a15：「そうしたら、このクリーチャーを手札に戻す」など
-      return { ...(a.key.startsWith("kw:sv") ? { sv: a.w } : {}), text: `${a.self ? "" : `《${a.wn}》の効果：`}かわりに${a.e.cost}（《${nm}》は残る）`, steps: [{ k: "losefx", key: k0, b5label: "払う前の枚数を確かめる" }, ...a.steps.map((y) => (y.k === "pick" && y.from === "battle" && y.to !== "battle" ? { ...y, noRp: true } : y)) /* 38733：置換効果は連鎖しない（609.3） */, { k: "losefx", key: k1, b5label: `払えたら《${nm}》は残る` }, ...(th ? th.steps.map((y) => ({ ...y, src: a.w })) : [])] };
+      return { ...(a.key.startsWith("kw:sv") ? { sv: a.w } : {}), text: `${a.self ? "" : `《${a.wn}》の効果：`}${a.mill ? `${a.e.cost}（アウトレイジなら、《${nm}》は残る）` : `かわりに${a.e.cost}（《${nm}》は残る）`}`, steps: [{ k: "losefx", key: k0, b5label: "払う前の枚数を確かめる" }, ...a.steps.map((y) => (y.k === "pick" && y.from === "battle" && y.to !== "battle" ? { ...y, noRp: true } : y)) /* 38733：置換効果は連鎖しない（609.3） */, { k: "losefx", key: k1, b5label: `払えたら《${nm}》は残る` }, ...(th ? th.steps.map((y) => ({ ...y, src: a.w })) : [])] };
     });
     // 12-26：いっしょに破壊された自分のカードを「かわりに破壊する」カードとして選べる（公式Q&A 46825）。1枚を2つの置き換えには使えない（609.9b・46824）
     for (const a of pd.av) {

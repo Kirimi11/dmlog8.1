@@ -1075,6 +1075,11 @@ export function fxc7Recv(m, api) {
     }
     case "ownrev":
       return api.queue(ownRevDo(s0, api, m.how, m.cost || 0, `${by}の効果`) || []);
+    case "cocoaput": { // 12-27：《恋葉ココア》相手の手札から選ばれたクリーチャーを、出すかは持ち主が決める
+      const id = ids.find((i) => s0.z.hand.includes(i));
+      if (id == null) return fl("選ばれたカードがありませんでした");
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: {}, only: [id], cond: nm(s0, id) }], "oppfx")]);
+    }
     case "fanswer": {
       const id = ids.find((i) => s0.z.hand.includes(i));
       if (id == null) return fl("選ばれたカードがありませんでした");

@@ -164,6 +164,7 @@ export function s7CondOn(t0, v) {
   if (!v) return null;
   const t = String(t0 || "").replace(/[、。]$/, "");
   let m;
+  if (/^自分のシールドが(?:[1一](?:枚|つ)も|ひとつも)?(?:なければ|ない時|ないなら)$/.test(t)) return v.shieldN == null ? null : v.shieldN === 0; // 12-27：頂天聖 レオザワルド・アウルーリー-T8（前はシールドがあっても当てはまり、いつも残っていた）
   { const fb = s7CondFB(t, v); if (fb !== undefined) return fb; } // 全カード点検 fb：表向きのシールド・裏向きのマナ・下のカード・封印など
   if ((m = t.match(/^自分の(光|水|闇|火|自然)のクリーチャーまたはタマシードが合計(\d+)つ以上あれば$/))) return (v.battle || []).filter((y) => y && y.c && !Array.isArray(y.c) && (y.c.c || []).includes(m[1]) && /クリーチャー|タマシード/.test(y.c.t || "")).length >= +m[2]; // 続き9：AQ NETWORK（シビルカウント）
   if (/^自分の超GRにカードがあれば$/.test(t)) return v.grN == null ? null : v.grN > 0; // 常在2：白皇世の意志 御嶺
