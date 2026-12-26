@@ -1130,6 +1130,11 @@ function SimilarCards({ card, cards, styles, onPick }) {
   const { ready } = useCardText(!!card);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState(null);
+  const top = useRef(null), nameWas = useRef(card && card.n);
+  useEffect(() => { // 似たカードを選んだら、窓のいちばん上（そのカードの説明）へ戻す
+    if (nameWas.current !== (card && card.n) && top.current && top.current.parentElement) top.current.parentElement.scrollTop = 0;
+    nameWas.current = card && card.n;
+  }, [card && card.n]);
   useEffect(() => {
     if (!open || !ready || !card) return;
     setList(null);
@@ -1142,7 +1147,7 @@ function SimilarCards({ card, cards, styles, onPick }) {
   }, [open, ready, card && card.n, cards]);
   if (!card || !cards || !cards.length) return null;
   return (
-    <div style={{ marginTop: 10 }}>
+    <div ref={top} style={{ marginTop: 10 }}>
       <button data-similar onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ ...styles.chip, minHeight: 40, padding: "8px 14px" }}>
         {open ? "似た働きのカードを閉じる" : "似た働きのカードを見る"}
       </button>
