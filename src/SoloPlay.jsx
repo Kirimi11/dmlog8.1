@@ -6544,6 +6544,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const zb = myRules().find((r) => (!r.ownTurn || !(vs && vsTurnRef.current === "opp")) /* 328：自身のターン中だけの制限 */ && (r.act === "put" && restrictHits(r, s.cards[id].c, "put", fz, from === "use")) || (r.act === "creature" && !r.put && r.limit == null && o.summon && from !== "use" && restrictHits(r, s.cards[id].c, "creature", fz)) /* Q&A 41645：効果やギャラクシールドで「召喚する」時も、「召喚できない」を見る */ || (r.act === "creature" && r.put && !(r.free && (o.summon || from === "use") && magPaidRef.current === id) /* Q&A 39628・39627：《ラドン・ベップバーン》がいても、マナをタップして召喚したクリーチャーは出せる */ && (r.limit == null || (from !== "use" && !r.sum && (s.entCnt && s.entCnt.k === `${s.turn}:${vs ? whoseT() : "me"}` ? s.entCnt.n : 0) >= r.limit)) /* Q&A 49856・46859：効果で出す時も「1体しか出せない」を数える */ && restrictHits(r, s.cards[id].c, "creature") /* Q&A 42139・49862：バトルゾーン以外では、タマシード/クリーチャーは常にクリーチャーでもある */));
       if (zb) {
         s.exlMsg = [...(s.exlMsg || []), `行動の制限：${zb.text}。《${s.cards[id].n}》は出せないので、元のゾーンに残る`];
+        if (from === "use" && !o.summon && fxRef.current && fxRef.current.src === id) return; // Q&A 38572：呪文の効果で「このカードを出す」時に出せなければ、唱え終わった呪文として墓地へ
         if (from === "use") place(s, id, fz === "use" ? "hand" : fz, { force: true });
         return;
       }
@@ -8867,7 +8868,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const base = costFor(c, sp ? "spell" : "creature") || k;
         const red = tz[1] ? st.z.grave.filter((g) => /オーラ/.test(st.cards[g].c.t || "")).length : +tz[2] || 0;
         const cost = Math.max(tz[1] ? 1 : 0, base - red);
-        if (red > 0) out.push({ key: "taizai", title: `無月の大罪（コスト${cost}）`, note: "ターンの終わりに自分のクリーチャーを1体破壊する", free: cost === 0, run: () => useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "無月の大罪", cost, taizai: true }) });
+        if (red > 0 || tz[1]) out.push({ key: "taizai", title: `無月の大罪（コスト${cost}）`, note: "ターンの終わりに自分のクリーチャーを1体破壊する", free: cost === 0, run: () => useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "無月の大罪", cost, taizai: true }) }); // Q&A 32006：墓地にオーラがなくても使える（コストは減らない）
       }
       const baseK = costFor(c, sp ? "spell" : "creature") || k;
       // 罪・無月の影罪：墓地のマフィ・ギャング1体につき召喚コストを1少なく。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊（コストは0以下にならない）
@@ -25881,8 +25882,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                 change(`効果：《${o.n}》を、相手の墓地からコストを支払わないで唱える（《${x.by || fx.name || ""}》の効果）`, opt.auto ? ocastWatch(o) : () => {}); // 「効果：《X》を〜で唱える」の形：相手の「相手が呪文を唱えた時」にも伝わる
                                 fxRef.current = { ...(fxRef.current || {}), ocastName: o.n }; // 333：唱えた呪文の名前（続く「山札の下に置く」で使う）
                                 const rest = x.all ? (x.names || []).filter((nn, jj, aa) => !(nn === o.n && aa.indexOf(o.n) === jj)) : []; // 続き17：サスペンス（残りの呪文も続けて唱えられる）
-                                // Q&A 37206：「チャージャー」（呪文自身・《龍素記号Cg ダイシャリン》）は相手の呪文でも働き、持ち主（相手）のマナゾーンに置かれる。前は墓地に残っていた
-                                const chg = vs && !(fx.steps || []).some((y) => y && y.k === "fxc7" && ["ocastbot", "omanaput"].includes(y.op)) && !(fx.steps || []).some((y) => y && y.op === "gaHyGrave") && ((effectsOf(o.c, "spell") || {}).charger || live.current.z.battle.some((b) => { const c = live.current.cards[b]; return c && c.c && c.up !== false && !sIg(c) && /(?:^|\n)自分が唱える呪文は「チャージャー」を得る/.test(String(c.c.e || "").normalize("NFKC")); }));
+                                // Q&A 37206：「チャージャー」（呪文自身・《龍素記号Cg ダイシャリン》）は相手の呪文でも働き、持ち主（相手）のマナゾーンに置かれる。前は墓地に残っていた。山札の下に置く効果（玖伍零壱など）より先に、マナゾーンに置かれる（Q&A 31935）
+                                const chg = vs && !(fx.steps || []).some((y) => y && y.k === "fxc7" && ["omanaput"].includes(y.op)) && !(fx.steps || []).some((y) => y && y.op === "gaHyGrave") && ((effectsOf(o.c, "spell") || {}).charger || live.current.z.battle.some((b) => { const c = live.current.cards[b]; return c && c.c && c.up !== false && !sIg(c) && /(?:^|\n)自分が唱える呪文は「チャージャー」を得る/.test(String(c.c.e || "").normalize("NFKC")); }));
                                 const chgSt = chg ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, h3may: false, f: {}, tapf: null, cond: "", text: `唱えた《${o.n}》を持ち主のマナゾーンに置く（チャージャー）`, steps: [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "mana", f: { name: o.n }, cond: `唱えられた《${o.n}》` }] }] : [];
                                 fxNext([...[...ocastSteps(o.c, o.n, effectsOf, stepLabel), ...chgSt].map((y) => ({ ...y, src: fx.src })), ...(rest.length ? [{ ...x, names: rest }] : [])]);
                 };

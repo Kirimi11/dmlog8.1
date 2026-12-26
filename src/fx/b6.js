@@ -203,7 +203,7 @@ export function fxb6Run(x, api) {
     case "backTop": {
       const rest = [...s0.z.look];
       if (!rest.length) return [];
-      const od = moved.filter((id) => rest.includes(id)), l = [...od, ...rest.filter((id) => !od.includes(id))];
+      const l = rest; // Q&A 34248：表向きにした順のまま（唱える順に選んだ順ではない）
       api.change(`効果：唱えられなかった${l.length}枚を山札の上へ戻す`, (s) => {
         s.z.look = [];
         l.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));

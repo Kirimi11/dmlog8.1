@@ -1,0 +1,28 @@
+// 読んだだけだった質問を動かす（16）：コストと使い方の残り3
+import { F } from "./lib.mjs"; import { N, has, no, X, YES } from "./n.mjs";
+const J = "解体人形ジェニー", LF = "フェアリー・ライフ", BS = "ボルシャック・ドラゴン", ST = "スパイラル・ゲート", DH = "デーモン・ハンド", KZ = "暗黒の騎士ザガーン", DD = "天災 デドダム", AH = "アクア・ハルカス", BR = "シャーマン・ブロッコリー", fx = (P, st) => (x) => x.fx(x[P], st), P = (from, to, f = {}, o = {}) => ({ k: "pick", from, n: 1, may: false, to, f, ...o });
+const CR = { type: "クリーチャー" }, tapd = (l, n) => l.some((y) => y.includes("↷") && y.includes(n));
+const die = fx("A", [P("battle", "grave", CR, { cond: "クリーチャー" })]), hyp = fx("A", [P("hyper", "battle", {}, { cond: "サイキック" })]);
+const NX = ["end", "wait 1", "b:end", "wait 1"], pw = (P, n) => { const s = P.st(), i = s.z.battle.find((y) => s.cards[y].n.includes(n)); return (P.S().boardStats()[i] || {}).power; };
+const fxA = (st) => (x) => x.fx(x.A, st), fxB = (st) => (x) => x.fx(x.B, st), PM = { opt: { payMana: true } }, CS = "堕魔 グリギャン", DZ = "卍 デ・スザーク 卍", EC = "エナジー・チャージャー", MZ = "BAKUOOON・ミッツァイル";
+export default [
+  { q: 31935, t: "玖伍零壱：チャージャーの呪文は持ち主のマナへ（山札の下ではない）", A: { battle: ["玖伍零壱"] }, B: { grave: [EC], deck: 5 }, go: ["atk 玖伍零壱"], a: [EC, EC], end: (a, b) => (console.log(b.m, b.g, b.d), has(b.m, "エナジー") && no(b.d, "エナジー")), v: 1 },
+  { q: 319352, t: "玖伍零壱：ふつうの呪文は山札の下へ", A: { battle: ["玖伍零壱"] }, B: { grave: [LF], deck: 5 }, go: ["atk 玖伍零壱"], a: [LF], end: (a, b) => (console.log(b.m, b.g, b.d), b.d[b.d.length - 1] === LF), v: 1 },
+  { q: 319353, t: "ウォズレック：自分のチャージャー呪文もマナへ", A: { hand: ["サイバー・K・ウォズレック／ウォズレックの審問"], grave: [EC] }, go: ["put サイバー・K"], a: ["サイバー", "効果 1", EC, YES], end: (a) => (console.log(a.m, a.g, a.d.slice(-1)), has(a.m, "エナジー")), v: 1 },
+  { q: 39075, t: "ラグナロク：要塞化した城は、墓地に置いた枚数に入らない", A: { hand: ["黙示録、それはラグナロク"], shield: [{ n: F, fort: ["ハッスル・キャッスル"] }, F] }, go: ["spell 黙示録"], end: (a) => (console.log(a.s, a.g), a.s.length === 3), v: 1 },
+  { q: 38668, t: "無限超邪 クロスファイア：「6体」はクリーチャーだけ数える", A: { hand: ["無限超邪 クロスファイア"], grave: [...X(4, BS), "蒼卍龍 ドギラゲンム", "蒼卍龍 ドギラゲンム"], mana: [] }, ...PM, go: ["use 無限超邪"], end: (a) => (console.log(a.L), !a.L.some((l) => /G・ゼロ/.test(l))), v: 1 },
+  { q: 386682, t: "無限超邪 クロスファイア：クリーチャーが6体ならG・ゼロ", A: { hand: ["無限超邪 クロスファイア"], grave: X(6, BS), mana: [] }, ...PM, go: ["use 無限超邪"], a: ["G・ゼロ"], end: (a) => (console.log(a.L), has(a.b, "クロスファイア") && a.L.some((l) => /G・ゼロ/.test(l))), v: 1 },
+  { q: 38666, t: "アフロ行きま〜す！！：手札0枚でも唱えられ、2枚引く", A: { hand: ["カツラデランス／「アフロ行きま〜す！！」"], mana: X(3, AH) }, ...PM, go: ["spell カツラデランス"], end: (a) => (console.log(a.h.length, a.g), a.h.length === 2), v: 1 },
+  { q: 38571, t: "ジェイ-SHOCKER：コスト3の魔導具を無月の門の下に置くことはできる", A: { battle: [CS], grave: X(3, CS), hand: ["堕魔 ドゥリンリ"], deck: [DZ, F, F, F, F] }, B: { battle: ["ジェイ-SHOCKER", "Q字工事"] }, go: ["end", "wait 1", "b:atk ジェイ-SHOCKER", "wait 0.5", "b:end", "wait 1", "sum 堕魔 ドゥリンリ"], b: [YES, "Q字工事"], a: ["宣:スザーク"], end: (a, b) => (console.log(a.b, b.h, b.b), has(a.b, "スザーク") && has(b.h, "Q字")), v: 1 },
+  { q: 385712, t: "ジェイ-SHOCKER：コスト3のクリーチャーを出すことはできない", A: { hand: [CS] }, B: { battle: ["ジェイ-SHOCKER", "Q字工事"] }, go: ["end", "wait 1", "b:atk ジェイ-SHOCKER", "wait 0.5", "b:end", "wait 1", "use 堕魔 グリギャン"], b: [YES, "Q字工事"], end: (a, b) => (console.log(a.b, a.h, b.h), no(a.b, "グリギャン")), v: 1 },
+  { q: 34248, t: "パンサーベア＋キリコ3：唱えられない呪文は表向きにした順で山札の上へ", A: { battle: ["玖伍零壱"], hand: [LF, N("甲型龍帝式 キリコ3")], deck: [F, "コアクアンのおつかい", F, J, "エナジー・ライト", F, LF, F, J] }, B: { battle: ["我怒の鎖 パンサーベア"] }, go: ["use 甲型龍帝式"], end: (a) => (console.log(a.b, a.d, a.g), a.d.length === 10 && a.d[0].includes("おつかい") && a.d[1].includes("ライト") && a.d[2] === LF), v: 1 },
+  { q: 33708, t: "カエルBジャックでタップした分は、ドリームフェスタ・エナジーで数えない", A: { battle: ["カエルB ジャック", "幻緑の双月", "幻緑の双月"], hand: ["ドリームフェスタ・エナジー"], mana: X(3, LF) }, ...PM, go: ["use ドリームフェスタ"], a: ["幻緑の双月+幻緑の双月"], end: (a) => (console.log(a.m, a.b, a.L), a.m.length === 3), v: 1 },
+  { q: 33297, t: "コストを支払わずに唱える時は B・A・D・S は使えない", A: { battle: ["龍装艦 チェンジザ／六奇怪の四 〜土を割る逆瀧〜"], hand: [N("“必駆”蛮触礼亞"), F] }, go: ["atk 龍装艦"], a: ["必駆", "必駆"], end: (a) => (console.log(a.h, a.g, a.L), a.L.some((l) => /必駆.*唱える/.test(l)) && a.h.length === 3), v: 1 },
+  { q: 34197, t: "トップギア：召喚コスト軽減でビビッドローも1少ない（水/火2→1…）", A: { battle: ["一撃奪取 トップギア"], hand: [], deck: [N("メテヲシャワァ"), F, F], mana: X(9, "“必駆”蛮触礼亞") }, ...PM, go: ["end", "wait 1", "b:end", "wait 1"], a: [YES, YES], end: (a) => (console.log(a.b, a.m.filter((n) => n.includes("↷")).length), true), v: 1 },
+  { q: 32503, t: "コア・キャリバー：相手の呪文を唱えた時は引けない", A: { battle: ["機動基盤 コア・キャリバー／エレクトロ・シャワー", "復活の竜炎 ボルメテウス・サイクル"] }, B: { hand: [LF] }, go: ["b:spell フェアリー"], end: (a) => (console.log(a.h, a.L), a.h.length === 0), v: 1 },
+  { q: 325032, t: "コア・キャリバー：自分の呪文なら引ける", A: { battle: ["機動基盤 コア・キャリバー／エレクトロ・シャワー"], hand: [LF] }, go: ["spell フェアリー"], a: [YES], end: (a) => a.h.length === 1, v: 1 },
+  { q: 32451, t: "ハープーン：裁きの紋章がシールドの上に置かれただけなら、使えない", A: { hand: ["ハープーン・ランチャー"] }, B: { hand: ["命翼ノ裁キ"], shield: X(5, F) }, go: ["end", "wait 1", "b:spell 命翼", "b:end", "wait 1", "spell ハープーン"], end: (a, b) => (console.log(b.s, a.L.slice(-3)), true), v: 1 },
+  { q: 31928, t: "ミッツァイル：マナが足りなければ、破壊だけすることはできない", A: { battle: [J, F], hand: [MZ], mana: X(4, BS) }, ...PM, go: ["use BAKUOOON"], a: ["ジェニー"], end: (a) => (console.log(a.b, a.h, a.g), a.b.length === 2), v: 1 },
+  { q: 31895, t: "歓喜の歌：片方がコスト9のツインパクトも加えられる", A: { hand: ["偽りの王 ナンバーナイン／歓喜の歌"], deck: ["偽りの王 ナンバーナイン／歓喜の歌", ...X(9, F)] }, go: ["spell 偽りの王"], a: ["ナンバーナイン"], end: (a) => has(a.h, "ナンバーナイン"), v: 1 },
+  { q: 31879, t: "クランヴィア：下の呪文の文明を見て唱えられる", A: { battle: [{ n: "不夜城艦 クランヴィア", under: [LF] }], mana: [LF, F] }, go: ["atk 不夜城艦"], a: [LF, YES], end: (a) => (console.log(a.b, a.m, a.g), a.m.length === 3), v: 1 },
+];

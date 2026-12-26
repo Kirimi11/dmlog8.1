@@ -1539,6 +1539,11 @@ function parseDistribute(s, from) {
 // 自分の盤面で確かめられる条件（「自分のシールドが1つも」「バトルゾーンに自分のジョーカーズが5体以上」など）。
 // 読めなければ null。{ zone, w（数えるカードの条件）, n, op（"以上"|"以下"） }
 export function parseIf(c0) {
+  const r = parseIf1(c0);
+  // Q&A 38668・38669：「ドラゴンが6体」は、クリーチャーだけを数える（オーラや呪文のドラゴンは「枚」）
+  return r && ["grave", "mana", "hand"].includes(r.zone) && r.w && !/クリーチャー|カード|^《/.test(r.w) && new RegExp(`${r.n}体(?:以上|以下)`).test(String(c0 || "").normalize("NFKC")) ? { ...r, w: `${r.w}・クリーチャー` } : r;
+}
+function parseIf1(c0) {
   { const y = ifHA(c0, parseIf) || condFa(c0, parseIf); if (y) return y; } // 全カード点検 fa・ha
   { const fb = condPreFB(c0); if (fb) return { ...fb }; } // 全カード点検 fb：2つの条件や「火文明」「超次元ゾーンに〜」がひとつの言葉になって、いつも満たす扱いだったもの
   let c1 = String(c0 || "").normalize("NFKC").replace(/^(?:もし)?/, "").replace(/^<[^>]+>\s*/, "");
