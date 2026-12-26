@@ -9,7 +9,7 @@ export default [
   { q: 46828, t: "タイムチェンジャー：下にカードがないNEOは選べない", A: { battle: ["轟速 ジャ・ターボ3"], hand: ["時空工兵タイムチェンジャー"], deck: [J, F, F] }, go: ["put タイムチェンジャー"], a: ["ジャ・ターボ"], end: (a) => a.d.length === 3 },
   { q: 46807, t: "DMC：下の裏向きのカードを墓地に置いて、クリーチャーなら出せる", A: { battle: [{ n: DMC, under: X(8, F).concat([{ n: DR, up: 0 }]) }] }, go: ["atk DARK"], a: [YES, "ボルシャック"], end: () => true, v: 1 },
   { q: 46531, t: "超魂X：ベリュガデスが下に2枚なら、2枚捨てさせる", A: { battle: [{ n: "轟速 ジャ・ターボ3", under: [VERY, VERY] }] }, B: { hand: 4 }, go: ["atk ジャ・ターボ"], end: (a, b) => b.g.length === 2, v: 1 },
-  { q: 46529, t: "歴史ある王騎士の超魂X：使えるのは、アビスベル自身の「出た時」だけ", A: { battle: [{ n: ABIS, under: ["～歴史ある王騎士～"] }], hand: 2 }, go: ["atk 至高の魂"], a: ["/使う|^する$/"], end: (a) => a.d.length === 18 && a.g.length === 2, v: 1 },
+  { q: 46529, t: "歴史ある王騎士の超魂X：使えるのは、アビスベル自身の「出た時」だけ", A: { battle: [{ n: ABIS, under: ["～歴史ある王騎士～"] }], hand: 2 }, go: ["atk 至高の魂"], a: ["アビスベル"], end: (a) => a.d.length === 18 && a.g.length === 2, v: 1 },
   { q: 46528, t: "テブルカッケの上に進化したら、超魂Xでもう一度墓地から召喚できる", A: { battle: [{ n: ABIS, under: ["貴布人 テブルカッケ＝エディ"] }], grave: ["アクア・ガード"], mana: X(6, "エナジー・ライト") }, go: ["zuse アクア・ガード"], end: (a) => has(a.b, "アクア・ガード"), v: 1 },
   { q: 46521, t: "ルドルフ：墓地から、上に重ねられるG-NEOを置ける", A: { hand: ["魔光神官ルドルフ・アルカディア"], grave: ["～邪眼帝～"], deck: X(8, F) }, go: ["put ルドルフ"], a: [YES, "邪眼帝"], end: (a) => a.b.some((x) => /邪眼帝～\{魔光神官/.test(x)), v: 1 },
   { q: 46510, t: "SHIDEN-410：表向きにしたら、必ず下に置く", A: { battle: ["暴覇斬空SHIDEN-410"], deck: [J, DR, F, F] }, go: ["atk 暴覇斬空"], a: [YES], end: (a) => a.b.some((x) => /SHIDEN-410\{.*,/.test(x)), v: 1 },
