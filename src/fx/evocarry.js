@@ -27,6 +27,7 @@ export function evoCarry(prev, n) {
       const mv = r.moved || [], i = mv.indexOf(p);
       return { ...r, src: r.src === p ? x : r.src, moved: mv.map((id) => (id === p ? x : id)), ...(i >= 0 && r.ment ? { ment: r.ment.map((v, k) => (k === i ? n.cards[x].entK || 0 : v)) } : {}) };
     });
+    if ((n.atkL || []).includes(p)) n.atkL = n.atkL.map((v) => (v === p ? x : v)); // Q&A 42363：進化しても、一番上が離れても、同じクリーチャーの攻撃として数える
     if (left) n.topNx = { ...(n.topNx || {}), [p]: x };
     else if (pc.hy && pc.hp && !pc.hp.zrush && n.cards[x].hp && !n.cards[x].hy) n.cards[x] = { ...n.cards[x], c: n.cards[x].hp.on, hy: 1 }; // 「ハイパー化」で解放した分は引きつぐ（49084）。Zラッシュは引きつがない（49085）
   }

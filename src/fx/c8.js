@@ -191,7 +191,7 @@ export function fxc8Run(x, api) {
     }
     case "atkstop": {
       // 攻撃を中止する：攻撃中の状態を消す（ブレイク・バトルは行わない）
-      if (!s0.atk || (x.src != null && s0.atk.id !== x.src)) return flash("攻撃中ではないので、中止するものはありません");
+      if (!s0.atk || (x.src != null && s0.atk.id !== x.src && s0.atk.oid !== x.src && !((s0.cards[s0.atk.id] || {}).under || []).includes(x.src)) /* Q&A 39850：侵略で上に重なっていても中止する */) return flash("攻撃中ではないので、中止するものはありません");
       api.change(`効果：${nm(s0, s0.atk.id)}の攻撃を中止する`, (s) => (s.atk = null));
       return flash(`${nm(s0, s0.atk.id)}の攻撃は中止されました`);
     }

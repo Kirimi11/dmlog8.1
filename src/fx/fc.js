@@ -499,6 +499,7 @@ export function looseFC(x, env) {
     return env.moved && env.moved.length ? done({ ...f, nameEq: env.moved[0].n }, `《${env.moved[0].n}》`) : null;
   }
   const refOf = (w, self) => {
+    if (/攻撃している/.test(w)) return env.atk; // Q&A 42052：「攻撃しているクリーチャーと同じコスト」は、いま攻撃しているクリーチャー
     if (self && /^この/.test(self)) return env.atk && x.atk ? env.atk : env.src;
     if (/選んだ/.test(w)) return (env.oppSel && env.oppSel[0]) || (env.moved && env.moved[0]) || env.that;
     if (/破壊した|捨てた|置いた/.test(w)) return (env.moved && env.moved[0]) || env.that;
