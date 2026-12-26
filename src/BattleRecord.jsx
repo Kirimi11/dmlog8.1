@@ -27,6 +27,7 @@ const MatSettingsLazy = React.lazy(() => importRetry(() => import("./MatSettings
 import { UndoToast } from "./ideas/UndoToast.jsx"; // 案10
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
+import { CalJump } from "./ideas/CalJump.jsx"; // 案12
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
 import { FoldSection, useFolds } from "./Fold.jsx"; // たたむ箱（画面の整理）
 import { SelfNowChip } from "./SelfNow.jsx"; // 「自己対戦中」の小さな印
@@ -8209,6 +8210,8 @@ export default function BattleRecord() {
             </button>
           </div>
 
+          <CalJump month={calendarMonth} matches={matches} points={tournamentPoints} styles={styles} onGo={(d) => { setCalendarMonth(d); setSelectedDate(null); setSelectedCalTournament(null); }} />
+
           {(calendarMonthSummary.rate.total > 0 ||
             calendarMonthSummary.reflected > 0 ||
             calendarMonthSummary.excluded > 0 ||
@@ -8298,7 +8301,7 @@ export default function BattleRecord() {
                 </span>
               </div>
               {dayTournaments.length === 0 ? (
-                <div style={styles.empty}>この日の記録はありません。</div>
+                <div style={styles.empty}>この日の記録はありません。右下の＋を押すと、この日の記録として書けます。</div>
               ) : (
                 <>
                   <div style={styles.calendarTournamentTabs}>
