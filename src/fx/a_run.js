@@ -125,7 +125,7 @@ export function fxaRun(x, api) {
     case "mek8no": { // 振舞の超人：メクレイドをしないで、バトルに負けた相手のクリーチャーを破壊する
       const bz = (api.oppSnap && api.oppSnap.battle) || [], i = bz[x.i] && bz[x.i].n === x.name ? x.i : bz.findIndex((b) => b && b.n === x.name);
       if (i < 0 || !api.vsOact) return [];
-      api.vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", bl: true, may: false, f: {}, tapf: null, cond: "", text: x.text }, "振舞の超人", [i]);
+      api.vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: x.to || "grave", bl: true, may: false, f: {}, tapf: null, cond: "", text: x.text }, (api.s0 && api.s0.cards[x.src] && api.s0.cards[x.src].n) || "振舞の超人", [i]);
       return [];
     }
     case "exlOppSel": {
