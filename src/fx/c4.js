@@ -199,7 +199,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
     const oc = ctx.findCard ? ctx.findCard(e.n) : null;
     if (!oc) continue;
     const faces = [oc, ...(oc.b || [])];
-    const isCre = faces.some((f) => /クリーチャー/.test(f.t || ""));
+    const isCre = !e.tm && faces.some((f) => /クリーチャー/.test(f.t || ""));
     const isTama = faces.some((f) => /タマシード/.test(f.t || ""));
     const crNo = isCre ? crSeenD++ : -1; // 並列 D：このターンに相手が出したクリーチャーの何体目か（ctx.crBefore：前の変化までの数）
     const cost = parseInt(oc.k, 10);

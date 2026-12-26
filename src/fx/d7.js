@@ -162,6 +162,15 @@ export function fxd7Run(x, api) {
       // シールドのカード（重なっているカードも）をシャッフルして山札に、山札のカードを1つのシールドの束（裏向き）に
       const sh = s0.z.shield.flatMap((id) => [id, ...(s0.cards[id].under || [])]);
       const dk = s0.z.deck.slice();
+      // Q&A 41303：《極幻空 ザハ・エルハ》がいれば、シールドは山札へ行かず、1つにまとめたシールドが残る。山札だけがシールドになる
+      if (sh.length && s0.z.battle.some((b) => s0.cards[b].up !== false && /自分のシールドが、?シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる|自分のシールドは、?手札以外のゾーンに置かれない/.test(String((s0.cards[b].c || {}).e || "").normalize("NFKC")))) {
+        api.change(`効果：シールドゾーンのカード${sh.length}枚を1つのシールドにまとめ（離れない）、山札${dk.length}枚を1つのシールドにする`, (s) => {
+          const nd = shuf(sh), pile = (l) => (l.length ? (l.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false, under: [] })), (s.cards[l[0]] = { ...s.cards[l[0]], under: l.slice(1) }), [l[0]]) : []);
+          s.z.shield = [...pile(nd), ...pile(dk)];
+          s.z.deck = [];
+        });
+        return [];
+      }
       api.change(`効果：シールドゾーンのカード${sh.length}枚をシャッフルして山札にし、山札${dk.length}枚を1つのシールドにする`, (s) => {
         const nd = shuf(sh);
         nd.forEach((id) => {
