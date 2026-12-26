@@ -13123,7 +13123,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     godHitRef.current = m.who === "me" && m.zone === "battle" && ids.length === 1 && linkGrp(s0, ids[0]).size > 1 ? { t: s0.turn, ids: [...linkGrp(s0, ids[0])] } : null;
     if (m.who === "me" && Array.isArray(m.und)) ids = [...ids, ...qa6UndIds(s0, m.und)]; // 担当 qa6：クリーチャーの下のカード（堕呪 エアヴォ）
-    else if (m.who === "all") { ids = pextKeep(s0, m.idxAll && m.idxAll.n === zone.length ? zone.filter((id, i) => m.idxAll.i.includes(i) && s0.cards[id].c && isCreature(s0.cards[id].c) && matchFilter({ ...m.f, pmax: undefined, pmin: undefined }, s0.cards[id].c, m.zone)) : zone.filter(fits), m.f); if (m.cl) ids = allUps(s0, ids, (u) => matchFilter(m.f || {}, s0.cards[u].c, "battle") && (!m.nameIn || m.nameIn.includes(s0.cards[u].n)) && (!m.nameNot || !m.nameNot.includes(s0.cards[u].n)), m.nameIn ? null : m.f || {}); } // 12-25：「カードをすべて」は下のカードも
+    else if (m.who === "all") { ids = pextKeep(s0, m.idxAll && m.idxAll.n === zone.length ? zone.filter((id, i) => m.idxAll.i.includes(i) && s0.cards[id].c && isCreature(s0.cards[id].c) && matchFilter({ ...m.f, pmax: undefined, pmin: undefined }, s0.cards[id].c, m.zone)) : zone.filter(fits), m.f); if (m.cl) ids = allUps(s0, ids, (u) => !(m.unNo || []).includes(s0.cards[u].n) /* 45546 */ && matchFilter(m.f || {}, s0.cards[u].c, "battle") && (!m.nameIn || m.nameIn.includes(s0.cards[u].n)) && (!m.nameNot || !m.nameNot.includes(s0.cards[u].n)), m.nameIn ? null : m.f || {}); } // 12-25：「カードをすべて」は下のカードも
     else if (m.who === "rand") ids = shuffle(m.zone === "battle" ? zone.filter(fits) : zone.slice()).slice(0, m.n || 1); // 担当 常在2：バトルゾーンは当てはまるもの（クリーチャー）から
     // keep：選ばれたカード以外が対象（「それ以外のシールドをすべてブレイク」「残りのクリーチャーをマナゾーンへ」）
     if (m.keep) ids = zone.filter((id) => !ids.includes(id) && (m.zone !== "battle" || s0.cards[id].up !== false) && fits(id));
@@ -19256,6 +19256,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change("相手が選ぶかわりに、自分が選ぶ", () => {});
         steps[i] = { ...x, who: "me" };
         continue;
+      }
+      // 45546：クリーチャーの下のツインパクトは、片方の面だけが条件に合えば、効果を使う側が、それも動かすかを決める（テック団の波壊Go！）
+      if (x.k === "oact" && x.who === "all" && x.zone === "battle" && x.f && !x.unQ && cardLv(x) && vs && !cpuMode && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) {
+        const mix = [...new Set(oppSnapRef.current.battle.flatMap((o) => (o && !o.sl && Array.isArray(o.un) ? o.un : [])).filter((n) => { const c = n && oppCard(n), b = c && (c.b || []).filter((q) => isSpell(q)); return !!b && b.length > 0 && (matchFilter(x.f, { ...c, b: [] }, "battle") !== b.some((q) => matchFilter(x.f, q, "battle"))); }))];
+        if (mix.length) {
+          const mk = (l, no) => (l.length ? [{ k: "modes", n: 1, must: true, src: x.src, text: `クリーチャーの下にある《${l[0]}》は、片方の面だけが「${x.cond || "条件"}」に合います。いっしょに動かしますか？`, options: [{ text: "いっしょに動かす", steps: mk(l.slice(1), no) }, { text: "動かさない", steps: mk(l.slice(1), [...no, l[0]]) }] }] : [{ ...x, unQ: 1, unNo: no }]);
+          steps.splice(i, 1, ...mk(mix, []));
+          continue;
+        }
       }
       // 選んだのが自分のか相手のかは、その前の手順で分かるので聞かない（転生プログラム・斬隠オロチ・母なる大地。12-27）
       if (x.k === "modes" && x.whoSel && !x.skipped && i > 0 && vs) {
