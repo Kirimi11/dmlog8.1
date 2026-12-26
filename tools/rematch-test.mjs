@@ -5,6 +5,8 @@ import { ROOT } from "./headless/hooks.mjs";
 let ng = 0;
 const ok = (t, c, x = "") => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${t}${c ? "" : " " + x}`); };
 const only = process.argv[2] || "";
+ok("状態の名前が全部分かる（1行に1つ。分からないと、版をまたいだ「続きから」が使えない）", !!(await import("./keep-names.mjs")).keepNames(fs.readFileSync(`${ROOT}/src/SoloPlay.jsx`, "utf8")));
+if (ng) process.exit(1); // この先は名前で比べるので進まない
 if (only !== "cpu") {
   const { two } = await import("./pvp/two.mjs");
   const T = await two("rm"), store = new Map();

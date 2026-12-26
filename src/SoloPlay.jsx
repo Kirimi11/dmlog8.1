@@ -19707,8 +19707,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const onlyDoRef = useRef("", NK); // 12-25：「する」しか押せない確認が出ている手順（下の処理パネルが書く）
   const onlyLogRef = useRef([], NK);
   // 12-26（ユーザーの依頼）：選べるカードが1枚もない手順は、画面を出さずに「次へ」を押したのと同じに進める。emptyRef は下の処理パネルが書く { key, go }
-  const emptyWait = useRef({ key: "", at: 0 }, NK), [, setEmptyTick] = useState(0, NK);
-  const emptyRef = useRef(null, NK), emptyDone = useRef(new Set(), NK);
+  // 状態は1行に1つ書く（tools/keep-names.mjs が名前を並べられないと、版をまたいだ「続きから」ができなくなる）
+  const emptyWait = useRef({ key: "", at: 0 }, NK);
+  const [emptyTick, setEmptyTick] = useState(0, NK); // eslint-disable-line no-unused-vars
+  const emptyRef = useRef(null, NK);
+  const emptyDone = useRef(new Set(), NK);
   useLayoutEffect(() => {
     const E = emptyRef.current;
     emptyRef.current = null;
