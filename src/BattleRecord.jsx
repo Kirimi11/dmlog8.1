@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle } from "lucide-react";
+import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target } from "lucide-react";
 import { UNLOCKS } from "./unlockList.js";
 import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
@@ -14,6 +14,7 @@ import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
+const SceneHost = React.lazy(() => importRetry(() => import("./SceneHost.jsx"))); // 好きな盤面で練習・リプレイの途中から
 const MatSettingsLazy = React.lazy(() => importRetry(() => import("./MatSettings.jsx")));
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
@@ -2442,6 +2443,13 @@ export default function BattleRecord() {
   useEffect(() => { setFabHidden(false); }, [screen]);
   // デッキタブ：最初は「対戦・一人回し・デッキ作成」を選ぶ画面（"home"）。デッキ作成の中はリスト／カード検索
   const [deckHub, setDeckHub] = useState("home");
+  // 12-26：決めた盤面から始める対戦（リプレイの「ここからCPUと対戦」・好きな盤面で練習。SceneHost.jsx）
+  const [sceneRun, setSceneRun] = useState(null);
+  useEffect(() => {
+    const f = (e) => (setSceneRun(e.detail), setDeckHub("scene"));
+    window.addEventListener("dmlog-scene", f);
+    return () => window.removeEventListener("dmlog-scene", f);
+  }, []);
   const [matOpen, setMatOpen] = useState(false); // プレイマットの設定（12-25）
   const [cpuChatOpen, setCpuChatOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -6999,13 +7007,14 @@ export default function BattleRecord() {
             if (k === "review") return setReviewOpen(true);
             if (k === "trainopen") return setTrainOpen(true);
             if (k === "cssim") return setCsOpen(true);
+            if (k === "scene") setSceneRun(null);
             setDeckHub(k);
             setDeckVsReady(false);
             if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
           };
           const big = [...(labOk ? [["cpu", "CPUと対戦", "前と同じデッキですぐ", Bot]] : []), ["vs", "人と対戦", "合言葉でつなぐ", Swords]];
           const groups = [
-            ["対戦する", big, [["solo", "一人回し", "デッキの動きを確かめる・分析", Shuffle]]],
+            ["対戦する", big, [["solo", "一人回し", "デッキの動きを確かめる・分析", Shuffle], ...(labOk ? [["scene", "好きな盤面で練習", "場や手札を並べて、そこから始める", Target]] : [])]],
             ["デッキ", [], [["build", "デッキ作成", "リストを作る・カード検索", Layers], ["mat", "プレイマット", "対戦・一人回しで自分の側に敷く", ImageIcon], ...(labOk ? [["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む", Sparkles]] : [])]],
             ...(labOk ? [["CPUに教える", [], [["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "終わった対戦を見て話し合う", History], ...(trainOk ? [["trainopen", "CPUの自己対戦", "CPU同士で戦わせる・改善の提案を見る", Cpu], ["cssim", "CSシミュレーター", "大会の使用デッキから勝ち上がりを試す", Trophy]] : [])]]] : []),
           ];
@@ -7136,7 +7145,16 @@ export default function BattleRecord() {
             </section>
           );
         }
-        if (deckHub === "cpu" && !labOk) {
+        if (deckHub === "scene" && labOk)
+          return (
+            <section style={{ margin: "12px 16px" }}>
+              {back}
+              <React.Suspense fallback={<div style={{ padding: 16, fontSize: 13, color: th("#8a7a5c") }}>読み込んでいます…</div>}>
+                <SceneHost run={sceneRun} onRun={setSceneRun} onClose={() => (setSceneRun(null), setDeckHub("home"))} />
+              </React.Suspense>
+            </section>
+          );
+        if ((deckHub === "cpu" || deckHub === "scene") && !labOk) {
           setTimeout(() => setDeckHub("home"), 0);
           return null;
         }
