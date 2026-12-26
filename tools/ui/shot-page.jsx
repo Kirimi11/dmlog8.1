@@ -9,6 +9,15 @@ const DK = { "#f4efe4": "#0b1226", "#fdfaf4": "#141d3a", "#d9cfb8": "#33416e", "
 if (q.duel) { setCardTheme((h) => DK[String(h).toLowerCase()] || h); setGameTheme(true); }
 if (q.pay) localStorage.setItem("dmlog_solo_opt", JSON.stringify({ payMana: true, simple: true })); // q.pay：マナを払う設定
 for (const [k, v] of Object.entries(q.ls || {})) localStorage.setItem(k, JSON.stringify(v)); // q.ls：端末に残っているもの（保存したループなど）
+// q.mat：プレイマットの絵（自分で描いた物。light 明るい・dark 暗い・fine 細かい）。自分の画像として端末に入れてから描く（12-26）
+if (q.mat) {
+  const F = { light: ["#f7e7c6", "#8fd3f2", "#ffd76b", "#f49ab4"], dark: ["#0c0f1e", "#24305c", "#7a2d8f", "#d06a2a"], fine: ["#e9efe2", "#2f6b4a", "#c2513f", "#2c4a8a"] }[q.mat], w = 1200, h = 800, r = ((n) => () => ((n = (n * 16807) % 2147483647) / 2147483647))(7);
+  const big = `<circle cx="600" cy="390" r="250" fill="${F[1]}"/><path d="M600 170 L700 380 L920 400 L740 530 L800 740 L600 620 L400 740 L460 530 L280 400 L500 380Z" fill="${F[2]}"/><circle cx="600" cy="450" r="95" fill="${F[3]}"/><path d="M0 640 Q300 520 600 660 T1200 620 V800 H0Z" fill="${F[3]}" opacity=".7"/>`;
+  const fine = Array.from({ length: 900 }, () => `<circle cx="${(r() * w) | 0}" cy="${(r() * h) | 0}" r="${(4 + r() * 16) | 0}" fill="${F[1 + ((r() * 3) | 0)]}" opacity=".85"/>`).join("");
+  const src = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${F[0]}"/>${q.mat === "fine" ? fine : big}</svg>`);
+  await new Promise((ok) => { const o = indexedDB.open("dmlog_playmat", 1); o.onupgradeneeded = () => o.result.createObjectStore("img"); o.onsuccess = () => { const t = o.result.transaction("img", "readwrite"); t.objectStore("img").put(src, "mat"); t.oncomplete = () => (o.result.close(), ok()); }; });
+  localStorage.setItem("dmlog_solo_opt", JSON.stringify({ ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}"), simple: true, mat: "img" }));
+}
 const load = async (f) => (await fetch(f)).json();
 const [cs, tx] = await Promise.all([load("/cards.json"), load("/cards-text.json")]);
 const list = Array.isArray(cs) ? cs : cs.list || Object.values(cs);
