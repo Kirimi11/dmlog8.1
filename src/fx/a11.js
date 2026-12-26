@@ -259,9 +259,18 @@ export function fxa11Run(x, api) {
       return [];
     case "a11dolz": {
       const dz = ((cur.memo && cur.memo.a11dz) || []).find((id) => s0.cards[id] && !s0.z.battle.includes(id));
+      // Q&A 39884：進化クリーチャーのドルスザクは、進化元の上に魔導具、いちばん上に重ねる。進化元がなければ何も動かない
+      const base = x.evoBase ? moved.find((id) => s0.z.battle.includes(id)) : null;
+      if (dz != null && !x.evoBase && api.evoBases) {
+        const l = api.evoBases(dz);
+        if (l && !l.length) { api.flash(`${nm(s0, dz)}は進化元がないので出せない`, 3500); if (api.setMemo) api.setMemo("a11dz", null); return []; }
+        if (l) { if (api.setMemo) api.setMemo("a11tl", moved.slice()); return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: {}, only: l, cond: `進化元（${nm(s0, dz)}と魔導具をその上に重ねる）` }, { k: "fxa", op: "a11dolz", evoBase: true, text: "ドルスザクを魔導具の上に重ねてバトルゾーンに出す" }]; }
+      }
+      if (x.evoBase && base == null) return [];
+      const mv = x.evoBase ? (cur.memo && cur.memo.a11tl) || [] : moved;
       if (api.setMemo) api.setMemo("a11dz", null);
       if (dz == null) return [];
-      const tools = moved.filter((id) => id !== dz && s0.cards[id] && !s0.z.battle.includes(id) && api.matchFilter({ word: "魔導具" }, s0.cards[id].c)).slice(0, 4);
+      const tools = mv.filter((id) => id !== dz && s0.cards[id] && !s0.z.battle.includes(id) && api.matchFilter({ word: "魔導具" }, s0.cards[id].c)).slice(0, 4);
       api.change(`効果：${nm(s0, dz)}を${tools.length ? `魔導具${tools.length}枚の上に重ねて` : ""}バトルゾーンに出す`, (s) => {
         api.place(s, dz, "battle");
         if (!s.z.battle.includes(dz)) return;
@@ -270,7 +279,8 @@ export function fxa11Run(x, api) {
           if (from) s.z[from] = s.z[from].filter((y) => y !== t);
           s.cards[t] = { ...s.cards[t], under: [], tap: false, up: true };
         });
-        s.cards[dz] = { ...s.cards[dz], under: [...(s.cards[dz].under || []), ...tools] };
+        if (base != null && api.stackEvo) api.stackEvo(s, dz, [base]);
+        s.cards[dz] = { ...s.cards[dz], under: base != null ? [...tools, ...(s.cards[dz].under || [])] : [...(s.cards[dz].under || []), ...tools] };
       });
       const e = api.live && api.live().z.battle.includes(dz) && api.effFor ? api.effFor(dz, "creature") : null;
       return e ? [e] : [];

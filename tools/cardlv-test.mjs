@@ -34,7 +34,7 @@ const st = (T, sel) => (P, f) => { P.S().setF({ ...f, sel }); };
 const und = (P, h = 0) => { const s = P.st(), b = P.z().battle[h]; return b == null ? [] : s.cards[b].under.map((u) => s.cards[u].n); };
 // 相手の下のカード（"u:i:j"）などを選んで決定
 const choose = (sel, see) => ({ P, st: x, f, A }) => { if (P !== A || x.k !== "oact" || x.who !== "me") return false; if (see) see.t = P.txt(); if (!f.sel.length) P.S().setF({ ...f, sel }); else P.click(/^決定（\d/); return true; };
-const mode = (P, i) => { const f = P.fx(); if ((f.sel || [])[0] !== i) P.S().setF({ ...f, sel: [i] }); else P.click(/^決定(?!（0)/); return true; };
+const mode = (P, i) => { const qa = P.w.document.querySelectorAll("[data-quickask]")[0]; if (qa) { const e = qa.querySelectorAll("[data-opt]").find((y) => String(y.dataset.opt) === String(i)) || qa.querySelectorAll("[data-quickno]")[0]; if (e) e.click(); return true; } /* 1回で決まる窓 */ const f = P.fx(); if ((f.sel || [])[0] !== i) P.S().setF({ ...f, sel: [i] }); else P.click(/^決定(?!（0)/); return true; };
 const EV = { n: MX, under: [KC, WB, F] };
 for (const [m, o] of [["対戦", {}], ["CPU対戦", { cpu: true }]]) {
   const see = {};

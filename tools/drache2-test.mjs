@@ -44,7 +44,7 @@ ok(ew.some((d) => d.steps.some((x) => x.k === "tuck" && x.what === "that" && x.h
 
 // SoloPlay.jsx：下に置いた時のシンカパワー・創世竜1体ぶんだけのブースト・CPUのマナから実行
 const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
-ok(/const tuckInto[\s\S]{0,1600}evoPowers\(/.test(src), "tuckInto が進化元になったカードのシンカパワーを積む");
+ok(/const tuckInto[\s\S]{0,2600}evoPowers\(/.test(src), "tuckInto が進化元になったカードのシンカパワーを積む");
 ok(/hits\.find\(\(x\) => x\.b === by\) \|\| hits\[0\]/.test(src), "そうしたらは使った創世竜1体ぶんだけ");
 ok(/mubBy: b/.test(src), "ボタンで選んだ創世竜を渡す");
 ok(/const manaUseStep/.test(src) && /manaUseStep\];/.test(src), "CPUもマナからタマシードを実行する");

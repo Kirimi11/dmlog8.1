@@ -53,16 +53,17 @@ const bot = async (p) => {
   { const x = p.same > 3 && has(/^次へ$/); if (x) { await press(p, x[0]); p.last = x[1]; return; } } // 12-25：自分の効果が残っていると「攻撃を受ける」は進まない。先に効果を進める
   for (const r of ANS) { const x = has(r); if (x) { await press(p, x[0]); p.last = x[1]; return; } }
   if (p.same > 1 && (await p.g.evaluate(() => { const e = document.querySelector("[data-opttray] [data-opt]"); if (e) e.click(); return !!e; }))) { p.last = "効果を選ぶ"; return; } // 12-25：効果を選ぶ画面
+  if (p.same > 1 && (await p.g.evaluate((n) => { const e = document.querySelector(n ? "[data-quickask] [data-quickno]" : "[data-quickask] [data-opt]"); if (e) e.click(); return !!e; }, p.same > 5))) { p.last = "1回で決まる窓"; return; } // 12-27：「使わない」以外の字（そのまま離れる・唱えない など）の窓
   // 必ず選ぶ効果：処理の箱に並んだカードを左から1枚押す（決定は次の回）
   if (await p.g.evaluate(() => { const e = document.querySelector("[data-zvclose]"); if (e) e.click(); return !!e; })) { p.last = "ゾーンの窓を閉じる"; return; }
-  if (await p.g.evaluate(() => { const e = document.querySelector("[data-shview]"), b = e && [...e.querySelectorAll("button")].find((y) => y.innerText.trim() === "閉じる"); if (b) b.click(); return !!b; })) { p.last = "シールドの窓を閉じる"; return; }
+  if (await p.g.evaluate(() => { const e = document.querySelector("[data-shview]"), b = e && [...e.querySelectorAll("button")].find((y) => y.innerText.trim() === "閉じる"); if (b) b.click(); return !!b; })) { p.last = "シールドの窓を閉じる"; p.sk = (p.sk || 0) + 2; return; } // sk：次は別のカードを押す（候補でないシールドを押し続けない）
   if (p.same > 1) { // 光っている自分のシールド・選べるカードを、本物の押し方で1枚押す（強制の効果には「選ばない」がない）
     const c = await p.g.evaluate((k) => {
       const glow = (e) => [e, ...e.querySelectorAll("*")].some((y) => /255, 211, 77/.test(getComputedStyle(y).boxShadow)), mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
       const dim = [...document.querySelectorAll("button")].some((b) => b.offsetWidth && b.innerText.trim() === "盤面を見る");
       const l = [...(dim ? [...document.querySelectorAll('[data-zone="shield"] [data-cid], [data-zone="battle"] [data-cid], [data-zone="opp"] [data-oppc], [data-zone="hand"] [data-cid]')].filter(glow) : []), ...[...document.querySelectorAll('[data-tcard="1"], [data-pcand], [data-opick], [data-shpick]')].filter((e) => getComputedStyle(e).cursor === "pointer" && getComputedStyle(e).visibility !== "hidden" /* 隠れている処理パネルの一覧は押さない */)].filter((e) => e.offsetWidth && e.getAttribute("aria-pressed") !== "true").filter((e) => { const h = document.elementFromPoint(...mid(e)); return h && (e.contains(h) || h.contains(e)); } /* 上に別の物が重なっているカードは押さない（奥の手札を押して「盤面を見る」に当たっていた） */).map(mid);
       return l.length ? l[(k >> 1) % l.length] : null;
-    }, p.same);
+    }, p.same + (p.sk || 0));
     if (c) { await p.g.mouse.click(...c); p.last = "選べるカードを選ぶ"; return; }
   }
   if (p.same > 2 && (await p.g.evaluate((k) => { const V = [...document.querySelectorAll(".dmCard")].filter((e) => e.offsetWidth), on = [...document.querySelectorAll("button")].some((b) => b.offsetWidth && b.innerText.trim() === "盤面を見る"), o = V.filter((e) => !e.closest("[data-zone]")), l = o.length || !on ? o : V.filter((e) => e.closest('[data-zone="battle"],[data-zone="opp"]')) /* 12-25：縦も暗い画面になり、盤面のカードを押して選ぶ */; const e = l[k % Math.max(1, l.length)]; if (e) e.click(); return !!e; }, p.same))) { p.last = "カードを選ぶ"; return; }

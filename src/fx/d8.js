@@ -3,6 +3,7 @@
 // extra_d8：本体で「手で処理」になった文を手順にする（effects.js の parseSentence から呼ぶ）
 // perD8：dynN の { d8 } を数える（SoloPlay.jsx の perCount から呼ぶ）
 // fxd8Run：{ k: "fxd8", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
+import { qa5ExlOf } from "./qa5.js";
 import { hdRun } from "./hd.js"; // 全カード点検 hd
 import { hqRun } from "./hq.js"; // 全カード点検（質問3〜6）
 import { unsealAnyHB } from "./hb.js"; // 全カード点検 hb
@@ -219,7 +220,7 @@ export function fxd8Run(x, api) {
       return r;
     }
     case "exlGrave": {
-      const ex = ((sc && sc.exl) || []).filter((id) => s0.z.shield.includes(id));
+      const ho = s0.z.battle.find((b) => b === src || (s0.cards[b].under || []).includes(src)), ex = (ho != null ? qa5ExlOf(s0, ho) : (sc && sc.exl) || []).filter((id) => s0.z.shield.includes(id)); // 40839：進化しても「EXライフ」シールドは引き継がれる
       if (!ex.length) return api.flash("このクリーチャーの「EXライフ」シールドがありません", 3000), [];
       api.change(`効果：《${sc.n}》の「EXライフ」シールドを墓地に置く`, (s) => ex.forEach((id) => api.place(s, id, "grave", { noExl: true })));
       api.setMoved(ex);
@@ -259,6 +260,8 @@ export function fxd8Run(x, api) {
       const id = d[d.length - 1];
       const c = id != null && s0.cards[id];
       if (!c || !isCr(c.c) || !api.isCreature(c.c)) return api.flash("見せたカードはクリーチャーではないので、山札の下のままです", 3000), [];
+      if (api.evoStuck && api.evoStuck(id)) return api.fail && api.fail(), api.flash(`《${c.n}》は進化元がないので出せません（山札の下のまま）`, 3500), []; // 48941
+      if (/進化/.test(String(c.c.t || ""))) return [{ k: "pick", from: "deck", only: [id], n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: {}, cond: `見せた《${c.n}》`, src: x.src }]; // 進化元を選んで出す
       api.change(`効果：ガチンコ・ジャッジで見せた《${c.n}》をバトルゾーンに出す`, (s) => api.place(s, id, "battle", { noMeta: true })); // 担当 qa2：山札の下に置くかわりに出す置換なので、とこしえの超人などの置換はさらに当てない（公式Q&A 2026.6.12 修羅丸）
       api.setMoved([id]);
       const e = api.effFor(id, "creature");

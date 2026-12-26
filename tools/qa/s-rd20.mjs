@@ -1,0 +1,32 @@
+// 読んだだけだった質問を動かす（20）：昔のカードの使い方2
+import { F } from "./lib.mjs"; import { N, has, no, X, YES } from "./n.mjs";
+const J = "解体人形ジェニー", LF = "フェアリー・ライフ", BS = "ボルシャック・ドラゴン", ST = "スパイラル・ゲート", DH = "デーモン・ハンド", KZ = "暗黒の騎士ザガーン", DD = "天災 デドダム", AH = "アクア・ハルカス", BR = "シャーマン・ブロッコリー", fx = (P, st) => (x) => x.fx(x[P], st), P = (from, to, f = {}, o = {}) => ({ k: "pick", from, n: 1, may: false, to, f, ...o });
+const CR = { type: "クリーチャー" }, tapd = (l, n) => l.some((y) => y.includes("↷") && y.includes(n));
+const die = fx("A", [P("battle", "grave", CR, { cond: "クリーチャー" })]), hyp = fx("A", [P("hyper", "battle", {}, { cond: "サイキック" })]);
+const NX = ["end", "wait 1", "b:end", "wait 1"], pw = (P, n) => { const s = P.st(), i = s.z.battle.find((y) => s.cards[y].n.includes(n)); return (P.S().boardStats()[i] || {}).power; };
+const PM = { opt: { payMana: true } }, CB = "神羅カリビアン・ムーン", BZ = "凶戦士ブレイズ・クロー", KR = "コッコ・ルピア", UZ = "「命」の頂 グレイテスト・グレート", RP = "アクア・ハルカス", TWS = "マッド・デーモン閣下／デーモン・ハンド";
+export default [
+  { q: 36613, t: "ヨサコイ：アンノウン/ゼニスは2少ない", A: { battle: ["先導の精霊ヨサコイ"], hand: [UZ], mana: X(8, BS) }, ...PM, go: ["use " + UZ], end: (a) => (console.log(a.b, a.m, a.L), has(a.b, "グレイテスト") && a.L.some((l) => /マナ8枚/.test(l))), v: 1 },
+  { q: 36598, t: "ヒラメキ・プログラム：コストが1多いクリーチャーがいなければ、シャッフルして終わり", A: { battle: [J], hand: ["ヒラメキ・プログラム"], deck: X(6, LF) }, go: ["spell ヒラメキ"], a: [J], end: (a) => (console.log(a.b, a.d, a.g, a.L), a.d.length === 6 && a.b.length === 0), v: 1 },
+  { q: 36593, t: "パニック・ルーム：クリーチャーがいなくても、シールドを手札に戻す", A: { hand: ["パニック・ルーム"] }, B: { battle: [] }, go: ["spell パニック"], a: ["シールド0"], end: (a, b) => (console.log(b.s.length, b.h), b.s.length === 4 && b.h.length === 1), v: 1 },
+  { q: 36520, t: "オレの爆炎：あとで出したハンターは+3000されない", A: { battle: ["躍喰の超人"], hand: ["必殺！オレの爆炎!!", "大喰の超人"] }, go: ["spell 必殺", "put 大喰の超人", (x) => console.log(["躍喰の超人", "大喰の超人"].map((n) => x.A.S().livePower ? x.A.S().livePower(x.find(x.A, n, ["battle"])) : null)), "wait 1"], end: (a) => (console.log(a.b, a.L), true), v: 1 },
+  { q: 36190, t: "お清めトラップ：全部を選べる", A: { hand: ["お清めトラップ"] }, B: { grave: [J, F, BS], deck: [LF] }, go: ["spell お清め"], a: [`${J}+${F}+${BS}`], end: (a, b) => (console.log(b.d, b.g), b.g.length === 0 && b.d.length === 4), v: 1 },
+  { q: 36033, t: "デッドリー・ラブ：自分のクリーチャーがいなければ、相手のクリーチャーも破壊できない", A: { hand: ["デッドリー・ラブ"] }, B: { battle: [J] }, go: ["spell デッドリー"], end: (a, b) => b.b.length === 1, v: 1 },
+  { q: 35880, t: "カリビアン・ムーンで唱えた呪文でも、ヤミノイッカクの「死神」はとどまる", A: { battle: [CB] }, B: { battle: ["死神獣ヤミノイッカク"], grave: ["デーモン・ハンド"] }, go: ["atk " + CB], a: ["デーモン", "ヤミノ"], end: (a, b) => (console.log(b.b, b.g, b.L), b.b.length === 1), v: 1 },
+  { q: 35140, t: "エグゼキューター：種族が増えていてもドラゴノイドから進化できる", A: { battle: [BZ], hand: ["甲冑神龍エグゼキューター"] }, go: ["use 甲冑"], a: [BZ], end: (a) => (console.log(a.b), a.b[0].startsWith("甲冑")), v: 1 },
+  { q: 36721, t: "スパゲッティーノ：コッコ・ルピアがいても、合計は書いてあるコストで見る", A: { battle: ["真実の名 ナッツ・スパゲッティーノ", KR], deck: [BS, RP, RP, F, F], hand: ["デーモン・ハンド"] }, go: [fx("A", [{ k: "pick", from: "battle", n: 1, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "破壊" }])], a: ["ナッツ", `${BS}+${RP}`], end: (a) => (console.log(a.b, a.L), a.b.length === 2 && a.b.every((n) => !n.includes("ハルカス"))), v: 1 },
+  { q: 36644, t: "躍喰の超人：コッコ・ルピアで5枚で召喚したコスト7のドラゴンでも働く", A: { battle: ["躍喰の超人", KR], hand: ["ボルメテウス・ホワイト・ドラゴン"], mana: X(5, BS) }, ...PM, go: ["use ボルメテウス"], a: [YES], end: (a) => (console.log(a.b, a.m.length, a.L), a.m.length === 6), v: 1 },
+  { q: 36625, t: "天頂計画：コスト7以上も、手札に加えずマナに置ける", A: { hand: ["天頂計画"], deck: ["大喰の超人", LF, F] }, go: ["spell 天頂"], end: (a) => (console.log(a.m, a.h), a.m.length === 2 && a.h.length === 0), v: 1 },
+  { q: 36621, t: "ラディカル・バインド：見せて引けるのは1枚だけ", A: { hand: ["ラディカル・バインド", UZ, UZ] }, B: { battle: [J] }, go: ["spell ラディカル"], a: [J, "グレイテスト"], end: (a, b) => (console.log(a.h, b.b, a.L), a.h.length === 3), v: 1 },
+  { q: 36580, t: "ヤバスギル・スキル：ドラゴン・ゾンビはコストに関係なく戻せる", A: { hand: ["偽りの名 ヤバスギル・スキル"], grave: ["黒神龍グールジェネレイド", J, "黒神龍ギランド"] }, go: ["put 偽りの名"], a: ["ギランド"], end: (a) => (console.log(a.h, a.g), has(a.h, "ギランド")), v: 1 },
+  { q: 36560, t: "大喰の超人：タップしたマナ爆誕持ち自身を召喚できる（墓地に置くのはそのあと）", A: { battle: ["大喰の超人"], mana: ["馬番の騎手 アリマ＆キッカ", LF, LF, LF] }, ...PM, go: ["zuse 馬番"], end: (a) => (console.log(a.b, a.m, a.g, a.L), has(a.b, "馬番")), v: 1 },
+  { q: 36376, t: "ダンシング・フィーバー：山札が6枚なくても負けない", A: { hand: ["ダンシング・フィーバー"], deck: [LF, LF, F, F] }, go: ["spell ダンシング"], a: [`${LF}+${LF}`], end: (a) => (console.log(a.m, a.d, a.L), a.m.length === 2 && a.d.length === 2), v: 1 },
+  { q: 36355, t: "ガガ・ラスト・ミステリカ：アンタップしているものをアンタップしても働かない", A: { battle: ["聖霊王ガガ・ラスト・ミステリカ"], hand: ["ダブル・ディフェンス"] }, go: ["spell ダブル", "end"], a: ["ガガ"], end: (a) => (console.log(a.h.length, a.d.length, a.L), a.h.length === 0), v: 1 },
+  { q: 363552, t: "ガガ・ラスト・ミステリカ：攻撃してタップしたあとなら働く", A: { battle: ["聖霊王ガガ・ラスト・ミステリカ"], hand: ["ダブル・ディフェンス"] }, B: { shield: X(5, F) }, go: ["spell ダブル", "atk 聖霊王", "end"], a: ["ガガ"], end: (a) => (console.log(a.h.length, a.d.length, a.L), a.d.length === 2), v: 1 },
+  { q: 36984, t: "デトロイト・テクノ：無色カードを2マナにして、6枚でコスト11", A: { battle: ["神聖鬼 デトロイト・テクノ"], hand: ["神聖牙 UK パンク"], mana: X(6, "神聖斬 アシッド") }, ...PM, go: ["use 神聖牙"], end: (a) => (console.log(a.b, a.m, a.L), has(a.b, "パンク")), v: 1 },
+  { q: 36967, t: "演奏と真剣のLIVE：同時に破壊（+1000されて4000のクリーチャーは破壊されない）", A: { hand: ["演奏と真剣のLIVE"] }, B: { battle: [J, RP, BS] }, go: ["spell 演奏"], end: (a, b) => (console.log(b.b, a.h, a.L), true), v: 1 },
+  { q: 366312, t: "ゼニス・シンフォニー：ターンの終わりに手札に戻す（召喚として出る）", A: { hand: ["極頂秘伝ゼニス・シンフォニー", UZ], grave: ["大喰の超人", "馬番の騎手 アリマ＆キッカ"] }, go: ["spell 極頂", "end"], a: ["グレイテスト", "馬番"], end: (a) => (console.log(a.b, a.h, a.L), has(a.b, "馬番") && has(a.h, "グレイテスト")), v: 1 },
+  { q: 358802, t: "ツインパクトの呪文側でも、「相手の呪文によって」とどまる", A: { hand: [TWS] }, B: { battle: ["死神獣ヤミノイッカク"] }, go: ["spell " + TWS], a: ["ヤミノ"], end: (a, b) => (console.log(b.b, b.L), b.b.length === 1), v: 1 },
+  { q: 358804, t: "クリーチャーの能力（ツインパクトのクリーチャー側）なら、とどまらない", A: { battle: [TWS] }, B: { battle: ["死神獣ヤミノイッカク"] }, go: [fx("A", [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー" }])], a: ["ヤミノ"], end: (a, b) => (console.log(b.b, b.L), b.b.length === 0), v: 1 },
+  { q: 358803, t: "相手が自分で選ぶ呪文でも、ヤミノイッカクはとどまる", A: { hand: ["ブータン両成敗"] }, B: { battle: ["死神獣ヤミノイッカク"] }, go: ["spell ブータン"], a: [], b: ["ヤミノ"], end: (a, b) => (console.log(b.b, b.L), b.b.length === 1), v: 1 },
+];

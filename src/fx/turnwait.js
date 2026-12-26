@@ -62,7 +62,8 @@ export function sqBusy(cur, pend, base) {
   // 担当 turnwait：自分の効果も相手の返事を待っている（oppwait）ときは、お互いに待ち合って止まらないように返事をする
   // （例：相手の効果で動いた自分の効果が相手へ効果を送って待っている間に、相手がまた効果を送ってきた）
   const y = cur && cur.steps && cur.steps[cur.i];
-  if (y && y.k === "oppwait") return !!base && [cur, ...(cur.wait || []), ...(pend || [])].some((e) => e && (e.decl || e.stg) && !base.has(e.key));
+  // 40540・40541：見せたカードの「確認した」を待っているだけ（rvo:・rvm:）なら、送られた効果はまだ残っている（前はここで返事をして、相手が選ぶ前に続きが進んだ）
+  if (y && y.k === "oppwait" && !/^rv[om]:/.test(String(y.sq || ""))) return !!base && [cur, ...(cur.wait || []), ...(pend || [])].some((e) => e && (e.decl || e.stg) && !base.has(e.key));
   if (cur && (sqHit(cur) && cur.steps && cur.i < cur.steps.length)) return true;
   if (cur && (cur.wait || []).some(sqHit)) return true;
   return (pend || []).some(sqHit);

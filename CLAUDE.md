@@ -39,6 +39,7 @@
 - 巨大ファイル（SoloPlay.jsx 約1.8万行・BattleRecord.jsx 約1.4万行・effects.js・cards.jsx・docs/rules-notes.md）は丸ごと読まない。場所を決めてから Read の offset/limit で200〜400行ずつ。場所は `node tools/codemap.mjs <ファイル> <ことば>`、大きさは `--sizes`。
 - 検索は Grep ツールか `rg`（.ignore でカードデータ・data/raw・古い記録を除いてある）。`grep -r` はリポジトリ全体に使わない（public/*.json は1行が数MBで、1回で1300万字返る）。
 - public/*.json・data/raw は読まない（Read は設定で禁止）。カードは `node tools/card.mjs <カード名> [--fx] [--qa 5]`、名前の一部からは `--find`。
+- 似た効果のカードを探す時は、文を読む前に、まず `node tools/find-card.mjs`（全カードを種類ごとに分けた表を引く。枚数と代表だけ出る。やり方はスキル card-find）。
 - テストは `npm test`（全部 OK なら1行だけ。NG の本だけくわしく出る。全部の本を見るときは -v）。関係するものだけなら `node tools/run-tests.mjs mera handes2`。各テストを直接まとめて流さない（全出力は約20万字）。
 - 長い出力は tail・head・grep で必要な所だけ。独立したコマンドは1回にまとめる。読んだファイル・分かった事実は読み直さない。
 - 小さな確認は自分で、大量に読む調査は係に任せて結論だけ受け取る。サブエージェントは終わるたびに全部を読み直すので、並列は独立した作業だけ2〜3本まで。

@@ -69,6 +69,17 @@ export const bswapOwnSteps = (rule) => (rule && rule.ownPick ? [{ k: "pick", fro
 // 前は「このターン、〜」を覚えておくだけの効果（grant）にしていて、出たターンに相手プレイヤーを攻撃できず、ターンの終わりに山札の下にも置かれなかった。
 // → 出す手順に印 abyss（アビスラッシュと同じ：そのターンは相手プレイヤーを攻撃でき、ターンの終わりに山札の下へ）を付けて、grant を消す
 const RUSH_RX = /^このターン、(?:それ|そのクリーチャー|そのアビス)は相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる。?$/;
+// よくある質問 36160：「1体選んで〜する。〜なら、1体のかわりに2体まで〜する」。満たす時は、はじめの1体の手順を行わない（合わせて3体になっていた）
+export function insteadN(steps) {
+  if (!Array.isArray(steps)) return steps;
+  const i = steps.findIndex((x, j) => {
+    const c = steps[j + 1], y = steps[j + 2];
+    return x && x.k === "oact" && x.ig == null && c && c.k === "if" && c.g != null && c.c && typeof c.c.neg === "boolean" && y && y.ig === c.g && y.k === "oact" && y.to === x.to && /[1-9](?:体|枚|つ)のかわりに/.test(y.text || "");
+  });
+  if (i < 0) return steps;
+  const [x, c, y] = steps.slice(i, i + 3), g = `${c.g}n`;
+  return [...steps.slice(0, i), c, y, { ...c, c: { ...c.c, neg: !c.c.neg }, g }, { ...x, ig: g }, ...steps.slice(i + 3)];
+}
 export function abyssRushMark(steps) {
   if (!Array.isArray(steps)) return steps;
   const out = [];

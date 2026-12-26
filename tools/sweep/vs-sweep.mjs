@@ -67,7 +67,7 @@ await press(A.el, /^対戦開始$/); await press(B.el, /^対戦開始$/);
 for (let i = 0; i < 40 && !(SA().vsPhase === "game" && SB().vsPhase === "game"); i++) await tick(100);
 for (let i = 0; i < 60 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(100);
 await tick(800);
-if (SA().vsTurn !== "me" && process.env.ETAMA) { SB().endTurn(); for (let i = 0; i < 80 && SA().vsTurn !== "me"; i++) await tick(150); await tick(800); } // 12-24 夜：ETAMA は先攻でなくても B のターンを終えて続ける
+if (SA().vsTurn !== "me") { /* 12-26：どの使い方でも。先攻は通信の早い方で決まるので、混んでいると B が先になり、何も動かさずに終わっていた */ SB().endTurn(); for (let i = 0; i < 80 && SA().vsTurn !== "me"; i++) await tick(150); await tick(800); for (let i = 0; i < 50 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(200); } // 12-24 夜：ETAMA は先攻でなくても B のターンを終えて続ける
 if (SA().vsTurn !== "me") { L("A is not first"); process.exit(4); }
 let KN = 0;
 const mkC = (n, extra = {}) => ({ n, c: withText(n), tap: false, up: true, under: [], bt: 0, ...extra });
@@ -117,6 +117,8 @@ const count = () => (w.__dmlogSweepLog || []).filter((e) => e.src === X).length;
 const lines = (card) => [card.e, ...((card.b || []).map((f) => f.e))].join("\n").replace(/（[^）]*）/g, "").split("\n");
 // 試す型：［名前, 文の形, カードを置く側, 置き方, 動かし方］
 const ER = {};
+// 12-26：A のターンが本当に始まる（「Nターン目へ」まで進む）のを待つ。混んでいるパソコンでは、始まる前に盤面を作り直して、攻撃できずに 0回になることがあった（《ギガント・テキサリス》がたまに NG）
+const started = async () => { for (let i = 0; i < 100; i++) { const l = SA().hist.entries.map((e) => e.label), t = l.findLastIndex((x) => /ターン目へ/.test(x)); if (SA().vsTurn === "me" && t >= 0 && t > l.lastIndexOf("相手のターンの終わり") && !SA().fxRef.current) { await tick(300); return true; } await tick(200); } return false; };
 // 12-24 夜：データだけで確かめていたカードを2画面で動かす（VSC=盤面の JSON・NAMES=カード）。A が自分のターンで動き、カード（X）は xs の側に置く
 // { 名前: { xs: "A"|"B", xz: ゾーン, xe: 追加, a: [[ゾーン, 名前, 追加]], b: [[…]], go: [[やること, …]], exp } }
 // やること（A が行う）：sum 名前・spell 名前・atk 名前 [相手の名前]・fx 手順 名前（A の効果で A のカードを選ぶ）・oact 手順 名前（A の効果で B のカードを選ぶ）・end（A のターンを終える）
@@ -126,7 +128,7 @@ if (process.env.VSC) {
   for (const nm of (process.env.NAMES || "").split(",").filter(Boolean)) {
     const sp = SPEC[nm]; const card = withText(nm);
     if (!sp || !card) continue;
-    if (XN) { SA().endTurn(); for (let i = 0; i < 30 && SA().vsTurn === "me"; i++) await tick(200); await tick(600); await settle({}); SB().endTurn(); for (let i = 0; i < 30 && SA().vsTurn !== "me"; i++) await tick(200); await tick(800); await settle({}); } // カードごとに新しいターン（このターンの数えを残さない）
+    if (XN) { SA().endTurn(); for (let i = 0; i < 30 && SA().vsTurn === "me"; i++) await tick(200); await tick(600); await settle({}); SB().endTurn(); for (let i = 0; i < 30 && SA().vsTurn !== "me"; i++) await tick(200); await tick(800); await settle({}); await started(); } // カードごとに新しいターン（このターンの数えを残さない）
     X = `x${++XN}`;
     clearSide(SA); clearSide(SB);
     w.__dmlogSweepPut = { side: sp.xs, X, card };
@@ -201,7 +203,7 @@ const T = [
   ["oSum", /相手が(?:クリーチャーを)?召喚した時|相手がバトルゾーンに(?:自身の|、?そのターン最初の)?クリーチャーを出した時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(1500); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "battle", "creature"); } }; }],
   ["oPut", /マナゾーンのカードをタップせずに(?:、?クリーチャー(?:またはクロスギア)?を)?(?:バトルゾーンに)?出(?:し)?た時|召喚以外の方法で|コストを支払わずに(?:バトルゾーンに)?出た時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(1500); const h = SA().live.current.z.hand[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(h, { to: "battle", from: "hand" })); } }; }],
   ["oSpell", /相手が(?:自身のターン中に|手札から)?呪文を唱えた時|相手がカードを実行した時|相手がクリーチャーまたは呪文を実行した時|各ターン、相手がはじめて、クリーチャーまたは呪文を実行した時|相手が自身の手札からカードを使った時|相手が(?:クリーチャーを召喚した時)?または呪文を唱えた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", SPL); }); await tick(1500); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "grave", "spell"); } }; }],
-  ["oDraw", /相手が(?:カードを)?引いた時|相手がカードを引くたび/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, () => {}); await tick(1500); return { ...{}, go: () => { SA().draw(1); } }; }],
+  ["oDraw", /相手が(?:カードを)?引いた時|相手がカードを引くたび/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, () => {}); await tick(1500); return { ...{}, go: async () => { SA().setTmpMv(true); await tick(300); SA().draw(1); /* 12-27：対戦中に手で引くのは臨時の間だけ */ } }; }],
   ["bpow", /バトルしている相手(?:の)?クリーチャーのパワーを/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", MID, { tap: true }); }); const b = await waitSnap(SA, MID); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === MID))); } }; }],
   ["oBatW", /自分の(?:他の)?[^、。「」]{1,16}?が(?:攻撃して、?)?バトル(?:に勝った|する)時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); p("battle", SUBA); }); await fresh(SB, (p) => { p("battle", W, { tap: true }); }); const b = await waitSnap(SA, W); const a0 = SA().live.current.z.battle.find((x) => x !== X); return { ...{}, go: () => { SA().attack(a0, "creature", Math.max(0, b.findIndex((x) => x && x.n === W))); } }; }],
   ["oBatL", /自分の(?:他の)?[^、。「」]{1,16}?が(?:攻撃して、?)?バトル(?:に負けた|する)時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); p("battle", SUBA); }); await fresh(SB, (p) => { p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); const a0 = SA().live.current.z.battle.find((x) => x !== X); return { ...{}, go: () => { SA().attack(a0, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
@@ -298,7 +300,7 @@ const T = [
     await waitSnap(SB, "A・ザラシー"); await tick(1500);
     return { ...{}, go: () => { SA().endTurn(); } };
   }],
-  ["oDraw2", /相手がカードを(\d+)枚引いた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { for (let i = 0; i < 4; i++) p("hand", W); }); await tick(1500); return { ...{}, go: () => { SA().draw(2); } }; }],
+  ["oDraw2", /相手がカードを(\d+)枚引いた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { for (let i = 0; i < 4; i++) p("hand", W); }); await tick(1500); return { ...{}, go: async () => { SA().setTmpMv(true); await tick(300); SA().draw(2); } }; }],
   ["oPutG", /手札以外(?:のどこからでも|から)(?:バトルゾーンに)?出た時|召喚以外の方法で|コストを支払わずに(?:クリーチャー|エレメント)?を?(?:バトルゾーンに)?出(?:し)?た時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("grave", ATK); }); await tick(1500); const g = SA().live.current.z.grave.slice(-1)[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(g, { to: "battle", from: "grave" })); } }; }],
   // 12-24 夜：相手が選んだ時：相手の画面から「このクリーチャーを選んでタップする」効果を送る（効果の送り方は SoloPlay の vsOact と同じ）
   ["oSel", /相手が(?:この|自分の)クリーチャーを選んだ時|相手の呪文またはカードの効果によって、相手がこのクリーチャーを選んだ時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, () => {}); const b = await waitSnap(SA, CUR); await tick(800); const i = Math.max(0, b.findIndex((x) => x && x.n === CUR)); return { ...{}, go: () => { SA().vsSend({ t: "act", by: "点検の呪文", text: "相手のクリーチャーを1体選び、タップする。", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tap", f: {}, cond: "クリーチャー", spell: true, idx: [i], names: [CUR] }); } }; }],

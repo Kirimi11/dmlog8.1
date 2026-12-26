@@ -75,6 +75,8 @@ export function isMand(x, o = {}) {
   return true;
 }
 // 「いずれか1つを選ぶ」「N回選ぶ」：断れるなら 0、断れないなら選ばないといけない数
+// Q&A 44215：「次の中から4回選んでもよい」は、使うなら必ず4回選ぶ（1〜3回ではやめられない）
+export const modesNeed = (x) => Math.max(1, modesMin(x), x && x.rep && x.n > 1 && /次の中から[0-9０-９]+回選んでもよい/.test(x.text || "") ? x.n : 0);
 export function modesMin(x) {
   if (!x || x.may || x.upTo || x.free) return 0;
   const t = N(x.text);

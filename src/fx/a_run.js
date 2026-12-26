@@ -6,6 +6,7 @@ import { zoneLocks } from "./handprot.js"; // 48749
 //   fxaPick(x, ids, api)  … pick の to: "sel"（選ぶだけ）／"fight"（自分のクリーチャー2体をバトル）。処理したら true
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
+import { faAnsTake } from "./fa.js"; // 46942
 import { topOffHQ } from "./hq.js";
 import { oselStepsFC } from "./fc.js"; // 全カード点検 fc
 import { krisOnP1, krisCostP1 } from "./p1.js"; // 並列 E
@@ -69,7 +70,7 @@ export function fxaDyn(x, api) {
     // selfPow：「パワーを2倍にする」（いまのパワーをもう一度足す。担当 a 2回目）
     const sp = x.dynPow.selfPow;
     const pw = x.dynPow.tgt === "that" ? x.that /* 全カード点検 gc */ : x.dynPow.tgt === "last" ? ((api.cur && api.cur.moved) || []).find((id) => api.s0.z.battle.includes(id)) : x.src; // 担当 常在2：選んだクリーチャーのパワーを2倍
-    const k = x.dynPow.tgtCiv ? (pw != null && api.s0.cards[pw] && api.s0.cards[pw].c ? new Set(api.s0.cards[pw].c.c || []).size : 0) /* 262：そのクリーチャーが持つ文明ひとつにつき（虹色の霊光） */ : sp ? (pw != null && api.s0.z.battle.includes(pw) ? powOf(api, api.s0, pw) : 0) : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
+    const k = x.dynPow.tgtCiv ? (pw != null && api.s0.cards[pw] && api.s0.cards[pw].c ? new Set(api.s0.cards[pw].c.c || []).size : 0) /* 262：そのクリーチャーが持つ文明ひとつにつき（虹色の霊光） */ : sp ? (pw != null && api.s0.z.battle.includes(pw) ? powOf(api, api.s0, pw) : 0) : x.dynPow.per && x.dynPow.per.moved && x.dynPow.per.w === "カード" && /こうして墓地に置いた/.test(x.text || "") ? ((api.cur && api.cur.moved) || []).filter((id) => api.s0.cards[id] && !["mana", "hand", "shield", "deck", "battle"].some((z) => api.s0.z[z].includes(id))).length /* 42666：置き換えてマナなどへ行ったカードは数えない */ : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
     delete y.dynPow;
     y.power = (x.power || 0) + k * (x.dynPow.n || 0);
     if (x.dynPow.b) y.bplus = (x.bplus || 0) + k * x.dynPow.b;
@@ -91,6 +92,11 @@ export function fxaRun(x, api) {
   const s0 = api.s0;
   const moved = (x.ids || (api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
   switch (x.op) {
+    case "dblAsk": // 「1度のかわりに2度トリガーしてもよい」：先に出た方で使っていたら、もう聞かない（Q&A 31654）
+      return x.fst || api.dblMay(x.d) ? x.g.map((y) => ({ ...y, src: x.src })) : [];
+    case "dblMark":
+      api.dblMark(x.d);
+      return [];
     case "mcapT": {
       // 担当 常在2：「次の相手のターンのはじめに、相手はマナゾーンのカードをN枚までしかアンタップできない」：対戦の盤面の mcap（この自分のターンの数のあいだ）
       api.change(`効果：${x.text}`, (s) => {
@@ -306,7 +312,7 @@ export function fxaRun(x, api) {
     case "memoCnt": {
       // 461：数えた枚数を覚える（perCount の memoCnt で使う）：myGrave＝自分の墓地、oppGrave＝相手の墓地
       const o = api.oppSnap;
-      const n = x.of === "myGrave" ? s0.z.grave.length : x.of === "oppHand" ? (o ? (Array.isArray(o.hand) ? o.hand.length : +o.hand || 0) : 0) /* Q&A 40653：セブ・シュテロン */ : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
+      const n = x.of === "myGrave" ? s0.z.grave.length : x.of === "myHand" ? s0.z.hand.length : x.of === "oppHand" ? (o ? (Array.isArray(o.hand) ? o.hand.length : +o.hand || 0) : 0) /* Q&A 40653：セブ・シュテロン */ : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
       // Q&A 48749：相手の墓地が離れないなら（自分の《若き大長老 アプル》など）、「こうして山札の下に置かれた」のは0枚
       const lockO = x.of === "oppGrave" && o && (s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && zoneLocks(s0.cards[b].c).some((r) => r.who !== "me" && r.zones.includes("grave"))) || (o.battle || []).some((b) => b && b.n && !b.sl && api.oppCard && zoneLocks(api.oppCard(b.n)).some((r) => r.who !== "opp" && r.zones.includes("grave"))));
       if (api.setMemo) api.setMemo("cnt", lockO ? 0 : n);
@@ -353,7 +359,14 @@ export function fxaRun(x, api) {
       const src = api.src;
       const und = (src != null && s0.cards[src] && s0.cards[src].under) || [];
       if (!und.length) return [];
-      const u = und[Math.floor(Math.random() * und.length)];
+      // 46942：表向きと裏向きが混ざっていれば（1枚ずつ見分けられるので）、相手がどれにするか選ぶ
+      const isUp = (y) => s0.cards[y] && s0.cards[y].up !== false;
+      if (api.onVs && x.at == null && und.some(isUp) && und.some((y) => !isUp(y))) {
+        const T = "このクリーチャーの下にあるカードを1枚選ぶ（墓地に置く）";
+        return [{ k: "fxc7", op: "faAskUnd", ids: und, text: T, src }, { ...x, may: false, at: "ans" }];
+      }
+      const an = x.at === "ans" ? faAnsTake() : null;
+      const u = an != null && und.includes(an) ? an : und[Math.floor(Math.random() * und.length)];
       api.change(`効果：${x.text}（${nm(s0, u)}）`, (s) => {
         s.cards[src] = { ...s.cards[src], under: (s.cards[src].under || []).filter((y) => y !== u) };
         api.place(s, u, "grave", { noExl: true });

@@ -140,6 +140,15 @@ export function auraTrig(c, kind, ctx = {}) {
     if (!m) return;
     const opts = [];
     for (let j = i + 1; j < ls.length && /^[▶►]/.test(ls[j]); j++) opts.push(ls[j]);
+    // 33058：ダンゴ武者「自分の山札の上から2枚を見る。その中からオーラを1枚選び、オーラが1枚も付いていない自分のGRクリーチャー1体に付けてもよい。残りを〜」
+    const dg = kind === "attach" && m[1].match(/^自分の山札の上から(\d+)枚を見る。その中からオーラを1枚選び、オーラが1枚も付いていない自分のGRクリーチャー1体に付けてもよい。残りを好きな順序で自分の山札の一番下に置く。?$/);
+    if (dg) return void out.push({ text: l, steps: [{ k: "look", n: +dg[1], may: false }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { text: "オーラ", type: "オーラ" }, cond: "オーラ（オーラが付いていない自分のGRクリーチャーに付ける）", auraBare: true }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }], self: false });
+    // ΙΧΙ ヤマイオン「〜。その後、バトルゾーンにある自分のGRクリーチャー1体につきコスト7以下のオーラを1枚、自分のマナゾーンからバトルゾーンに出して、これを付けたクリーチャーに付けてもよい」（ctx.gr：自分のGRクリーチャーの数）
+    const ym = kind === "attach" && m[1].match(/^(.+。)その後、(?:バトルゾーンにある)?自分のGRクリーチャー1体につきコスト(\d+)以下のオーラを1枚、自分のマナゾーンからバトルゾーンに出して、これを付けたクリーチャーに付けてもよい。?$/);
+    if (ym) return void out.push({ text: l, steps: [...parseAura(ym[1], []), { k: "pick", from: "mana", n: ctx.gr || 1, upTo: true, may: true, to: "auraon", f: { max: +ym[2], word: "オーラ" }, cond: `コスト${ym[2]}以下のオーラ（このクリーチャーに付ける）` }], self: true });
+    // 弐幻ポコピー「それがこのターンに付けた最初の《X》なら、自分の山札と手札のどちらか、あるいは両方を見る。その中から、《X》を1枚、バトルゾーンに出してもよい。こうして山札を見たら、シャッフルする」（ctx.first：このターンに付けた最初の1枚か）
+    const pk = kind === "attach" && m[1].match(/^それがこのターンに付けた最初の《([^》]+)》なら、自分の山札と手札のどちらか、あるいは両方を見る。その中から、《\1》を1枚、バトルゾーンに出してもよい。こうして山札を見たら、シャッフルする。?$/);
+    if (pk) return ctx.first === false ? undefined : void out.push({ text: l, steps: [{ k: "pick", from: "deck", from2: "hand", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { name: pk[1] }, cond: `《${pk[1]}》` }, { k: "shuffle" }], self: false });
     let body = withCount(m[1], ctx);
     if (body == null) return;
     body = body.replace(/^このオーラを自身の/, "このオーラを自分の"); // 「このオーラを自身の墓地に置く」（幽鬼ブチャカティ）
@@ -147,7 +156,7 @@ export function auraTrig(c, kind, ctx = {}) {
     const wm = kind === "destroy" && body.match(/^そのクリーチャーに付いていたオーラをすべて、?自分の(マナゾーン|手札)に(?:置く|戻す|加える)。?$/);
     if (wm) return void out.push({ text: l, steps: [{ k: "auramove", to: wm[1] === "手札" ? "hand" : "mana", text: body }], self: true });
     if (kind === "leave" && /^このオーラを自分の他のGRクリーチャーに付けてもよい。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "auraself", f: { type: "クリーチャー", word: "GR" }, cond: "このオーラを付ける自分の他のGRクリーチャー" }], self: false }); // 続き14：時卍龍 ミラダゲンム
-    if (kind === "atkend" && /^それに付いている他のオーラ1枚につき、GR召喚を1回する。その後、こうして召喚したGRクリーチャーにそのオーラを付ける。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "aurasplit", text: "付いている他のオーラ1枚につきGR召喚し、それぞれにそのオーラを付け替える" }], self: false }); // 続き14：ΦΦΝ ユリアンラウド（SoloPlay の aurasplit）
+    if (kind === "atkend" && /^それに付いている他のオーラ1枚につき、GR召喚を1回する。その後、こうして召喚したGRクリーチャーにそのオーラを付ける。?$/.test(m[1]) /* 33068：枚数を先に入れかえた文では当たらず、手で処理になっていた */) return void out.push({ text: l, steps: [{ k: "aurasplit", text: "付いている他のオーラ1枚につきGR召喚し、それぞれにそのオーラを付け替える" }], self: false }); // 続き14：ΦΦΝ ユリアンラウド（SoloPlay の aurasplit）
     // 並列 G：「〜。その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい」（Code：1059 の DL-Sys）：前の文を読み、付け替えを足す（leave の付け替えと同じ auraself）
     if (kind === "atkend" && /。その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい。?$/.test(body)) {
       const st3 = parseAura(body, opts).filter((y) => !(y.k === "manual" && /^その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい。?$/.test(y.text || "")));

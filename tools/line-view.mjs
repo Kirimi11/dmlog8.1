@@ -26,7 +26,11 @@ const ser = (r) => { try { return JSON.stringify(r, (k, v) => (k === "g" || k ==
 const MODES = [...new Set([...(EF.trigKindsS1 ? EF.trigKindsS1() : []), "creature", "attack", "leave", "destroy", "start", "end", "spell", "strig", "tapped", "oppenter"])];
 const DROP = new Set(["text", "mz", "why", "label", "sent", "s6", "side0"]);
 // 短い書き方：false・null・空を省き、f（読めた条件）がある時は cond（文のまま）を省く
+const clean = (s) => { let v; try { v = JSON.parse(s); } catch { return s; } const w = (x) => { if (Array.isArray(x)) return x.map(w); if (x && typeof x === "object") return Object.fromEntries(Object.entries(x).filter(([k, y]) => !DROP.has(k) && y !== false && y !== null && y !== "" && !(Array.isArray(y) && !y.length) && !(k === "cond" && x.f && Object.keys(x.f).length)).map(([k, y]) => [k, w(y)])); return x; }; return w(v); };
 const strip = (s) => { let v; try { v = JSON.parse(s); } catch { return s; } const w = (x) => { if (Array.isArray(x)) return "[" + x.map(w).join(" ") + "]"; if (x && typeof x === "object") return "{" + Object.entries(x).filter(([k, y]) => !DROP.has(k) && y !== false && y !== null && y !== "" && !(Array.isArray(y) && !y.length) && !(k === "cond" && x.f && Object.keys(x.f).length) && !(k === "who" && y === "me")).map(([k, y]) => k + (y === true ? "" : ":" + w(y))).join(",") + "}"; return String(x); }; return w(v); };
+export const used = new Set(); // 1回でも結果が変わった関数（カードの仕分け表 tools/cardidx が、いつも空の関数を飛ばすのに使う）
+export const allFns = () => fns.map(([k]) => k);
+export const skipFns = (names) => { const q = new Set(names); for (let i = fns.length - 1; i >= 0; i--) if (q.has(fns[i][0])) fns.splice(i, 1); };
 const outOf = (card) => {
   const o = {};
   for (const [k, f] of fns) {
@@ -47,17 +51,21 @@ src.split("\n").forEach((ln, i) => { for (const m of ln.matchAll(/(?<![\w)\]])\/
 }
 const srcHits = (l) => { const h = []; for (const [k, [re, ln]] of res) { const m = l.match(re); if (m && m[0].length >= 5) h.push([m[0].length, ln, m[0].slice(0, 40)]); } return h.sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1] + ":" + x[2]); };
 // 「次の中から」の下の ▶ 行などは1つにまとめる
-const splitLines = (e) => { const o = []; for (const l of String(e || "").split("\n").map((s) => s.trim()).filter(Boolean)) { if (o.length && /^[▶►・→■●◆①-⑩]/.test(l)) o[o.length - 1] += "\n" + l; else o.push(l); } return o; };
-export const viewCard = (n) => {
+export const splitLines = (e) => { const o = []; for (const l of String(e || "").split("\n").map((s) => s.trim()).filter(Boolean)) { if (o.length && /^[▶►・→■●◆①-⑩]/.test(l)) o[o.length - 1] += "\n" + l; else o.push(l); } return o; };
+// 「スペース・チャージ：闇」の次の「SC―〜」のように、前の行の能力の中身を書いた行は、前の行といっしょに読む（別々だと読めない）
+const joinAb = (a) => a.reduce((o, l) => { if (o.length && /^(?:[A-ZＡ-Ｚ]{1,4})\s*[-－−–—―ー](?=[^\s0-9A-Z])/.test(l)) o[o.length - 1] += "\n" + l; else o.push(l); return o; }, []);
+// raw＝true：読み取りを文字でなく、そのままの形（オブジェクト）で返す
+export const viewCard = (n, raw) => {
   const b = byName.get(n) || {};
   const faces = texts[n] || [""];
-  return faces.flatMap((face, fi) => { const fb = fi ? { ...((b.b || [])[fi - 1] || {}) } : b; const c0 = { ...b, ...fb, n, b: undefined, t: fb.t || b.t || "クリーチャー" }; const z = outOf({ ...c0, e: "" }); return splitLines(dayFix(n, face)).map((l) => {
+  return faces.flatMap((face, fi) => { const fb = fi ? { ...((b.b || [])[fi - 1] || {}) } : b; const c0 = { ...b, ...fb, n, b: undefined, t: fb.t || b.t || "クリーチャー" }; const z = outOf({ ...c0, e: "" }); return (raw ? joinAb : (z) => z)(splitLines(dayFix(n, face))).map((l) => {
     const card = { ...c0, e: l };
     const o = outOf(card), r = {};
-    for (const k in o) if (o[k] !== (z[k] || "")) r[k] = strip(o[k]);
+    for (const k in o) if (o[k] !== (z[k] || "")) { used.add(k.startsWith("E:") ? "effectsOf" : k); r[k] = raw ? o[k] : strip(o[k]); }
     if (r["E:creature"]) { delete r.cipAbilities; if (r["E:strig"] === r["E:creature"]) delete r["E:strig"]; }
     if (r.s3Buffs && r.s3Buffs === r.staticBuffs) delete r.s3Buffs;
     if (r.s6Buffs && r.s6Buffs === r.staticBuffs) delete r.s6Buffs;
+    if (raw) for (const k in r) r[k] = clean(r[k]);
     return { f: fi, l, r, s: srcHits(l) };
   }); });
 };

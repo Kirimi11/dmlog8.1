@@ -564,7 +564,7 @@ export function s4CostFB(body) {
   const b = N(body);
   let m;
   const flip = [{ k: "flipself", may: false, untap: false, text: "裏返す" }];
-  if (/^(?:クロスギア側|《[^》]+》側)に裏返す$/.test(b)) return { cost: "とどまらせる", after: flip }; // ボルメテウス・竜装・ドラゴン・イエス・コレヨリ・ギガントレット
+  if ((m = b.match(/^(?:クロスギア側|《([^》]+)》側)に裏返す$/))) return { cost: "とどまらせる", after: m[1] ? [{ ...flip[0], name: m[1] }] : flip }; // ボルメテウス・竜装・ドラゴン・イエス・コレヨリ・ギガントレット
   if (/^(?:このカードの)?下(?:にある|の)カードをすべて墓地に置き、このクリーチャーをクロスギア側に裏返す$/.test(b)) return { cost: "下にあるカードをすべて墓地に置く", after: flip }; // 魔導竜バジュラ
   if (/^とどまらせ/.test(b)) return { cost: "とどまらせる" }; // 聖沌大忍者 ムクジュメッド
   if (/^裏向きにして(?:自分の)?マナゾーンに置く$/.test(b)) return { dest: { to: "mana", down: true } }; // 豊穣のシダン マグノリア

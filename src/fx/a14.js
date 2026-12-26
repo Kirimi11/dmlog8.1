@@ -215,7 +215,7 @@ export function saverA14(line) {
   const m = String(line || "").normalize("NFKC").replace(/^\s*SV\s*[−\-―ー]\s*(?=(?:ウルトラ・)?セイバー)/, "").match(/^\s*(ウルトラ・)?セイバー\s*(?:P'S)?\s*[:：\-−―]\s*([^（(」]+)/); // 担当 idle-B：「SV−ウルトラ・セイバー：サバイバー」（宣凶師ラッセルズβ）も
   if (!m) return null;
   const w = m[2].trim().replace(/^(《[^》]+》)と名前にある/, "名前に$1とある"); // 「《ドキンダム》と名前にあるクリーチャー」→「名前に《ドキンダム》とあるクリーチャー」
-  const f = parseFilter(w);
+  const f = /^VIC$/.test(w) ? { type: "クリーチャー", vicOr: Infinity } : parseFilter(w); // 37290：VIC(ビクトリー) は「ビクトリーマークのあるクリーチャー」
   // 読めない条件は、何でも守ってしまわないように使わない（P'S だけのものも）
   if (f.loose && !/^\s*ウルトラ・セイバー\s*[:：]/.test(String(line).normalize("NFKC"))) return null; // もとの「ウルトラ・セイバー:」は今までどおり（任意で選ぶ）
   return { f, leave: !!m[1] };

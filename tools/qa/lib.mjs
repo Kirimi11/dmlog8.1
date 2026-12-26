@@ -14,7 +14,7 @@ export const F = "予言者クルト";
 const KILL = { kill: "デーモン・ハンド", bounce: "スパイラル・ゲート", tomana: "ナチュラル・トラップ", killall: "アポカリプス・デイ" }; // 本物の呪文で動かす
 let uid = 0;
 // 暗い選ぶ画面のカードに、カードの番号と名前の目印を付けて読む
-globalThis.__srcPatch = (f, s) => (/DuelBoard\.jsx$/.test(f) ? s.replace("data-tcard={", 'data-tk={String(x.k)} data-tn={x.n || (x.c && x.c.n) || ""} data-ton={x.on ? "1" : "0"} data-tok={x.can ? "1" : "0"} data-tcard={') : null);
+globalThis.__srcPatch = (f, s) => (process.env.QA_FLASH && /SoloPlay\.jsx$/.test(f) ? s.replace("const flash = (m, ms = 2000) => {", "const flash = (m, ms = 2000) => {\n    (globalThis.__fl = globalThis.__fl || []).push(String(m));") : /DuelBoard\.jsx$/.test(f) ? s.replace("data-tcard={", 'data-tk={String(x.k)} data-tn={x.n || (x.c && x.c.n) || ""} data-ton={x.on ? "1" : "0"} data-tok={x.can ? "1" : "0"} data-tcard={') : null);
 const ZONES = { deck: 20, hand: 0, shield: 5, mana: 0 };
 const norm = (s) => String(s || "").normalize("NFKC").replace(/\s/g, "");
 export function setBoard(T, P, o) {
@@ -42,17 +42,19 @@ export function setBoard(T, P, o) {
 const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|ドロー|\?|×|閉じる|自動|手札|墓地|マナ|山札|記録|投了|ループ|チャット)/;
 const cloneSt = (s) => { const q = structuredClone({ ...s, cards: {} }); for (const [i, x] of Object.entries(s.cards)) q.cards[i] = { ...x, under: [...(x.under || [])] }; return q; };
 export async function scene(o, V = 0) {
-  const dk = {};
+  const dk = {}, gd = {};
   if (globalThis.__dmlogRooms && !(o.T && o.T.ok)) globalThis.__dmlogRooms.clear();
   if (process.env.QA_CPU) o = { ...o, cpu: true }; // QA_CPU=1：B をCPUが動かす（答えの b は使わない）
   // o.T：同じ2画面を続けて使う（tools/qa/combo.mjs。o.T.ok があれば、始めた時の盤面にもどしてから使う）
   const T = o.T && o.T.ok ? o.T.t : await two("q" + ++uid, { ...(o.cpu ? { cpu: true } : {}), ...(o.opt ? { opt: o.opt } : {}) });
-  if (o.T && o.T.ok) for (const P of [T.A, T.B]) { const S = P.S(); S.clearUI(); S.setF(null); S.pendRef.current.length = 0; T.P.errs.length = 0; S.change("点検：はじめの盤面にもどす", (s) => { const p = cloneSt(o.T.p[P.k]); for (const k of Object.keys(s)) delete s[k]; Object.assign(s, p); }); }
-  else if (!(await T.start())) return { ng: "始まらない" };
+  if (!(o.T && o.T.ok) && !(await T.start())) return { ng: "始まらない" };
   if (o.T && !o.T.ok) { o.T.t = T; o.T.p = { a: cloneSt(T.A.st()), b: cloneSt(T.B.st()) }; o.T.ok = true; }
+  if (o.T) o.T.k = (o.T.k || 0) + 1; // 使い回すたびにターンの番号を進める（「このターンに引いた数」などの覚えが、前の場面から残らないように）
+  if (o.T) for (const P of [T.A, T.B]) { const S = P.S(); S.clearUI(); S.setF(null); S.pendRef.current.length = 0; T.P.errs.length = 0; S.change("点検：はじめの盤面にもどす", (s) => { const p = cloneSt(o.T.p[P.k]); for (const k of Object.keys(s)) delete s[k]; Object.assign(s, p); s.turn = (s.turn || 1) + 4 * o.T.k; }); }
   const { A, B } = T;
   setBoard(T, A, o.A || {}); setBoard(T, B, o.B || {});
-  for (let q = 0, w = 0; q < 6 && w < 60; w++) { await T.run(0.5); q++; for (const P of [A, B]) if (P.fx()) { P.S().setF(null); q = 0; } } for (const P of [A, B]) { const S = P.S(); S.onceRef.current.clear(); S.allyOnceRef.current = {}; S.oppFreeRef.current = S.oppFreeCrRef.current = -1; S.oppEntRef.current = null; S.oppPaidRef.current = []; (T.after || []).splice(0).forEach((f) => f()); S.change("点検：出た数を0に", (s) => { s.entCnt = s.entElm = null; }); } await T.run(1); // 置いた時に誘発した物は消す
+  for (let q = 0, w = 0; q < 6 && w < 60; w++) { await T.run(0.5); q++; for (const P of [A, B]) if (P.fx()) { P.S().setF(null); q = 0; } } for (const P of [A, B]) { const S = P.S(); S.onceRef.current.clear(); S.allyOnceRef.current = {}; S.oppFreeRef.current = S.oppFreeCrRef.current = -1; S.oppEntRef.current = null; S.oppPaidRef.current = []; (T.after || []).splice(0).forEach((f) => f()); S.change("点検：出た数を0に", (s) => { s.entCnt = s.entElm = null; if (s.z.look && s.z.look.length) { s.z.deck = [...s.z.look, ...s.z.deck]; s.z.look = []; } /* 置いた時の効果を止めたら、見ていたカードは山札へもどす */ }); } await T.run(1); // 置いた時に誘発した物は消す
+  if (o.T) { for (const P of [A, B]) P.S().change("点検：ターンを進める", (s) => { const t = s.turn; s.turn = t + 2; for (const i of s.z.battle) if (s.cards[i].bt === t) s.cards[i] = { ...s.cards[i], bt: t + 2 }; }); await T.run(0.5); } // 盤面を置いたことを、「このターンはじめて〜に置かれた時」に数えないように
   if (o.pre) { o.pre(T); await T.run(2); }
   const base = { a: new Set(A.bs().split("|")), b: new Set(B.bs().split("|")) };
   for (const P of [A, B]) base[P.k + "d"] = new Set(P.w.document.querySelectorAll("div").filter((e) => e.props.onClick && !e.closest("[data-zone]")).map((e) => { const im = e.querySelector("img"); return (im && im.getAttribute("alt")) || e.textContent.trim(); }));
@@ -70,11 +72,11 @@ export async function scene(o, V = 0) {
     for (const e of D.querySelectorAll("[data-pcand]")) add({ e, n: nm(e.dataset.pcand), id: e.dataset.pcand });
     for (const e of D.querySelectorAll("[data-shpick]")) add({ e, n: "シールド" + e.dataset.shpick });
     // そのほかの押せる箱（カードの絵・選択肢）。場・手札などの、いつも出ているカードは除く
-    for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !/行動の制限/.test(t) && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
+    for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.closest("[data-quickask]") ? null : e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !/行動の制限/.test(t) && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
     return l;
   };
   const DCB = (y, s) => { const sp = /呪文/.test(s.cards[y.h].c.t || ""); return { invade: ["侵略する"], change: ["革命チェンジ"], chance: ["唱える"], ddd: y.a && y.a.alt ? ["代わりのコストで出す"] : [sp ? "唱える" : "召喚する"], ninja: ["召喚する"], nchange: ["入れ替える"], ninjaK: ["唱える"], gyaku: ["唱える"], oalt: ["出す"], mg: ["無月の門"] }[y.kind] || ["する", "使う", "見せる", "革命0トリガー"]; };
-  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$|[てで](?:唱える|出す)$/.test(b.textContent.trim())));
+  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$|[てで](?:唱える|出す)$/.test(b.textContent.trim()) || (/^山札の下へ$/.test(b.textContent.trim()) && (P.step() || {}).alt === "deckbottom")));
   const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())); // 決定は後ろ（重なった画面）から
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
   const DEC = /^(決定(?!（0)|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|これで使う|.{2,40}[てで](?:唱える|出す)$|出す$)/;
@@ -118,12 +120,14 @@ export async function scene(o, V = 0) {
       if (a[0] === "=") { if (i) break; a = a.slice(1); } // "=答え"：前の答えを全部使ってからでないと使わない
       if (/^~\d/.test(a)) { const n = +a.slice(1); if (i) break; if (n < 1) { q.splice(i, 1); return true; } q[i] = "~" + (n - 1); return true; } // "~5"：相手の画面が届くまで少し待つ（1で約0.2秒）
       if (a.startsWith("数:")) { const st = P.step(); if (!st || st.k !== "declare") { if (i) break; continue; } const el = doc(P).querySelectorAll("input").find((e) => e.props["data-num"] === "declare"); if (!el) return false; el.props.onChange({ target: { value: a.slice(2) } }); await T.run(0.2); q.splice(i, 1); say(P, `数字 ${a.slice(2)}`); press(P, /^(決定|OK|この数字|次へ|選ぶ|宣言)/); return true; } // 数字を選ぶ
+      if (/^探:/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const o = P.S().modeFind(st, a.slice(2))[0]; if (!o) return false; P.S().modeAdd(o); say(P, a); await T.run(0.2); q.splice(i, 1); const b = doc(P).querySelectorAll("button").find((e) => DEC.test(e.textContent.trim())); if (b) b.click(); return true; } // 一覧にない名前・種族を探して選ぶ
       if (/^＋\d$/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const el = doc(P).querySelectorAll("button").filter((e) => e.textContent.trim() === "＋")[+a.slice(1) - 1]; if (!el) return false; el.click(); say(P, a); await T.run(0.2); q.splice(i, 1); return true; } // 「2回選ぶ。同じものを選んでもよい」：上から何番目の＋か
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|引かない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { const re = new RegExp(a.slice(1, -1).replace(/（マナ$/, "$")); if (press(P, re)) { q.splice(i, 1); return true; }
         const alias = /この能力を使う|唱える（コスト/.test(a) || (!!st && ["ocast", "sback", "borrow"].includes(st.k) && ["唱える", "使う", "する"].some((x) => re.test(x))), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]"), oe = os.length && (st || P.S().altPick || (f && f.wait && f.wait.length)) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
         if (oe) { say(P, `［${oe.textContent.trim().slice(0, 40)}］`); oe.click(); q.splice(i, 1); await T.run(0.3); if (!st && f && f.wait && f.wait.length) press(P, /^この効果を処理する/); else press(P, DEC); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
+      { const m = /^効果 (\d)$/.exec(a), q0 = m && doc(P).querySelectorAll("[data-quickask]")[0], e = q0 && q0.querySelectorAll("[data-opt]").find((y) => String(y.dataset.opt) === String(m[1] - 1)); if (e) { say(P, `［${e.textContent.trim().slice(0, 40)}］`); e.click(); q.splice(i, 1); await T.run(0.3); return true; } } // 12-26：1回で決まる窓
       const ura = a.startsWith("裏:"); if (ura) a = a.slice(2); // "裏:名"：超次元のカードを裏の面で出す
       const rv = a.startsWith("進:"); if (rv) a = a.slice(2); // "進:名"：重なって出た「進化元を選ぶ画面」の方から選ぶ（同じ名前が下の画面にもある時）
       const want = a.split("+"), used = new Set(), got = want.map((w) => { const cl = rv ? cs.filter((c) => !c.e.dataset.pcand).reverse() : cs, c = (w.startsWith("＝") && cl.find((x) => !used.has(x) && norm(x.n) === norm(w.slice(1)))) || cl.find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
@@ -141,7 +145,7 @@ export async function scene(o, V = 0) {
     if (++idle[P.k] < (o.patience || 6)) return true;
     if (P.S().pay && o.opt) { // 支払いの画面：文明を満たすように、選べるマナから払う（o.opt = { payMana: true } の場面だけ）
       const S = P.S(), y = S.pay, k = S.payInfo(y).cost, s = P.st(), c0 = s.cards[y.id].c, c1 = y.mode === "spell" && !/呪文/.test(c0.t) ? (c0.b || []).find((f) => /呪文/.test(f.t || "")) || c0 : c0, cv = (y.reds || []).some((r) => r.free && y.on && y.on[r.key]) ? [] : (y.alt && y.alt.civs) || (c1.c || c0.c || []).filter((v) => v !== "無色");
-      const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => s.cards[m].c.c || [], got = [];
+      const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => (S.mCivs ? S.mCivs(s, m) : s.cards[m].c.c || []), got = [];
       const rec = (i) => { if (i >= cv.length) return true; for (const m of M) if (!got.includes(m) && cs0(m).includes(cv[i])) { got.push(m); if (rec(i + 1)) return true; got.pop(); } return false; };
       const ok = rec(0), ch = [...got, ...M.filter((m) => !got.includes(m))].slice(0, Math.max(k, got.length));
       if (!y._qa) { say(P, `支払い《${s.cards[y.id].n}》コスト${k}${ok ? "" : "（文明が足りない）"}`); (P.paid = P.paid || []).push(k); S.setPay({ ...y, chosen: ch, _qa: 1 }); return true; }
@@ -149,7 +153,13 @@ export async function scene(o, V = 0) {
     } // 画面が落ち着くのを少し待つ（相手の答えを待つ時も）
     idle[P.k] = 0;
     if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
+    if (o.greedy && st && st.k === "top") for (let i = 9; i > 0; i--) if (press(P, new RegExp(`^${i}枚`))) return true;
+    if (o.greedy) { // 使えるものは全部使う（tools/qa/smoke.mjs：カードの効果を広く動かす時）
+      if (press(P, /^(する|使う|はい|唱える|召喚|出す|[0-9]+枚まとめて引く|宣言する)/)) return true;
+      if (cs.length && st) { const g = (gd[P.k] = gd[P.k] && gd[P.k].st === st ? gd[P.k] : { st, i: 0 }); if (g.i < Math.min(cs.length, 8)) { const k = cs[g.i++]; say(P, `全部 ${k.n}`); k.e.click(); await T.run(0.1); idle[P.k] = 9; return true; } if (press(P, DEC)) return true; }
+    }
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
+    if (st && st.k === "modes") { const q = doc(P).querySelectorAll("[data-quickask]")[0], e = q && q.querySelectorAll("[data-opt]")[0]; if (e) { say(P, `先頭 ${e.textContent.trim().slice(0, 60)}`); e.click(); await T.run(0.3); return true; } } // 12-26：1回で決まる窓：答えが書いてなければ、前と同じく1つ目を使う
     if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|引かない|ブロックしない|宣言しない|出さない|唱えない|リンクしない|これで終わり)/)) return true;
     if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
     if (!st && P.st().atk && press(P, /^攻撃を終える$/)) return true;
