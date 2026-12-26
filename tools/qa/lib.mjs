@@ -47,7 +47,8 @@ export async function scene(o, V = 0) {
   if (process.env.QA_CPU) o = { ...o, cpu: true }; // QA_CPU=1：B をCPUが動かす（答えの b は使わない）
   // o.T：同じ2画面を続けて使う（tools/qa/combo.mjs。o.T.ok があれば、始めた時の盤面にもどしてから使う）
   const T = o.T && o.T.ok ? o.T.t : await two("q" + ++uid, { ...(o.cpu ? { cpu: true } : {}), ...(o.opt ? { opt: o.opt } : {}) });
-  if (o.T && o.T.ok) for (const P of [T.A, T.B]) { const S = P.S(); S.clearUI(); S.setF(null); S.pendRef.current.length = 0; T.P.errs.length = 0; S.change("点検：はじめの盤面にもどす", (s) => { const p = cloneSt(o.T.p[P.k]); for (const k of Object.keys(s)) delete s[k]; Object.assign(s, p); }); }
+  if (o.T && o.T.ok) o.T.k = (o.T.k || 0) + 1; // 使い回すたびにターンの番号を進める（「このターンに引いた数」などの覚えが、前の場面から残らないように）
+  if (o.T && o.T.ok) for (const P of [T.A, T.B]) { const S = P.S(); S.clearUI(); S.setF(null); S.pendRef.current.length = 0; T.P.errs.length = 0; S.change("点検：はじめの盤面にもどす", (s) => { const p = cloneSt(o.T.p[P.k]); for (const k of Object.keys(s)) delete s[k]; Object.assign(s, p); s.turn = (s.turn || 1) + 2 * o.T.k; }); }
   else if (!(await T.start())) return { ng: "始まらない" };
   if (o.T && !o.T.ok) { o.T.t = T; o.T.p = { a: cloneSt(T.A.st()), b: cloneSt(T.B.st()) }; o.T.ok = true; }
   const { A, B } = T;
