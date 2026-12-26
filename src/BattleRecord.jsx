@@ -21,6 +21,7 @@ import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 import { WhyChips, WhySection } from "./ideas/LoseWhy.jsx"; // 案8
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
+import { keepDraft, DraftBar } from "./ideas/formDraft.jsx"; // 案9
 const SceneHost = React.lazy(() => importRetry(() => import("./SceneHost.jsx"))); // 好きな盤面で練習・リプレイの途中から
 const MatSettingsLazy = React.lazy(() => importRetry(() => import("./MatSettings.jsx")));
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
@@ -5395,6 +5396,7 @@ export default function BattleRecord() {
   };
 
   const closeForm = () => {
+    if (!editingId) keepDraft({ batchMode, matchDate, tournament, opponent, opponentDeck, myDeck, note, keyCards, result, turnOrder, list: matchDeckList || null, batchRounds: batchMode ? batchRounds : null });
     setShowForm(false);
     setEditingId(null);
   };
@@ -11146,6 +11148,27 @@ export default function BattleRecord() {
                   大会をまとめて
                 </button>
               </div>
+            )}
+
+            {!editingId && (
+              <DraftBar
+                styles={styles}
+                color={th("#8a7a5c")}
+                onUse={(d) => {
+                  setBatchMode(!!d.batchMode);
+                  setMatchDate(d.matchDate || todayInputValue());
+                  setTournament(d.tournament || "");
+                  setOpponent(d.opponent || "");
+                  setOpponentDeck(d.opponentDeck || "");
+                  setMyDeck(d.myDeck || "");
+                  setNote(d.note || "");
+                  setKeyCards(d.keyCards || []);
+                  setResult(d.result || "win");
+                  setTurnOrder(d.turnOrder || null);
+                  setMatchDeckList(d.list || null);
+                  if (d.batchMode && d.batchRounds) setBatchRounds(d.batchRounds);
+                }}
+              />
             )}
 
             {!editingId && !batchMode && (
