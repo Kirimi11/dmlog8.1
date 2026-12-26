@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## よくある質問：残っていた違い（12-27・枝 claude/qa-sweep-8＝main a62594e8 の上・未公開）
+- 可能なら攻撃するクリーチャーは、攻撃するまでターンを終われない（対戦だけ。mustOf・lureForce・atkTriedRef）。「攻撃する時、可能なら」は攻撃しなくてよい
+- 《振舞の超人》《パラディーンS》（battleLoseTo の mek8・mek8h）、《ヨミノ晴明R》（ocMax・faOc）、《ストラトバッグ》（rpLeave の part）、《テック団》（unNo）、《ラトリエ》（difCost）は、選べるようにした
+- 場面 s-rd27。くわしくは reports/qa-sweep.md の「12-27」
+
 ## release-1227a：朝7時の分をまとめて公開（12-27・本番。戻す版 11f12f35）
 - フレンド（friends 1364283b）、「使わない」1回・どのカードの分か・選べない手順のスキップ（quick-decline 5a5224fc）、よくある質問と組み合わせの直し（combo-sweep df007e19＝qa-sweep-6 入り）、読み違い20枚（index-gaps a469004b）、カードの仕分け表（card-index edf5d41）、対戦中は手で直接動かせない（move-limit 7a67dc02）。合わせた後の直しと残り：release-1227a.md
 - 続けて押した時の守り（SoloPlay の tapGuard）は、相手からの問い合わせ（nioQ）と askBox の窓にも効く（askBox.jsx の askTap）。新しい聞く窓は askBox か fx で出せば守られる
