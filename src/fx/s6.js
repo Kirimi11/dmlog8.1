@@ -556,8 +556,8 @@ export function s6AltOptions(ctx) {
     (ctx.battle || []).forEach((b) => {
       const g = s6AltGrant(b.c);
       if (!g || b.id === ctx.id) return;
-      if (g.max != null && !(costNum(c.k) <= g.max && /クリーチャー/.test(c.t || ""))) return; // 中途半端の点検 28：コストN以下だけ
-      out.push({ key: "s6grant" + b.id, zone: false, spell: false, cost: g.n, title: `《${b.c.n || ""}》の能力：[${g.civs.join("/")}(${g.n})]を支払って召喚`, note: g.then ? `そうしたら：${g.then}` : "代わりの支払い", free: false, alt: { label: `《${b.c.n || ""}》で[${g.n}]支払い`, cost: g.n, civs: g.civs, s6then: g.then ? [{ k: "manual", text: g.then.replace(/^このターンの終わりに、そのクリーチャー/, "このターンの終わりに、このクリーチャー") }] : [] } });
+      if (g.max != null && !(costNum(c.k) <= g.max && /クリーチャー|タマシード/.test(c.t || ""))) return; // 中途半端の点検 28：コストN以下だけ
+      out.push({ key: "s6grant" + b.id, zone: false, spell: false, cost: g.n, title: `《${b.c.n || ""}》の能力：[${g.civs.join("/")}(${g.n})]を支払って${/クリーチャー/.test(c.t || "") ? "召喚" : "使う"}`, note: g.then ? `そうしたら：${g.then}` : "代わりの支払い", free: false, alt: { label: `《${b.c.n || ""}》で[${g.n}]支払い`, cost: g.n, civs: g.civs, ...(g.max != null ? { fix: true } : {}) /* Q&A 42517：コストの増減を受けない */, s6then: g.then ? [{ k: "manual", text: g.then.replace(/^このターンの終わりに、そのクリーチャー/, "このターンの終わりに、このクリーチャー") }] : [] } });
     });
   return out;
 }

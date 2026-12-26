@@ -13,4 +13,10 @@ export default [
   { q: 8, t: "MOTORS：効果のバトル。使うかを聞いてから1回だけ使う", A: { battle: ["ワンダーチューン・MOTORS"], hand: ["U・S・A・MAGIC"], deck: X(10, G) }, B: { battle: [J] }, pre: ask("a", true), go: ["put U・S・A・MAGIC"], a: [J], end: (a, b, x) => cnt(x.A, /MOTORS》の能力/) === 1 && no(b.b, "ジェニー") },
   { q: 9, t: "MOTORS：効果のバトルで使わない", A: { battle: ["ワンダーチューン・MOTORS"], hand: ["U・S・A・MAGIC"], deck: X(10, G) }, B: { battle: [J] }, pre: ask("a", false), go: ["put U・S・A・MAGIC"], a: [J], end: (a, b, x) => cnt(x.A, /MOTORS》の能力/) === 0 && no(b.b, "ジェニー") },
   { q: 10, t: "トッパ・ルピア：負けそうな時に聞く・使えば勝つ", A: { battle: ["ボルシャック・NEX", "トッパ・ルピア"] }, B: { battle: [{ n: "大樹王 ギガンディダノス", tap: 1 }] }, pre: ask("a", true), go: ["atk NEX > ギガンディダノス"], end: (a, b, x) => x.A.asks.length === 1 && no(b.b, "ギガンディ") && has(a.b, "NEX") && no(a.b, "トッパ") },
+  // release-1226b：ラブリー・ハートも同じ窓で聞く（答えるまで攻撃を送らない）
+  { q: 11, t: "ラブリー・ハート：攻撃して、手札に戻す", A: { battle: ["ラブリー・ハート"] }, B: { battle: [{ n: DR, tap: 1 }] }, pre: ask("a", true), go: ["atk ラブリー > ドラゴン"], end: (a, b, x) => x.A.asks.length === 1 && has(a.b, "ラブリー") && has(b.h, "ドラゴン") },
+  { q: 12, t: "ラブリー・ハート：攻撃して、使わない（バトルに負ける）", A: { battle: ["ラブリー・ハート"] }, B: { battle: [{ n: DR, tap: 1 }] }, pre: ask("a", false), go: ["atk ラブリー > ドラゴン"], end: (a, b, x) => x.A.asks.length === 1 && no(a.b, "ラブリー") && has(b.b, "ドラゴン") },
+  { q: 13, t: "ラブリー・ハート：攻撃されて、手札に戻す", A: { battle: [DR] }, B: { battle: [{ n: "ラブリー・ハート", tap: 1 }] }, pre: ask("b", true), go: ["atk ドラゴン > ラブリー"], end: (a, b, x) => x.B.asks.length === 1 && has(a.h, "ドラゴン") && has(b.b, "ラブリー") },
+  { q: 14, t: "ラブリー・ハート：攻撃されて、使わない", A: { battle: [DR] }, B: { battle: [{ n: "ラブリー・ハート", tap: 1 }] }, pre: ask("b", false), go: ["atk ドラゴン > ラブリー"], end: (a, b, x) => x.B.asks.length === 1 && has(a.b, "ドラゴン") && no(b.b, "ラブリー") },
+  { q: 15, t: "トッパ・ルピア：勝てそうでも、アンタップできるなら聞く。使わない", A: { battle: ["ボルシャック・NEX", "トッパ・ルピア"] }, B: { battle: [{ n: J, tap: 1 }] }, pre: ask("a", false), go: ["atk NEX > ジェニー"], end: (a, b, x) => x.A.asks.length === 1 && has(a.b, "トッパ") && no(b.b, "ジェニー") },
 ];

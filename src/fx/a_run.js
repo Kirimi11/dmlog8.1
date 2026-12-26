@@ -54,7 +54,8 @@ export function fxaDyn(x, api) {
     let v = null;
     if (d.srcPower) v = api.s0.z.battle.includes(api.src) ? powOf(api, api.s0, api.src) : api.lki && api.lki[api.src] ? api.lki[api.src].pw : null; // lki：Q&A 45925（離れる直前のパワー）
     else if (d.hostPower) { const h = api.s0.cards[api.src] && api.s0.cards[api.src].cross; v = h != null && api.s0.z.battle.includes(h) ? powOf(api, api.s0, h) : null; } // 386：これをクロスしたクリーチャーのパワー
-    else if (Array.isArray(d.cnt) && d.cnt.length === 1 && d.cnt[0] === "movedCost" && !((api.cur && api.cur.moved) || []).length && x.that != null && api.s0.cards[x.that]) v = parseInt(String(api.s0.cards[x.that].c && api.s0.cards[x.that].c.k || "0").replace(/[^\d]/g, ""), 10) || 0; // 302：「それより」＝きっかけになったカード（動かしたカードがないとき）
+    else if (Array.isArray(d.cnt) && d.cnt.length === 1 && d.cnt[0] === "movedCost" && !((api.cur && api.cur.moved) || []).length && x.that != null && api.s0.cards[x.that]) v = parseInt(String((api.s0.cards[x.that].lcp || api.s0.cards[x.that].c || {}).k || "0").replace(/[^\d]/g, ""), 10) || 0; // 302：「それより」＝きっかけになったカード（動かしたカードがないとき）
+    else if (Array.isArray(d.cnt) && d.cnt.length === 1 && d.cnt[0] === "movedCost" && !((api.cur && api.cur.moved) || []).length) { api.flash(`${x.text || x.cond || "効果"}：前の効果で動いたカードがないので飛ばします`, 3000); return null; } // Q&A 39068：何も破壊していなければ「それより」のコストは決まらない
     else v = countDyn(d.cnt, api);
     if (v == null) {
       api.flash(`${x.text || x.cond || "効果"}：${d.srcPower ? "このクリーチャーがバトルゾーンにない" : "相手のカードの枚数がわからない（一人回し）"}ので飛ばします`, 3500);
@@ -365,7 +366,7 @@ export function fxaRun(x, api) {
     }
     case "zsT": {
       // 常在2：「このターン、クリーチャーを（N体）自分のマナゾーンから召喚してもよい」：このターンの印（SoloPlay の使う方法に出す）
-      api.change(`効果：${x.text}`, (s) => void (s.zsT = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, n: x.n || 0, used: 0, ...(x.mf ? { mf: 1 } : {}) /* 全カード点検 fc：蔑如と覚悟 */ }));
+      api.change(`効果：${x.text}`, (s) => void (s.zsT = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, n: x.n || 0, used: 0, ids: s.z.mana.slice(), ...(x.mf ? { mf: 1 } : {}) /* 全カード点検 fc：蔑如と覚悟 */ }));
       return [];
     }
     case "luT": {
@@ -609,7 +610,7 @@ export function fxaOact(x, fx, ids, api) {
     return true;
   }
   // 選んだ（出した）自分のクリーチャーと
-  const me = ((fx.moved || (api.cur && api.cur.moved)) || (x.that != null ? [x.that] : []) /* 12-25：「出た時、その2体をバトルさせる」の出たクリーチャー（レッド・プロミネンス） */).find((id) => s0.z.battle.includes(id));
+  const me = ((fx.moved || (api.cur && api.cur.moved)) || (x.that != null ? [x.that] : []) /* 12-25：「出た時、その2体をバトルさせる」の出たクリーチャー（レッド・プロミネンス） */).find((id) => s0.z.battle.includes(id) && [s0.cards[id].c, ...((s0.cards[id].c || {}).b || [])].some((y) => y && /クリーチャー/.test(y.t || "")) /* Q&A 41993：クリーチャーではないタマシードはバトルできない */);
   if (me == null) return api.flash("バトルさせる自分のクリーチャーがバトルゾーンにないので、バトルしません", 3000), true;
   if (api.bswapFight && api.bswapFight(me, ids[0], by, true)) {
     if (x.tapAlso) api.change(`効果：${nm(s0, me)}をタップ`, (s) => (s.cards[me] = { ...s.cards[me], tap: true }));

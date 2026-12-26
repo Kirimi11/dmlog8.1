@@ -647,7 +647,7 @@ function cleanText0(e) {
   { const mk = t.match(/(?:^|\n)カードが相手の超次元ゾーンに置かれた時、相手は自身の山札の上から(\d+)枚を墓地に置く。/); if (mk && /相手のクリーチャーを\d+体選び、持ち主の超次元ゾーンに置く。/.test(t)) t = t.replace(mk[0], "").replace(/(相手のクリーチャーを\d+体選び、持ち主の超次元ゾーンに置く。)/g, `$1相手は自身の山札の上から${mk[1]}枚を墓地に置く。`); } // 435：仙足竜 ACE-Murked（自分の効果で置いた時）
   t = t.replace(/(^|\n)(このG城が表向きで自分のシールドゾーンに置かれた時)、または各ターンはじめて自分のクリーチャーが攻撃する時、(相手のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない。)/g, "$1$2、$3\n各ターン、自分のクリーチャーが攻撃する時、【OLOCK1】。"); // 436：究極我竜塔 ティーツー（2つのきっかけに分ける。攻撃する時の側は「その」を攻撃クリーチャーと読まないよう印に）
   t = t.replace(/バトルゾーンにある相手のクリーチャーを2体まで選び、タップする。その後、自分の手札にあるコスト7以上のクリーチャーを1体見せてもよい。そうした場合、選ばれたクリーチャーは、次の相手のターンのはじめにアンタップされない。/g, "自分の手札にあるコスト7以上のクリーチャーを1体見せてもよい。【RAKURAI】。"); // 436：落雷のステンド・グラス（見せるかを先に決め、見せたらタップしたものはフリーズ）
-  t = t.replace(/相手は次の自身のターンをとばしてもよい。そうしなければ、自分は、相手の手札を見ないで1枚選び、相手のクリーチャーを1体選ぶ。相手はそれらを好きな順序で山札の下に置く。/g, "【MUGENNOMU】。"); // 445：夢幻の無（相手が選ぶ：OCH）
+  t = t.replace(/相手は次の自身のターンをとばしてもよい。そうしなければ、自分は、相手の手札を見ないで1枚選び、相手のクリーチャーを1体選ぶ。相手はそれらを好きな順序で山札の下に置く。その後、水または闇のクリーチャーを1体、自分の手札または墓地から(?:バトルゾーンに)?出してもよい。/g, "【MUGENNOMU】。"); // 445：夢幻の無（相手が選ぶ：OCH）
   t = t.replace(/相手に文明をひとつ選ばせる。その後、自分の山札を上から6枚、表向きにする。その中から、相手が選んだ文明のカードを好きな数自分の手札に加え、残りを好きな順序で山札の一番下に戻す。/g, "【LOSTARC】。"); // 444：失われし鎧亜の秘術（相手が文明を選ぶ：OCH）
   t = t.replace(/種族をひとつ選び、相手の手札を見る。その中から、選んだ種族を持つカードを1枚選んでもよい。そうした場合、相手はそのカードを捨て、自分自身のシールドを1枚選んで墓地に置く。/g, "【GARUWOLF】。"); // 443：凶刻の刃狼ガル・ヴォルフ
   t = t.replace(/相手のクリーチャーを1体選び、タップする。このクリーチャーがバトルゾーンにある間、そのクリーチャーはアンタップしない。/g, "【FRZSRC:src】。");
@@ -1406,7 +1406,7 @@ export function matchFilter(f, c, zone) {
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
   { const an = zone === "battle" && String(c.e || "").includes("を追加する") && String(c.e || "").normalize("NFKC").match(/バトルゾーンにある間、このクリーチャーは名前に《([^》]+)》を追加する/); if (an) faces.push({ ...c, n: an[1], b: [] }); } // 続き5：ボルメテウス・剣誠・ドラゴン（バトルゾーンでは名前を2つ持つ）
-  const k = costK(c.k);
+  const k = zone === "battle" && /キング・セル|禁断コア/.test(t) && !/\d|∞/.test(String(c.k || "")) ? 0 /* バトルゾーンのセル・禁断コアのコストは0（Q&A 40612） */ : costK(c.k);
   const twK = !!zone && (c.b || []).length > 0; // 担当 twin：バトルゾーン以外のツインパクトは両方の面のコスト
   const kIn = (g, lo, hi) => (twK ? faceCosts(c, g.type, g.word) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi));
   if ((f.max != null || f.min != null) && !kIn(f, f.min, f.max)) return false;
@@ -1418,6 +1418,7 @@ export function matchFilter(f, c, zone) {
   if (f.rar && c.x !== f.rar) return false; // 全カード点検 gb：スーパーレア（スパイク・スピーゲル）
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name) || nameHas(x.n, f.name) /* 全カード点検 hb：タイピング＝タップ。Q&A 48124：ルビも見る */)) return false;
+  if (f.nameSide && !faces.some((x) => (x.n || "") === f.nameSide || String(x.n || "").split("／").includes(f.nameSide)) && !String(c._full || "").split("／").includes(f.nameSide)) return false; // Q&A 40965：言った名前（ツインパクトはどちらかの側）
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
   if (f.wordsAll && !f.wordsAll.every((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w))))) return false; // 303：「ハンターとエイリアンを種族に持つ」
   if (f.faEvoFrom && !evoFromFa(c, f.faEvoFrom)) return false; // 全カード点検 fa
@@ -2858,7 +2859,7 @@ function parseSentenceCore(s0, ctx) {
     return [{ k: "pick", from: "shield", n: +m[1], upTo: !!m[2], may: false, to: "grave", f: {}, upOnly: true, cond: "表向きのシールド" }];
   if (/^この呪文をコストを支払わずに唱える。?$/.test(s)) return [{ k: "self", to: "cast" }];
   // ギャラクシールド：表向きのシールドにあれば、コストを支払ったものとして召喚する
-  if (/^このクリーチャーが表向きで自分のシールドゾーンにあれば、コストを支払ったものとして召喚する。?$/.test(s)) return [{ k: "self", to: "battle" }];
+  if (/^このクリーチャーが表向きで自分のシールドゾーンにあれば、コストを支払ったものとして召喚する。?$/.test(s)) return [{ k: "self", to: "battle", sum: true, paid: "as" }];
   // 「自分のシールドゾーンにあるカードを1枚表向きにしてもよい」（カイザー・ルピア）：裏向きのシールドを選んで表向きにする
   if ((m = s.match(/^自分のシールド(?:ゾーンにある(?:裏向きの)?カード)?を(\d+)(?:枚|つ)(まで)?(?:選び、)?表向きに(する|してもよい)。?$/)))
     return [{ k: "pick", from: "shield", n: +m[1], upTo: !!m[2], may: m[3] === "してもよい", to: "flipup", downOnly: true, f: {}, cond: "裏向きのシールド" }];
@@ -3591,7 +3592,7 @@ export function parseSentence2(s, ctx) {
     if (/^【KENJU】。?$/.test(String(s))) return [{ k: "fxa", op: "kenju", text: "次の自分のターンのはじめまで、相手が、自身のマナゾーンのカードの枚数よりコストが大きいクリーチャーを出した時、そのクリーチャーを山札の一番下に置く" }]; // 448
     if (/^【ATKDWEAK】。?$/.test(String(s))) return [{ k: "fxa", op: "atkdLater", text: "次の自分のターンのはじめまで、自分が攻撃される時、相手は自身のパワーが一番小さいクリーチャーを1体選び、破壊する", steps: [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { pext: "min", type: "クリーチャー" }, tapf: null, cond: "パワーが一番小さいクリーチャー", text: "相手は自身のパワーが一番小さいクリーチャーを1体選び、破壊する。" }] }]; // 447
     if (/^【KOROLIN】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（選ぶ）", text: "相手のクリーチャーを1体選ぶ" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", f: { type: "クリーチャー", min: 7, any: [{ word: "ドラゴン" }, { word: "ハンター" }], nameOppSel: true }, tapf: null, cond: "選んだクリーチャー（コスト7以上のドラゴン/ハンター）", text: "それがコスト7以上のドラゴン/ハンターなら、シールド化する" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tap", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャー", text: "（シールド化しなかったら）選んだクリーチャーをタップする" }]; // 446
-    if (/^【MUGENNOMU】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "相手が選ぶ【OCH:0】", options: [{ text: "次の自身のターンをとばす", steps: [{ k: "xturn", text: "相手の次のターンをとばす（このターンの後に自分のターンを追加：仮）" }] }, { text: "とばさない（手札1枚とクリーチャー1体を山札の下へ）", steps: [{ k: "oact", who: "rand", zone: "hand", n: 1, to: "deck", bottom: true, f: {}, cond: "", text: "相手の手札を見ないで1枚選び、山札の下に置く" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、持ち主の山札の一番下に置く" }] }] }]; // 445
+    if (/^【MUGENNOMU】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "相手が選ぶ【OCH:0】", options: [{ text: "次の自身のターンをとばす", steps: [{ k: "xturn", text: "相手の次のターンをとばす（このターンの後に自分のターンを追加：仮）" }] }, { text: "とばさない（手札1枚とクリーチャー1体を山札の下へ）", steps: [{ k: "oact", who: "rand", zone: "hand", n: 1, to: "deck", bottom: true, f: {}, cond: "", text: "相手の手札を見ないで1枚選び、山札の下に置く" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、持ち主の山札の一番下に置く" }, { k: "pick", from: "hand", from2: "grave", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { civ: ["水", "闇"], type: "クリーチャー" }, cond: "水または闇のクリーチャー" } /* Q&A 39161：とばした時は出せない */] }] }]; // 445
     if (/^【LOSTARC】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "相手が文明を1つ選ぶ【OCH:0】", options: ["光", "水", "闇", "火", "自然"].map((cv) => ({ text: cv, steps: parseBody(`自分の山札を上から6枚、表向きにする。その中から、${cv}のカードを好きな数自分の手札に加え、残りを好きな順序で山札の一番下に戻す。`) })) }]; // 444
     if (/^【GARUWOLF】。?$/.test(String(s))) return [{ k: "modes", declRace: true, n: 1, text: "種族を1つ選ぶ", options: [{ text: "（種族を選ぶ）", steps: [] }] }, { k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: true, to: "grave", f: { memoRace: true }, cond: "選んだ種族を持つカード", text: "相手の手札を見て、選んだ種族を持つカードを1枚まで選び、捨てさせる" }, { k: "oact", who: "opp", zone: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "", ifPrev: true, text: "相手は自身のシールドを1つ選び、墓地に置く" }]; // 443
     if (/^【RAKURAI】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 2, upTo: true, may: false, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", frz: true, ifPrev: true, text: "相手のクリーチャーを2体まで選び、タップする（次の相手のターンのはじめにアンタップされない）" }, { k: "oact", who: "me", zone: "battle", n: 2, upTo: true, may: false, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", elsePrev: true, text: "相手のクリーチャーを2体まで選び、タップする" }]; // 436
@@ -4410,7 +4411,9 @@ export function effectsOf(card, mode) {
   trigA13(TRIG); // 担当 a（13回目）：手札から捨てられた時（src/fx/a13.js）
   if (mode === "spell") {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
-    return face && face.e ? optTx(parseFace(face.e, "spell")) : null;
+    // Q&A 45117：「それが超化獣であれば、〜。その後、〜」：超化獣でなければ「その後」もしない（ハイパー・キャストオフ）
+    const hy = (r) => { const i = ((r && r.steps) || []).findIndex((y) => y.k === "hyperon" && y.ig != null); return i < 0 ? r : { ...r, steps: r.steps.map((y, j) => (j > i && y.ig == null && y.fighter ? { ...y, ig: r.steps[i].ig } : y)) }; };
+    return face && face.e ? hy(optTx(parseFace(face.e, "spell"))) : null;
   }
   const r = card.e ? shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature"))) : null; // 全カード点検 fa：ランダムに選ぶ
   return r && /(?:^|\n)\s*(?:地獄)?返霊\s*\d/.test(String(card.e).normalize("NFKC")) ? gateHR(r) : r;

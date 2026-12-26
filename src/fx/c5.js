@@ -141,7 +141,7 @@ export function fxc5Run(x, api) {
     }
     case "recast": {
       // 直前に唱えた呪文（墓地にあるもの）を、もう一度唱える
-      const id = api.lastCast;
+      const id = x.cast != null ? x.cast : api.lastCast;
       if (id == null || !s0.z.grave.includes(id)) return api.flash("唱えた呪文が墓地にないので、もう一度は唱えられません", 3000), [];
       const e = api.recastEff(id, !!x.may);
       if (!e) return api.flash(`${nm(s0, id)}の効果を自動で処理できないので、手で処理してください`, 3500), [];
