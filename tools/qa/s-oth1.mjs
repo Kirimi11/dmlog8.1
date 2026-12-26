@@ -30,7 +30,7 @@ export default [
   { q: 45222, t: "エリカッチュX：アプルでマナから動かなくても、メクレイドできる", A: { battle: ["龍后妖精エリカッチュX"], mana: [F], deck: ["桜風妖精ステップル", F, F, F] }, B: { battle: [AP] }, go: ["end"], a: [F, "ステップル"], end: (a) => has(a.b, "ステップル") && a.m.length >= 1, v: 1 },
   { q: 45143, t: "ブラックXENARCH：ターンの終わりの途中で墓地に置かれたら、使えない", A: { battle: ["霊淵 アガルーム＝プルーフ", { n: F, tap: 1 }, { n: J, tap: 1 }, { n: J, tap: 1 }], hand: [XE], mana: [DH] }, go: [(x) => 0, "end"], end: (a) => no(a.b, XE), v: 1 },
   { q: 45119, t: "バセヌテレジ：捨てた枚数と同じだけ引く（2枚だけは引けない）", A: { battle: ["芸魔桂馬 バセヌテレジ"], hand: [F, F, F, "MEGATOON・ドッカンデイヤー"] }, go: ["put MEGATOON", "end"], a: [YES], end: (a) => a.h.length === 3, v: 1 },
-  { q: 45083, t: "オリーブオイル：5枚引いても、捨てるのは1枚", A: { hand: ["埋没のシダン オリーブオイル／記憶喪失魔法 アブラカタブーラ"], mana: X(5, "ジョット・ガン・ジョラゴン") }, go: ["put 埋没"], a: [YES, YES, YES, YES, YES], end: (a) => a.h.length === 4 && a.g.length === 1, v: 1 },
+  { q: 45083, t: "オリーブオイル：5枚引いても、捨てるのは1枚", A: { hand: ["埋没のシダン オリーブオイル／記憶喪失魔法 アブラカタブーラ"], mana: X(5, "ジョット・ガン・ジョラゴン") }, go: ["put 埋没"], a: ["/まとめて/"], end: (a) => a.h.length === 4 && a.g.length === 1, v: 1 },
   { q: 44618, t: "ピクシー・ライフ：裏向きのマナを、手札に戻せる", A: { hand: ["シャングリラ・クリスタル", "ピクシー・ライフ"] }, go: ["spell シャングリラ", "spell ピクシー"], a: [F], end: (a) => a.h.length === 1 && a.m.length === 1, v: 1 },
   { q: 45120, t: "Eine k'Reine：出たターンは、ハイパー化を使えない", A: { hand: ["文藍月 Eine k'Reine"], battle: [F] }, go: ["put 文藍月"], end: (a, b, x) => !/ハイパー化/.test(x.A.bs()), v: 1 },
 ];
