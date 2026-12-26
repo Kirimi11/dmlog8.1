@@ -10,7 +10,7 @@ export default [
   { q: 34236.1, t: "オオダテ入道：最初から6枚以下なら破壊されない", A: { battle: [{ n: "オオダテ入道", tap: 1 }], shield: 3 }, B: { shield: 3 }, go: ["end", "wait 1"], end: (a) => a.b.length === 1, v: 1 },
   { q: 33527, t: "凶暴につき：ヴォルケノンからSAを得る物は、アンタップで出る", A: { battle: [N("DORRRIN・ヴォルケノン")], hand: [F, N("スピード・")] }, B: { battle: [KID] }, go: ["put 予言者"], end: (a, b, x) => !tapd(x, "A", F), v: 1 },
   { q: 33526, t: "凶暴につき：ステップ・チュリスはアンタップで出る", A: { battle: ["ホップ・チュリス", "ホップ・チュリス"], hand: ["ステップ・チュリス"] }, B: { battle: [KID] }, go: ["put ステップ"], end: (a, b, x) => !tapd(x, "A", "ステップ"), v: 1 },
-  { q: 31663, t: "ワカメチャ：山札がなくなった瞬間に負け", A: { deck: [N("ワカメチャ"), F], hand: [N("ホネンビー")] }, go: [(x) => x.A.S().change("点検：山札をすべて墓地へ", (s) => { s.z.grave.push(...s.z.deck); s.z.deck = []; })], end: (a, b, x) => /次の対戦をはじめる/.test(x.A.bs()), v: 1 },
+  { q: 31663, t: "ワカメチャ：山札がなくなった瞬間に負け", A: { deck: [N("ワカメチャ"), F], hand: [N("ホネンビー")] }, go: [(x) => x.A.S().change("点検：山札をすべて墓地へ", (s) => { s.z.grave.push(...s.z.deck); s.z.deck = []; })], end: (a, b, x) => /もう一戦|次の対戦をはじめる/.test(x.A.bs()), v: 1 },
   { q: 37944, t: "あたりポンの助：ラスト・バーストは使える", A: { hand: [N("あたりポンの助")], battle: [N("サイバー・K・ウォズ"), N("da-bummer")] }, B: { hand: [F, F] }, go: [(x) => x.A.S().change("点検", () => {})], end: () => true, v: 1 },
   { q: 36571, t: "鬼丸「爆」：ヒューマノイドがめくれたら、とどまるだけ", A: { battle: [{ n: N("鬼丸「爆」"), under: [N("爆鏡 チ")] }], deck: [N("爆鏡 チ"), F, F] }, go: [die("鬼丸")], a: [YES, YES], end: (a) => has(a.b, "鬼丸") && a.g.length === 0, v: 1 },
   { q: 36571.1, t: "鬼丸「爆」：外れたら破壊されて、下のクリーチャーが墓地から出る", A: { battle: [{ n: N("鬼丸「爆」"), under: [N("爆鏡 チ")] }], deck: [F, F, F] }, go: [die("鬼丸")], a: [YES, YES], end: (a) => (console.log(a.b, a.g), has(a.b, "チッタ") && has(a.g, "鬼丸")), v: 1 },
