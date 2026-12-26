@@ -294,7 +294,7 @@ function expandRare(t, kind) {
   // 地獄返霊N：攻撃する時、墓地のカードをN枚山札の下へ置いてもよい。そうしたら HR 能力を使う
   if ((m = t.match(/(?:^|\n)\s*地獄返霊\s*(\d+)/)) && /(?:^|\n)\s*HR\s*[−\-―]/.test(t)) {
     const body = t.match(/(?:^|\n)\s*HR\s*[−\-―]\s*([^\n]*)/)[1];
-    t = t.replace(/(^|\n)\s*HR\s*[−\-―][^\n]*/, "").replace(/(^|\n)\s*地獄返霊[^\n]*/, (m0, a) => a + `このクリーチャーが攻撃する時、【HENREI:${m[1]}】` + body); // Q&A 37632：何度でもくり返せる（N枚ごとに1回）
+    t = t.replace(/(^|\n)\s*HR\s*[−\-―][^\n]*/, "").replace(/(^|\n)\s*地獄返霊[^\n]*/, (m0, a) => a + `このクリーチャーが攻撃する時、【HENREIJ:${m[1]}】` + body); // Q&A 37632：何度でもくり返せる（N枚ごとに1回）
   }
   // フリーズ／ダブル・フリーズ：攻撃してブロックされなかった時、相手のクリーチャーを1体（2体まで）タップ。次の相手のターンのはじめにアンタップされない
   t = t.replace(/(^|\n)\s*(ダブル・)?フリーズ(?=\s*(?:[（(]|\n|$))[^\n]*/g, (m0, a, d) => a + `このクリーチャーが攻撃してブロックされなかった時、【FRZ:${d ? 2 : 1}】`);
@@ -4005,6 +4005,9 @@ function parseBodyRaw(text) {
     if (m[1] === "moved") head.text = m[2] === "1" ? "選んだカード1枚（1体）につき1回" : `山札の下に置いたカード${m[2]}枚につき HR 能力を1回`;
     return [head, ...rest, ...(m[1] === "thrill" ? [{ k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }] : [])];
   }
+  // 地獄返霊N：自分の墓地からN枚ずつ、好きなだけくり返す（Q&A 37632）。殲滅返霊とは別（合わせた時に分けた）
+  if ((m = t.match(/^【HENREIJ:(\d+)】/)))
+    return [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "deck", bottom: true, f: {}, cond: `山札の下に置く墓地のカード（${m[1]}枚につき HR 能力を1回）` }, ...parseBody(`【REP:moved:${m[1]}】` + t.slice(m[0].length))];
   // 殲滅返霊N：自分か相手の墓地からN枚、または両方からN枚ずつ（Q&A 36108・36109。混ぜてN枚にはできない）
   if ((m = t.match(/^【HENREI:(\d+)】/))) {
     const hr = parseBody(t.slice(m[0].length)), N = +m[1], c = (w) => `山札の下に置く${w}の墓地のカード（ちょうど${N}枚）`;
