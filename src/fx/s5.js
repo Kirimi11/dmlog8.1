@@ -501,7 +501,8 @@ export function s5Watchers(card) {
     else if (d.ev === "ostrig" && /^自分の手札から「S・トリガー」を持つカードをコストを支払わずに使ってもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー" }, cond: "「S・トリガー」を持つカード" }]; // 続き15：犯罪紳士 カンゼンクライム
     else if (d.ev === "ostrig" && /^自分の山札を見る。その中から「S・トリガー」を持つ呪文を1枚選び、山札をシャッフルした後、その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー", type: "呪文" }, cond: "「S・トリガー」を持つ呪文" }, { k: "shuffle" }]; // 続き15：聖帝エルサル・バルティス
     else if (d.ev === "use" && /^自分の山札を見る。その呪文と同じ名前の呪文を1枚選び、山札をシャッフルしてから、コストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { type: "呪文", nameThat: true }, cond: "唱えた呪文と同じ名前の呪文" }, { k: "shuffle" }]; // 続き15：ガロウズ・極楽・カイザー
-    else if (d.ev === "disc" && /^その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: {} }]; // 中途半端の点検 29：捨てた呪文を唱える
+    else if (d.ev === "disc" && /^その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [];
+    // 「はじめて自分の手札からコスト5以下の呪文を捨てた時、その呪文を唱えてもよい」（チェンジザ）は SoloPlay で処理する（ここにもあって、1体で2回唱えられていたので 12-26 に外した。Q&A 40030）
     else if (d.ev === "nd2h" && /^それをコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: {} }];
     // 手が空いた時の点検 3：零龍の儀の「〜あれば、この零龍星雲を《滅亡の起源 零無》にリンクしてもよい。そうしたら、〜」
     else if ((bm13 = body.match(/^(自分の墓地にカードが(\d+)枚以上あれば)、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。(?:そうしたら、(.+))?$/))) {

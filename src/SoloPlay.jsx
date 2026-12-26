@@ -6022,7 +6022,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to !== "hand" && to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !o.force && opt.auto) {
       const mb = myRules().find((r) => r.act === "mill" && (r.all || to === "grave"));
       if (mb) {
-        if (from === "look") place(s, id, "deck", { force: true });
+        // Q&A 40387：見ているカードを墓地に置けなかったら、「残り」といっしょに処理する（まだ「残りを〜」が続く時）
+        const fc = fxRef.current, later = from === "look" && fc && (fc.steps || []).slice((fc.i || 0) + 1).some((y) => y && (y.k === "rest" || y.from === "look"));
+        if (from === "look" && !later) place(s, id, "deck", { force: true });
         s.exlMsg = [...(s.exlMsg || []), `行動の制限：${mb.text}。《${s.cards[id].n}》は山札に残る`];
         return;
       }
@@ -6481,6 +6483,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (from === "battle" && to !== "battle") auraTo = { to, o: { faceUp: o.faceUp, bottom: to === "deck" ? o.bottom : false, tap: to === "mana" ? o.tap : undefined } };
     // サイキック・ドラグハートは、バトルゾーンを離れたら超次元ゾーンへ（GRクリーチャーは超GRの下へ）
     // 12-25：置き換えで出なかったサイキック・GRクリーチャーも同じ（前は墓地・マナゾーンに残っていた。公式Q&A 38655）
+    const toU = to, btU = o.bottom; // 下のカード（キング・セルなど）は、上のカードが超次元ゾーン・超GRへ戻っても、本来のゾーンへ置く（12-26。前は《Volzeos-Balamord》のキング・セルも超次元ゾーンに入っていた）
     if ((from === "battle" || (o.enterReq && (from === "hyper" || from === "gr"))) && to !== "battle" && to !== "hyper" && to !== "gr" && to !== "abyss" && s.cards[id].c) {
       const z0 = cardZone((s.cards[id].flipFrom && s.cards[id].flipFrom.c) || s.cards[id].c);
       if (z0 === "hyper" || z0 === "gr") {
@@ -6618,7 +6621,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 進化クリーチャーなど複数枚のクリーチャーは、1枚ずつ別のカードとして置く
       else if (from === "battle" && /このクリーチャーがバトルゾーンを離れる時、その下に重ねたカードをすべて自分の手札に加える/.test(String((c.c && c.c.e) || ""))) { under.forEach((u) => place(s, u, "hand")); s.exlMsg = [...(s.exlMsg || []), `《${c.n}》の効果で、下に重ねたカードを手札に加える（S・トリガーはコストを支払わずに使えます）`]; } // 337：英知ザクス・コット
       else if (from === "battle" && to === "grave" && /(?:^|\n)\s*このクリーチャーが破壊される時、このクリーチャーの一番上にあるカードだけを墓地に置き、その進化元であったカードをすべて手札に戻す/.test(String((c.c && c.c.e) || "").normalize("NFKC"))) { under.forEach((u) => place(s, u, "hand")); s.exlMsg = [...(s.exlMsg || []), `《${c.n}》の効果で、進化元のカードを手札に戻す`]; } // 並列 F：レジェンダリー・デスペラード（破壊＝バトルゾーンから墓地へ）
-      else under.forEach((u) => place(s, u, to === "look" ? "grave" : to, { bottom: o.bottom, tap: to === "mana" ? o.tap : undefined }));
+      else under.forEach((u) => place(s, u, toU === "look" ? "grave" : toU, { bottom: btU, tap: toU === "mana" ? o.tap : undefined }));
     }
     // オーラ：付いていたクリーチャーがバトルゾーンを離れたら、付いていたオーラも同じゾーンへ（310.8。GRクリーチャーはその後で超GRへ：310.8a）
     if (auraTo) {
@@ -7026,7 +7029,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const key = `${b}:${s0.turn}:${vsTurn === "opp" ? "o" : "m"}:discast`;
             if (onceRef.current.has(key)) return null;
             onceRef.current.add(key);
-            return mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: 1, may: true, to: "cast", only: hit.slice(0, 1), f: {}, cond: `捨てたコスト${m[1]}以下の呪文をコストを支払わずに唱える`, src: b }], "discard");
+            return mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: 1, may: true, to: "cast", only: hit /* Q&A 40030：同時に捨てた呪文は全部「はじめて捨てた」呪文。好きな1枚を唱える */, f: {}, cond: `捨てたコスト${m[1]}以下の呪文をコストを支払わずに唱える`, src: b }], "discard");
           })
           .filter(Boolean),
       ).concat(
@@ -8915,7 +8918,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 c（7回目）：「この呪文を唱えられなくする効果を無視する」（DREAMの逆転撃・ウルザの激怒）
     if (kind === "spell" && card && /この呪文を唱えられなくする効果を無視する/.test(String(card.e || "").normalize("NFKC"))) return null;
     // 常在2：卍 新世壊 卍「自分は呪文を唱えられなくする効果を無視して、魔導具呪文またはドルスザク呪文を唱えてもよい」
-    if (kind === "spell" && card && (card.r || []).some((r) => /魔導具|ドルスザク/.test(r)) && s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !sIg(s0.cards[b]) && /自分は呪文を唱えられなくする効果を無視して、魔導具呪文またはドルスザク呪文を唱えてもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) return null;
+    if (kind === "spell" && card && (card.r || []).some((r) => /魔導具|ドルスザク/.test(r)) && s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !sIg(s0.cards[b]) && /自分は呪文を唱えられなくする効果を無視して、\s*魔導具呪文またはドルスザク呪文を唱えてもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) return null;
     if (kind === "spell" && card && (card.r || []).some((r) => /裁きの紋章/.test(r)) && s0.z.shield.some((b) => [b, ...((s0.cards[b] && s0.cards[b].under) || [])].some((x) => s0.cards[x] && s0.cards[x].up && s0.cards[x].c && /このカードがシールドゾーンに表向きであれば、自分は、裁きの紋章を唱えられなくする効果を無視する/.test(String(s0.cards[x].c.e || "").normalize("NFKC"))))) return null; // 全カード点検 fc：正義ノ裁キ
     // 常在2：音響の精霊ルルフーラ「自分は、光の呪文を唱えられなくする能力を無視する」
     if (kind === "spell" && card && civsOf(card).includes("光") && s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !sIg(s0.cards[b]) && /自分は、光の呪文を唱えられなくする能力を無視する/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) return null;
@@ -13284,7 +13287,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!matchFilter(r.f || {}, face)) return;
       const red = r.min != null ? Math.min(r.n, Math.max(0, (costFor(card.c, mode) || 0) - r.min)) : r.n;
       if (red <= 0) return;
-      out.push({ key: `nx${i}`, type: "toggle", red, nxI: i, ...(r.all ? { nxAll: true } : {}), label: `《${r.by}》：コストを${red}少なく`, note: kd === "creature" ? "強制・このターン次に召喚するクリーチャー1体" : "このターン次に使う1枚", on: true, src: null });
+      out.push({ key: `nx${i}`, type: "toggle", red, floor: r.min != null ? Math.min(1, r.min) : /コストは(?:[01]以下|1より少な|0より少な)/.test(String((oppCard(r.by) || {}).e || "").normalize("NFKC").replace(/\s+/g, "") + ((oppCard(r.by) || {}).b || []).map((y) => String(y.e || "").normalize("NFKC").replace(/\s+/g, "")).join("")) ? 1 : 0 /* Q&A 40363：「0以下にはならない」がなければ、0まで少なくなる */, nxI: i, ...(r.all ? { nxAll: true } : {}), label: `《${r.by}》：コストを${red}少なく`, note: kd === "creature" ? "強制・このターン次に召喚するクリーチャー1体" : "このターン次に使う1枚", on: true, src: null });
     });
     // 担当 e：「召喚する時、自分のシールドを2つまで選ぶ。選んだシールド1つにつきコストを1少なく」（選んだシールドは手札へ。S・トリガーは使えない）
     {
@@ -16966,7 +16969,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const os = vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? oppSnapRef.current.battle.filter((b) => b && b.n && wsOf(oppCard(b.n))).length : 0;
       return neg(mine + os >= c.wsOthers);
     }
-    if (c.cardsIn) return neg(!!src && !!s0.cards[src] && 1 + (s0.cards[src].under || []).length >= c.cardsIn);
+    if (c.cardsIn) return neg(!!src && !!s0.cards[src] && (!s0.z.battle.includes(src) && lkiRef.current[src] ? lkiRef.current[src].cards /* Q&A 40455：離れる直前の枚数 */ : 1 + (s0.cards[src].under || []).length) >= c.cardsIn);
     if (c.evoFrom) {
       const f2 = parseFilter(c.evoFrom);
       return neg(!!src && !!s0.cards[src] && (s0.cards[src].under || []).some((u) => s0.cards[u] && (f2.loose || matchFilter(f2, s0.cards[u].c, "under") || refMatch(c.evoFrom, s0.cards[u].c))));
@@ -17224,7 +17227,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else if (x.by === "knightone") cnt = s0.z.battle.some((b) => s0.cards[b].up !== false && isCreature(s0.cards[b].c) && matchFilter({ word: "ナイト" }, s0.cards[b].c, "battle")) ? 1 : 0; // ナイト・マジック（担当b 6回目）
         else if (x.by === "a16") cnt = repCntA16(x, s0, countFor); // 担当 a16：「自分のクリーチャー1体につき」「下に重ねたカード1枚につき」
         else if (x.by === "moved") cnt = Math.floor(((f.moved || (fxRef.current && fxRef.current.moved) || []).length) / (+x.arg || 1));
-        if ((x.by === "knight" || x.by === "knightone") && s0.z.battle.some((b) => s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && /自分が唱えたナイト呪文のKM能力を、追加でもう一度使ってもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) cnt += 1; // 続き5：氷牙の魔筆マクシミリアン王
+        if ((x.by === "knight" || x.by === "knightone") && s0.z.battle.some((b) => s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && /自分が唱えたナイト呪文のKM(?:\([^)]*\))?能力を、追加でもう一度使ってもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) cnt += 1; // 続き5：氷牙の魔筆マクシミリアン王
         const body = [];
         let j = i + 1;
         while (j < steps.length && steps[j].rg === x.g) body.push(steps[j++]);

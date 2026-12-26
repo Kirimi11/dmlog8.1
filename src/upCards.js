@@ -54,7 +54,18 @@ export function splitSel(s, ids) {
 export function moveSel(s, ids, put) {
   const L = splitSel(s, ids), un = {};
   for (const b of L.whole) un[b] = [...s.cards[b].under];
+  const kingOf = (h) => h != null && /キング・クリーチャー/.test(String((s.cards[h].c || {}).t || ""));
+  const kg = new Map(); // キング・クリーチャーと、選ばれたそのキング・セル
+  for (const id of L) { const h = upHost(s, id); if (kingOf(h)) kg.set(h, [...(kg.get(h) || []), id]); }
+  for (const [h, sel] of kg) { // Q&A 40618・40617：セルを動かす時も「離れるかわりに」（EXライフ）が使える。使えなければ、残りのセルも墓地に置き、クリーチャーは離れる（破壊ではない）
+    const rest = (s.cards[h].under || []).filter((u) => !sel.includes(u));
+    put(h, {});
+    if (s.z.battle.includes(h)) continue;
+    for (const u of rest) { for (const z of Object.keys(s.z)) if (z !== "grave" && Array.isArray(s.z[z]) && s.z[z].includes(u)) (s.z[z] = s.z[z].filter((y) => y !== u)), s.z.grave.push(u); }
+    if (s.desGo) s.desGo = s.desGo.filter((y) => y !== h);
+  }
   for (const id of L) {
+    if ([...kg.values()].some((l) => l.includes(id))) continue;
     put(id, un[id] ? {} : { top1: true, ...(!s.z.battle.includes(id) && upHost(s, id) == null ? { und: true } : {}) }); // und：先に切り離した下のカード
     if (s.z.battle.includes(id) && /キング・クリーチャー/.test(String((s.cards[id].c || {}).t || ""))) continue; // Q&A 40612：かわりに残ったら、セルを動かそうとした効果はもう何もしない
     for (const u of un[id] || []) if (s.z.battle.includes(u) || upHost(s, u) != null) put(u, { top1: true });

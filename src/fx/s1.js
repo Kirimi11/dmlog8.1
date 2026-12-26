@@ -567,6 +567,8 @@ export function s1Hits(prev, n, ctx) {
             if (x !== w && d.f && !Object.keys(d.f).length && /クリーチャー/.test(d.what || "") && !isCr(n.cards[x].c)) return;
             const from = zoneIn(prev, x);
             if (d.how === "召喚して" && from !== "use" && !n.cards[x].sumd) return; // 担当 tsweep（12-24）：手札から召喚したクリーチャーは use を通らないので、召喚の印 sumd で見る（前は「自分の〜を召喚した時」が働かなかった）
+            // Q&A 40221：《戦霊混成 ウルボランス》は、そのターン最初に出たクリーチャーが召喚によって出た時だけ（先に召喚以外で出ていたら、その後の召喚では働かない）
+            if (d.how === "召喚して" && /自分の最初のクリーチャーが召喚によって/.test(String((n.cards[w].c || {}).e || ""))) { const cr = entered.filter((y) => isCr(n.cards[y].c)); if (((n.entCnt && n.entCnt.n) || 0) - (cr.length - 1 - cr.indexOf(x)) !== 1) return; }
             if (d.how === "自分の手札から" && from !== "hand" && !(from === "use" && n.cards[x].uFrom === "hand")) return;
             if (d.how === "自分の墓地から" && from !== "grave") return;
             if (d.how === "手札以外のゾーンから" && (from === "hand" || (from === "use" && n.cards[x].uFrom === "hand"))) return;
