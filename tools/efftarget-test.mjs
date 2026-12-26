@@ -1,0 +1,25 @@
+// どのカードの分か・続けて聞く組・「使わない」の見分け（src/effTarget.js、12-26）
+import { whoOf, serKey, serNext, serView, isSer, rowKeyer, declineAt, onlyDecline } from "../src/effTarget.js";
+let ng = 0; const ok = (t, a, b = true) => { const x = JSON.stringify(a) === JSON.stringify(b); if (!x) ng++; console.log(`${x ? "OK" : "NG"} ${t}${x ? "" : ` ${JSON.stringify(a)}`}`); };
+const sk = (e) => `${e.src}|${e.name}`, md = (n) => ({ key: n, kind: "s4repl", src: "s", name: "セイバー", pdId: `c${n}`, steps: [{ k: "modes", n: 1, options: [{ text: "かわりに", steps: [{}] }, { text: "使わない（《A》は墓地へ）", steps: [] }] }, { k: "losefx" }] });
+const ma = (n) => ({ key: n, kind: "destroyo", src: "m", name: "マーチ", by: { id: `b${n}` }, steps: [{ k: "pick" }] });
+const A = md(1), B = md(2), C = md(3);
+ok("置き換えの対象", whoOf(A), { id: "c1", self: false });
+ok("相手のカードの分", whoOf({ by: { name: "X", opp: true }, src: "a" }), { n: "X", opp: true });
+ok("自分自身の分", whoOf({ by: { id: "a" }, src: "a" }).self);
+ok("組：違うセイバーでも、同時に離れる物は1つの組", isSer([A, { ...B, src: "t" }], sk));
+ok("組：対象が同じなら組にしない", isSer([ma(1), { ...ma(2), by: { id: "b1" } }], sk), false);
+ok("組：ほかの効果が混ざれば一覧", isSer([ma(1), ma(2), { key: 9, src: "z", name: "z", steps: [] }], sk), false);
+ok("ループでためた効果（×n）は組にしない", serKey({ ...ma(1), cnt: 5 }, sk), "");
+let s = serNext(null, { ...A, i: 0, wait: [B, C] }, sk);
+ok("3体中の1体目", serView(s, { ...A, wait: [B, C] }, sk).map((x) => [x.no, x.st]), [[1, "now"], [2, "wait"], [3, "wait"]]);
+s = serNext(s, { steps: [], wait: [B, C] }, sk); s = serNext(s, { ...C, wait: [B] }, sk);
+ok("順番を変えても番号は変わらない", serView(s, { ...C, wait: [B] }, sk).map((x) => x.st), ["done", "wait", "now"]);
+ok("別の時の同じ効果は、1体目から", serNext(s, { ...md(7), wait: [md(8)] }, sk).items.length, 2);
+const rk = rowKeyer([ma(1), ma(2), { ...ma(3), by: null }], sk); ok("一覧の行を対象ごとに分ける", new Set([ma(1), ma(2)].map(rk)).size, 2);
+ok("多すぎる時はまとめる", new Set(Array.from({ length: 12 }, (_, i) => ma(i)).map(rowKeyer(Array.from({ length: 12 }, (_, i) => ma(i)), sk))).size, 1);
+ok("使わないの番号", declineAt(A.steps[0]), 1);
+ok("カードに書いてある選択には付けない", declineAt({ k: "modes", n: 1, options: [{ text: "カードを1枚引く", steps: [{}] }, { text: "相手は手札を1枚捨てる", steps: [{}] }] }), -1);
+ok("2つ選ぶ物は今までどおり", declineAt({ ...A.steps[0], n: 2 }), -1);
+ok("使える物がもうない", onlyDecline({ k: "modes", options: [{ text: "使わない", steps: [] }] }));
+if (ng) process.exit(1);

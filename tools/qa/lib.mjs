@@ -70,7 +70,7 @@ export async function scene(o, V = 0) {
     for (const e of D.querySelectorAll("[data-pcand]")) add({ e, n: nm(e.dataset.pcand), id: e.dataset.pcand });
     for (const e of D.querySelectorAll("[data-shpick]")) add({ e, n: "シールド" + e.dataset.shpick });
     // そのほかの押せる箱（カードの絵・選択肢）。場・手札などの、いつも出ているカードは除く
-    for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !/行動の制限/.test(t) && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
+    for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.closest("[data-quickask]") ? null : e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !/行動の制限/.test(t) && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
     return l;
   };
   const DCB = (y, s) => { const sp = /呪文/.test(s.cards[y.h].c.t || ""); return { invade: ["侵略する"], change: ["革命チェンジ"], chance: ["唱える"], ddd: y.a && y.a.alt ? ["代わりのコストで出す"] : [sp ? "唱える" : "召喚する"], ninja: ["召喚する"], nchange: ["入れ替える"], ninjaK: ["唱える"], gyaku: ["唱える"], oalt: ["出す"], mg: ["無月の門"] }[y.kind] || ["する", "使う", "見せる", "革命0トリガー"]; };
@@ -124,6 +124,7 @@ export async function scene(o, V = 0) {
         const alias = /この能力を使う|唱える（コスト/.test(a) || (!!st && ["ocast", "sback", "borrow"].includes(st.k) && ["唱える", "使う", "する"].some((x) => re.test(x))), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]"), oe = os.length && (st || P.S().altPick || (f && f.wait && f.wait.length)) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
         if (oe) { say(P, `［${oe.textContent.trim().slice(0, 40)}］`); oe.click(); q.splice(i, 1); await T.run(0.3); if (!st && f && f.wait && f.wait.length) press(P, /^この効果を処理する/); else press(P, DEC); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
+      { const m = /^効果 (\d)$/.exec(a), q0 = m && doc(P).querySelectorAll("[data-quickask]")[0], e = q0 && q0.querySelectorAll("[data-opt]").find((y) => String(y.dataset.opt) === String(m[1] - 1)); if (e) { say(P, `［${e.textContent.trim().slice(0, 40)}］`); e.click(); q.splice(i, 1); await T.run(0.3); return true; } } // 12-26：1回で決まる窓
       const ura = a.startsWith("裏:"); if (ura) a = a.slice(2); // "裏:名"：超次元のカードを裏の面で出す
       const rv = a.startsWith("進:"); if (rv) a = a.slice(2); // "進:名"：重なって出た「進化元を選ぶ画面」の方から選ぶ（同じ名前が下の画面にもある時）
       const want = a.split("+"), used = new Set(), got = want.map((w) => { const cl = rv ? cs.filter((c) => !c.e.dataset.pcand).reverse() : cs, c = (w.startsWith("＝") && cl.find((x) => !used.has(x) && norm(x.n) === norm(w.slice(1)))) || cl.find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
@@ -150,6 +151,7 @@ export async function scene(o, V = 0) {
     idle[P.k] = 0;
     if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
+    if (st && st.k === "modes") { const q = doc(P).querySelectorAll("[data-quickask]")[0], e = q && q.querySelectorAll("[data-opt]")[0]; if (e) { say(P, `先頭 ${e.textContent.trim().slice(0, 60)}`); e.click(); await T.run(0.3); return true; } } // 12-26：1回で決まる窓：答えが書いてなければ、前と同じく1つ目を使う
     if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|引かない|ブロックしない|宣言しない|出さない|唱えない|リンクしない|これで終わり)/)) return true;
     if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
     if (!st && P.st().atk && press(P, /^攻撃を終える$/)) return true;

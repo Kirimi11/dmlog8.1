@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 「使わない」を1回で・どのクリーチャーの分か（12-26・枝 claude/quick-decline＝main 11f12f35 の上・未公開）
+- 同時に離れる物の「かわりに」（セイバー・エスケープなど）と「使う／使わない」だけの選択は、1回押すと決まる下の窓（QuickAsk.jsx。「使わない」はいつも同じ場所）。同じ組が続く時は順番の一覧を出さず、絵を押すと順番を変えられる（serSwap）。続けて押した時の押し間違い防止は tapGuard。セイバー役がもういない分は聞かない
+- 同じ効果が何体分も続く時（マーチ・ルピアなど）は、対象の絵・名前・何体目かを選ぶ画面・一覧・盤面・記録・相手の画面に出す（effTarget.js の whoOf・serNext、SoloPlay の tgtView・tgtTell）。新しい誘発を足す時は mkEff の by に { id } を入れると出る。CPUの画面は前のまま
+- 場面 s-ser1（8件）、テスト efftarget。レポート quick-decline.md
+
 ## release-1226c：夕方の分をまとめて公開（12-26・本番。戻す版 e452c78b）
 - 相手の手札・かかっている効果の札・ループのボタン・マナチャージ1回・臨時で動かす・もう一戦・相手のターンのまとめ・観戦（opp-hand）、好きな場面から（start-from-scene）、マットの位置と大きさ（mat-adjust）、よくある質問と組み合わせの直し（qa-sweep-5 2d771b04・qa-trigger-replace 2d88fd38・qa-fuse-evo 4260342・combo 94d735ef・qa-battle-seal fbd9c99）。合わせた後の直しと残り：release-1226c.md
 - **対戦の間だけ覚える useRef を足したら matchClear にも足す**（もう一戦で前の対戦の分が残る）。枝を合わせる時の道具：wip/release-tools の tok.py（語の単位の3つ合わせ）・jm.py（done.json）・qa.sh（場面を組ごとに）・pw.mjs（パワーを足すカードの数字）・scene.mjs（場面から決着まで）・z.mjs（重なり）
