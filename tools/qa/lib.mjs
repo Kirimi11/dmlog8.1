@@ -66,7 +66,7 @@ export async function scene(o, V = 0) {
     for (const e of D.querySelectorAll("div")) if (e.props.onClick && !seen.has(e) && !e.closest("[data-zone]") && !e.closest("[data-tk]") && !e.querySelector("button")) { const im = e.querySelector("img"), t = (im && im.getAttribute("alt")) || e.textContent.trim(); if (t && t.length < 400 && !/行動の制限/.test(t) && !base[P.k + "d"].has(t)) add({ e, n: t, g: 1 }); }
     return l;
   };
-  const DCB = (y, s) => { const sp = /呪文/.test(s.cards[y.h].c.t || ""); return { invade: ["侵略する"], change: ["革命チェンジ"], chance: ["唱える"], ddd: y.a && y.a.alt ? ["代わりのコストで出す"] : [sp ? "唱える" : "召喚する"], ninja: ["召喚する"], nchange: ["入れ替える"], ninjaK: ["唱える"], gyaku: ["唱える"], oalt: ["出す"] }[y.kind] || ["する", "使う", "見せる", "革命0トリガー"]; };
+  const DCB = (y, s) => { const sp = /呪文/.test(s.cards[y.h].c.t || ""); return { invade: ["侵略する"], change: ["革命チェンジ"], chance: ["唱える"], ddd: y.a && y.a.alt ? ["代わりのコストで出す"] : [sp ? "唱える" : "召喚する"], ninja: ["召喚する"], nchange: ["入れ替える"], ninjaK: ["唱える"], gyaku: ["唱える"], oalt: ["出す"], mg: ["無月の門"] }[y.kind] || ["する", "使う", "見せる", "革命0トリガー"]; };
   const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$/.test(b.textContent.trim())));
   const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())); // 決定は後ろ（重なった画面）から
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
