@@ -70,5 +70,12 @@ if (has("deckVers.js")) {
   t("41 付けたリスト", s[1].l === 2 && s[0].w === 1);
   t("41 変わらない時", addVers(v, [nx], [{ ...nx, name: "x" }], m) === v && mergeVers(v, v).d.length === 2);
 }
+if (has("monthSum.js")) {
+  const { monthSum } = await load("monthSum.js");
+  const at = (d, o) => M({ date: new Date(2026, 4, d, 12).toISOString(), tournament: "見本大会", myDeck: "見本A", opponentDeck: "青", opponent: "見本の人", ...o });
+  const s = monthSum([at(5), at(5, { result: "lose", turnOrder: "second" }), at(6, { result: "draw", tournament: "" }), at(6, { opponentDeck: "赤" }), at(5, { date: new Date(2026, 5, 1).toISOString() })], [{ tournament: "見本大会", date: "2026-05-05", rank: 2 }, { tournament: "別", date: "2026-05-09", rank: "8" }, { tournament: "別", date: "2026-06-09", rank: 1 }], 2026, 4);
+  t("42 数", s.n === 4 && s.w === 2 && s.l === 1 && s.d === 1 && s.r === 67 && s.events === 3);
+  t("42 入賞とデッキ", s.medals.map((m) => m[1]).join() === "0,1,0,1" && s.opp[0].name === "青" && s.opp[0].n === 3 && !JSON.stringify(s).includes("見本の人"));
+}
 console.log(`ideas：OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

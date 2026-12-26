@@ -35,6 +35,7 @@ import { noteVers } from "./ideas/deckVers.js"; // 案41
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
 import { CalJump } from "./ideas/CalJump.jsx"; // 案12
+import { MonthCard } from "./ideas/MonthCard.jsx"; // 案42
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
 import { FoldSection, useFolds } from "./Fold.jsx"; // たたむ箱（画面の整理）
 import { sortRows, SortPick } from "./ideas/SortPick.jsx"; // 案13
@@ -8367,6 +8368,7 @@ export default function BattleRecord() {
               <span style={styles.calendarLegendItem}>数字＝出た大会の数、外＝大会外だけ</span>
             </div>
           )}
+          <MonthCard month={calendarMonth} matches={matches} points={tournamentPoints} styles={styles} />
 
           {selectedDate && (
             <div style={styles.calendarDetail}>
