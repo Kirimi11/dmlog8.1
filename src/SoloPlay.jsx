@@ -10420,7 +10420,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const slayEff = (id, by) => ({ ...mkEff(id, live.current.cards[id] ? live.current.cards[id].n : "", [{ k: "fxslay", src: id, by, text: `バトルの後、${by ? `相手の《${by}》のスレイヤーで` : ""}破壊` }], "slay"), ab: true });
   // マスター・マッハファイター：出たターンにバトルに勝った時、アンタップし、相手のシールドを1つブレイクする
   // 「バトルの後」（スレイヤーなど）と、バトルの前から待っていた効果は、相手の画面の「破壊された時」なども終わるまで待つ（49151・43948）。sq：相手の返事の番号
-  const batWait = (id, sq) => { sqPendRef.current = { ...sqPendRef.current, [sq]: waitNow() }; return { ...mkEff(id, "バトルの結果", [{ k: "oppwait", sq }], "slay"), ab: true, abw: true }; };
+  const sqGotRef = useRef([], NK); // もう届いた「処理し終えた」の知らせ。待ち始める前に届くと、来ない知らせを待ち続けていた（スレイヤーのバトルの後）
+  const batWait = (id, sq) => { if (!sqGotRef.current.includes(sq)) sqPendRef.current = { ...sqPendRef.current, [sq]: waitNow() }; return { ...mkEff(id, "バトルの結果", [{ k: "oppwait", sq }], "slay"), ab: true, abw: true }; };
   const mmfWin = (wid) => {
     if (!wid || !live.current.z.battle.includes(wid) || live.current.cards[wid].bt !== live.current.turn || !kwsOf(wid).has("マスター・マッハファイター") || (vs && vsTurnRef.current === "opp")) return;
     change(`マスター・マッハファイター：《${live.current.cards[wid].n}》をアンタップし、相手のシールドを1つブレイク`, (s) => (s.cards[wid] = { ...s.cards[wid], tap: false }));
@@ -12590,6 +12591,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       tpqWatch(m.sq);
     } else if (m.t === "sqack") {
       // 担当 turnwait：相手が送った効果を処理し終えた：呪文・能力の続きへ
+      sqGotRef.current = [...sqGotRef.current.slice(-40), m.sq];
       if (sqPendRef.current[m.sq]) { const { [m.sq]: _d, ...rest } = sqPendRef.current; sqPendRef.current = rest; }
       const cur = fxRef.current;
       const y = cur && cur.steps && cur.steps[cur.i];
@@ -19132,9 +19134,41 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
   const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0), "fx")); // 12-25：1周の手順として覚える（loopMacro.js）
+  // 効果のバトルに選ばれた相手のクリーチャーのかわりに、相手のほかのクリーチャーがバトルできるか（《KENJI-番練羅999》《安土の超人》「スーパーガードマン」など）
+  const oppGuards = (oi) => {
+    const B = (oppSnapRef.current && oppSnapRef.current.battle) || [], o = B[oi], vc = o && o.n ? oppLv(o) || oppCard(o.n) : null;
+    if (!vc || !vs || !opt.auto) return [];
+    return B.flatMap((g, i) => {
+      const gc = i !== oi && g && g.n && !g.sl && !g.ig ? oppLv(g) : null;
+      if (!gc || !isCreature(gc)) return [];
+      const r = s7Rules(gc).find((y) => y.k === "guard" && !y.lbl && s7Fits(y.x, vc)) || (hasKwLine(gc, "スーパーガードマン") ? { may: true, tap: true } : null);
+      return r && !(r.tap && g.tap) ? [{ i, n: g.n, p: g.p || 0, may: r.may, tap: r.tap }] : [];
+    });
+  };
+  const gdDoneRef = useRef(false, NK);
+  // かわりにバトルさせるかを相手に聞いてから、選んだクリーチャーで続ける。聞いている間は true
+  const guardGate = (x, ids, cnt, f0) => {
+    if (nioRef.current && nioRef.current.gd) return true; // 返事を待っている間の二度押し
+    if (gdDoneRef.current || !x || x.k !== "oact" || x.to !== "battle" || x.fighter === "none" || !Array.isArray(ids) || ids.length !== 1) return false;
+    const L = oppGuards(ids[0]);
+    if (!L.length) return false;
+    const o = oppSnapRef.current.battle[ids[0]], by = (f0 || fxRef.current || {}).name || "";
+    const go = (g) => {
+      if (g) change(`相手の《${g.n}》の効果：《${o.n}》のかわりに《${g.n}》がバトルする`, () => {});
+      if (g && g.tap) vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "tap", text: `《${g.n}》をタップして、かわりにバトルさせる` }, g.n, [g.i]);
+      gdDoneRef.current = true;
+      try { fxDo(g ? [g.i] : ids, cnt, f0); } finally { gdDoneRef.current = false; }
+    };
+    const must = L.find((g) => !g.may);
+    if (must) return go(must), true;
+    const best = L.reduce((m, g, i) => (g.p > L[m].p ? i : m), 0);
+    rpAsk({ gd: 1, by: L[0].n, names: L.map((g) => g.n), x: { t: `相手の《${by}》の効果で、《${o.n}》（パワー${o.p || 0}）がバトルします。かわりに${L.map((g) => `《${g.n}》（パワー${g.p}${g.tap ? "・タップする" : ""}）`).join("か")}にバトルさせますか？`, b: "かわりにバトルさせる", cp: L[best].p > (o.p || 0) ? best : -1 } }, (pick) => go(L[pick]));
+    return true;
+  };
   const fxDo_ = (ids, cnt, f0) => {
     let fx = f0 || fxRef.current; // 担当 常在2：let（装備先とのバトルで src を変える）
     let x = fx.steps[fx.i];
+    if (guardGate(x, ids, cnt, f0)) return;
     if (!f0) recAns(fx, "do", { ids, cnt, dest: fx.dest }); // 12-25
     if (Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, movedN: ids.length }; // 「選ばれたカードの枚数以下のコスト」で使う
     if (x && x.k === "pick" && x.from === "hand" && x.to === "grave" && Array.isArray(ids) && ids.length && fxRef.current) fxRef.current = h2RememberOwn(fxRef.current, ids.map((id) => live.current.cards[id] && live.current.cards[id].c), ids); // 担当 handes2：自分の手札から捨てたカード（「こうして捨てたカード以下のコスト」などで使う）

@@ -190,6 +190,10 @@ async function run(sc, seed, pol, v) {
   let res; try { res = await lib.scene({ q: 1, A: fixN(sc.A), B: fixN(sc.B), go, T: TT, ready: wire, each: fin, max: sc.max, sec: sc.sec || 90, patience: 3, ...(pol ? { pol: pol(r), dcl: () => (sc.dcl == null ? r() < 0.7 : sc.dcl) } : {}) }, v); } catch (e) { TT.ok = false; if (process.env.STK) console.log(e.stack); return { ng: String((e && e.stack) || e).slice(0, 500) }; }
   const x = C.x, L = [], st = [];
   if (x) for (const P of [x.A, x.B]) { const nm = (i) => (P.st().cards[i] || {}).n || ""; for (const e of P.w.__dmlogSweepLog) L.push({ p: P.k, s: e.src, n: e.name, k: e.kind, key: e.key, on: nm(e.src) }); for (const f of P.w.__cmb.st) st.push({ p: P.k, n: f.name, k: f.kind, key: f.key }); P.w.__cmb = null; }
+  if (res.stuck && process.env.DUMP) for (const k of ["A", "B"]) { // 止まった時の、2つの画面の「途中の効果」を見る（DUMP=1）
+    if (!C.x) break; const s = C.x[k].S(), f = (e) => e && { n: e.name, k: e.kind, i: e.i, st: (e.steps || []).map((y) => JSON.stringify(y).slice(0, 220)), w: (e.wait || []).map((q) => [q.name, q.kind, JSON.stringify(q.steps).slice(0, 160)]) };
+    console.log("DUMP", k, JSON.stringify(f(s.fxRef.current)), "待ち", JSON.stringify((s.pendRef.current || []).map(f)), "聞く", !!s.nioQ, "支払い", !!s.pay, "進化", !!s.evoNow, "選択", JSON.stringify(s.vsBusyWhy || null));
+  }
   if (res.stuck) { const w = res.log && res.log.length > (sc.max || 1e9) ? "長い" : "止まり"; bad.push(w + " " + res.stuck); TT.ok = false; }
   for (const e of res.errs || []) bad.push("例外 " + String(e).slice(0, 260)); if ((res.errs || []).length) TT.ok = false;
   const man = [...new Set([...fl, ...(res.a ? [...res.a.L, ...res.b.L] : [])].filter((t) => /手で処理|手動で処理|自動で処理できません|見つからない/.test(t)))]; for (const m of man) bad.push("手で処理 " + m.slice(0, 160));
