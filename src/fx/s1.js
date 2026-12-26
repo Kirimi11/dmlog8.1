@@ -13,6 +13,7 @@ import { isMultiCard } from "./twin.js"; // 担当 twin
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, selfReductions, enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers } from "../effects.js";
 import { destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3 } from "./b3.js";
+import { oppLossC3 } from "./c3.js";
 import { shieldLeaveWatchers, oppLossWatchers, drawWatchers } from "./e.js";
 import { selfShieldWatchers } from "./a2.js";
 import { ordNgGC, entNthGC } from "./gc.js";
@@ -108,7 +109,7 @@ function handledElsewhere(l) {
   if (doneCache.has(l)) return doneCache.get(l);
   let r = STATE_DONE.some((re) => re.test(l));
   const c = { n: "", t: "クリーチャー", e: l };
-  const fns = [enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers, destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3, shieldLeaveWatchers, oppLossWatchers, drawWatchers, selfShieldWatchers, allyEnterOppC4];
+  const fns = [enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers, destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3, shieldLeaveWatchers, oppLossWatchers, drawWatchers, selfShieldWatchers, allyEnterOppC4, oppLossC3 /* 死神の邪蹄ベル・ヘル・デ・ガウル：ここでも読んで、2回働いていた（12-26 combo） */];
   for (const fn of fns) {
     if (r) break;
     try {
