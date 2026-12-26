@@ -72,6 +72,21 @@ export function glinkCands(s, id, gl, hasKw, ig) {
     return mid == null || mid === g;
   });
 }
+// 43482：まだバトルゾーンにいないゴッド ids のうち、出せば（ほかの候補をはさんでもよい）いまいるゴッドとリンクできるもの
+export function glinkEnter(s, ids, glOf, hasKw, ig) {
+  const ok = [];
+  let sim = s;
+  for (let more = true; more; ) {
+    more = false;
+    for (const id of ids) {
+      if (ok.includes(id) || !s.cards[id] || !s.cards[id].c) continue;
+      const t = { ...sim, cards: { ...sim.cards, [id]: { ...sim.cards[id], up: true, link: null } }, z: { ...sim.z, battle: [...sim.z.battle, id] } };
+      if (!glinkCands(t, id, glOf(s.cards[id].c), hasKw, ig).length) continue;
+      ok.push(id), (sim = t), (more = true);
+    }
+  }
+  return ok;
+}
 // 1回の出る時に2体以上にリンクできるか（トライ・G・リンク「またはその間」だけ）
 // 12-26：中央G・リンクも、左と右の両方にリンクして出せる（Q&A 43747・43753）
 export const multiLink = (s, id) => /^トライ・G・リンク|^中央G・リンク|その間/.test(glLine(s.cards[id]));
@@ -131,7 +146,7 @@ export function metalRelink(before, goneId) {
 // 続き19：中央G・リンク「このクリーチャーまたは自分の他のゴッドを出す時、自分の好きな数のゴッドからカードを1枚ずつリンクを外してもよい」
 // centralUnlink(s, id)：id（いま出たゴッド）で外せる時、外せるカードのまとまり [[id…]]（2枚以上のまとまりごと）。外せなければ []
 const isGod = (c) => !!c && !!c.c && (c.c.r || []).some((r) => /ゴッド/.test(r));
-const isCentral = (c) => /^中央G・リンク/.test(glLine(c)); // 説明の書き方（「外してもよい」「1枚まで外す」・説明なし）はカードごとにちがう（49098）
+export const isCentral = (c) => /^中央G・リンク/.test(glLine(c)); // 説明の書き方（「外してもよい」「1枚まで外す」・説明なし）はカードごとにちがう（49098）
 export function centralUnlink(s, id) {
   const me = inBattle(s, id);
   if (!me || !isGod(me)) return [];

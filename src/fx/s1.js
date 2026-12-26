@@ -498,7 +498,7 @@ export function s1Hits(prev, n, ctx) {
   const gIn = into("grave");
   const gOut = outOf("grave");
   const leftB = outOf("battle");
-  const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
+  const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap && !(n.glTap !== prev.glTap && (n.glTap || []).includes(id))); // 43589
   const untapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && prev.cards[id].tap && !n.cards[id].tap);
   const manaTapped = (n.z.mana || []).filter((id) => (prev.z.mana || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
   const flipped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && n.cards[id] && prev.cards[id].n !== n.cards[id].n && n.cards[id].flipFrom && !n.cards[id].noAwk);
