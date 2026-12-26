@@ -11125,7 +11125,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!live.current.oppAtk && live.current.z.battle.includes(bid)) return; // Q&A 46243：ブロックした時（タップした時）の効果で攻撃クリーチャーが離れたら、攻撃はもう終わっている。バトルもスレイヤーもない（前はバトルしたことになっていた）
         const r = a.ap != null && vsBattleRef.current ? vsBattleRef.current(bid, { ...a, blocked: bid }) : null;
         if (!r && live.current.oppAtk && !live.current.z.battle.includes(bid)) change(`《${nm}》がバトルゾーンを離れたので、バトルしないで攻撃は終わる`, (s) => void (s.oppAtk = false)); // 総合ルール 505.6a・507.2c：ブロックされたままなので、ブレイクもしない
-        vsSend({ t: "atkres", blocked: (live.current.cards[bid] && live.current.cards[bid].n) || nm, bq: q, ...(r ? { battle: true, ...r } : {}) });
+        vsSend({ t: "atkres", blocked: (live.current.cards[bid] && live.current.cards[bid].n) || nm, bq: q, ...(r ? { battle: true, ...r } : !live.current.z.battle.includes(bid) ? { nob: 1 } : {}) }); // nob：ブロックしたクリーチャーが先に離れたので、バトルはない（507）
       }, 250, ["blk", q, a, nm, id]);
     }
   };
@@ -11843,7 +11843,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.gone) change("ブレイクする予定だったシールドがなくなったので、攻撃は中止（ダイレクトアタックにはならない）", () => {}); // 担当 breakcast
         const stopT = m.stop && (m.stop === "gone" ? "攻撃しているクリーチャーがいなくなったので、攻撃は中止" : m.stop === "self" ? `《${wid0 && live.current.cards[wid0] ? live.current.cards[wid0].n : "クリーチャー"}》：条件を満たしていないので、攻撃は中止` : `相手の《${m.stop}》の効果で、${wid0 && live.current.cards[wid0] ? `《${live.current.cards[wid0].n}》の` : ""}攻撃は中止`); // 12-25
         if (m.stop) change(stopT, (s) => { s.brk = (s.brk || []).filter((x) => x !== wid0); if (s.brkFC && s.brkFC.id === wid0) s.brkFC = null; });
-        flash(m.stop ? stopT : m.gone ? "ブレイクする予定だったシールドがなくなったので、攻撃は中止されました（ダイレクトアタックにはなりません）" : m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
+        flash(m.stop ? stopT : m.gone ? "ブレイクする予定だったシールドがなくなったので、攻撃は中止されました（ダイレクトアタックにはなりません）" : m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? m.nob ? `《${m.blocked}》がブロックした後に離れたので、バトルはありません` : `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
       }
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
       if (wid0 && opt.auto && live.current.cards[wid0]) {
@@ -19397,6 +19397,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 手札などから使う効果を宣言の画面に分け、残り（すぐ待機に入れる分）を返す。ターンの終わり・魔導具が出た時の無月の門など
   const handDc = (effs, src, busy) => {
+    effs = effs.filter(Boolean); // 12-26 combo：条件に合わない効果は空で来る（《急襲魚》が手札に2枚ある時に、ターンを終えられなかった）
     if (!dcOn()) return effs;
     const s0 = live.current, own = (e) => ["hand", "grave"].includes(zoneOf(s0, e.src)) && (e.steps[0] || {}).k === "mugetsu" || (zoneOf(s0, e.src) === "hand" && isOpt(e.steps)), l = effs.filter(own), rest = effs.filter((e) => !own(e));
     const items = l.map((e, i) => ({ k: `${e.kind}:${e.src}:${i}`, h: e.src, kind: e.kind === "mugetsu" ? "mg" : "hand", a: null, z0: zoneOf(s0, e.src), eff: e }));

@@ -40,12 +40,16 @@ export function setBoard(T, P, o) {
   if (hyId.length) P.S().change("点検：ハイパーモード", (s) => hyId.forEach(([id, on]) => (s.cards[id] = { ...s.cards[id], hy: on })));
 }
 const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|ドロー|\?|×|閉じる|自動|手札|墓地|マナ|山札|記録|投了|ループ|チャット)/;
+const cloneSt = (s) => { const q = structuredClone({ ...s, cards: {} }); for (const [i, x] of Object.entries(s.cards)) q.cards[i] = { ...x, under: [...(x.under || [])] }; return q; };
 export async function scene(o, V = 0) {
   const dk = {};
-  if (globalThis.__dmlogRooms) globalThis.__dmlogRooms.clear();
+  if (globalThis.__dmlogRooms && !(o.T && o.T.ok)) globalThis.__dmlogRooms.clear();
   if (process.env.QA_CPU) o = { ...o, cpu: true }; // QA_CPU=1：B をCPUが動かす（答えの b は使わない）
-  const T = await two("q" + ++uid, { ...(o.cpu ? { cpu: true } : {}), ...(o.opt ? { opt: o.opt } : {}) });
-  if (!(await T.start())) return { ng: "始まらない" };
+  // o.T：同じ2画面を続けて使う（tools/qa/combo.mjs。o.T.ok があれば、始めた時の盤面にもどしてから使う）
+  const T = o.T && o.T.ok ? o.T.t : await two("q" + ++uid, { ...(o.cpu ? { cpu: true } : {}), ...(o.opt ? { opt: o.opt } : {}) });
+  if (o.T && o.T.ok) for (const P of [T.A, T.B]) { const S = P.S(); S.clearUI(); S.setF(null); S.pendRef.current.length = 0; T.P.errs.length = 0; S.change("点検：はじめの盤面にもどす", (s) => { const p = cloneSt(o.T.p[P.k]); for (const k of Object.keys(s)) delete s[k]; Object.assign(s, p); }); }
+  else if (!(await T.start())) return { ng: "始まらない" };
+  if (o.T && !o.T.ok) { o.T.t = T; o.T.p = { a: cloneSt(T.A.st()), b: cloneSt(T.B.st()) }; o.T.ok = true; }
   const { A, B } = T;
   setBoard(T, A, o.A || {}); setBoard(T, B, o.B || {});
   for (let q = 0, w = 0; q < 6 && w < 60; w++) { await T.run(0.5); q++; for (const P of [A, B]) if (P.fx()) { P.S().setF(null); q = 0; } } for (const P of [A, B]) { const S = P.S(); S.onceRef.current.clear(); S.oppFreeRef.current = S.oppFreeCrRef.current = -1; S.oppEntRef.current = null; S.oppPaidRef.current = []; (T.after || []).splice(0).forEach((f) => f()); S.change("点検：出た数を0に", (s) => { s.entCnt = s.entElm = null; }); } await T.run(1); // 置いた時に誘発した物は消す
@@ -86,6 +90,7 @@ export async function scene(o, V = 0) {
           else if (/^\/.*\/$/.test(a)) { const rx = new RegExp(a.slice(1, -1)); hit = d.items.find((y) => !on.includes(y.k) && DCB(y, s).some((l) => rx.test(l))); }
           if (hit) { on.push(hit.k); used++; q[i] = `宣:${hit.kind}:${s.cards[hit.h].n}`; }
         }
+        if (o.dcl) for (const y of d.items) if (!on.includes(y.k) && o.dcl(y, P)) on.push(y.k); // combo：宣言を乱数で決める
         say(P, `宣言の画面〔${d.items.map((y) => `${y.kind}《${s.cards[y.h].n}》`).join("、")}〕→ ${on.length ? on.map((k) => s.cards[d.items.find((y) => y.k === k).h].n).join("・") : "使わない"}`);
         d.on = on; P.S().trigDecide(); return true;
       }
@@ -94,6 +99,7 @@ export async function scene(o, V = 0) {
     const see = `${f ? f.name + ":" + (st ? st.k + (st.cond ? "「" + String(st.cond).slice(0, 40) + "」" : "") : "待") : ""}〔${[...new Set(cs.map((c) => c.n))].slice(0, 12).join("、")}〕{${bs.map((b) => b.textContent.trim().slice(0, 26)).slice(0, 14).join("|")}}`;
     if ((cs.length || bs.length) && see !== last[P.k]) { last[P.k] = see; say(P, "　見える " + see); idle[P.k] = 0; }
     if (!cs.length && !bs.length) return false;
+    if (o.pol) { const r = await o.pol({ P, T, cs, bs, st, f, see, say, press, DEC, doc }); if (r != null) return r; } // combo：答えを決める人（乱数）
     // 答えの列から、いま使える最初の物
     for (let i = 0; i < Math.min(q.length, 4); i++) {
       let a = q[i];
@@ -153,7 +159,7 @@ export async function scene(o, V = 0) {
   const x = { A, B, T, log, card: (n) => { const e = T.P.S[A.k].e; return e.findCard(e.cardsNow(), n); }, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z] || []) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
   const settle = async (sec = o.sec || 40) => {
     let still = 0;
-    for (let i = 0; i < sec * 5 && still < 14; i++) {
+    for (let i = 0; i < sec * 5 && still < 14 && !(o.max && log.length > o.max); i++) {
       await T.run(0.2);
       for (const P of o.cpu ? [A] : [A, B]) await act(P);
       const over = A.S().vsResultRef.current && B.S().vsResultRef.current; // 勝ち負けが決まったら、残りの処理は待たない
@@ -163,6 +169,7 @@ export async function scene(o, V = 0) {
     return still >= 14;
   };
   let stuck = "";
+  if (o.ready) await o.ready(x);
   try {
     for (let g of o.go || []) {
       let P = A, O = B; if (typeof g === "string" && g.startsWith("b:")) { P = B; O = A; g = g.slice(2); }
@@ -183,8 +190,9 @@ export async function scene(o, V = 0) {
       }
       await T.run(0.6);
       if (!(await settle())) { const w = (P) => { const f = P.fx(), st = P.step(); return `${P.k}:${f ? `${f.name}/${st ? st.k : "待"}${(f.wait || []).length}` : "-"}${P.st().atk ? "攻" : ""}${P.st().oppAtk ? "守" : ""}${(P.z().use || []).length ? "使" : ""}`; }; stuck = `${typeof g === "string" ? g : "関数"}（${w(A)} ${w(B)}）`; break; }
+      if (o.each) await o.each(x, g);
     }
-  } catch (e) { stuck = "例外 " + ((e && e.message) || e); }
+  } catch (e) { stuck = "例外 " + ((e && e.message) || e); if (process.env.STK) console.log(e.stack); }
   const view = (P) => { const s = P.st(), c = s.cards, z = s.z, nm = (i) => (c[i].tap ? "↷" : "") + c[i].n + ((c[i].under || []).length ? `{${c[i].under.map((u) => c[u].n).join(",")}}` : "") + ((c[i].seal || []).length ? "[封]" : ""); return { b: z.battle.map(nm), h: z.hand.map((i) => c[i].n), m: z.mana.map((i) => (c[i].tap ? "↷" : "") + c[i].n), g: z.grave.map((i) => c[i].n), s: z.shield.map((i) => (c[i].up ? "表" : "") + c[i].n), d: z.deck.map((i) => c[i].n), st: s, L: P.S().hist.entries.slice(h[P.k]).map((e) => e.label) }; };
   const a = view(A), b = view(B); a.has = b.has = null;
   const res = { log, a, b, stuck, left: [...Q.a.map((y) => "A:" + y), ...Q.b.map((y) => "B:" + y)], errs: T.P.errs.slice(0, 2).map((e) => e.m || e) };
