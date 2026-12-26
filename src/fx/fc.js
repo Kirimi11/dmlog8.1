@@ -786,12 +786,6 @@ export function redCountFC(r, s0, id, env) {
     default: return 0;
   }
 }
-// 場のカードが与える軽減（reducersOf に足す）：駱駝の御輿「コスト3以上で、カードに能力が書かれていないクリーチャーの召喚コストを2少なくしてもよい」
-export function reducersFC(card) {
-  const m = String((card && card.e) || "").normalize("NFKC").match(/(?:^|\n)コスト(\d+)以上で、カードに能力が書かれていないクリーチャーの召喚コストを(\d+)少なくしてもよい/);
-  return m ? [{ n: +m[2], f: { vanilla: true, min: +m[1], type: "クリーチャー" }, what: `コスト${m[1]}以上で能力が書かれていないクリーチャー`, kind: "creature" }] : [];
-}
-
 // 場のカードが与える軽減（デッドルナ・ピーチ・プリンセスなど）は src/fx/fb.js の teamRedFB で読む（ここにもあった同じ表は、2回分安くなっていたので 12-26 に外した。Q&A 40934・40935）
 // 結晶龍 プロタゴニスト「自分の「ビビッドロー」能力のコストを最大2少なくする」
 export const vividRedFC = (s0, sIg) => s0.z.battle.reduce((n, b) => { const w = s0.cards[b]; const m = w && w.up !== false && w.c && !sIg(w) && String(w.c.e || "").normalize("NFKC").match(/(?:^|\n)自分の「ビビッドロー」能力のコストを最大(\d+)少なくする/); return n + (m ? +m[1] : 0); }, 0);

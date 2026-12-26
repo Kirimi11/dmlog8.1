@@ -1,7 +1,7 @@
 import { rwRuleP1 } from "./fx/p1.js"; // 中途半端の点検 1
 import { normHC, stepHC, postHC, ifHC, filterHC, anyFullHC } from "./fx/hc.js"; // 全カード点検（担当 hc）
 import { outZoneGC, leaveSkipGC, hyperFGC, ordIfGC, normGC, shuuGC, fixEnterGC, stepGC, atkItGC, filterGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
-import { evoCondFC, redFC, reducersFC, ASK_FC_RX, fcText, bodyFC, condFC, sentFC, filterFC, mergeS3FC } from "./fx/fc.js"; // 全カード点検（担当 fc）
+import { evoCondFC, redFC, ASK_FC_RX, fcText, bodyFC, condFC, sentFC, filterFC, mergeS3FC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
 import { sNeoEvo, evoFix } from "./fx/evozone.js";
@@ -5129,7 +5129,7 @@ export function altCosts(card) {
 // 「ササゲール2（ディスペクターを召喚する時、コストを2少なくしてもよい。そうしたら、このクリーチャーを破壊する）」
 export function reducersOf(card) {
   if (!card || !card.e) return [];
-  const out = reducersFC(card); // 全カード点検 fc：駱駝の御輿
+  const out = []; // 駱駝の御輿は src/fx/fb.js の teamRedFB が見る（reducersFC でも足していて、2回分安くなっていた。12-26 combo）
   const raw = String(card.e).normalize("NFKC");
   // 「自分の他のクリーチャーすべてに「ササゲール2」を与える」（パーフェクト・ワールド）は自身のササゲールではない（Q&A 42647。与えられた分は SoloPlay の redsFor）
   const gm = raw.match(/(?:^|\n)(?:[^\n。、]*[>＞:：]\s*)?(?:([^\n。、]+?)(?:なら|あれば|いれば)、)?このクリーチャーに「ササゲール\s*(\d+)」を与える/);
