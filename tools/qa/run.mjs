@@ -15,6 +15,8 @@ const { scene, brief } = await import("./lib.mjs");
 const L = S.filter((o, i) => (nums.length ? nums.includes(String(o.q)) : i % N === +sh.slice(1)));
 for (const o of L) {
   let r; try { r = await scene(o, V); } catch (e) { r = { ng: (e && e.stack) || e }; }
+  // 12-27：動きがない間は、相手の画面に届くまで長くて数秒かかる（src/vsPace.js）。違った時は、長めに待って、もう1度だけ見る
+  if (!o.still && (r.ng || !r.ok || r.errs.length)) try { const r2 = await scene({ ...o, still: 28, patience: o.patience || 10 }, V); if (r2.ok && !r2.errs.length) r = r2; } catch { /* 1回目の結果を出す */ }
   if (r.ng) { console.log(`NG ${o.q} ${o.t || ""}：${String(r.ng).slice(0, 400)}`); continue; }
   const bad = !r.ok || r.errs.length;
   console.log(`${bad ? "NG" : "OK"} ${o.q} ${o.t || ""}${r.stuck ? "　止まり:" + r.stuck : ""}${r.left.length ? "　使わなかった答え:" + r.left.join(" ") : ""}${r.endErr ? "　" + r.endErr : ""}${r.errs.length ? "　エラー:" + r.errs.join(" ").slice(0, 300) : ""}`);

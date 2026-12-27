@@ -145,7 +145,7 @@ export async function scene(o, V = 0) {
       if (want.length === 1 && st && st.k === "modes") { const pl = bs.filter((b) => b.textContent.trim() === "＋"), oi = (st.options || []).findIndex((y) => norm(y.text).includes(norm(a))); if (pl.length && pl[oi]) { say(P, `［＋ ${a}］`); pl[oi].click(); q.splice(i, 1); await T.run(0.3); return true; } }
       if (want.length === 1) { const b = bs.find((x) => norm(x.textContent).includes(norm(a))); if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); q.splice(i, 1); await T.run(0.3); if (P.step() === st) press(P, DEC); return true; } }
     }
-    if (++idle[P.k] < (o.patience || 10)) return true;
+    if (++idle[P.k] < (o.patience || 6)) return true;
     if (P.S().pay && o.opt) { // 支払いの画面：文明を満たすように、選べるマナから払う（o.opt = { payMana: true } の場面だけ）
       const S = P.S(), y = S.pay, k = S.payInfo(y).cost, s = P.st(), c0 = s.cards[y.id].c, c1 = y.mode === "spell" && !/呪文/.test(c0.t) ? (c0.b || []).find((f) => /呪文/.test(f.t || "")) || c0 : c0, cv = (y.reds || []).some((r) => r.free && y.on && y.on[r.key]) ? [] : (y.alt && y.alt.civs) || (c1.c || c0.c || []).filter((v) => v !== "無色");
       const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => (S.mCivs ? S.mCivs(s, m) : s.cards[m].c.c || []), got = [];
@@ -178,14 +178,14 @@ export async function scene(o, V = 0) {
   const x = { A, B, T, log, card: (n) => { const e = T.P.S[A.k].e; return e.findCard(e.cardsNow(), n); }, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z] || []) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
   const settle = async (sec = o.sec || 40) => {
     let still = 0;
-    for (let i = 0; i < sec * 5 && still < 28 /* 12-27：動きがない間は、相手の画面に届くまで長くて数秒かかる（src/vsPace.js） */ && !(o.max && log.length > o.max); i++) {
+    for (let i = 0; i < sec * 5 && still < (o.still || 14) && !(o.max && log.length > o.max); i++) {
       await T.run(0.2);
       for (const P of o.cpu ? [A] : [A, B]) await act(P);
       const over = A.S().vsResultRef.current && B.S().vsResultRef.current; // 勝ち負けが決まったら、残りの処理は待たない
       const free = over || !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !B.st().atk && !A.st().oppAtk && !A.st().z.use?.length && !(o.opt && o.opt.payMana && (A.S().pay || B.S().pay));
       still = free ? still + 1 : 0;
     }
-    return still >= 28;
+    return still >= (o.still || 14);
   };
   let stuck = "";
   if (o.ready) await o.ready(x);
