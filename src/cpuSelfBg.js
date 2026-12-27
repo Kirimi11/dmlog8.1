@@ -7,6 +7,7 @@ import { loadRev, saveRev, pickScenes, noteGame, addPairs, pairText, LOOK, syncF
 import { savedFixes, fixText, fixMini, sitText, actText } from "./cpuFix.js";
 import { envDecks, selfPair } from "./cpuSelfDecks.js";
 import { propose } from "./cpuPropose.js";
+import { josekiGame, JO_GAMES } from "./cpuJosekiBg.js"; // 定石
 import { selfHeld, watchTouch } from "./cpuQuiet.js";
 import { selfNowSet, selfNowReset } from "./selfNow.js"; // 「自己対戦中」の表示
 
@@ -102,6 +103,8 @@ export async function startSelf() {
     while (!st.stop) {
       const [A, B] = selfPair(envDecks(), myDecks()); // 1組ごとに読むので、新しい週の一覧にも自動で切りかわる
       for (const me of ["a", "b"]) if (!st.stop) await reviewGame({ A, B, me, play, say, stop: () => st.stop });
+      for (let i = 0; i < JO_GAMES && !st.stop; i++) if (!(await josekiGame({ play, say, stop: () => st.stop, mine: myDecks() }))) break;
+      emit(); // 定石（打ち直しがないので、振り返りの2戦と同じくらいの時間で多く打てる）
     }
   } catch {
     why = "error";

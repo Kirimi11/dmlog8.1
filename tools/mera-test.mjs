@@ -18,7 +18,7 @@ ok(eot && eot.to === "deck" && eot.bottom && eot.draw === 1, "メラベンチャ
 // ② SoloPlay.jsx：離れたら予約を消す・ターンの終わりにバトルゾーンにない（予約が消えた）カードは置かず、続く「引く」も飛ばす
 const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
 ok(/from === "battle" && to !== "battle" && c\.eot\) delete c\.eot/.test(src), "バトルゾーンを離れたら「このターンの終わりに〜」の予約を消す（戻ってきても新しいカード）");
-ok(/eotChk: true \}, \.\.\.\(s0\.cards\[id\]\.eot\.draw \? \[\{ k: "draw", n: s0\.cards\[id\]\.eot\.draw, ifPrev: true \}\]/.test(src), "ターンの終わりの効果は1体ごと：置けた時だけ引く（ifPrev）");
+ok(/eotChk: true \}, \.\.\.\(eotOf\(id\)\.draw \? \[\{ k: "draw", n: eotOf\(id\)\.draw, ifPrev: true \}\]/.test(src), "ターンの終わりの効果は1体ごと：置けた時だけ引く（ifPrev）");
 ok(/x\.k === "self" && x\.eotChk\)[\s\S]{0,700}while \(i < steps\.length && steps\[i\]\.ifPrev\)/.test(src), "置けなかった（もうバトルゾーンにない）時は、続く「引く」も飛ばす");
 ok(/\(x\.onlyCre \|\| x\.eotChk\) && sc && zoneOf\(s0, x\.src\) !== "battle"\) return \[\]/.test(src), "手札に戻ったカードを手札から山札の下へ動かさない（アビスラッシュも）");
 

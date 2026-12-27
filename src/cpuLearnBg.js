@@ -85,6 +85,7 @@ export async function startBg() {
         st.worker = w;
         w.onmessage = (e) => {
           const m = e.data || {};
+          if (st.worker !== w) return; // killBg の後に届いた物
           if (m.model) saveRL(m.model);
           st.n = m.n || st.n;
           st.w = m.w != null ? m.w : st.w;
@@ -134,5 +135,13 @@ export async function startBg() {
 }
 export function stopBg() {
   if (st.worker) st.worker.postMessage({ type: "stop" });
+  if (st.fallbackStop) st.fallbackStop();
+}
+// すぐに止める（学習をリセット・復元の前）。stopBg は「止めて」と頼むだけで、最後のモデルが後から届いて書かれる
+export function killBg() {
+  if (st.worker) {
+    st.worker.terminate();
+    finish("stop");
+  }
   if (st.fallbackStop) st.fallbackStop();
 }

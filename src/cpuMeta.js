@@ -255,7 +255,7 @@ export function metaHits(rows, opp, src = "") {
     const stack = cats.some((o) => o.stack && o.hit >= HIT_LOW);
     cards[x.n] = { hit, k: best.k, f: best.f, cats, why: whyOf(best), ex: best.ex, ...(stack ? { stack: 1 } : {}) };
   });
-  return { cards, usage, src, n: (opp || []).length };
+  return { cards, usage, src, n: (opp || []).length, traits: foeTraits(opp) }; // 関数は入れない：CPU対戦の「続きから」（cpuKeep.js）が写せなくなる
 }
 // 「相手は呪文が多い」
 export function whyOf(o) {
@@ -265,6 +265,21 @@ export function whyOf(o) {
   return o.u >= 0.75 ? `相手は${u}が多い` : o.u >= 0.35 ? `相手は${u}を使う` : o.u > 0 ? `相手は${u}が少し` : `相手は${u}をほとんど使わない`;
 }
 export const hitLabel = (h) => (h >= 0.6 ? "よく刺さる" : h >= HIT_ON ? "刺さる" : h >= HIT_LOW ? "少し刺さる" : "刺さらない");
+
+// 相手のデッキの性質（デッキの名前では見ない）：{ big, cut, rush } それぞれ 0〜1。相手のカード一覧は、見えたカードとデッキの読みだけから
+//  big＝早い番から大きいクリーチャーを出す（軽減・踏み倒し）、cut＝コストの軽減が軸、rush＝早い番から攻撃する・出てすぐ殴る
+const CUT = /コストを[^。]{0,14}(?:少な|減ら)|Gゼロ|シンパシー/;
+export const TRAITS = { big: "早い番から、軽減や踏み倒しで大きいクリーチャーを出す", cut: "コストの軽減を軸に動く", rush: "早い番から攻撃する・出てすぐ殴る" };
+export function foeTraits(opp) {
+  const l = (opp || []).filter((x) => x && x.c), sum = (f) => l.reduce((a, x) => a + f(x) * (x.q || 1), 0), all = sum(() => 1);
+  if (!all) return { big: 0, cut: 0, rush: 0 };
+  const u = (x) => x.uses || (x.uses = usesOf(x.c)), cost = (x) => +String((x.c.k ?? "").toString().split(/[／/]/)[0]) || 0, cre = (x) => /クリーチャー/.test(typeOf(x.c));
+  const own = (x) => textOf(x.c).split(/[。\n]/).filter((s) => !/相手/.test(s)).join("。");
+  const cut = sum((x) => (CUT.test(own(x)) ? 1 : 0)) / all, free = sum((x) => u(x).free || 0) / all, big = sum((x) => (cre(x) && cost(x) >= 5 ? 1 : 0)) / all;
+  const rush = sum((x) => (u(x).sa && cost(x) <= 6 ? 1 : cre(x) && cost(x) > 0 && cost(x) <= 2 && !u(x).blocker && (u(x).atk || 0) >= 1 ? 0.5 : 0)) / all;
+  const c1 = (v) => Math.round(Math.min(1, v) * 100) / 100;
+  return { big: c1((big / 0.25) * Math.min(1, (cut + free) / 0.4)), cut: c1(cut / 0.15), rush: c1(rush / 0.25) };
+}
 
 // 判断に渡す形（ctx.meta）。CPUの画面（SoloPlay.jsx の cpuCtx）が作る
 export function metaCtx(rows, seen, deck, conf, lookup, src = "") {

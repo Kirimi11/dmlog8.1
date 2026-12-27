@@ -72,8 +72,8 @@ export async function makePair({ load, fetchPub, tag = "", Worker = null, resetS
       if (s.w.__dmlogQuiet) { for (const n of ["getItem", "setItem", "removeItem", "clear"]) if (s.lsF) ls[n] = s.lsF[n]; delete s.w.__dmlogQuiet; }
       s.lsF = { getItem: ls.getItem, setItem: ls.setItem, removeItem: ls.removeItem, clear: ls.clear };
       s.w.__dmlogCpuJobs = J.quiet ? { [`${tag}${k}`]: { pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, flags: d.flags || {}, guides: [J.a, J.b].map((x) => ({ name: x.name, cards: x.cards })), quiet: 1 } } : undefined;
-      if (!J.quiet) ls.setItem("dmlog_cpu_job", JSON.stringify({ pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, ...(d.flags ? { flags: d.flags } : {}), ...(d.fixes ? { fixes: d.fixes } : {}), ...(d.rec ? { rec: 1 } : {}), ...(d.scene ? { scene: d.scene } : {}) /* 決めた盤面から始める（startScene.js） */ }));
-      for (const n of ["__dmlogFix", "__dmlogRv", "__dmlogFixHit"]) delete s.w[n];
+      if (!J.quiet) ls.setItem("dmlog_cpu_job", JSON.stringify({ pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, ...(d.flags ? { flags: d.flags } : {}), ...(d.fixes ? { fixes: d.fixes } : {}), ...(d.jo ? { jo: d.jo } : {}), ...(d.rec ? { rec: 1 } : {}), ...(d.scene ? { scene: d.scene } : {}) /* 決めた盤面から始める（startScene.js） */ }));
+      for (const n of ["__dmlogFix", "__dmlogRv", "__dmlogFixHit", "__dmlogJo", "__dmlogJoHit", "__dmlogJoFirst"]) delete s.w[n];
       delete s.w.__dmlogFlags; // 席ごとのスイッチ（自己対戦。CpuHost.jsx が job から入れる）
       for (const [n, v] of Object.entries(d.storage || {})) ls.setItem(n, typeof v === "string" ? v : JSON.stringify(v));
       for (const n of Object.keys(s.w)) if (/^__(so|dmlogCpu(Look|Esc|Trace|Pred|Intent|Z|Rv))/.test(n) && typeof s.w[n] !== "function") delete s.w[n];
