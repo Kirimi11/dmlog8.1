@@ -145,6 +145,32 @@ A.rnd = keepRnd; const s3 = await run(60, inGame); spy = null;
 ok(`3戦目：またランダム（違うデッキ）・始まるまで出ない（${looks}回見た）`, s3 && lsJob().tier !== t1 && looks > 3 && !leaks.size && cpuCards().some((n) => !old.has(n)), `${s3} ${lsJob().tier} ${[...leaks].slice(0, 4).join("|")}`);
 ok("3戦目：始まった後も出ない", !txt().includes(name()));
 close();
+// ---- 12-27：CPUのデッキも、自分のデッキと同じ一覧から選ぶ（押したらすぐ変わる・部屋と戦績はそのまま） ----
+{
+  const own = [0, 2].map((i) => ({ id: "s" + i, name: "ためし" + i, cards: DECKS[i].cards.map((x) => ({ n: x.n, q: x.q })) }));
+  A.w.localStorage.setItem("deck_lists", JSON.stringify([...own, { id: "few", name: "少ないデッキ", cards: DECKS[0].cards.slice(0, 1).map((x) => ({ n: x.n, q: 1 })) }, { id: "ai", name: "予測のデッキ", prov: true, cards: own[0].cards }]));
+  store.delete("last"); // 前の試合の「続きから」は出さない
+  await open(); await run(3, () => btn(/^このCPUと対戦する/)); click(/^このCPUと対戦する/); await run(5, () => btn(/^対戦開始/));
+  const sheet = async () => { const b = all("button").find((x) => x.getAttribute("aria-label") === "CPUのデッキを変える"); if (b) b.click(); await run(0.5); return all("[data-deckrow]").map((x) => x.getAttribute("data-deckrow")); };
+  const take = async (id) => { await sheet(); const r = all("[data-deckrow]").find((x) => x.getAttribute("data-deckrow") === id); const b = r && [...r.querySelectorAll("button")][0]; if (b && !b.disabled) b.click(); await run(1.5); return !!b && !b.disabled && !/CPUのデッキを選ぶ/.test(txt()); };
+  const same = (c, d) => c.filter((n) => d.cards.some((x) => x.n === n)).length === d.cards.reduce((n, x) => n + x.q, 0);
+  const ids = await sheet();
+  ok("一覧：ランダム・自分と同じ・保存したデッキ・サンプルが1つの一覧に並ぶ（予測だけの物は出さない）", ids[0] === "rand" && ids.includes("mine") && ids.includes("list:s0") && ids.includes("list:s2") && ids.includes("list:" + tier.decks[0].id) && !ids.includes("list:ai"), ids.join());
+  ok("10枚未満のデッキは選べない（自分のデッキと同じ）", !(await take("list:few")));
+  click(/^閉じる/); await run(0.5);
+  const room0 = job;
+  ok("押したらすぐ変わる・部屋はそのまま", (await take("list:s0")) && lsJob().deckName === "CPU：ためし0" && !lsJob().rand && job === room0 && txt().includes("ためし0"), JSON.stringify(lsJob()).slice(0, 200) + txt().slice(-200));
+  ok("選んだデッキのCPUと対戦が始まる", (await start(/^対戦開始/)) && same(cpuCards(), own[0]), cpuCards().slice(0, 4).join());
+  const lobby = async () => { all("button").find((b) => /メニュー/.test(b.textContent + b.getAttribute("aria-label"))).click(); await run(0.5); click(/^投了/); const see = () => all("button").some((x) => x.getAttribute("aria-label") === "CPUのデッキを変える"); let r = await run(25, () => see() || !!btn(/^(もう一戦|待合画面)/)); await wait(); if (!see()) { click(/待合画面/); r = await run(25, see); } return r; };
+  ok("1戦目が終わる", await lobby(), txt().slice(-300));
+  ok("2戦目の前に変えても、戦績が残る", (await take("list:s2")) && /1戦目/.test(txt()) && job === room0 && lsJob().deckName === "CPU：ためし2", txt().slice(0, 300));
+  ok("変えたデッキで2戦目が始まる", (await start(/^もう一戦$/)) && same(cpuCards(), own[1]), cpuCards().slice(0, 4).join());
+  await lobby();
+  ok("戦績の相手のデッキ名も、変えた後の名前", all("input").some((x) => (x.value || x.getAttribute("value")) === "CPU：ためし2") || txt().includes("ためし2"));
+  ok("自分と同じデッキ・ランダムにも戻せる", (await take("mine")) && lsJob().deckName === "CPU：ぼくのデッキ" && lsJob().cards.every((x) => mine.has(x.n)) && (await take("rand")) && lsJob().rand === 1 && !lsJob().tier && /お楽しみ/.test(txt()) && JSON.parse(A.w.localStorage.getItem("dmlog_cpu_rand")).on === true);
+  ok("ランダムに戻しても始まる", (await start(/^もう一戦$/)) && !!lsJob().tier && same(cpuCards(), tier.decks.find((x) => x.id === lsJob().tier)));
+  close();
+}
 // 実験機能を開いていない端末には見せない
 { const s = fs.readFileSync(`${ROOT}/src/SoloPlay.jsx`, "utf8"); ok("今までのCPU対戦と同じ端末だけに出す", /const canRand = labOn\(\) && loadTier/.test(s)); }
 ok("例外が出ていない", !P.errs.length, JSON.stringify(P.errs.slice(0, 3)));

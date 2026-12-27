@@ -5,6 +5,8 @@
 ## 自己対戦を、1戦ごとに振り返って直す形にした・相手は環境デッキ中心（12-27・枝 claude/self-review＝claude/cpu-same の上）
 - 1戦ごとに負けた側の迷った場面を打ち直し、差がはっきりした手を次の試合から使う（cpuSelfReview.js・cpuFix.js・cpuSelfDecks.js・cpuSelfBg.js）。勝ち越して、確かめでも勝ち越したら「改善の提案」へ。普段のCPUには自動で入れない
 - アプリを閉じている間（tools/selfplay/run.mjs）も時間の6割を同じ形に（tools/selfplay/review.mjs・環境デッキだけ）。しくみは cpu-core.md の最後、測った結果は reports/self-review.md
+## CPUのデッキも自分のデッキと同じ一覧で選ぶ（12-27・枝 claude/cpu-deck-pick・未公開）
+- カードの絵つきの一覧を src/DeckPickList.jsx 1つにして、自分とCPUの両方で使う。押したらすぐ変わり、部屋の戦績は消えない（cpuTake・cpuPrep）。待合画面のCPU欄にもカードの絵と「リストを編集」。テストは cpu-random-test に足した
 
 ## 裏の試合のCPUを普段のCPUにそろえた（12-27・枝 claude/cpu-same＝claude/release-1227b の上）
 - 自己対戦・CSシミュ・CPUと構築する・環境デッキどうしにも、対戦の記録から覚えた動きのくせ（prof）を渡す。裏の試合は端末の保存に書かない。相性は BENCH_VER で数え直し（前の分は _old）。くわしくは cpu-core.md の最後と reports/cpu-same.md

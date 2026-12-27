@@ -11,6 +11,7 @@ import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, fl
 import { oppTurnSum, cpuSecret } from "./oppTurnSum.js"; // 12-26：相手のターンのまとめ
 import { CpuSkip } from "./ideas/CpuSkip.jsx"; // 案38
 import { takeWant, practising } from "./ideas/cpuPractice.js"; // 案40
+import { DeckPickList } from "./DeckPickList.jsx";
 import OppTurnSum, { OppTurnAll } from "./OppTurnSum.jsx";
 import { watchView } from "./watchView.js"; // 12-26：観戦
 import WatchBox, { WatchChip, watchStep, watchOn } from "./WatchBar.jsx";
@@ -12394,8 +12395,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (scene && !cpu && !keepBoot) sceneGo();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cpuStart]);
-  // CPUと対戦：CPUの記録（すべてをまとめた1つだけ）とCPUのデッキ（cpuDeck）。準備画面と待合画面の「CPUのデッキを変える」で使う
-  const cpuSel = () => {
+  // CPUと対戦：CPUの記録（すべてをまとめた1つだけ）とCPUのデッキ（cpuDeck）。待合画面のCPU欄の「デッキを変える」で使う
+  const cpuSel = (cpuDeckV = cpuDeck, cpuCustomV = cpuCustom) => {
     const profs = loadProfiles();
     const cur = profs[ALL_ME] || null;
     // 記録から自動で名前を付けただけのデッキ（「《X》《Y》型」）は候補に出さない（2026-12-26 ユーザー指示。isRealList）
@@ -12408,14 +12409,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ。src/tierSamples.js）もCPUのデッキに選べる
     if (labOn()) saved = [...saved, ...loadTier().decks.filter(isRealList)];
-    const pickSaved = cpuDeck.startsWith("list:") ? saved.find((d) => "list:" + d.id === cpuDeck) : null;
-    const useCustom = cpuDeck === "custom" && cpuCustom;
+    const pickSaved = cpuDeckV.startsWith("list:") ? saved.find((d) => "list:" + d.id === cpuDeckV) : null;
+    const useCustom = cpuDeckV === "custom" && cpuCustomV;
     const canRand = labOn() && loadTier().decks.length > 0;
-    const useRand = canRand && cpuDeck === "rand"; // 中身は対戦を始める時に決める（cpuDraw）。それまでは自分のデッキを仮に置く
-    const deckCardsSel = useCustom ? cpuCustom.cards.map((x) => ({ n: x.n, q: x.q })) : pickSaved ? pickSaved.cards.map((x) => ({ n: x.n, q: x.q })) : rows.map((x) => ({ n: x.n, q: x.q }));
-    const dName = useCustom ? cpuCustom.name || "デッキ" : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ";
+    const useRand = canRand && cpuDeckV === "rand"; // 中身は対戦を始める時に決める（cpuDraw）。それまでは自分のデッキを仮に置く
+    const deckCardsSel = useCustom ? cpuCustomV.cards.map((x) => ({ n: x.n, q: x.q })) : pickSaved ? pickSaved.cards.map((x) => ({ n: x.n, q: x.q })) : rows.map((x) => ({ n: x.n, q: x.q }));
+    const dName = useCustom ? cpuCustomV.name || "デッキ" : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ";
     return { profs, cur, saved, pickSaved, useCustom, canRand, useRand, deckCardsSel, dName: useRand ? RAND_NAME : dName };
   };
+  const cpuSwapFn = () => { const f = document.querySelectorAll('iframe[title="CPU"]')[0]; return f && f.contentWindow && f.contentWindow.__dmlogCpuSwap; };
   // ランダムな環境デッキ：「対戦開始」を押した時に選んで、CPUの画面（CpuHost.jsx）のデッキを入れかえる
   const cpuDraw = (same = cpuSame) => {
     const zone = (n) => { const c = cardDb && findCard(cardDb, n); return c ? cardZone(c) || "other" : ""; };
@@ -12423,7 +12425,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (again && cpuJobNow().tier === again.tier) return setCpuKnown(true), true; // もう同じデッキが入っている
     const d = again || pickRand(randPool(loadTier().decks, zone), { even: cpuEven });
     if (!d) return flash("使える環境デッキのリストがありません。CPUのデッキを選び直してください", 4000), false;
-    const f = document.querySelectorAll('iframe[title="CPU"]')[0], swap = f && f.contentWindow && f.contentWindow.__dmlogCpuSwap;
+    const swap = cpuSwapFn();
     if (!swap) return flash("CPUの準備をしています。少し待ってからもう一度押してください", 3000), false;
     const job = { ...cpuJobNow(), cards: d.cards.map((x) => ({ n: x.n, q: x.q })), deckName: `CPU：${again ? d.name : randName(d)}`, rand: 1, tier: again ? d.tier : d.id };
     if (!lsSet("dmlog_cpu_job", JSON.stringify(job), "CPUの準備")) return flash("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）", 4000), false;
@@ -12446,19 +12448,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // CPUの部屋を作って入る（このあと待合画面で自分のデッキを選んで「対戦開始」）
   const cpuSkipTok = useRef({}); // 案38：1回開くごとに1度だけ飛ばす
   const cpuGo = () => {
-    const { deckCardsSel, dName, pickSaved, useRand } = cpuSel();
+    const id = Math.random().toString(36).slice(2, 10);
+    if (!cpuPrep("cpu:" + id)) return setVsErr("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）");
+    setCpuJob(id);
+    vsEnter("cpu:" + id);
+  };
+  // 待合画面でCPUのデッキを選んだ：自分のデッキと同じで、押したらすぐ変わる。部屋と戦績はそのまま
+  const cpuTake = (sel, custom = cpuCustom) => {
+    const swap = cpuSwapFn();
+    if (!swap) return flash("CPUの準備をしています。少し待ってからもう一度押してください", 3000);
+    const job = cpuPrep(cpuJobNow().pass, sel, custom);
+    if (!job) return flash("CPUのデッキを変えられませんでした（端末の保存容量がいっぱいかもしれません）", 4000);
+    setCpuDeck(sel);
+    setCpuDeckPick(false);
+    swap(job);
+  };
+  // CPUに渡す中身を作って置く（置けなければ null）
+  const cpuPrep = (pass, sel = cpuDeck, custom = cpuCustom) => {
+    const { deckCardsSel, dName, pickSaved, useRand } = cpuSel(sel, custom);
+    const job = { pass, cards: deckCardsSel, prof: ALL_ME, deckName: `CPU：${dName}`, ...(useRand ? { rand: 1 } : {}) };
+    // 担当 a21：いっぱいなら一時データを消してもう一度試す
+    if (!lsSet("dmlog_cpu_job", JSON.stringify(job), "CPUの準備")) return null;
     setCpuKnown(false), setCpuSame(false), setCpuLast(null);
-    if (!practising(cpuDeck)) saveRand({ on: useRand, even: cpuEven }); // 案40：練習で選んだ物は覚えない
+    if (!practising(sel)) saveRand({ on: useRand, even: cpuEven }); // 案40：練習で選んだ物は覚えない
     // 担当 cpurl：CPUがサンプルリスト（今週の Tier）のデッキを使う：まだなら、そのデッキの回し方を解説記事から1回だけ学ぶ（裏で。cpuGuide.js）
     if (useRand) { /* 何のデッキかは、始まるまで決めない */ }
     else if (pickSaved && (String(pickSaved.id || "").startsWith("tier_") || pickSaved.archetype)) import("./cpuGuide.js").then((m) => m.learnGuide(pickSaved)).catch(() => {});
     // 担当 cpurl：ほかのデッキも、TopTier の動画のまとめに合うなら、その回し方を入れる（Gemini は使わない）
     else if (Array.isArray(deckCardsSel) && deckCardsSel.length) import("./cpuGuide.js").then((m) => m.learnGuide({ name: dName, cards: deckCardsSel }, { builtinOnly: true })).catch(() => {});
-    const id = Math.random().toString(36).slice(2, 10);
-    // 担当 a21：いっぱいなら一時データを消してもう一度試す
-    if (!lsSet("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: deckCardsSel, prof: ALL_ME, deckName: `CPU：${dName}`, ...(useRand ? { rand: 1 } : {}) }), "CPUの準備")) return setVsErr("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）");
-    setCpuJob(id);
-    vsEnter("cpu:" + id);
+    return job;
   };
   // 決めた盤面から：部屋に入って、CPUの準備ができたらすぐ始める（待合画面は出さない）
   const sceneGo = () => {
@@ -12473,6 +12491,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vs, vsPhase, vsReady, oppSnap]);
   const [cpuDeckPick, setCpuDeckPick] = useState(false, NK); // 待合画面：CPUのデッキを選ぶ
+  // CPUのデッキの「編集」：直した物は「CPU用に直したデッキ」になる（元のデッキは変えない）。now＝いまCPUが持っている中身
+  const cpuEditOpen = (sel, now = null) => {
+    const { deckCardsSel, dName, pickSaved, useCustom } = cpuSel(sel);
+    setCpuEdit({ name: now ? jobName(now) : dName, cards: ((now && now.cards) || deckCardsSel).map((x) => ({ n: x.n, q: +x.q || 1 })), order: (useCustom ? cpuCustom.order : pickSaved ? pickSaved.order : null) || [] }); // 自分で並べた順も引きつぐ
+  };
   const vsLeave = () => {
     try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ } // 担当 hunt4
     if (isFrPass(vsPass)) frRoomClear();
@@ -30202,8 +30225,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 <span style={{ fontSize: 11, fontWeight: 800, color: P.sub, letterSpacing: ".15em" }}>相手</span>
                 {oppHere ? (
                   <>
-                    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 50 }}>
-                      {cpuJob && cpuJobNow().rand && !cpuSame ? <span aria-hidden="true" style={{ width: 36, height: 50, borderRadius: 6, border: `2px solid ${P.accent}`, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 900, color: P.accent }}>？</span> : <Swords size={30} color={P.sub} />}
+                    <div style={{ display: "flex", gap: 2, justifyContent: "center", alignItems: "center", minHeight: 50, maxWidth: "100%" }}>
+                      {cpuJob && cpuJobNow().rand && !cpuSame ? (
+                        <span aria-hidden="true" style={{ width: 36, height: 50, borderRadius: 6, border: `2px solid ${P.accent}`, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 900, color: P.accent }}>？</span>
+                      ) : cpuJob && (cpuJobNow().cards || []).length ? (
+                        [...cpuJobNow().cards].sort((a, b) => b.q - a.q).slice(0, 4).map((x) => (
+                          <div key={x.n} style={{ flex: "0 1 34px", minWidth: 0 }}>
+                            <CardImage card={cardDb ? findCard(cardDb, x.n) : null} name={x.n} width={34} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+                          </div>
+                        ))
+                      ) : (
+                        <Swords size={30} color={P.sub} />
+                      )}
                     </div>
                     <b style={{ fontSize: 14, lineHeight: 1.3, color: cpuJob ? P.text : P.sub, wordBreak: "break-all" }}>{cpuJob ? "CPU" : "入室しています"}</b>
                     <span style={{ fontSize: 11, color: P.sub, wordBreak: "break-all" }}>
@@ -30221,14 +30254,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </span>
                     {badge(oppReady, oppReady ? "準備OK" : "準備中")}
                     {cpuJob && (
-                      <button
-                        onClick={() => setCpuDeckPick(true)}
-                        disabled={vsReady}
-                        aria-label="デッキを変える"
-                        style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}
-                      >
-                        デッキを<wbr />変える
-                      </button>
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "center" }}>
+                        <button onClick={() => setCpuDeckPick(true)} disabled={vsReady} aria-label="CPUのデッキを変える" style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}>
+                          デッキを<wbr />変える
+                        </button>
+                        {!cpuJobNow().rand && (
+                          <button onClick={() => cpuEditOpen(cpuDeck, cpuJobNow())} disabled={vsReady} aria-label="CPUのリストを編集" style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}>
+                            リストを<wbr />編集
+                          </button>
+                        )}
+                      </div>
                     )}
                   </>
                 ) : (
@@ -30325,10 +30360,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               )}
             </div>
 
-            {/* CPUのデッキを選ぶ（変えたら、CPUの部屋を作り直す） */}
+            {/* CPUのデッキを選ぶ：自分のデッキと同じ一覧（DeckPickList）。CPUだけの選び方は上に足す */}
             {cpuDeckPick && cpuJob && (() => {
-              const { saved, pickSaved, useCustom, canRand, useRand, deckCardsSel } = cpuSel();
-              const lab = { width: 72, flexShrink: 0, fontSize: 12.5, fontWeight: 700, color: P.sub };
+              const { saved, canRand } = cpuSel(), job = cpuJobNow();
+              const row = (id, name, cards, x) => ({ id, name, total: cards.reduce((n, c) => n + (+c.q || 0), 0), main: cards.filter((c) => { const k = cardDb && findCard(cardDb, c.n); return k && cardZone(k) === "main"; }).reduce((n, c) => n + (+c.q || 0), 0), preview: [...cards].sort((a, b) => b.q - a.q).slice(0, 3), ...x });
+              const even = (
+                <div role="radiogroup" aria-label="出やすさ" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "6px 0 10px", fontSize: 12, color: P.sub }}>
+                  <span>出やすさ</span>
+                  {[[false, "多いデッキほど少し"], [true, "どれも同じ"]].map(([v, t]) => (
+                    <button key={t} role="radio" aria-checked={cpuEven === v} onClick={() => (setCpuEven(v), saveRand({ ...loadRand(), even: v }))} style={sbtn(cpuEven === v, { padding: "5px 9px", fontSize: 11.5 })}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              );
               return (
                 <Sheet P={P} onClose={() => setCpuDeckPick(false)} z={52}>
                   <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
@@ -30337,70 +30382,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       閉じる
                     </button>
                   </div>
-                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                          <span style={lab}>CPU</span>
-                          <select
-                          value={useRand ? "rand" : useCustom ? "custom" : pickSaved ? cpuDeck : "mine"}
-                          onChange={(e) => setCpuDeck(e.target.value)}
-                          aria-label="CPUのデッキ"
-                          style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}
-                        >
-                          {canRand && <option value="rand">？ {RAND_NAME}</option>}
-                          {cpuCustom && <option value="custom">CPU用に直したデッキ（{cpuCustom.name || "デッキ"}）</option>}
-                          <option value="mine">いまのデッキ（{deckName || "このデッキ"}）</option>
-                          {saved.map((d) => (
-                            <option key={d.id} value={"list:" + d.id}>
-                              {d.name || "名前のないデッキ"}
-                            </option>
-                          ))}
-                        </select>
-                        </div>
-                        {useRand ? (
-                          <div data-cpurand="1" style={{ marginTop: 8, fontSize: 12, color: P.sub, lineHeight: 1.6 }}>
-                            <b style={{ color: P.text, fontSize: 13.5 }}>？ {RAND_HINT}</b>
-                            <br />
-                            今週の環境デッキから、対戦を始める時に1つ決まります。名前は、終わった時か、対戦中にメニューで押した時に出ます。
-                            <div role="radiogroup" aria-label="出やすさ" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
-                              <span>出やすさ</span>
-                              {[[false, "多いデッキほど少し"], [true, "どれも同じ"]].map(([v, t]) => (
-                                <button key={t} role="radio" aria-checked={cpuEven === v} onClick={() => (setCpuEven(v), saveRand({ ...loadRand(), even: v }))} style={sbtn(cpuEven === v, { padding: "5px 9px", fontSize: 11.5 })}>
-                                  {t}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
-                          <span style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>
-                            CPUのデッキ {deckCardsSel.reduce((a, x) => a + (+x.q || 0), 0)}枚：{[...deckCardsSel].sort((a, b) => b.q - a.q).slice(0, 3).map((x) => `《${String(x.n).split("／")[0]}》×${x.q}`).join("")}
-                            {deckCardsSel.length > 3 ? "…" : ""}
-                          </span>
-                          <button
-                          onClick={() =>
-                            setCpuEdit({
-                              name: useCustom ? cpuCustom.name : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ",
-                              cards: deckCardsSel.map((x) => ({ n: x.n, q: +x.q || 1 })),
-                              // 自分で並べた順（CPU用に直したデッキ・元のデッキの並び）も引きつぐ
-                              order: (useCustom ? cpuCustom.order : pickSaved ? pickSaved.order : null) || [],
-                            })
-                          }
-                          style={sbtn(false, { padding: "5px 10px" })}
-                        >
-                          中を見る・編集
-                        </button>
-                        </div>
-                        )}
-                  <div style={{ fontSize: 11, color: P.sub, marginTop: 8, lineHeight: 1.5 }}>「このデッキにする」を押すと、CPUがこのデッキで入りなおします（この部屋の戦績は消えます）。</div>
-                  <button
-                    onClick={() => {
-                      setCpuDeckPick(false);
-                      vsLeave();
-                      setTimeout(cpuGo, 0);
-                    }}
-                    style={sbtn(true, { width: "100%", marginTop: 8, padding: "11px 0", justifyContent: "center", fontSize: 14 })}
-                  >
-                    このデッキにする
-                  </button>
+                  <DeckPickList
+                    P={P} sbtn={sbtn} cardDb={cardDb}
+                    cur={job.rand ? "rand" : cpuDeck === "mine" && jobName(job) !== (deckName || "デッキ") /* 選んだ後で自分のデッキだけ変えた */ ? "" : cpuDeck}
+                    onPick={(id) => cpuTake(id)}
+                    onEdit={(id) => (setCpuDeckPick(false), cpuEditOpen(id))}
+                    rows={[
+                      ...(canRand ? [{ id: "rand", name: RAND_NAME, hide: true, note: RAND_HINT, foot: even }] : []),
+                      ...(cpuCustom ? [row("custom", `CPU用に直したデッキ（${cpuCustom.name || "デッキ"}）`, cpuCustom.cards)] : []),
+                      row("mine", `自分と同じデッキ（${deckName || "デッキ"}）`, rows),
+                      ...saved.map((d) => row("list:" + d.id, d.name || "名前のないデッキ", d.cards)),
+                    ]}
+                  />
                 </Sheet>
               );
             })()}
@@ -30413,45 +30406,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     閉じる
                   </button>
                 </div>
-                {deckChoices.map((d) => {
-                  const ok = d.main >= 10;
-                  return (
-                    <div key={d.id} style={{ display: "flex", gap: 6, alignItems: "stretch", marginBottom: 6 }}>
-                    <button
-                      disabled={!ok}
-                      onClick={() => {
-                        onPickDeck(d.id);
-                        setDeckPick(false);
-                      }}
-                      style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 10, border: `${d.id === deckId ? 2 : 1}px solid ${d.id === deckId ? P.accent : P.line}`, background: P.card, color: P.text, textAlign: "left", fontFamily: "inherit", cursor: ok ? "pointer" : "default", opacity: ok ? 1 : 0.45 }}
-                    >
-                      <div style={{ display: "flex", gap: 2 }}>
-                        {d.preview.map((x) => (
-                          <CardImage key={x.n} card={cardDb ? findCard(cardDb, x.n) : null} name={x.n} width={28} />
-                        ))}
-                      </div>
-                      <span style={{ flex: 1, minWidth: 0 }}>
-                        <b style={{ display: "block", fontSize: 13.5 }}>{d.name}</b>
-                        <span style={{ fontSize: 11, color: P.sub }}>
-                          {d.total}枚{ok ? "" : "（メインデッキが10枚未満なので使えません）"}
-                          {d.id === deckId ? "・使用中" : ""}
-                        </span>
-                      </span>
-                    </button>
-                    {onEditDeck && (
-                      <button
-                        onClick={() => {
-                          setDeckPick(false);
-                          onEditDeck(d.id);
-                        }}
-                        style={sbtn(false, { borderRadius: 10 })}
-                      >
-                        編集
-                      </button>
-                    )}
-                    </div>
-                  );
-                })}
+                <DeckPickList P={P} sbtn={sbtn} cardDb={cardDb} cur={deckId} rows={deckChoices} onPick={(id) => (onPickDeck(id), setDeckPick(false))} onEdit={onEditDeck && ((id) => (setDeckPick(false), onEditDeck(id)))} />
               </Sheet>
             )}
           </div>
@@ -30470,7 +30425,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const v = { name: (name || "").trim() || "CPUのデッキ", cards: (cards || []).map((x) => ({ n: x.n, q: x.q })), ...(order && order.length ? { order } : {}) };
             if (v.cards.length) {
               setCpuCustom(v);
-              setCpuDeck("custom");
+              cpuTake("custom", v);
               try {
                 localStorage.setItem("dmlog_cpu_deck", JSON.stringify(v));
               } catch {
