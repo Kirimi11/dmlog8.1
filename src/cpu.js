@@ -960,6 +960,17 @@ export function loadLes(key, names = null, withUnread = false) {
   const les = [...out.values(), ...loadLessons().map(fromOld)];
   return les.filter((l) => (withUnread || (l.lean || []).length) && (!names || deckFits(l, names)));
 }
+// 言葉の意味（「走る」＝「攻撃する」）。どのCPUにも効くので「自分：すべての対戦」に1つだけ持つ
+export const loadWords = () => { const p = loadProfiles()[ALL_ME]; return ((p && p.notes && p.notes.words) || []).filter((x) => x && x.w && x.to); };
+export function addWords(list) {
+  const w = (list || []).filter((x) => x && x.w && x.to);
+  if (!w.length) return;
+  const all = loadProfiles();
+  const p = prof(all, ALL_ME, true);
+  p.notes = { ...blank("", false).notes, ...(p.notes || {}) };
+  p.notes.words = [...(p.notes.words || []).filter((x) => x && !w.some((y) => y.w === x.w)), ...w.map((x) => ({ w: x.w, to: x.to, at: Date.now() }))].slice(-40);
+  saveProfiles(all);
+}
 // 教えを足す（keys の記録に）。同じ作戦（from: "plan" で同じデッキ）は新しいほうに置きかえる
 export function addLes(keys, list) {
   const all = loadProfiles();
@@ -2238,6 +2249,7 @@ export function listTaught(keys) {
   ks.forEach((k) => {
     const n = (all[k] && all[k].notes) || {};
     (n.les || []).forEach((x) => x && x.id && !seen.has(x.id) && (seen.add(x.id), lessons.push({ id: x.id, label: lessonLabel(x), sub: lessonSub(x), at: x.at || 0, unread: !(x.lean || []).length })));
+    (n.words || []).forEach((x) => x && x.w && !seen.has("w:" + x.w) && (seen.add("w:" + x.w), lessons.push({ id: "w:" + x.w, label: `言葉：「${x.w}」は「${x.to}」の意味`, sub: "", at: x.at || 0 })));
     (n.policy || []).forEach((x) => x && x.act && !seen.has(x.id) && (seen.add(x.id), policies.push({ id: x.id, label: policyLabel(x), text: x.text || "", act: actLabel(x.act), loose: !!x.loose, src: k, at: x.at || 0 })));
     if ((keys || []).includes(k) || k === ALL_ME)
       Object.entries(n.roles || {}).forEach(([c, r]) => !roles.some((y) => y.n === c) && roles.push({ id: "r:" + c, n: c, r, label: `《${String(c).split("／")[0]}》：${ROLES[r] || r}` }));
@@ -2276,6 +2288,7 @@ export function forgetTaught(id) {
       if (n.policy) n.policy = n.policy.filter((x) => x && x.id !== id);
       if (n.memo) n.memo = n.memo.filter((x) => x && x.id !== id);
       if (n.les) n.les = n.les.filter((x) => x && x.id !== id);
+      if (n.words) n.words = n.words.filter((x) => x && "w:" + x.w !== id);
       if (n.ex) n.ex = n.ex.filter((x) => x && x.id !== id);
       // お手本を消す：その理由から足した方針も消す
       if (n.demo && n.demo.some((x) => x && x.id === id)) {
@@ -2505,6 +2518,8 @@ export function mergeTaught(keep, other) {
   a.ex = [...(a.ex || []), ...(b.ex || []).filter((x) => x && x.act && !es.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150);
   const ls = new Set((a.les || []).map((x) => x && x.id));
   if ((a.les || []).length || (b.les || []).length) a.les = [...(a.les || []), ...(b.les || []).filter((x) => x && x.id && !ls.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-60);
+  const ws = new Set((a.words || []).map((x) => x && x.w));
+  if ((b.words || []).length) a.words = [...(a.words || []), ...b.words.filter((x) => x && x.w && !ws.has(x.w))].slice(-40);
   mergeDemo(a, b);
   return keep;
 }

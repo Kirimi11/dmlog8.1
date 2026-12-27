@@ -15,7 +15,7 @@ import { propose } from "./cpuPropose.js";
 import { listNick, learnNick, dropNick, oneCard, nickPend, warmNick, loadNickEnv, NICK_EV, NOT_CARD } from "./cardNick.js"; // カードの呼び名（略称）
 import { talkCpu, talkAnswer, resumeTalk, nickGate, sayInChat } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
 import { ChatSheet, Bubble, Chips, InputNote, ChatInput, Empty, pill, reply as replyBtn } from "./ChatKit.jsx"; // CPUと構築すると同じ形
-import { loadRecheck, runRecheck, recheckAsks, recheckLater, recheckSetLater, recheckDrop, recheckAnswer, RECHECK_EV } from "./cpuRecheck.js"; // 前に教わったことの見直し
+import { loadRecheck, runRecheck, runReach, recheckAsks, recheckLater, recheckSetLater, recheckDrop, recheckAnswer, RECHECK_EV } from "./cpuRecheck.js"; // 前に教わったことの見直し
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -471,7 +471,10 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   const pend = nickPend(); // どのカードか聞き返している
   // 前に教わったことの見直し（持ち主の端末だけ・1回だけ）：チャットを開いた時に、残りがあれば続ける
   useEffect(() => {
-    if (cardDb && trainOn() && !(rj && rj.done)) runRecheck({ cards, card: talkOpts.card, propose });
+    if (cardDb && trainOn()) {
+      const ro = { cards, card: talkOpts.card, db: cardDb, propose };
+      (rj && rj.done ? Promise.resolve() : runRecheck(ro)).then(() => runReach(ro)); // 動きに届いていない教え・読みちがえた教えを、直した読み方つきで「改善の提案」に出す
+    }
   }, [!!cardDb]);
   const inRef = useRef(null);
   const open = items.filter((x) => !x.a && !x.skip);

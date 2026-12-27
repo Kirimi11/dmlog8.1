@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 教えた言葉を、CPUの動きに正しくつなげる（12-27・枝 claude/teach-reach＝claude/joseki-2 の上）
+- 「なんで〜しなかったの？」・短い返事・損得の比べ・言葉の説明を、その場面の教えにする（src/cpuReach.js・cpuTalk.js）。教えた時の盤面も残す。前の教えの読みちがいは「改善の提案」へ（cpuRecheck.js の runReach）
+- 動きの側の穴：CPUはハイパー化を選べなかった → 教えた時だけする（SoloPlay の hyperStep）。「《カード》で攻撃する」の教えが攻撃の判断に効いていなかった → 名前を渡す（attackEdge）。詳しくは teach-reach.md
+
 ## CPUが新しい手順を自分で見つける（12-27・枝 claude/joseki-2＝claude/joseki の上）
 - 1枚ずつ枝を広げて、くり返せる手順を探す道具（tools/selfplay/hunt.mjs・hunt-lib.mjs、SoloPlay の drv、src/cpuSeq.js。アプリでは動かない）。創世竜は5盤面のうち4つで見つけたが、対戦は3つの形とも差なし（創世竜 47→44/160・ジョーカーズ 92→88/160・生徒会 103→106/160）。勝ち切る動きがないのと、1ターンの使い方に大きな伸びしろがないのが理由（見込み）。詳しくは joseki-2.md
 - 直した物：攻撃したので終わりに破壊する札で、ターン終了が途中で止まる（endTurn の eotOf）。ジョーカーズの止まり28試合は claude/chain-stop で全部決着
