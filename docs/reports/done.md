@@ -2,6 +2,12 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 効果の処理が全部終わってから、シールドを選べるようにした（12-28・枝 claude/break-wait＝claude/release-1228a e4b465e の上・未公開）
+- 原因：自分の盤面が動いてから、相手の画面に届いて相手の効果（ハッター・ルピアなど）が始まるまでの1〜2秒、「残っている効果はない」と見えていた → 相手の場に、こちらの動きを見ている能力がある時だけ、相手に聞いて（stq・盤面の印 sq → actack）、片づくまで次へ進まない。src/fx/stepgate.js、SoloPlay の stlNeed・stlTick・stqWatch。**「次へ進んでよいか」は atkOppBusy・actGateNow・turnOppWait を通す**（シールド選び・攻撃を通す・次の攻撃・ターンの終わり・はじめのドロー）。見ている能力がなければ何も送らず、すぐ開く。返事がなければ6秒で待つのをやめる
+- 同じ種類：バトルの結果で相手の「破壊された時」「バトルに勝った時」が残っている間（atkres の bz → trigdone）、「攻撃の終わりに」の前の0.1秒（atkEndSoon）、攻撃の中止・終わりを知らせた後（force）、まだ待機に入れていない効果があるのにターンを渡す（lateHold）。「処理し終えた」の知らせは、最後の盤面を送ってから出す（snapLate）
+- 待っている間に押した攻撃・ターン終了は覚えておき、何も起きなければそのまま続ける（stlLater）。CPUの支払いの画面が出ている間も聞く（聞かないとCPUが止まる。cpu-resume2 で分かる）
+- useRef・useState は1行に1つ（keep-names が名前を読めず「続きから」ができなくなる）。試験：場面 tools/qa/s-wait、早く開いた所を数える道具 tools/qa/flash.mjs（OFF でずらす）、tools/stepgate-test.mjs。くわしくは reports/break-wait.md
+
 ## まとめて公開 release-1228a（12-28 朝7時・戻す版 473449f2）
 - 入れた物：trigger-face・block-screen・joseki-2・term-book・learn-backup・deck-plan（teach-reach 込み）（下の各項目）
 - 合わせた後に直した物：CPUの相手の読み（cpuMeta.js の metaHits）に関数が入っていて、CPU対戦の「続きから」が写せなかった → ただの数字（traits）に。**状態・ref に関数を入れない（tools/run-tests.mjs cpu-resume2 で分かる）**。strigAsRef を次の対戦の前に消す。方針を貼る欄が横画面でつぶれる
