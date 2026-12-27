@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## デッキの方針の部品を増やす・山札切れの自滅を直す（12-28・枝 claude/deck-plan-2＝release-1228a の上・12-28 22時の候補）
+- 方針の部品（cpuJoseki.js）：seek（足りないカードを、少ないマナで山札を多く見られるカードから探す）・cover・burst・press・cheap・toss・pull・strip（相手の手札を見て捨てさせる物。「その中が N 枚以下の時だけ」が書ける）と、相手ごとの《相手：名前》。効果で場に出すカードも方針の好みで選ぶ（joPut）。中身はコードに書かない
+- 全部のCPU：①相手の山札が0枚で「負けない」効果だけで残っている時は、何もせずにターンを終える（使い続けて先に自分が山札切れで負けていた）②山札が必ず減る枚数（deckDrain）に EXライフ と「上から1枚目を」を足した ③山札が少ない時は、シンカパワーで山札が減るタマシードを下に置かない
+- テスト：cpu-deck-plan・cpu-joseki・cpu-quality・cpu-resume2・loop-test。全部の試験・画面の確認はまだ
+
 ## まとめて公開 release-1228a（12-28 朝7時・戻す版 473449f2）
 - 入れた物：trigger-face・block-screen・joseki-2・term-book・learn-backup・deck-plan（teach-reach 込み）（下の各項目）
 - 合わせた後に直した物：CPUの相手の読み（cpuMeta.js の metaHits）に関数が入っていて、CPU対戦の「続きから」が写せなかった → ただの数字（traits）に。**状態・ref に関数を入れない（tools/run-tests.mjs cpu-resume2 で分かる）**。strigAsRef を次の対戦の前に消す。方針を貼る欄が横画面でつぶれる
