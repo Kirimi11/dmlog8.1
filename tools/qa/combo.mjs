@@ -116,7 +116,7 @@ const OT = "(?:自分の|相手の|他の|クリーチャーが|カードが|エ
 const PG = { enter: OT + "(?:出る|出た|召喚する|召喚した|出す|出した)時", leave: OT + "(?:破壊される|破壊された|離れる|離れた|置かれる|置かれた)時", atk: OT + "(?:攻撃する|攻撃した|ブロックする|ブロックした)時", spell: "呪文を?[^。、]*(?:唱える|唱えた)時", draw: OT + "(?:引く|引いた)時", disc: OT + "(?:捨てる|捨てた|捨てられる|捨てられた)時", brk: "シールド[^。、]*(?:ブレイクする|ブレイクした|ブレイクされる|ブレイクされた|離れる|離れた|加える|加えた|置かれる|置かれた)時", mana: "マナゾーン[^。、]*(?:置く|置いた|置かれる|置かれた|離れる|離れた)時", end: "ターンの(?:終わり|はじめ)に" };
 // 離れない：相手の場の全部に「相手のカードの効果では離れない」（ドギラゴン逆）を付けて、場から動かすカードを1枚ずつ使い、離れてしまう物を探す（--ev sum,atk,end　--tx 文の正規表現）
 export function stayJobs() {
-  const tx = J("public/cards-text.json"), T = (n) => [].concat(tx[n] || []).join("\n").replace(/（[^）]*）/g, ""), RX = new RegExp(opt("tx", "相手の?(?:[^。\\n]{0,30})(?:クリーチャー|カード|エレメント|ゾーン)[^。\\n]{0,40}(?:破壊|戻|置|加え|シールド化|出)|クリーチャー(?:を|・|すべて)[^。\\n]{0,20}(?:破壊|戻|置)|相手は[^。\\n]*(?:クリーチャー|エレメント|カード|バトルゾーン)")), RE = { sum: /./, atk: /攻撃|ブレイク|バトル/, end: /ターンの(?:はじめ|終わり)/ }, evs = opt("ev", "sum").split(",");
+  const tx = J("public/cards-text.json"), T = (n) => [].concat(tx[n] || []).join("\n").replace(/（[^）]*）/g, ""), RX = new RegExp(opt("tx", "相手の?(?:[^。\\n]{0,30})(?:クリーチャー|カード|エレメント|ゾーン)[^。\\n]{0,40}(?:破壊|戻|置|加え|シールド化|出)|クリーチャー(?:を|・|すべて)[^。\\n]{0,20}(?:破壊|戻|置)|相手は[^。\\n]*(?:クリーチャー|エレメント|カード|バトルゾーン)")), RE = { sum: /./, atk: /攻撃|ブレイク|バトル/, end: /ターンの(?:はじめ|終わり)/ }, evs = opt("ev", "sum").split(",").map((e) => (RE[e] ? e : "sum"));
   return base.filter((c) => !spc(c.n) && RX.test(T(c.n)) && /クリーチャー|カード|エレメント/.test(T(c.n))).flatMap((c) => evs.filter((e) => RE[e].test(T(c.n)) && (e === "sum" || isCr(c.n))).map((ev, i) => ({ m: "stay", x: c.n, ev, seed: i, pool: [c.n, "聖魔連結王 ドルファディロム", "ボルシャック・ドラゴン", "デーモン・ハンド", "青銅の鎧"] })));
 }
 // ev keep：X が相手の場にいて「相手のカードの効果では離れない」。破壊・手札に戻す・マナ送りの呪文を使っても、X が残り、ほかのゾーンも変わらないか（「かわりに」を先に使わないか）を見る
@@ -141,7 +141,7 @@ export function strigJobs() {
 async function strigJob(j, V) {
   const BO = NO + "ボルシャック・ドラゴン", W = "ウィリデ・ゴル・ゲルス", DG = "烈しき切札 ドギラゴン逆", out = []; let ids = [];
   const sc = { a: ["/^革命チェンジ$/", "ドギラゴン逆"], A: { battle: [W, BO, "青銅の鎧", { n: "アクア・ハルカス", tap: 1 }, { n: NO + "聖魔連結王 ドルファディロム", under: [BO] }], hand: [DG, BO], mana: Array(6).fill(BO), grave: [BO], shield: Array(5).fill(BO), deck: Array(15).fill(BO) }, B: { battle: [BO, "青銅の鎧"], hand: [BO, BO], mana: Array(9).fill(BO), grave: [BO, "青銅の鎧"], shield: Array(5).fill(j.x), deck: Array(15).fill(BO) }, max: 420, sec: 90,
-    go: [(x) => { ids = x.A.st().z.battle.slice(1); }, "atk ウィリデ", "wait 1", (x) => { const s = x.A.st(), dg = s.z.battle.find((i) => s.cards[i].n === DG); if (!(s.tmp || []).some((t) => t.oppStay) && !s.noLose) out.push("極限ファイナル革命を使っていない"); for (const i of [...ids, dg]) if (i == null || !s.z.battle.includes(i)) out.push(s.cards[i] ? s.cards[i].n : "ドギラゴン逆がいない"); }] };
+    go: [(x) => { const h = x.A.S().hist; h.entries[0] = { ...h.entries[0] }; /* 同じ2画面を使い回すので、前の場面の「極限ファイナル革命を使った」を消す */ ids = x.A.st().z.battle.slice(1); }, "atk ウィリデ", "wait 1", (x) => { const s = x.A.st(), dg = s.z.battle.find((i) => s.cards[i].n === DG); if (!(s.tmp || []).some((t) => t.oppStay) && !s.noLose) out.push("極限ファイナル革命を使っていない"); for (const i of [...ids, dg]) if (i == null || !s.z.battle.includes(i)) out.push(s.cards[i] ? s.cards[i].n : "ドギラゴン逆がいない"); }] };
   const o = await run(sc, 5, () => { const y = polY(1); return (q) => (q.P.k === "b" ? y(q) : null); }, V); return { id: `st ${j.x}`, bad: o.ng ? ["落ちた " + o.ng] : o.bad, gone: out, bl: out.length && o.r && o.r.a ? o.r.a.L.slice(-6) : undefined, o: V ? o : undefined, sc: j };
 }
 async function stayJob(j, V) {

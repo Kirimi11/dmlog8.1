@@ -41,6 +41,7 @@ for (let i = 0; i < (q.me || 0); i++) {
   if (m >= 6) { const s = mk("shield", 0); cards[s].exl = id; c.exl = [s]; }
 }
 for (const [n, tap, bt, ex] of q.bn || []) { rows.push({ n, q: 1, c: card(n) }); mk("battle", rows.length - 1, { tap: !!tap, bt: bt ?? 1, ...(ex || {}) }); } // q.bn：場に足すカード [名前, タップ, 出たターン, 足す印]
+if (q.stay) for (const id of z.battle.slice(0, q.stay)) tmp.push({ id, text: "相手のカードの効果では離れない", oppStay: true, until: "mystart", kws: [], power: 0, bplus: 0, srcName: "烈しき切札 ドギラゴン逆", n: 1 }); // q.stay：「離れない」を付ける数
 for (let i = 0; i < (q.mana || 6); i++) mk("mana", i, { tap: i < (q.manaTap ?? 2) }); // q.mana：マナの枚数
 for (const n of q.hn || []) { rows.push({ n, q: 1, c: card(n) }); mk("hand", rows.length - 1); } // q.hn：手札の先頭に足すカードの名前
 for (let i = 0; i < (q.hand ?? 5); i++) mk("hand", i + (q.hs ?? 3));
