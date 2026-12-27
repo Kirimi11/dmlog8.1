@@ -23265,7 +23265,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const c = s0.cards[id].c;
         return zoneOpts(id, z).filter((o) => o.zone && o.zp && o.run && o.cost != null && !/^(mub|bzgrave|cellm)/.test(o.key) && !altNonSum(o) && !zoneNg(o, id)).map((o) => {
           const red = (zonePayReds(id, o.spell ? "spell" : "creature") || []).filter((q) => q.type === "toggle" && q.on).reduce((n, q) => n + q.red, 0), cost = o.cost ? Math.max(1, o.cost - red) : 0;
-          return { id, z, o, n: s0.cards[id].n, cost, print: costOf(c) || 0, power: powOf(c), civ: o.civs || civsOf(c), sp: !!o.spell, temp: /^(abyss|night)$/.test(o.key) || /ターンの終わりに[^。]*山札の下/.test(o.note || "") };
+          return { id, z, o, c, n: s0.cards[id].n, cost, print: costOf(c) || 0, power: powOf(c), civ: o.civs || civsOf(c), sp: !!o.spell, temp: /^(abyss|night)$/.test(o.key) || /ターンの終わりに[^。]*山札の下/.test(o.note || "") };
         }).filter((x) => x.cost <= free.length && !x.sp && !civShort(x.civ, free.map((m) => mCivs(s0, m))).length && !(isCreature(c) && dreamBlocked(s0, id)) && !exileBlocked(s0, id) && !deckRisk(s0.z.deck.length, deckDrain(c, "use")));
       } catch { return []; }
     }));

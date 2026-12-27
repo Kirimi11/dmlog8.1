@@ -46,10 +46,10 @@ export function keepFor(sp, can, free) {
 }
 
 // マナゾーン・墓地から出すカード：手札のカードで足りる時は手札から（マナを1枚へらす・墓地の部品を使うため）。
-// temp＝ターンの終わりに山札の下へ行く（アビスラッシュ・ナイトラッシュなど）：場に残るカードのほうを先に使う（同じ重さで比べると、デアリアトムが 62→57 に弱くなった）。
+// temp＝ターンの終わりに山札の下へ行く（アビスラッシュ・ナイトラッシュなど）：場に残るカードのほうを先に使う（同じ重さで比べると、デアリアトムが 62→57 に弱くなった）。出た時に相手のカードをどかす物（《アビスガルド＝ジャシン帝》など）は、場を離れても得なので下げない
 // hand＝手札から選んだカード（なければ null）
 export function zonePick(l, hand, free) {
-  const s = l.map((x) => ({ x, v: (x.print || x.cost) + Math.min(3, (x.power || 0) / 4000) - (x.z === "mana" ? 1 : 0) - (x.temp ? 4 : 0) })).sort((a, b) => b.v - a.v)[0];
+  const s = l.map((x) => ({ x, v: (x.print || x.cost) + Math.min(3, (x.power || 0) / 4000) - (x.z === "mana" ? 1 : 0) - (x.temp && !ETB.test(txt(x.c)) ? 4 : 0) })).sort((a, b) => b.v - a.v)[0];
   if (!s) return null;
   if (!hand) return s.x;
   const hv = (hand.print || hand.cost) + Math.min(3, (hand.power || 0) / 4000);
