@@ -8,6 +8,7 @@ import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { typoFix } from "./fx/idx1.js"; // 12-27：書き方のゆれ
+import { simIndex, similarTo } from "./similar.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { deckRecord } from "./ideas/deckRecord.js"; // 案21
 import { DeckVers } from "./ideas/DeckVers.jsx"; // 案41
@@ -1126,6 +1127,55 @@ function partLine(p) {
   ]
     .filter(Boolean)
     .join("　");
+}
+
+// 似た働きのカード。押した時だけ探す。
+let simMem = null;
+function SimilarCards({ card, cards, styles, onPick }) {
+  const { ready } = useCardText(!!card);
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState(null);
+  const top = useRef(null), nameWas = useRef(card && card.n);
+  useEffect(() => { // 似たカードを選んだら、窓のいちばん上（そのカードの説明）へ戻す
+    if (nameWas.current !== (card && card.n) && top.current && top.current.parentElement) top.current.parentElement.scrollTop = 0;
+    nameWas.current = card && card.n;
+  }, [card && card.n]);
+  useEffect(() => {
+    if (!open || !ready || !card) return;
+    setList(null);
+    const t = setTimeout(() => {
+      if (!simMem || simMem.cards !== cards) simMem = simIndex(cards);
+      const by = new Map(cards.map((c) => [c.n, c]));
+      setList(similarTo(simMem, card.n, 12).map((x) => by.get(x.n)).filter(Boolean));
+    }, 30); // 「探しています」を先に出す
+    return () => clearTimeout(t);
+  }, [open, ready, card && card.n, cards]);
+  if (!card || !cards || !cards.length) return null;
+  return (
+    <div ref={top} style={{ marginTop: 10 }}>
+      <button data-similar onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ ...styles.chip, minHeight: 40, padding: "8px 14px" }}>
+        {open ? "似た働きのカードを閉じる" : "似た働きのカードを見る"}
+      </button>
+      {open && (
+        <div style={{ marginTop: 8, fontSize: 12 }}>
+          {!list ? (
+            "探しています…"
+          ) : !list.length ? (
+            "似た効果のカードは見つかりませんでした"
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+              {list.map((c) => (
+                <div key={c.n} style={{ minWidth: 0 }}>
+                  <CardImage card={c} width={80} onClick={() => onPick(c)} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+                  <div style={{ fontSize: 10, lineHeight: 1.3, marginTop: 2, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{c.n}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function CardInfo({ card, styles }) {
@@ -4047,6 +4097,7 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
                 <CardInfo card={detail} styles={styles} />
               </div>
             </div>
+            <SimilarCards card={detail} cards={db && db.list} styles={styles} onPick={setDetail} />
             {onAddToDeck && (
               <div style={{ display: "flex", gap: 6, marginTop: 10, alignItems: "center" }}>
                 <select value={targetDeck} onChange={(e) => setTargetDeck(e.target.value)} style={{ ...styles.input, padding: "8px 8px", fontSize: 13, flex: 1, minWidth: 0 }}>
