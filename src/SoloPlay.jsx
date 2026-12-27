@@ -5123,8 +5123,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 続きが「破壊した物」を見る時は、選んだ物を見るので結果が変わる（Q&A 45122）。そのまま聞く
     if (/moved|"ref"|それ|その|こうして|このように/.test(JSON.stringify(cur.steps.slice(cur.i + 1)).replace(/その後|そのターン|そうしたら/g, ""))) return false;
     const src = x.src != null ? x.src : cur.src;
-    // 身代わりにすると、そのカードの「EXライフ」・スター進化・「墓地に置くかわりに」は使えない（置き換えは連鎖しない：Q&A 37748）。はじめから選ぶのと結果が違うので聞く。自身の効果で自身を選んだ時（クイーン・ルピア）は聞かない
-    const forced = (c) => { const k = s.cards[c], e = String((k.c || {}).e || "").normalize("NFKC"), r = leaveRedirect(k.c, to); return (exLife(k.c) && qa5ExlOf(s, c).length > 0) || (/スター進化/.test(e) && (k.under || []).length > 0) || (r && !r.may); };
+    // 身代わりにすると、そのカードの「EXライフ」・スター進化・「墓地に置くかわりに」・「離れるかわりに〜」は使えない（置き換えは連鎖しない：Q&A 37748・35845・35980）。はじめから選ぶのと結果が違うので聞く。自身の効果で自身を選んだ時（クイーン・ルピア）は聞かない
+    const forced = (c) => { const k = s.cards[c], e = String((k.c || {}).e || "").normalize("NFKC"), r = leaveRedirect(k.c, to); return (exLife(k.c) && qa5ExlOf(s, c).length > 0) || (/スター進化/.test(e) && (k.under || []).length > 0) || (r && !r.may) || /(?:離れ|破壊され|置かれ)る[^\n。]*かわりに|とどまる/.test(e); };
     return y.only.every((c) => s.cards[c] && !(a.self && id === src ? false : forced(c)) && !(x.f && x.f.other && c === src) && (!x.f || x.f.loose || matchFilter(x.f, linkC(s, c, x.f, s.cards[c].c), "battle")));
   };
   const s4PendEff = (pd, s, ev = { gone: [], used: new Set() }) => {
