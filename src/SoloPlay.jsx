@@ -70,6 +70,7 @@ import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 �
 import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
 import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存容量がいっぱいのときに知らせる
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
+import { savedFixes, fitDeck, tokOf, sitKey, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
 import CpuChat, { CpuChatDot, CpuChatButton, AskModeSwitch } from "./CpuChat.jsx";
@@ -22702,7 +22703,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 返り値：{ best, rate, n, pick }（答え。pick は聞いた時の候補の印 ids[best]。呼ぶ側は今の候補から印で探す）・{ wait: true }（考えている）・null（使わない・答えがない）
     // ids：候補の印（カードの id・"pl"・-1 など）。待つあいだに足された AI の判断の記録（rlRec）は消す（1つの判断が何件にもならないように）
     // pris：候補ごとの教えの寄せ方（cpu.js の teachPrior）。教えを絶対にせず、試し打ちの勝率と足して比べる
+    // 自己対戦の振り返りの直し（cpuFix.js）：選んだ手を、前に打ち直して良かった手に替える。__dmlogRv：振り返り用に、比べた場面を残す（自己対戦の画面だけ）
     const lookPick = (key, ids, mk, labels = [], pris = null) => {
+      const a = lookPick0(key, ids, mk, labels, pris);
+      if ((a && a.wait) || (cpuFast && window.__dmlogSim)) return a;
+      if (!r.fix || r.fix.g !== gameNo) r.fix = { g: gameNo, l: (window.__dmlogFix || (cpuFlags().fix ? savedFixes() : [])).filter((f) => fitDeck(f.d, rows.map((x) => x.n))) }; // このデッキの直しだけ
+      const fixes = r.fix.l, rv = cpuFast && window.__dmlogRv;
+      if (!fixes.length && !rv) return a;
+      const k = key[0], wid = k === "a" ? key.split(":")[1] : null, who = wid && s0.cards[wid] ? s0.cards[wid].n : "", toks = ids.map((id) => tokOf(k, id, s0.cards[id] && s0.cards[id].n));
+      const s = sitKey({ turn: s0.turn, oshield: ctx.oshield, shield: s0.z.shield.length, oboard: ctx.oboard });
+      const p0 = a ? Math.max(0, a.best) : 0, h = fixPick(fixes, { k, who, toks, pick: p0, s });
+      if (h) (window.__dmlogFixHit = window.__dmlogFixHit || []).push(h.id);
+      if (rv && !rv.some((x) => x.key === key)) rv.push({ key, k, who, wid, ids: ids.slice(), toks, labels: labels.slice(), pick: h ? h.j : p0, rate: a && a.rate ? a.rate.slice() : null, s, turn: s0.turn, fix: h ? h.id : "", st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: k !== "c" && !!r.charged, used: (r.used || []).slice(), atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + wid), aim: r.aim || null }, opp: oppSnap, rows: rows.map((x) => ({ n: x.n, q: x.q })) });
+      if (!h) return a;
+      change(`CPU：自己対戦で直した手（${String(labels[p0] || "")} → ${String(labels[h.j] || "")}）`, () => {});
+      return { n: 1, rate: ids.map(() => 0.5), ...(a || {}), best: h.j, pick: ids[h.j], fix: h.id };
+    };
+    const lookPick0 = (key, ids, mk, labels = [], pris = null) => {
       // 本物の処理の先読みの中の対戦（src/headless/look.js）：決められた最初の1手だけその手を選び、あとはふつうの判断で進める
       if (cpuFast && window.__dmlogSim) {
         const F = window.__dmlogSim.force;

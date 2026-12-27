@@ -5,10 +5,12 @@ import { palette } from "./cards.jsx";
 import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SELF_EV } from "./cpuSelfBg.js";
 import { listProposals, decide, propose, PROP_EV } from "./cpuPropose.js";
 import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
-import { loadSelf, candidates, selfLine } from "./cpuSelfReal.js";
+import { loadSelf, selfLine } from "./cpuSelfReal.js";
+import { loadRev, revProposal } from "./cpuSelfReview.js"; // 1戦ごとの振り返り
+import { adoptFixes } from "./cpuFix.js";
 import { loadCloud, cloudLine, knobProp } from "./cpuSelfCloud.js";
 import { addKnob } from "./cpuTune.js";
-import { cpuFlags, setCpuFlag } from "./cpuFlags.js";
+import { setCpuFlag } from "./cpuFlags.js";
 import { addLesson } from "./cpuLesson.js";
 import { teachCpu, addLes, forgetTaught } from "./cpu.js";
 import { SelfNowCard } from "./SelfNow.jsx";
@@ -19,6 +21,7 @@ const applyProp = (x) => {
   else if (x.kind === "policy" && x.data && x.data.text) teachCpu(x.data.text, { noChat: true, noAi: true });
   else if (x.kind === "flag" && x.data) [x.data.flag, ...(x.data.flags || [])].filter(Boolean).forEach((f) => setCpuFlag(f, true));
   else if (x.kind === "knob" && x.data) addKnob(x.data.knob), setCpuFlag("tune", true); // 自己対戦で見つけた調整
+  else if (x.kind === "fix" && x.data) adoptFixes(x.data.fixes), setCpuFlag("fix", true); // 自己対戦の振り返りの直し（cpuFix.js）
   else if (x.kind === "lesson" && x.data) addLesson(x.data);
   else if (x.kind === "think" && x.data) {
     // 話し合い・作戦・見直しで考えた教え（cpuTalk.js・cpuRecheck.js）。入れた時に、読み直しで置きかわる前の決まりをやめる
@@ -38,6 +41,7 @@ export function Proposals({ P }) {
     loadCloud().then((d) => {
       if (!on || !d) return;
       Object.entries(d.rec).forEach(([k, r]) => { const p = knobProp(k, r); if (p) propose(p); });
+      if (d.rev) propose(revProposal(d.rev, "。アプリを閉じている間の自己対戦（環境デッキどうし）"));
       setCloud(d);
     }).catch(() => {});
     const up = () => setN((n) => n + 1);
@@ -91,12 +95,11 @@ export default function CpuTrainSelf({ onClose }) {
     window.addEventListener(SELF_EV, up);
     return () => window.removeEventListener(SELF_EV, up);
   }, []);
-  const self = loadSelf();
-  const tries = candidates(cpuFlags());
+  const rev = loadRev(), log = [...rev.log].reverse().slice(0, 30);
   const pct = (x) => `${Math.round((x || 0) * 1000) / 10}%`;
   const start = async () => {
     const r = await startSelf();
-    if (r === "nodeck") setMsg("40枚のデッキがありません。デッキを作るか、CPUと対戦してから始めてください。");
+    if (r === "nodeck") setMsg("環境デッキの一覧も、40枚のデッキもまだありません。デッキの画面を一度開いてから始めてください。");
   };
   const box = { padding: "10px 12px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 13, lineHeight: 1.7 };
   return (
@@ -113,11 +116,12 @@ export default function CpuTrainSelf({ onClose }) {
           <Proposals P={P} />
           <b style={{ fontSize: 14, marginTop: 6 }}>自己対戦で鍛える</b>
           <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>
-            改善の提案のうち、まだ入れていない考え方を1つずつ足したCPUと、今のCPUを、あなたのデッキで戦わせます。カードの処理は対戦の画面と同じです。結果は上の提案に出ます。CPUに自動では入れません。デッキや対戦の画面を開いている間と、別のアプリにしている間は休みます。アプリを閉じている間は、GitHub の無料の機械が環境デッキどうしで1日に4回、同じ勝負を続けます（あなたのデッキや記録は送りません）。
+            1戦ごとに、負けたほうの迷った場面を同じ配りで打ち直して、良くなる手が見つかったら次の試合から使います。直したCPUが直す前のCPUに勝ち越したら、上の「改善の提案」に出します。CPUに自動では入れません。デッキは今週の環境デッキどうしが中心で（使用率の高いデッキほど多め）、ときどきあなたのデッキ 対 環境デッキです。デッキや対戦の画面を開いている間と、別のアプリにしている間は休みます。アプリを閉じている間も、環境デッキどうしで1日4回、同じように進みます。
           </div>
           <div style={box}>
-            {tries.length ? tries.map((x) => <div key={x.key}>{x.title.slice(0, 28)}…：<b>{selfLine(self.rec[x.key]).replace(/^[^：]*：/, "") || "まだ試していません"}</b></div>) : <div>試す考え方は、いまはありません。</div>}
-            {self.odd.length > 0 && <div style={{ color: P.sub }}>決着しなかった試合：{self.odd.length}（最後：{self.odd[self.odd.length - 1].a} 対 {self.odd[self.odd.length - 1].b}）</div>}
+            <div>これまで<b>{rev.n}戦</b>・使っている直し<b>{rev.fixes.length}件</b>{rev.out ? `（役に立たず外した ${rev.out}件）` : ""}</div>
+            <div style={{ fontWeight: 700, marginTop: 4 }}>見つけた事・直した事</div>
+            {log.length ? log.map((x) => <div key={x.at + x.t} style={{ borderTop: `1px solid ${P.line}`, padding: "4px 0", fontSize: 12.5 }}><span style={{ color: P.sub }}>{new Date(x.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}　</span>{x.t}</div>) : <div style={{ color: P.sub }}>まだありません。1戦終わるごとに、ここに1〜2行で残します。</div>}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             {!s.run ? (

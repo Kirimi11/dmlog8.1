@@ -28,6 +28,8 @@ export default function CpuHost() {
       }
       const j = q || JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
       if (j && j.scene) quietStorage(window, ["dmlog_cpu_think", "dmlog_cpu_plan", "dmlog_cpu_cand"]); // 練習：CPUの学習などを端末に残さない（リプレイに出す考えと、続きからに要る物だけ残す）
+      if (j && j.fixes) window.__dmlogFix = j.fixes; // 自己対戦：この席だけが使う直し（cpuFix.js）
+      if (j && j.rec) window.__dmlogRv = []; // 自己対戦：振り返り用に、比べた場面を残す
       if (j && j.flags) window.__dmlogFlags = j.flags; // 自己対戦：席ごとに違う考え方で戦わせる（cpuSelfReal.js）
       return j;
     } catch {

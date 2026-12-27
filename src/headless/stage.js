@@ -30,3 +30,12 @@ export function reshuffle(s, rnd) {
   s.z.deck.forEach((x) => (s.cards[x] = { ...s.cards[x], up: false, sh0: undefined }));
   return s;
 }
+// 考えていた場面 q（SoloPlay の lookPick が作る）を、2人分のCPUの画面にそのまま並べ、q.ids[j] の手を最初に選ばせる。見えないカードは rnd で混ぜなおす。
+// wa：考えていた側・wb：相手（相手のデッキで始まったばかりの画面）・fb(名前)：カード。画面なし（look.js）と、アプリの自己対戦の振り返り（build/buildReal.js の stage）で使う
+export function stageBoth(wa, wb, q, j, rnd, fb) {
+  const os = q.opp || {}, clone = (x) => JSON.parse(JSON.stringify(x)), y = wb.__dmlogCpuNow();
+  wa.__dmlogSim = { force: q.k !== "f" ? { k: q.k, who: q.who, id: q.ids[j] } : q.opts[j] ? { k: "f", clicks: clone(q.opts[j]) } : null };
+  wb.__dmlogSim = {};
+  wb.__dmlogCpuLoad(put(clone(y.st), fb, { turn: os.turn || q.st.turn, hand: q.known || [], handN: os.hand || 0, mana: (os.mana || []).filter((m) => m && m.n), battle: (os.battle || []).filter((b) => b && b.n).map((b) => ({ n: b.n, tap: b.tap, un: b.u || 0 })), shield: Array.isArray(os.shield) ? os.shield.length : 5, grave: (os.grave || []).filter(Boolean), deckN: typeof os.deck === "number" ? os.deck : 25 }));
+  wa.__dmlogCpuLoad(reshuffle(clone(q.st), rnd), { once: q.once, r: q.r, ...(q.fx ? { fx: clone(q.fx) } : {}) });
+}

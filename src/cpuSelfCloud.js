@@ -14,6 +14,15 @@ export function knobOf(key) {
 }
 export const knobKeys = () => Object.keys(KNOBS).flatMap((k) => [`knob:${k}+`, `knob:${k}-`]);
 
+// 1戦ごとの振り返り（tools/selfplay/review.mjs）で勝ち越した直し。形の合う物だけ
+const str = (x, n = 60) => typeof x === "string" && x.length > 0 && x.length <= n;
+const okFix = (f) => f && /^f\w{1,20}$/.test(f.id) && ["c", "u", "a"].includes(f.k) && str(f.to) && str(f.over) && (f.who == null || str(f.who)) && Array.isArray(f.d) && f.d.length > 0 && f.d.length <= 60 && f.d.every((n) => str(n)) && f.s && ["t", "os", "ms", "ob"].every((k) => int(f.s[k], 9) != null);
+function cleanWon(r) {
+  const w = r && r.won;
+  if (!w || int(w.w) == null || int(w.l) == null || !Array.isArray(w.fixes)) return null;
+  const fixes = w.fixes.slice(0, 80).filter(okFix).map(({ id, d, k, who, to, over, s }) => ({ id, d, k, ...(who ? { who } : {}), to, over, s: { t: s.t, os: s.os, ms: s.ms, ob: s.ob } }));
+  return fixes.length ? { w: w.w, l: w.l, fixes } : null;
+}
 // 読んだファイル → 使える形だけ（おかしければ null）。文はファイルから取らない
 export function cleanCloud(j) {
   if (!j || typeof j !== "object" || j.v !== 1 || !j.rec || typeof j.rec !== "object") return null;
@@ -24,7 +33,7 @@ export function cleanCloud(j) {
     if (w == null || l == null || n == null || w + l > n) return;
     rec[k] = { w, l, n, st: ["run", "check", "good", "none"].includes(r.st) ? r.st : "run" };
   });
-  return { at: int(j.at, 1e14) || 0, games: int(j.games) || 0, odd: Array.isArray(j.odd) ? Math.min(j.odd.length, 99) : 0, rec };
+  return { at: int(j.at, 1e14) || 0, games: int(j.games) || 0, odd: Array.isArray(j.odd) ? Math.min(j.odd.length, 99) : 0, rec, rev: cleanWon(j.rev) };
 }
 let memo = null;
 export async function loadCloud(fetchFn = typeof fetch === "function" ? fetch : null, now = Date.now()) {
