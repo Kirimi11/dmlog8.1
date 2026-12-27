@@ -772,6 +772,8 @@ function CardBack({ w, label, onClick }) {
 // 与えられたキーワードの短い表示
 const kwAbbr = (k) => KW_ABBR[k] || (/ブレイカー$/.test(k) ? null : k.replace(/\+\d+$/, "").slice(0, 5));
 // glow：選べる候補は光らせる（"cand"）、選んだものは強く（"on"）、対象外は暗く（"dim"）、攻撃できるものは赤く（"atk"）
+// 12-27：「手札を1枚捨て、カードを1枚引く。こうして捨てたカードが〜なら」の「それ」を選んだ手順。間の「引く」と、捨てる時の置き換えの手順（h2〜）は飛ばして探す
+const itPick = (steps, i) => { let j = i - 1; while (j >= 0 && steps[j] && (/^(?:draw|if|modes|h2ask|h2go|h2mv|h2keep)$/.test(steps[j].k) || steps[j].h2rep)) j--; const p = steps[j]; return p && p.k === "pick" && p.from !== "look" ? p : null; };
 const EMPTY_SAY = "選べるカードがないので、次へ進む"; // 12-26
 const GLOW = {
   cand: { boxShadow: "0 0 0 2px #ffd34d, 0 0 12px 3px rgba(255,200,60,.85)", animation: "dmGlow 1.2s ease-in-out infinite" },
@@ -3353,7 +3355,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s4PendAtRef.current = Date.now();
         // 12-26：置き場所の「かわりに〜してもよい」は、効果の途中ならその場で選ぶ（続きの「そうしたら、引く」などより先）
         const cur = fxRef.current;
-        if (cur && cur.steps.length && cur.i < cur.steps.length && pend.some((pd) => pd.av.some((a) => a.rp))) {
+        const own = !!cur && cur.kind !== "oppfx" && !oppFxRef.current && cur.steps.length > cur.i + 1 && (cur.steps[cur.i] || {}).k === "pick" && cur.steps[cur.i].from === "battle"; // 12-27：自分の効果で自分の物を選んで動かした時は、払う置き換え（エスケープ・ゴルギーニなど）も続きより先（前は、メクレイドや引いた後に聞いていた）
+        if (cur && cur.steps.length && cur.i < cur.steps.length && (own || pend.some((pd) => pd.av.some((a) => a.rp)))) {
           fxRef.current = { ...cur, wait: [...effs.map((e) => ({ ...e, sba: true, cut: true, rpCut: 1 })), ...cur.wait] };
           setTimeout(() => fxRef.current && fxRef.current.wait.some((w) => w.key === effs[0].key) && setF({ ...fxRef.current }), 0);
         } else late(() => queueRef.current && queueRef.current(effs));
@@ -5111,6 +5114,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ev：同時に起きた「離れる」の組 { gone：いっしょに破壊されたカード, used：かわりに破壊したことにしたカード }
   // Q&A 45084・40957：相手の「どこからでも墓地に置かれた時」の能力（キューブリック）で動く時：墓地で誘発する能力なので、「相手のクリーチャーの能力によって」には入らない
   const graveTrigBy = () => { const c = oppCard(oppByRef.current || (fxRef.current && fxRef.current.name) || ""); return !!c && /どこからでも墓地に置かれた時[^\n]*(?:戻|破壊|置)/.test(c.e || ""); };
+  // 12-27（ユーザーの依頼）：自分の効果で、自分の1体を選んで破壊する時、「かわりに自分の他の〜を破壊してもよい」で選べる物が全部、はじめから選べた物なら聞かない
+  // （それを残したいなら、はじめに他を選べばよく、結果は同じ。《龍后凰翔クイーン・ルピア》で自身を破壊してメクレイドする時）
+  const s4Same = (s, a, id, to) => {
+    const cur = fxRef.current, x = cur && cur.steps && cur.steps[cur.i], y = a.steps && a.steps.length === 1 ? a.steps[0] : null;
+    if (to !== "grave" || !x || oppFxRef.current || cur.kind === "oppfx" || x.k !== "pick" || x.from !== "battle" || x.to !== "grave" || (x.n || 1) !== 1 || x.only || x.forOpp || (Array.isArray(cur.sel) && cur.sel.length && !cur.sel.includes(id))) return false;
+    if (!y || !a.e || !a.e.may || a.e.after || String(a.key).startsWith("kw:") || y.k !== "pick" || y.from !== "battle" || y.to !== "grave" || (y.n || 1) !== 1 || !y.only || thenA15(s.cards[a.w] && s.cards[a.w].c, a.e.text)) return false;
+    // 続きが「破壊した物」を見る時は、選んだ物を見るので結果が変わる（Q&A 45122）。そのまま聞く
+    if (/moved|"ref"|それ|その|こうして|このように/.test(JSON.stringify(cur.steps.slice(cur.i + 1)).replace(/その後|そのターン|そうしたら/g, ""))) return false;
+    const src = x.src != null ? x.src : cur.src;
+    // 身代わりにすると、そのカードの「EXライフ」・スター進化・「墓地に置くかわりに」・「離れるかわりに〜」は使えない（置き換えは連鎖しない：Q&A 37748・35845・35980）。はじめから選ぶのと結果が違うので聞く。自身の効果で自身を選んだ時（クイーン・ルピア）は聞かない
+    const forced = (c) => { const k = s.cards[c], e = String((k.c || {}).e || "").normalize("NFKC"), r = leaveRedirect(k.c, to); return (exLife(k.c) && qa5ExlOf(s, c).length > 0) || (/スター進化/.test(e) && (k.under || []).length > 0) || (r && !r.may) || /(?:離れ|破壊され|置かれ)る[^\n。]*かわりに|とどまる/.test(e); };
+    return y.only.every((c) => s.cards[c] && !(a.self && id === src ? false : forced(c)) && !(x.f && x.f.other && c === src) && (!x.f || x.f.loose || matchFilter(x.f, linkC(s, c, x.f, s.cards[c].c), "battle")));
+  };
   const s4PendEff = (pd, s, ev = { gone: [], used: new Set() }) => {
     const nm = s.cards[pd.id].n;
     const rk = () => `s4${Date.now()}${Math.random()}`;
@@ -7111,7 +7127,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (from === "battle" && to !== "battle" && sIg(s.cards[id])) ignLeft(id);
     if (from === "battle" && to !== "battle") s4PlacedRef.current.add(id); // 離れた後の leaveCheck で、もう一度聞かない
     if (from === "battle" && S4_LEAVE_TO.has(to) && !o.force && !o.noRepl && !o.noExl && s.swOut !== id && !o.noRedir && !o.b7r && opt.auto) {
-      const av = o.rpUse ? [] : [...s4Avail(s, id, to), ...s4DestMays(s, id, to)].filter((a) => !(a.e && /封印を(?:\d+つ)?付ける/.test(a.e.cost || "") && sealStop(s)));
+      const av = o.rpUse ? [] : [...s4Avail(s, id, to), ...s4DestMays(s, id, to)].filter((a) => !(a.e && /封印を(?:\d+つ)?付ける/.test(a.e.cost || "") && sealStop(s))).filter((a) => !s4Same(s, a, id, to));
       if (av.length) {
         s.s4Pend = [...(s.s4Pend || []), { id, to, o: { bottom: !!o.bottom, tap: !!o.tap, faceUp: !!o.faceUp }, av, q: chgSeqRef.current }];
         return;
@@ -16472,7 +16488,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 盤面で決まる値を手順に書き込む（null ならこの手順は飛ばす）
   const modeAltOk = (cond, src, s0) => {
     const c = String(cond || "").normalize("NFKC");
-    const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].c);
+    const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].c && !sealedCr(s0.cards[id]) /* 12-27：封印されたクリーチャーは無視される */);
     let m = c.match(/^自分の(クリーチャー|タマシード|クリーチャーまたはタマシード)の中に(.+?)があれば$/);
     if (m) {
       const ty = m[1] === "クリーチャー" ? /クリーチャー/ : m[1] === "タマシード" ? /タマシード/ : /クリーチャー|タマシード/;
@@ -19131,7 +19147,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (x.k === "if") {
         // 「それ」は、この処理の中でいま動かした（見せた）カード（自動で進めた手順が fxRef に書いたもの）
-        const itNo = x.c && x.c.ref === "it" && i > 0 && steps[i - 1] && steps[i - 1].may && steps[i - 1].skipped && !(steps[i - 1].from === "look" && steps[i - 1].f && steps[i - 1].f.word && live.current.z.look.length === 1) /* Q&A 35984：ソウルバーン・ドラゴン「それがファイアー・バードであれば出してもよい。それがドラゴンであれば」は、見せたカードのこと */; // 全カード点検 gc：「〜してもよい。それが〜なら」：しなかったら「それ」がない（グレンモルト剣・ヴェイダー・サムライト）
+        // 12-27：選べるカードがなくて飛ばした時と、捨てるかわりに出た・マナに置いた時は、「それ」はない（マジシャン・ルピア。前は手札0枚でも満たしたことになり、2枚引けていた）
+        const itNone = () => {
+          const p = x.c && x.c.ref === "it" && !x.ids ? itPick(steps, i) : null;
+          if (!p || p.skipped) return !!p;
+          if (p.from !== "hand" || p.to !== "grave" || !fxRef.current || !fxRef.current.tried) return false;
+          const mv = (fxRef.current.triedIds || []).filter((id) => live.current.z.grave.includes(id));
+          if (mv.length) fxRef.current = { ...fxRef.current, moved: mv }; // 置き換えを断って捨てた時
+          return !mv.length;
+        };
+        const itNo = x.c && x.c.ref === "it" && i > 0 && steps[i - 1] && steps[i - 1].may && steps[i - 1].skipped && !(steps[i - 1].from === "look" && steps[i - 1].f && steps[i - 1].f.word && live.current.z.look.length === 1) /* Q&A 35984：ソウルバーン・ドラゴン「それがファイアー・バードであれば出してもよい。それがドラゴンであれば」は、見せたカードのこと */ || itNone(); // 全カード点検 gc：「〜してもよい。それが〜なら」：しなかったら「それ」がない（グレンモルト剣・ヴェイダー・サムライト）
         if (x.c && x.c.ref === "it" && i > 0 && steps[i - 1].k === "rest" && steps[i - 1].to === "mana" && live.current.rest1 != null && fxRef.current) fxRef.current = { ...fxRef.current, moved: [live.current.rest1] };
         const ok = itNo ? false : ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : { ...f, stepSrc: x.src, moved: (fxRef.current && fxRef.current.moved) || f.moved, movedTo: (fxRef.current && fxRef.current.movedTo) || f.movedTo });
         if (!ok) flash(`条件「${x.text}」を満たしていないので、その続きは飛ばします`, 3000);
@@ -26496,7 +26521,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   ),
                 });
               } else if (x.k === "modes") {
-                const mMin = modesMin(x);
+                // 12-27：選べる数は lim まで（一人回しと「くわしく」の形だけ上限がなく、「1回選ぶ」の《ブレイン・スラッシュ》で条件なしに両方選べていた）
+                const mMin = modesMin(x), lim = x.rep ? x.n : Math.min(x.n || 1, x.options.length);
                 body = (
                   <>
                     {askHead(x.rep ? `使用する効果を${x.n}回選んでください` : (x.n || 1) > 1 ? `使用する効果を${x.n}つまで選んでください` : "使用する効果を選んでください")}
@@ -26506,7 +26532,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         const cnt = fx.sel.filter((y) => y === oi).length;
                         const on = cnt > 0;
                         // 「N回選ぶ」は同じものを何度でも選べる（押すたびに1回足す）。それ以外は押すたびにオン・オフ
-                        const tap = () => setFx({ ...fx, sel: x.rep ? (fx.sel.length >= x.n ? fx.sel : [...fx.sel, oi]) : on ? fx.sel.filter((y) => y !== oi) : [...fx.sel, oi] });
+                        const tap = () => setFx({ ...fx, sel: x.rep ? (fx.sel.length >= x.n ? fx.sel : [...fx.sel, oi]) : on ? fx.sel.filter((y) => y !== oi) : lim === 1 ? [oi] : fx.sel.length >= lim ? fx.sel : [...fx.sel, oi] });
                         return optPanel({
                           key: oi,
                           on,

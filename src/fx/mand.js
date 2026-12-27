@@ -80,7 +80,7 @@ export const modesNeed = (x) => Math.max(1, modesMin(x), x && x.rep && x.n > 1 &
 export function modesMin(x) {
   if (!x || x.may || x.upTo || x.free) return 0;
   const t = N(x.text);
-  const u = t.replace(/(?:両方|同じもの|かわりに)[^。]*?選んでもよい/g, "");
+  const u = t.replace(/(?:両方|同じもの|かわりに)[^。]*?(?:選んで|使って)もよい/g, "");
   if (OPT.test(u) || /使わないなら|しないときは|使うか選/.test(u)) return 0;
   const n = x.n || 1, m = u.match(/(\d+)(?:回|つ)(?:を)?選ぶ/);
   const base = m ? +m[1] : /両方/.test(t) ? 1 : n;

@@ -1,0 +1,32 @@
+// 入力回数の制限を時刻つきで外す（api/unlock.js の FREE_UNTIL）：終わりの時刻までは止めず、過ぎたら元に戻る（node tools/trywindow-test.mjs）
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+for (const k of Object.keys(process.env)) if (/^(KV_|UPSTASH_|LINE_|UNLOCK_|REPORT_|DISCORD_|VERCEL)/.test(k)) delete process.env[k];
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+Object.assign(process.env, { LINE_CHANNEL_ACCESS_TOKEN: "t", LINE_USER_ID: "u", UNLOCK_DECK_HASH: sha("dmlog-deck:TEST-PASS"), UNLOCK_LAB_HASH: sha("dmlog-lab:TEST-PASS") });
+const sent = [];
+globalThis.fetch = async (u, o) => (sent.push(JSON.parse(o.body).messages[0].text), { ok: true, status: 200 });
+const { default: h, FREE_UNTIL } = await import("../api/unlock.js");
+let now = 0;
+Date.now = () => now;
+const call = async (body) => { const r = { setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }; await h({ method: "POST", body, headers: { "x-real-ip": "9.9.9.9" } }, r); return r; };
+const wrong = () => call({ op: "start", feature: "deck", code: "WRONG" });
+const codes = async (n) => { const a = []; for (let i = 0; i < n; i++) a.push((await wrong()).code); return a; };
+assert.ok(Number.isFinite(FREE_UNTIL));
+// 前から止められている接続元
+now = FREE_UNTIL + 1000;
+assert.equal((await codes(12)).at(-1), 429);
+now = FREE_UNTIL - 5 * 60e3;
+assert.deepEqual([...new Set(await codes(60))], [401], "外している間は、止まっていた接続元も確かめまで進む。違うパスワードは通らない");
+const r = await call({ op: "start", feature: "deck", code: "TEST-PASS" });
+assert.equal(r.code, 200);
+const otp = sent.at(-1).match(/(\d{6})/)[1], bad = otp === "000000" ? "111111" : "000000";
+for (let i = 0; i < 5; i++) assert.equal((await call({ op: "verify", feature: "deck", rid: r.body.rid, otp: bad })).code, 401);
+assert.equal((await call({ op: "verify", feature: "deck", rid: r.body.rid, otp })).code, 410, "コードは5回外すと使えない（外している間も同じ）");
+now = FREE_UNTIL + 16 * 60e3;
+const after = await codes(11);
+assert.deepEqual([after.slice(0, 10).every((c) => c === 401), after[10]], [true, 429], "過ぎたら10回まで");
+globalThis.__dmlogUnlock.clear();
+now = FREE_UNTIL;
+assert.equal((await codes(11))[10], 429, "終わりの時刻ちょうどから元に戻る");
+console.log("trywindow ALL OK");
