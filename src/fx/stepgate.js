@@ -5,10 +5,10 @@
 // そういう能力が相手になければ、何も聞かず、何も待たない。
 export const STL_MAX = 6000; // 相手が何も選んでいないのに返事が来ない（古い画面・画面を閉じている）時は、ここまでで待つのをやめる
 
-const N = (t) => String(t || "").normalize("NFKC").replace(/[（(][^）)]*[）)]/g, "");
+const N = (t) => String(t || "").normalize("NFKC").replace(/[（(][^）)]*[）)]/g, "").replace(/「([^「」。\n]{1,16})」|《([^《》\n]*)》/g, "$1$2"); // 「S・トリガー」などの短い言葉は、かぎを外して読む
 // 「（相手・いずれか）の〜した時」の1かたまり
 const SEG = /(?:相手の|相手が|いずれかの|誰かが|プレイヤーが|(?:^|[、。:：\n■])(?:他の|コスト\d+以[上下]の|パワー\d+以[上下]の)?(?:クリーチャー|エレメント|カード)が)[^。\n「」]{0,60}?(?:時|たび)/g;
-const VERB = [[/出た|出て|出し|召喚|重ね|進化/, "e"], [/離れ|破壊/, "l"], [/タップ/, "t"], [/唱え|使っ|使う|実行/, "gh"], [/引い|引く|捨て|手札/, "hk"], [/置か|置い|置く/, "glms"], [/シールド/, "s"], [/マナ/, "m"], [/墓地/, "g"], [/山札/, "k"]];
+const VERB = [[/出た|出て|出し|召喚|重ね|進化/, "e"], [/離れ|破壊/, "l"], [/タップ/, "t"], [/唱え|実行/, "u"], [/使っ|使う/, "eu"], [/引い|引く|捨て|手札/, "hk"], [/置か|置い|置く/, "glms"], [/シールド/, "s"], [/マナ/, "m"], [/墓地/, "g"], [/山札/, "k"]];
 const C = new Map();
 export function watchOf(c) {
   if (!c) return "";
@@ -34,10 +34,10 @@ export function foeWatch(snap, card, s) {
   if (s && !l.has("e") && (snap.battle || []).length && s.z.battle.some((i) => s.cards[i] && s.cards[i].up !== false && downs(s.cards[i].c))) l.add("e");
   return [...l].sort().join("");
 }
-// 自分の盤面の、見られる所：b 場（番号ごとに、いちばん上の名前と下の枚数）・t タップ・g 墓地・h 手札・k 山札・m マナ・s シールド
-export function watchState(s) {
+// 自分の盤面の、見られる所：b 場（番号ごとに、いちばん上の名前と下の枚数）・t タップ・g 墓地・h 手札・k 山札・m マナ・s シールド・u 使った数
+export function watchState(s, used = 0) {
   const z = s.z, c = s.cards;
-  return { b: Object.fromEntries(z.battle.map((i) => [i, c[i] ? c[i].n + (c[i].under || []).length : ""])), t: z.battle.filter((i) => c[i] && c[i].tap).length, g: z.grave.length, h: z.hand.length, k: z.deck.length, m: z.mana.length, s: z.shield.length };
+  return { b: Object.fromEntries(z.battle.map((i) => [i, c[i] ? c[i].n + (c[i].under || []).length : ""])), t: z.battle.filter((i) => c[i] && c[i].tap).length, g: z.grave.length, h: z.hand.length, k: z.deck.length, m: z.mana.length, s: z.shield.length, u: used };
 }
 // 相手が見終わった時（was）から、相手の能力が見ている所（w。e 出た・l 離れた・ほかは上の印）が変わったか
 export function watchDiff(w, was, now) {

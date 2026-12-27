@@ -3189,6 +3189,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return undoShieldPut(prev, n, (id, z) => { const ok = rules.filter((r) => (!r.fromBattle || z === "battle") && !(r.to && n.embP && n.embP !== prev.embP && n.embP.id === id)), r = ok.find((r) => !r.to) /* Q&A 40672：置けないなら、置くかわりにマナへ、もできない */ || ok[0]; return r ? r.to || true : false; }); // 担当 常在2：to があれば、そのゾーンへ
   };
   const chgSeqRef = useRef(0);
+  const useSeqRef = useRef(0, NK); // 12-28：カードを使った・唱えた回数（stepgate.js の u）
   // Q&A 45085：「離れる時、かわりに〜」を選んだ後の動きも、もとの相手の効果によるもの（置き換えは効果の発生源を変えない）
   const change = (label0, fn) => {
     const c = fxRef.current;
@@ -3201,6 +3202,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const meiEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "look", n: 1, open: true, src: id }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "battle", f: { word: "ドリームメイト" }, cond: "ドリームメイト（出してもよい）", src: id }, { k: "rest", to: "mana", elsePrev: true, src: id }], "meiUntap"); // 584：眠りの森のメイ様
   const change0 = (label0, fn) => {
     chgSeqRef.current++;
+    if (/》を[^《]*(?:使う|唱える|召喚)/.test(String(label0 || "").replace(/《[^》]*》で/g, ""))) useSeqRef.current++;
     const ub = { fxB: fxRef.current, pdB: [...pendRef.current] /* 12-26：この配列は後から足されるので、写しておく */, taB: trigAskRef.current, sn: vsSendNRef.current, onB: [...onceRef.current] }; // 12-24：一手戻す用：この操作の前の処理の途中と「各ターンに1度」の記録
     const n = clone(live.current);
     const prev = live.current;
@@ -12297,7 +12299,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   stlNeedRef.current = () => {
     const r = stlRef.current, os = oppSnapRef.current, s = live.current;
     if (!vs || !opt.auto || !os || !os.sk || vsResultRef.current || vsTurnRef.current !== "me" || !s.turn) return void ((r.ok = null), (r.sq = null), (r.force = 0)), false;
-    const w = foeWatch(os, oppCard, s), now = watchState(s), tk = s.turn;
+    const w = foeWatch(os, oppCard, s), now = watchState(s, useSeqRef.current), tk = s.turn;
     if (!r.ok || r.t !== tk) (r.ok = now), (r.t = tk), (r.sq = null), (r.force = 0);
     if (!w) r.ok = now;
     else { const o = (r.ok = { ...r.ok }); for (const k of Object.keys(now)) if (k !== "b" && !w.includes(k)) o[k] = now[k]; if (!/[el]/.test(w)) o.b = now.b; }
@@ -12308,7 +12310,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = stlRef.current;
     if (!stlNeed() || r.sq || atkLocalBusy()) return;
     const sq = `${vs.seat || ""}s${Date.now().toString(36)}${++sqNRef.current}`;
-    r.sq = sq; r.at = waitNow(); r.ask = watchState(live.current); r.fa = r.force;
+    r.sq = sq; r.at = waitNow(); r.ask = watchState(live.current, useSeqRef.current); r.fa = r.force;
     vsSend({ t: "stq", sq });
     if (!vsSnapRef.current.wait) setSnapRetry((n) => n + 1); // いまの盤面に印を付けて送る
   };
