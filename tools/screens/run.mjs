@@ -18,7 +18,7 @@ if(role!=='all'){localStorage.setItem('dmlog_deck_on','1')}
 if(role==='owner'){for(const k of ['dmlog_lab'])localStorage.setItem(k,'1');const lk=fs.readFileSync(ROOT+'src/cpuLock.js','utf8');const m=lk.match(/const ON = [^\n]*/);globalThis.__ON=m&&m[0]}
 const {default:R,mount,text,all,state}=await import('./react.mjs');
 const B=await import('../../src/BattleRecord.jsx');
-if(role==='owner'){const f=eval('('+__ON.replace('const ON = ','').replace(/;.*/,'')+')');for(const k of ['build','train'])localStorage.setItem(f(k),'1')}
+if(role==='owner'){const f=eval('('+__ON.replace('const ON = ','').replace(/;.*/,'')+')');for(const k of ['build','train'])localStorage.setItem(f(k),'1');for(const k of ['deck','lab','build','train'])localStorage.setItem('dmlog_unlock_'+k,'test')} // 12-27：持ち主だけの物は、全部の機能の券がある端末にだけ出る
 const d=JSON.parse(fs.readFileSync(process.argv[3]||new URL('./sample.json',import.meta.url),'utf8'));
 const put=(k,v)=>win.storage.set(k,JSON.stringify(v),false);
 d.matches[0].keyCards=['見本カード'];d.matches[0].note='見本のメモ';

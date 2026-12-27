@@ -2,33 +2,38 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
-## 覚えた呼び名（略称）で、カードを探す所ぜんぶを引ける（12-27・枝 claude/nick-search＝claude/old-windows 0dd21659 の上・まだ公開していない）
+## まとめて公開 release-1227d（12-27 夜10時・戻す版 a5a31ed8）
+- 入れた物：chain-stop・gyakuten-mana・self-review-2・cs-me・battery・lupia-swap・final-stay・old-windows・nick-search（下の各項目）
+- 合わせた後に直したのは試験だけ：cpu-resume（閉じた時の保存を待つ）・order-wait（届くまで長めに待つ）・screens（持ち主は全部の券）
+- 場面を全部流す道具 tools/qa/all.mjs（続きから流せる。4つ同時で約65分）
+
+## 覚えた呼び名（略称）で、カードを探す所ぜんぶを引ける（12-27・枝 claude/nick-search＝claude/old-windows 0dd21659 の上・release-1227d）
 - 入れた言葉がまるごと呼び名（fold でそろえて一致）の時だけ、そのカードを一番上に全部。今までの結果は消さず、順番もそのまま後ろ。文明・コストなどの条件も効く。覚えた物 → なければ表（cardNick.js の nickNames）。cards.jsx の nickCards・nickOne（1枚に決まる時だけ正式名に）・useNickBook（変わったら描き直す。useMemo の条件に入れる）
 - 使う所：searchCards（図鑑・デッキ作成・CardPicker）・保存したデッキ・DeckPick・BoardEdit・build/DeckCard・記録の検索（matchSearch.js）・まとめ貼り・対戦の「カード名を言う」（SoloPlay modeFind）。カードを探す欄を足す時もこれを通す。テスト tools/nick-search-test.mjs
 
-## 残っていた昔の窓（▼ たたんで盤面を見る）を、今の形にそろえた（12-27・枝 claude/old-windows＝claude/release-1227d 0dba5b91 の上・まだ公開していない）
+## 残っていた昔の窓（▼ たたんで盤面を見る）を、今の形にそろえた（12-27・枝 claude/old-windows＝claude/release-1227d 0dba5b91 の上・release-1227d）
 - 人が見る画面（SoloPlay の hum＝!cpuMode || demoShow）では、処理パネルは4つの形だけ：細い帯 barOn・中央の窓 fxBig・winOn（winDim＝暗い中央／それ以外＝盤面の上に浮かべる。見ているカード・手で処理する依頼）・出さない（winHide）。下から出る前の形は、見えないCPUの画面だけ
 - Sheet の peek は win={hum} で同じ窓（枠 winBox・小さいボタン winBtn）。「盤面を見る」で隠すと「選ぶ画面へ」。新しい窓を足す時はこれを使う
 - 待つだけの枠は出さず、相手の欄の小さい字だけ。15秒たった時の「待たずに進める」は出る。お手本中（自分の画面・前に出したCPUの画面）も同じ見せ方
 - 「手札を重ねて1列にする」は、シンプル表示では効かないので設定に出さない
 
-## 「離れない」が横のクリーチャーに付いたか見えるようにした（12-27・枝 claude/final-stay＝claude/release-1227d 0dba5b91 の上）
+## 「離れない」が横のクリーチャーに付いたか見えるようにした（12-27・枝 claude/final-stay＝claude/release-1227d 0dba5b91 の上・release-1227d）
 - ドギラゴン逆の極限ファイナル革命は、公開中の版でも横のクリーチャーに効いていた（革命チェンジ・S・トリガー・CPU・2画面と、相手の場を動かすカードの総当たり約5,100通り＋S・トリガー約950枚＋相手の場のクリーチャー約1,150枚で、相手の効果で離れた物はなし）。見えていなかった所を直した：①「離れない」の印（markDefs の stay。自分・相手の場、marksFor・stTag・oppMarks、相手には snap の os・sy）②効果でするバトルに負けた時の記録に「バトルに負けて破壊」と書く（前は「効果で墓地へ」で、離れない効果が抜けたように見えた）③パワー0以下の破壊（place の pw0）は「残ります」と出さずに1回で破壊（49028）
 - 同じ種類の違い：インビンシブル・アポカリプス（エレメント）でタマシードなどが守られなかった・ダウンフォース・サーキュラー／ワンダー・タートル／閃光の決闘 が、あとから出た物にも付いていた → stayT をやめて、その時いる物に1体ずつ tmp で付ける（名前で決まるオンセン・無敵タイムだけ stayT）。ドギラゴールデンの「攻撃できない」は使った時に場にいた物だけ（37915。pg.on）
 - 場面 tools/qa/s-stay.mjs（9件）、総当たり tools/qa/combo.mjs stay（--ev sum,atk,end｜keep｜st）。くわしくは共有の reports/final-stay.md
 
-## いっしょに破壊される1体を「かわりに破壊する」に選べる（12-27・枝 claude/lupia-swap＝claude/release-1227d 0dba5b91 の上・まだ公開していない）
+## いっしょに破壊される1体を「かわりに破壊する」に選べる（12-27・枝 claude/lupia-swap＝claude/release-1227d 0dba5b91 の上・release-1227d）
 - バルピアレスクで5体を選ぶ時、クイーン・ルピアを最後に選び、ほかにファイアー・バードが残らないと、聞かずに破壊していた。1枚ずつ動かす時に、先に動いたカードを「選べる物」に数えていなかった（lupia-fix より前の版でも同じ）→ この変更でいっしょに離れたカードも数える（SoloPlay の s4Gone・s4With。公式46825・46824、「そうしたら」は満たす 37046）
 - 置き換えを持つカード自身・セイバーが先に動いた時も同じ（ジンナイ・インコッピ・ハラギャティ・モルナルクなど）。クイーンの攻撃でメクレイドする時に聞かないのはそのまま。場面 tools/qa/s-swap
 
-## 対戦が途中で止まる（12-27・枝 claude/chain-stop＝claude/gyakuten-mana＋main a5a31ed8 の上・まだ公開していない）
+## 対戦が途中で止まる（12-27・枝 claude/chain-stop＝claude/gyakuten-mana＋main a5a31ed8 の上・release-1227d）
 - 《幽幻人形キヨ＆ヨン＆シー》（墓地・手札）と《チェンジの海幻》（墓地）が条件を満たさない時、ターンのはじめで例外になり、引けずに止まっていた（release-1227a から。hzTag が null の効果を見ていた）。ほかの51枚は止まらない
 - 支払いの画面を出したままの側と、効果の返事を待つ側が、お互いに待って止まっていた → 待っている間の支払いの画面は「処理中」に数えない（payBusy）。支払い中のカードが元の場所からなくなったら、支払いをやめる
 - CPU：《にやにYAH》2体で《Jビッグ1》を使い直し続けて終わらない → 同じ効果で5回目からは使い直しを選ばない。逆転撃を支払えない時に止まる（gyakuten-mana だけ）→ 負けにする
 - CPU対戦の見張り（vsFreeRef・vsLocalSee）：相手を待っているのに、相手が何もしていないまま約15秒たったら、待つのをやめて先へ進む。CPUの例外が10回続いたら、いまの効果をやめる。報告の「バンデとランブルの連鎖」そのものは再現できていない
 - 場面 tools/qa/s-chain・s-chaincpu
 
-## 電池の減りを少なくした（12-27・枝 claude/battery＝main a5a31ed8 の上）
+## 電池の減りを少なくした（12-27・枝 claude/battery＝main a5a31ed8 の上・release-1227d）
 - 光の点滅（選べるカード・使える物・マナ）は5〜8秒で止め、光ったままにする（SoloPlay の GLOW。infinite に戻さない：tools/battery-test.mjs が見る）。考え中の点は src/Dots.jsx（0.4秒に1回）
 - 見えないCPUの画面：動きを全部止め、飛ぶ演出の場所・手札の高さも測らない（お手本で前に出す時だけ動く）
 - 何も動いていない時の盤面の描き直しを、約1秒に1回 → 10秒に1回（vsStillRef・vsBeatRef）。前は setOppLog が毎回新しい並びを入れて、両方の盤面を丸ごと描き直し、続きからの保存も毎回していた。何か待っている間は前のまま（描き直しで続きを始める useEffect があるため。印の一覧は vsStillRef。印を足したらここにも足す）
@@ -37,19 +42,19 @@
 - 自己対戦（cpuSelfBg.js）：スマホでは1試合ごとに同じ長さ（5〜60秒）休み、30分で自動で止まって印に出す。パソコンは前のまま
 - 測る道具 tools/perf/battery.mjs（画面ごと・--prof・--eval）。数字は reports/battery.md。CPUの考え方は変えていない
 
-## CSシミュの「大会のルール」と、自分でプレイして参加（12-27・枝 claude/cs-me）
+## CSシミュの「大会のルール」と、自分でプレイして参加（12-27・枝 claude/cs-me・release-1227d）
 - ルールは cs.rule に、初めの設定とちがう所だけ（csRules.js の RULE0・cleanRule・ruleOf・ruleErr）。何も変えなければ前と同じ乱数で同じ結果。計算（runCs）と参加する大会は、組み合わせ・順位・決勝の並びの同じ関数（swissPairs・swissRank・advance・seedBracket）を使う。画面 CsRules.jsx
 - 参加：csPlay.js（進み方。端末の dmlog_cs_play に毎回残す）・CsPlay.jsx（試合の間のページ）・csMatch.jsx（SoloPlay との受け渡しと時計）。試合は、決めた盤面からの対戦（scene）の入れ物に scene.cs を付けた物で、盤面はふつうに並べる。結果は番号つきで置くので、勝った直後に閉じても残る。途中で閉じたら CpuResume が聞かずに続きから
 - CPUのデッキ名は job.rand で伏せる。記録・CPUの学習・相性には入らない（scene と同じ）。時間切れは予選＝両者負け、決勝＝シールド→予選の上位。テスト csplay・cssim
 
-## CSシミュに、自分のデッキを持った1人だけを混ぜる（12-27・枝 claude/cs-me）
+## CSシミュに、自分のデッキを持った1人だけを混ぜる（12-27・枝 claude/cs-me・release-1227d）
 - 分布（cs.decks）は書きかえず、計算のたびに withMe で入れ替える（同じ種類がいれば1人と交代、いなければ1人足す）。外せばそのまま戻る。同じ種類の人には公開リストを先に当てる（pickList・pickOwn。前のリストは was に残す）
 - 自分の組を先に6試合まで測る（mePer）。結果は meCoverage・meSummary、画面は src/CsMe.jsx。テスト cssim
 
-## 自己対戦の振り返りを、たくさん試せる形に作り直した（12-27・枝 claude/self-review-2・main de992e5c の上）
+## 自己対戦の振り返りを、たくさん試せる形に作り直した（12-27・枝 claude/self-review-2・main de992e5c の上・release-1227d）
 - マナ・使う・攻撃の全部の判断を対象に（SoloPlay revPick）、3ターン先の形勢で比べ（realValue.js）、結果を何試合分もためて決める（cpuSelfReview.js の pool・views・syncFixes）。教えに逆らう向きは試さない。直しあり・なし 547勝529敗（50.8%±1.1）＝差なし。3つ試して止めた。1手の替えでは頭打ち、次は進め方（ループの導入のような）を測る。くわしくは共有の reports/self-review.md
 
-## 逆転撃の支払いで、タップするマナを自分で選ぶ（12-27・枝 claude/gyakuten-mana＝claude/lupia-fix 2d61ea48 の上・まだ公開していない）
+## 逆転撃の支払いで、タップするマナを自分で選ぶ（12-27・枝 claude/gyakuten-mana＝claude/lupia-fix 2d61ea48 の上・release-1227d）
 - 次の自分のターンのはじめ（ドローの前）に、暗い画面でマナを選んで支払う（前は自動で選んでいた）。手順 gyakupay → payCiv つきの pick（SoloPlay の advance・payStep、決まりは src/manaPay.js）。要る文明がそろわなくなるマナは選べない。2回使ったら1つにまとめる。選ぶ余地がなければ聞かない。足りない時だけ「支払えません」の画面
 - クロスギアのクロスも、タップするマナを選ぶ。ルナティック進化は書いてある文明をふくめないと払えないように。手札から召喚する時の[文明(N)]と殿堂王来空間の[無色(2)]は、枚数が足りないまま払えたのを直した
 - CPUは、次に使えるカードの文明を残して支払う（前はCPUに支払う処理がなかった）。相手の画面には「コストに使うマナを選んでいます」（zoneView の DOING.pay）。テスト manapay・場面 tools/qa/s-gymana
