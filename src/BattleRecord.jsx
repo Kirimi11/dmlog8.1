@@ -1673,7 +1673,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first", "dmlog_entry_names", "dmlog_memo_names", "dmlog_rank_skip"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -1686,6 +1686,7 @@ const readLocalExtras = () => {
   });
   return out;
 };
+LOCAL_EXTRA_KEYS.push("dmlog_entry_names", "dmlog_memo_names", "dmlog_rank_skip"); // 12-27：メモの取り込み（登録名・覚えた書き方・飛ばした大会）
 // 読み込み：CPUの記録は、記録ごとに多い方（行数）を残してまぜる。ほかは読み込んだもので置きかえる
 // merge（「いまのデータにまとめる」）のとき：CPUの記録はプレーの数を足す（cpu.js の mergeCpuProfiles）。
 // 試合のまとめ・デッキの理解・考え方の直し・チャット・よく使う順・絵柄・合言葉は両方を残す（importMerge.js の mergeLocalExtra。担当 ui7）。設定はこの端末にないときだけ入れる
@@ -11151,17 +11152,6 @@ export default function BattleRecord() {
           <TrainScreenLazy onClose={() => setTrainOpen(false)} />
         </React.Suspense>
       )}
-      {tierNote && (
-        <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", maxWidth: "90vw", textAlign: "center" }}>
-          {tierNote}
-        </div>
-      )}
-      {savedNote && (
-        <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", whiteSpace: "nowrap" }}>
-          ✓ {savedNote}
-        </div>
-      )}
-
       {memoOpen && (
         <React.Suspense fallback={null}>
           <MemoImportLazy
@@ -11184,6 +11174,17 @@ export default function BattleRecord() {
           />
         </React.Suspense>
       )}
+      {tierNote && (
+        <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", maxWidth: "90vw", textAlign: "center" }}>
+          {tierNote}
+        </div>
+      )}
+      {savedNote && (
+        <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", whiteSpace: "nowrap" }}>
+          ✓ {savedNote}
+        </div>
+      )}
+
       {/* Add form modal */}
       {showForm && (
         <div style={styles.modalOverlay} onClick={closeForm}>
