@@ -8583,7 +8583,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const actOppBusy = () => {
     if (!vs) return false;
     const now = waitNow();
-    return !!vsWaitRef.current || rvHoldKey().startsWith("rvm:") || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
+    return !!vsWaitRef.current || endSoonRef.current > 0 || rvHoldKey().startsWith("rvm:") || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
   };
   // 次の行動をしてよいか：だめなら理由を出して true
   const actGateNow = (kind) => {
@@ -8593,7 +8593,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const y = cur && cur.steps && cur.steps[cur.i];
     const manual = !!(y && y.k === "note" && kind !== "atk" && kind !== "end"); // 効果を手で処理している手順（カードを動かす・引く）は止めない
     const startPh = !!drawRef.current && kind !== "draw" && !(vs && vsTurnRef.current === "opp"); // ターンのはじめの効果が終わってドローするまで
-    const g = actGate({ kind, local: (actLocalBusy() || startPh) && !manual, req: vsReqs.length > 0, opp, cpu: cpuMode, waited: opp && actWaitAtRef.current ? waitNow() - actWaitAtRef.current : 0, live: oppLive() });
+    const g = actGate({ kind, local: (actLocalBusy() || startPh || ((kind === "atk" || kind === "end") && lateLeft())) && !manual, req: vsReqs.length > 0, opp, cpu: cpuMode, waited: opp && actWaitAtRef.current ? waitNow() - actWaitAtRef.current : 0, live: oppLive() });
     return g.why === "opp" && !ob ? { ...g, why: "stl" } : g;
   };
   const actHold = (kind, go) => {
@@ -8619,7 +8619,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     actWaitAtRef.current = 0;
     setActWait(null);
     change("相手の処理を待たずに進めた", () => {});
-    ids.forEach((id, k) => setTimeout(() => atkEndRef.current && atkEndRef.current(id), 100 + k * 50));
+    ids.forEach((id, k) => atkEndSoon(id, 100 + k * 50));
   };
   // 担当 orderwait：返事待ちの時刻を新しくする（待つ長さの上限を数え直す）
   const ackKeep = () => {
@@ -11542,6 +11542,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     startFx(id, "atkend");
   };
   const blkDoneRef = useRef(null); // 担当 turnwait：「ブロックされた時」を済ませたブロック（blkq の番号）
+  const endSoonRef = useRef(0, NK); // 12-28：これから処理する「攻撃の終わり」の数。その間は、次の攻撃・ターンの終わりへ進まない
+  const atkEndSoon = (id, ms) => { endSoonRef.current++; setTimeout(() => { endSoonRef.current = Math.max(0, endSoonRef.current - 1); if (atkEndRef.current) atkEndRef.current(id); }, ms); };
   const atkEndRef = useRef(null); // 担当 turnwait：見張りの中から、いまの画面の atkEnd を呼ぶ
   atkEndRef.current = atkEnd;
   // 担当 atkorder：「攻撃する時」に誘発した効果（相手が自分の画面で処理するもの＝「相手は自身の手札を2枚選び、捨てる」なども）を
@@ -13088,7 +13090,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 相手がS・トリガーなどを処理しているときは、それが終わってから（trigdone）
       if (!m.lose && wid0) {
         if (m.trig && m.broke > 0) (atkEndWaitRef.current = [...atkEndWaitRef.current, wid0]), (trigWaitAtRef.current = waitNow()); // 担当 turnwait：待ちはじめた時刻（5分で待つのをやめる）
-        else setTimeout(() => atkEnd(wid0), 100);
+        else atkEndSoon(wid0, 100);
       }
     } else if (m.t === "blkq" && m.ub) {
       // 12-25：自分の攻撃がブロックされなかった：「ブロックされなかった時」の効果を処理し終えたら、今のブレイクの数・パワーを付けて返す（相手はそれからブレイク・バトルする）
@@ -13121,7 +13123,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "trigdone") {
       const ids = atkEndWaitRef.current;
       atkEndWaitRef.current = [];
-      ids.forEach((id, k) => setTimeout(() => atkEnd(id), 100 + k * 50));
+      ids.forEach((id, k) => atkEndSoon(id, 100 + k * 50));
     } else if (m.t === "won") {
       // 相手がカードの効果で勝つ：「相手が勝つ時、かわりに」「相手は勝てない」があれば使う
       if (vsResultRef.current) return;

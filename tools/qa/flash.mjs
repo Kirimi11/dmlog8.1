@@ -5,9 +5,9 @@ import { spawn } from "node:child_process"; import path from "node:path"; import
 const me = fileURLToPath(import.meta.url), dir = path.dirname(me), [, , ...A] = process.argv, one = A.find((x) => x[0] === "@"), files = A.filter((x) => x[0] !== "@" && x[0] !== "-");
 if (!one) {
   const jobs = +(process.env.JOBS || 4), q = files.flatMap((f) => Array.from({ length: 3 }, (_, i) => [f, i])); let ok = 0, ng = [], fl = [];
-  const go = async () => { for (let x; (x = q.shift());) await new Promise((d) => { const p = spawn(process.execPath, [me, x[0], "@" + x[1]], { stdio: ["ignore", "pipe", "pipe"] }); let t = "", e = ""; p.stdout.on("data", (y) => (t += y)); p.stderr.on("data", (y) => (e += y)); p.on("close", (c) => { for (const l of t.split("\n")) if (/^OK/.test(l)) ok++; else if (/^NG/.test(l)) ng.push(`${x[0]} ${l}`); else if (/^早い|^一瞬/.test(l)) fl.push(`${x[0]} ${l}`); if (c) ng.push(`${x[0]} 落ちた ${e.slice(0, 300)}`); d(); }); }); };
+  const go = async () => { for (let x; (x = q.shift());) await new Promise((d) => { const p = spawn(process.execPath, [me, x[0], "@" + x[1]], { stdio: ["ignore", "pipe", "pipe"] }); let t = "", e = ""; p.stdout.on("data", (y) => (t += y)); p.stderr.on("data", (y) => (e += y)); p.on("close", (c) => { for (const l of t.split("\n")) if (/^NG|^早い|^一瞬/.test(l)) console.log(`${x[0]} ${l}`); for (const l of t.split("\n")) if (/^OK/.test(l)) ok++; else if (/^NG/.test(l)) ng.push(`${x[0]} ${l}`); else if (/^早い|^一瞬/.test(l)) fl.push(`${x[0]} ${l}`); if (c) ng.push(`${x[0]} 落ちた`), console.log(`${x[0]} 落ちた ${e.slice(0, 300)}`); d(); }); }); };
   await Promise.all(Array.from({ length: jobs }, go));
-  console.log([...ng, ...fl].join("\n")); console.log(`== OK ${ok}・NG ${ng.length}・早い ${fl.filter((l) => / 早い/.test(l)).length}・一瞬 ${fl.filter((l) => / 一瞬/.test(l)).length}（OFF=${process.env.OFF || 0}）`);
+  console.log(`== OK ${ok}・NG ${ng.length}・早い ${fl.filter((l) => / 早い/.test(l)).length}・一瞬 ${fl.filter((l) => / 一瞬/.test(l)).length}（OFF=${process.env.OFF || 0}）`);
   process.exit(0);
 }
 const { scene } = await import("./lib.mjs"), { withWatch } = await import("./h-wait.mjs");
