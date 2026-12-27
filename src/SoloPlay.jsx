@@ -2212,11 +2212,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (far && asked && !fails && !more) { const left = asked + (vsPaceRef.current ? vsPaceRef.current() : PACE) - Date.now(); if (left > 20) return void (t = setTimeout(tick, Math.min(left, 450), ["-"])); }
       if (typeof document === "undefined" || document.visibilityState !== "hidden") {
         try {
-          const r = await vsPoll(vs.room, vs.seat, vsSince.current, vsLiveFlags.current ? vsLiveFlags.current() : {}); // 担当 orderwait
+          let r = await vsPoll(vs.room, vs.seat, vsSince.current, vsLiveFlags.current ? vsLiveFlags.current() : {}); // 担当 orderwait
           if (r.live) oppLiveAtRef.current = Date.now();
           if (stop) return;
           asked = Date.now();
           more = !!r.more;
+          // Q&A 47483：相打ちの結果と、相手のクリーチャーがいなくなった盤面が1度に届いたら、先に結果だけを処理する（自分の攻撃したクリーチャーも同時に破壊されるので、「相手のクリーチャーが破壊された時」は働かない）。盤面は0.25秒後に見る
+          if (r.opp && oppPrevRef.current && r.opp.v !== oppPrevRef.current.v && r.items.some((m) => m && m.t === "atkres" && m.myDies && m.atkDies)) (r = { ...r, opp: null }), (more = true);
           if (r.items.length || (r.opp && r.opp.v !== oppVRef.current)) vsActAtRef.current = asked;
           vsSince.current = r.next;
           if (r.opp) {

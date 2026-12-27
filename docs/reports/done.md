@@ -5,17 +5,19 @@
 ## 自己対戦を、1戦ごとに振り返って直す形にした・相手は環境デッキ中心（12-27・枝 claude/self-review＝claude/cpu-same の上）
 - 1戦ごとに負けた側の迷った場面を打ち直し、差がはっきりした手を次の試合から使う（cpuSelfReview.js・cpuFix.js・cpuSelfDecks.js・cpuSelfBg.js）。勝ち越して、確かめでも勝ち越したら「改善の提案」へ。普段のCPUには自動で入れない
 - アプリを閉じている間（tools/selfplay/run.mjs）も時間の6割を同じ形に（tools/selfplay/review.mjs・環境デッキだけ）。しくみは cpu-core.md の最後、測った結果は reports/self-review.md
-## 人との対戦の通信を減らした（12-27・枝 claude/less-poll＝claude/release-1227b d2ebfdbf の上・未公開）
+## 人との対戦の通信を減らした（12-27・枝 claude/less-poll＝claude/release-1227b d2ebfdbf の上・release-1227b）
 - 置き場の回数が約2.4分の1（25分の1戦で約7,000 → 約2,900回）。版だけを1回で見て、動きがない間は見に行く間を2秒まで延ばす（src/vsPace.js・api/room.js・versus.js）。フレンドと観戦も減らした。くわしくは reports/less-poll.md。テスト room-poll・vs-pace
 
-## CPUのデッキも自分のデッキと同じ一覧で選ぶ（12-27・枝 claude/cpu-deck-pick・未公開）
+## CPUのデッキも自分のデッキと同じ一覧で選ぶ（12-27・枝 claude/cpu-deck-pick・release-1227b）
 - カードの絵つきの一覧を src/DeckPickList.jsx 1つにして、自分とCPUの両方で使う。押したらすぐ変わり、部屋の戦績は消えない（cpuTake・cpuPrep）。待合画面のCPU欄にもカードの絵と「リストを編集」。テストは cpu-random-test に足した
 
-## 裏の試合のCPUを普段のCPUにそろえた（12-27・枝 claude/cpu-same＝claude/release-1227b の上）
+## 裏の試合のCPUを普段のCPUにそろえた（12-27・枝 claude/cpu-same＝claude/release-1227b の上・release-1227b）
 - 自己対戦・CSシミュ・CPUと構築する・環境デッキどうしにも、対戦の記録から覚えた動きのくせ（prof）を渡す。裏の試合は端末の保存に書かない。相性は BENCH_VER で数え直し（前の分は _old）。くわしくは cpu-core.md の最後と reports/cpu-same.md
 
 ## release-1227b：夜10時の分をまとめて公開（12-27。main 9c5c9efd の上）
 - 改善の案 41件（ideas-1227 aa30715a）、メモの取り込みと順位・ポイント（memo-import 8b08edf6）、もう聞かない・似た働きのカード・CPUの止め方（index-ideas-2 eba8e18e）、人との対戦で効果の自動を切れない・手で軽減は臨時だけ（move-limit-2 e4f9e25f）、よくある質問の残り（qa-sweep-9 3e4951cb）
+- 足した物：CPUのデッキ選び（cpu-deck-pick b9abfbae）、裏の試合のCPUを普段と同じに（cpu-same 1febb1f5）、対戦の通信を減らす（less-poll 5e278ec5）、自己対戦の振り返り（self-review d4a6529c）
+- 相打ちの結果と盤面が1度に届くと、同時に破壊された自分のクリーチャーの「相手のクリーチャーが破壊された時」が働くことがあった（47483）→ 結果を先に処理する（SoloPlay の tick）
 - 合わせた後の直し：「このターンは、もう聞かない」が、もう一戦の同じターンに残っていた（matchClear に nioOffRef・ocAskRef）。rematch-test に足した
 
 ## 改善の案（12-27・枝 claude/ideas-1227・本人が選んだ物だけ・release-1227b）

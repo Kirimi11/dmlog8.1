@@ -5,7 +5,7 @@ const pw = (n, z = "A") => (x) => { const o = x[z === "A" ? "B" : "A"].S().oppSn
 const P = (n, v) => (a, b, x) => x.log.includes(`P ${n}=${v}`);
 const tapB = (n) => (x) => { const S = x.B.S(), id = x.find(x.B, n, ["battle"]); S.change("t", (s) => void (s.cards[id] = { ...s.cards[id], tap: true })); };
 export default [
-  { q: 47483, t: "バロム・リモーネどうしが相打ち：どちらも手札を捨てない", A: { battle: ["悪魔神バロム・リモーネ"], hand: X(3, F) }, B: { battle: [{ n: "悪魔神バロム・リモーネ", tap: 1 }], hand: X(3, F) }, go: ["atk 悪魔神 > 悪魔神"], end: (a, b) => a.b.length === 0 && b.b.length === 0 && a.h.length === 3 && b.h.length === 3 },
+  ...[0, 0.2, 0.4, 0.6, 0.8].map((w) => ({ q: 47483, t: `バロム・リモーネどうしが相打ち：どちらも手札を捨てない（届く間 ${w}）`, A: { battle: ["悪魔神バロム・リモーネ"], hand: X(3, F) }, B: { battle: [{ n: "悪魔神バロム・リモーネ", tap: 1 }], hand: X(3, F) }, go: [`wait ${w}`, "atk 悪魔神 > 悪魔神"], end: (a, b) => a.b.length === 0 && b.b.length === 0 && a.h.length === 3 && b.h.length === 3 })),
   { q: 46868, t: "ジャシン＝ヴリドガルド：パワー0で破壊される時も、下を離れた時が使える", A: { hand: ["邪闘 シス"] }, B: { battle: [{ n: "究極の虚 ジャシン＝ヴリドガルド", under: [J] }] }, go: ["put 邪闘"], v: 1, end: () => true },
   { q: 46568, t: "バウ・M・ロマイオン：パワー0で EXライフ のシールドが離れたら、呪文を唱えられる", A: { hand: ["邪闘 シス"] }, B: { hand: ["真邪連結 バウ・M・ロマイオン", "デーモン・ハンド"] }, go: ["b:put 真邪連結", "put 邪闘"], b: [YES, "デーモン・ハンド", "邪闘"], end: (a, b) => a.b.length === 0 && b.b.length === 0 && has(b.g, "ロマイオン") },
   { q: 42496, t: "真価と代価のチェスト：スレイヤーで破壊されたクリーチャーは、ターンの終わりに出ない", A: { battle: ["真価と代価のチェスト", DR] }, B: { battle: [{ n: FL, tap: 1 }] }, go: ["atk ボルシャック > 嘆き", "end", "wait 2"], end: (a, b) => no(a.b, DR) && has(a.g, DR) },
