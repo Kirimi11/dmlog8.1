@@ -15,14 +15,13 @@
 - 入れた言葉がまるごと呼び名（fold でそろえて一致）の時だけ、そのカードを一番上に全部。今までの結果は消さず、順番もそのまま後ろ。文明・コストなどの条件も効く。覚えた物 → なければ表（cardNick.js の nickNames）。cards.jsx の nickCards・nickOne（1枚に決まる時だけ正式名に）・useNickBook（変わったら描き直す。useMemo の条件に入れる）
 - 使う所：searchCards（図鑑・デッキ作成・CardPicker）・保存したデッキ・DeckPick・BoardEdit・build/DeckCard・記録の検索（matchSearch.js）・まとめ貼り・対戦の「カード名を言う」（SoloPlay modeFind）。カードを探す欄を足す時もこれを通す。テスト tools/nick-search-test.mjs
 
-## 残っていた昔の窓（▼ たたんで盤面を見る）を、今の形にそろえた（12-27・枝 claude/old-windows＝claude/release-1227d 0dba5b91 の上・release-1227d）
 ## ブロックするかを選ぶ画面を、盤面で選んで下の2つのボタンで決める形にした（12-27・枝 claude/block-screen＝claude/old-windows 0dd21659 の上・まだ公開していない）
 - 暗い盤面に、ブロックできるクリーチャーと攻撃しているクリーチャー（赤い枠 GLOW.foe）と矢印だけ残す。カードは押しても選ぶだけ（大きくなり、文の窓が出る）、「ブロックする」で決める。見た目は src/BlockView.jsx、窓の置き場所は src/blockPlace.js、つなぎは SoloPlay の blkOn・blkDark・blkSel・blkTap。縦・横・CPU対戦で同じ
 - ガードマン・シールド・セイバーなどがある時も暗い画面（前は細い帯だった）。「ほかの能力を使う」で帯へ、「ブロックの画面へ」で戻る（帯に出るボタンの数は cmp.ex。数えるのは data-oapanel の中だけ）
 - 必ずブロックする時は「ブロックしない」を押せない。それが1体だけなら、はじめから選んである。2体以上は「2体以上で使う」で、押した順の番号が付く
 - 出ている間は、相手のカードの動きの知らせを隠して待たせる（mvHold）。テスト blockview
 
-## 残っていた昔の窓（▼ たたんで盤面を見る）を、今の形にそろえた（12-27・枝 claude/old-windows＝claude/release-1227d 0dba5b91 の上・まだ公開していない）
+## 残っていた昔の窓（▼ たたんで盤面を見る）を、今の形にそろえた（12-27・枝 claude/old-windows＝claude/release-1227d 0dba5b91 の上・release-1227d）
 - 人が見る画面（SoloPlay の hum＝!cpuMode || demoShow）では、処理パネルは4つの形だけ：細い帯 barOn・中央の窓 fxBig・winOn（winDim＝暗い中央／それ以外＝盤面の上に浮かべる。見ているカード・手で処理する依頼）・出さない（winHide）。下から出る前の形は、見えないCPUの画面だけ
 - Sheet の peek は win={hum} で同じ窓（枠 winBox・小さいボタン winBtn）。「盤面を見る」で隠すと「選ぶ画面へ」。新しい窓を足す時はこれを使う
 - 待つだけの枠は出さず、相手の欄の小さい字だけ。15秒たった時の「待たずに進める」は出る。お手本中（自分の画面・前に出したCPUの画面）も同じ見せ方
@@ -61,6 +60,14 @@
 ## CSシミュに、自分のデッキを持った1人だけを混ぜる（12-27・枝 claude/cs-me・release-1227d）
 - 分布（cs.decks）は書きかえず、計算のたびに withMe で入れ替える（同じ種類がいれば1人と交代、いなければ1人足す）。外せばそのまま戻る。同じ種類の人には公開リストを先に当てる（pickList・pickOwn。前のリストは was に残す）
 - 自分の組を先に6試合まで測る（mePer）。結果は meCoverage・meSummary、画面は src/CsMe.jsx。テスト cssim
+
+## CPUが新しい手順を自分で見つける（12-27・枝 claude/joseki-2＝claude/joseki の上）
+- 1枚ずつ枝を広げて、くり返せる手順を探す道具（tools/selfplay/hunt.mjs・hunt-lib.mjs、SoloPlay の drv、src/cpuSeq.js。アプリでは動かない）。創世竜は5盤面のうち4つで見つけたが、対戦は3つの形とも差なし（創世竜 47→44/160・ジョーカーズ 92→88/160・生徒会 103→106/160）。勝ち切る動きがないのと、1ターンの使い方に大きな伸びしろがないのが理由（見込み）。詳しくは joseki-2.md
+- 直した物：攻撃したので終わりに破壊する札で、ターン終了が途中で止まる（endTurn の eotOf）。ジョーカーズの止まり28試合は claude/chain-stop で全部決着
+
+## CPUがデッキごとの定石（ベース＋相手ごとの対処）を自動で学ぶ（12-27・枝 claude/joseki＝claude/self-review-2 の上）
+- 何ターンもの進め方を部品の組で持つ（cpuJoseki.js・cpuJosekiLearn.js・cpuJosekiBg.js・tools/selfplay/joseki*.mjs、SoloPlay の joPs）。見る→試す→確かめる→数え直す、を通った物だけ「改善の提案」。対処は見えたカードから相手を見分けた時だけ
+- 約7,400試合：3デッキのベースも6つの対処も差なし（1つは +7.1% で1回通ったが、数え直すと +3.0%±3.7）。順番を替えるだけでは勝ち負けが変わる組が2〜19%しかない。次に強くするなら、CPUが今できない手順（ループの導入のような）を足すほう。くわしくは reports/joseki.md
 
 ## 自己対戦の振り返りを、たくさん試せる形に作り直した（12-27・枝 claude/self-review-2・main de992e5c の上・release-1227d）
 - マナ・使う・攻撃の全部の判断を対象に（SoloPlay revPick）、3ターン先の形勢で比べ（realValue.js）、結果を何試合分もためて決める（cpuSelfReview.js の pool・views・syncFixes）。教えに逆らう向きは試さない。直しあり・なし 547勝529敗（50.8%±1.1）＝差なし。3つ試して止めた。1手の替えでは頭打ち、次は進め方（ループの導入のような）を測る。くわしくは共有の reports/self-review.md

@@ -21,9 +21,9 @@ const topWin = () => {
 // quiet：どの裏の試合も、その画面の中のメモリだけに書く（結果が本人の記録・CPUの学習に混ざらない。cpuQuiet.js）。hold：自己対戦だけ、画面を触っている間は休む。
 // flags がない時は、端末で「入れる」を押した改善がそのまま効く
 export const JOB_PROF = "自分：すべての対戦"; // cpu.js の ALL_ME（cpu.js は大きいので、起動時に読むこのファイルからは読まない）
-export const seatJob = (id, deck, guides, { flags, hold, fixes, rec } = {}) => ({ pass: `cpu:${id}`, cards: deck.cards, prof: JOB_PROF, deckName: `CPU：${deck.name || "デッキ"}`, guides, quiet: 1, ...(flags ? { flags } : {}), ...(hold ? { hold: 1 } : {}), ...(fixes ? { fixes } : {}), ...(rec ? { rec: 1 } : {}) });
+export const seatJob = (id, deck, guides, { flags, hold, fixes, jo, rec } = {}) => ({ pass: `cpu:${id}`, cards: deck.cards, prof: JOB_PROF, deckName: `CPU：${deck.name || "デッキ"}`, guides, quiet: 1, ...(flags ? { flags } : {}), ...(hold ? { hold: 1 } : {}), ...(fixes ? { fixes } : {}), ...(jo ? { jo } : {}), ...(rec ? { rec: 1 } : {}) });
 
-// opt.fixesA・fixesB（その席だけが使う直し）・rec（比べた場面を残す）・stage(wa, wb)（途中の場面を並べる。並べたら true）・onEnd(wa, wb, out)（画面を片づける前に呼ぶ）は、自己対戦の振り返り（cpuSelfBg.js）が使う
+// opt.joA・joB（その席だけが使う定石。cpuJoseki.js）・opt.fixesA・fixesB（その席だけが使う直し）・rec（比べた場面を残す）・stage(wa, wb)（途中の場面を並べる。並べたら true）・onEnd(wa, wb, out)（画面を片づける前に呼ぶ）は、自己対戦の振り返り（cpuSelfBg.js）が使う
 // 1試合。a・b：{ name, cards }。opt.quiet：自己対戦（ほかの測る対戦に場所をゆずる）。→ { win: "a"|"b"|null, why, turn, ms }
 export async function realGame(a, b, opt = {}) {
   const timeout = opt.timeout || 6 * 60 * 1000;
@@ -39,8 +39,8 @@ export async function realGame(a, b, opt = {}) {
   box.style.cssText = "position:fixed;left:-5000px;top:0;width:800px;height:844px;opacity:0;pointer-events:none;overflow:hidden";
   document.body.appendChild(box);
   const wins = [];
-  const add = (deck, pid, flags, fixes) => {
-    (w.__dmlogCpuJobs = w.__dmlogCpuJobs || {})[pid] = seatJob(id, deck, [a, b], { flags: opt.quiet ? flags || {} : flags, hold: opt.quiet, fixes, rec: opt.rec });
+  const add = (deck, pid, flags, fixes, jo) => {
+    (w.__dmlogCpuJobs = w.__dmlogCpuJobs || {})[pid] = seatJob(id, deck, [a, b], { flags: opt.quiet ? flags || {} : flags, hold: opt.quiet, fixes, jo, rec: opt.rec });
     const f = document.createElement("iframe");
     f.title = "CPU";
     f.tabIndex = -1;
@@ -53,14 +53,14 @@ export async function realGame(a, b, opt = {}) {
   let out = { win: null, why: "時間切れ", turn: 0, ms: 0 };
   // 2026-12-23：TopTier の動画のまとめに合うデッキは、その回し方（ループの手順も）を入れてから戦う（guides。CpuHost.jsx がその画面の中だけで覚える）
   try {
-    add(a, `${id}a`, opt.flagsA, opt.fixesA);
+    add(a, `${id}a`, opt.flagsA, opt.fixesA, opt.joA);
     for (let i = 0; i < 240; i++) {
       await sleep(250);
       if (opt.signal && opt.signal.aborted) throw new Error("止めました");
       const r = rooms() && rooms().get(room);
       if (r && r.seats.p1) break;
     }
-    add(b, `${id}b`, opt.flagsB, opt.fixesB);
+    add(b, `${id}b`, opt.flagsB, opt.fixesB, opt.joB);
     if (opt.stage) {
       const t1 = Date.now(), W = wins.map((f) => f.contentWindow);
       for (;;) {
@@ -86,7 +86,8 @@ export async function realGame(a, b, opt = {}) {
       const rb = res()[`${room}|${id}b`];
       if (ra || rb) {
         const aWin = ra ? ra.win : !rb.win;
-        out = { win: aWin ? "a" : "b", why: (ra || rb).reason, turn: (ra || rb).turn || 0 };
+        const sm = ((rooms() && rooms().get(room)) || { log: [] }).log.filter((m) => m.t === "start").pop();
+        out = { win: aWin ? "a" : "b", why: (ra || rb).reason, turn: (ra || rb).turn || 0, ...(sm && sm.first ? { first: sm.first === "p1" ? "a" : "b" } : {}) };
         if (opt.onEnd) try { opt.onEnd(wins[0].contentWindow, wins[1].contentWindow, out); } catch { /* 振り返れなくても試合の結果は使う */ }
         break;
       }

@@ -10,6 +10,8 @@ import { OFFLINE_PROPS } from "../../src/cpuOfflineProps.js";
 import { flagsOf } from "../../src/cpuSelfReal.js";
 import { review } from "./review.mjs";
 import { blankRev } from "../../src/cpuSelfReview.js";
+import { learnJoseki } from "./joseki-lib.mjs";
+import { blankJol, pruneJol, goods, trackOf, isOpen } from "../../src/cpuJosekiLearn.js";
 import { knobKeys, knobOf, judge, confirmed } from "../../src/cpuSelfCloud.js";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const LOOK = ["infer", "traps", "usejudge"]; // 簡単な先読みの中だけで効く物は、先読みをつけて測る（ほかは先読みなし。強さに差がなく2倍速い）
@@ -34,6 +36,7 @@ export function plan(st, props = OFFLINE_PROPS) {
 export const nextOf = (st, list) => list.find((c) => !["good", "none"].includes((st.rec[c.key] || {}).st));
 // 振り返り（review.mjs）に使う時間の割合と、その土台のCPU
 export const SHARE = 0.6;
+export const JO_SHARE = 0.75; // その時間のうち、定石（joseki-lib.mjs）に使う割合。1手ずつの振り返りは差が出なかったので、こちらを多く
 export const strong = (props = OFFLINE_PROPS) => Object.fromEntries(props.filter((x) => x.kind === "flag" && !x.noPlay && !flagsOf(x).some((k) => WEAK.includes(k))).flatMap((p) => flagsOf(p).map((k) => [k, 1])));
 // 結果を足す。pairs：[-1|0|1, …]、w・l・n：試合の数
 export function add(st, key, x) {
@@ -49,9 +52,9 @@ export function add(st, key, x) {
 export function readState(f) {
   try {
     const j = JSON.parse(fs.readFileSync(f, "utf8"));
-    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], rev: j.rev && j.rev.v === 2 ? { ...blankRev(), ...j.rev } : blankRev() };
+    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], rev: j.rev && j.rev.v === 2 ? { ...blankRev(), ...j.rev } : blankRev(), jo: j.jo && j.jo.v === 1 ? { ...blankJol(), ...j.jo } : blankJol() };
   } catch { /* はじめて・壊れている：最初から */ }
-  return { v: 1, at: 0, games: 0, rec: {}, odd: [], runs: [], rev: blankRev() };
+  return { v: 1, at: 0, games: 0, rec: {}, odd: [], runs: [], rev: blankRev(), jo: blankJol() };
 }
 const opt = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]; };
 function round(c, seed, seeds, jobs, left) {
@@ -93,6 +96,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const n0 = st.rev.n, flags = strong();
   if (st.rev.sig && st.rev.sig !== JSON.stringify(flags)) st.rev = { ...blankRev(), seed: st.rev.seed, won: st.rev.won }; // 土台のCPUが変わった：最初から
   st.rev.sig = JSON.stringify(flags);
+  // 定石：使用率の高い順に2デッキずつ（終わったら次のデッキ）。週が変わって消えたデッキの分は外す
+  if (st.jo.sig !== st.rev.sig) st.jo = { ...blankJol(), seed: st.jo.seed, sig: st.rev.sig };
+  pruneJol(st.jo, decks.map((d) => d.name));
+  const jn0 = st.jo.n, jt = Date.now() + (end - Date.now()) * JO_SHARE;
+  if (decks.length > 1) while (jt - Date.now() > 60000) {
+    const f = decks.slice().sort((a, b) => b.rate - a.rate).filter((d) => isOpen(trackOf(st.jo, d.name)) || (decks.filter((x) => x !== d).sort((a, b) => b.rate - a.rate).slice(0, 3).some((e) => isOpen(trackOf(st.jo, d.name, e.name))))).slice(0, 2);
+    if (!f.length) break;
+    await learnJoseki({ st: st.jo, decks, focus: f, minutes: Math.min(20, (jt - Date.now()) / 60000), jobs, flags, say: (x) => x && console.log(x) });
+  }
+  st.joWon = goods(st.jo);
+  st.games += st.jo.n - jn0;
   if (decks.length > 1 && end - Date.now() > 60000) await review({ st: st.rev, decks, minutes: (end - Date.now()) / 60000, jobs, flags, say: (x) => console.log(x) });
   st.rev.log = st.rev.log.slice(-20);
   st.games += st.rev.n - n0;
