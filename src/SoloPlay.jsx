@@ -5047,12 +5047,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     return askCostHD(e.cost, out); // 全カード点検 hd：ライオネル（相手がシールドを選ぶ）
   };
+  // 12-27：この変更で、いっしょにバトルゾーンを離れたカード（動かした順番で、使える置き換えが変わらないように）。能力は動かす前の盤面（live.current）で見る
+  const s4Gone = (s) => (live.current === s ? [] : live.current.z.battle.filter((b) => !s.z.battle.includes(b) && s.cards[b] && zoneOf(s, b)));
+  const s4GoneW = (s) => s4Gone(s).filter((b) => { const k = live.current.cards[b]; return k.up !== false && k.c && !sIg(k); });
   const s4Avail = (s, id, dest) => {
     const cc = s.cards[id] && s.cards[id].c;
     if (!cc || isSpell(cc) || s.cards[id].up === false || (s.cards[id].seal || []).length) return [];
     const myTurn = !vs || vsTurn !== "opp";
     const ws = sIg(s.cards[id]) ? [] : [{ w: id, c: cc, self: true }]; // 12-26 combo：移動する直前に能力が無視されていれば、自身の「離れる時、かわりに」は使えない（34347・39551）
     s.z.battle.forEach((b) => b !== id && s.cards[b].up !== false && s.cards[b].c && !sIg(s.cards[b]) && ws.push({ w: b, c: s.cards[b].c, cross: s.cards[b].cross === id || s.cards[b].aura === id /* 続き5：オーラ */ }));
+    const gone = s4Gone(s);
+    s4GoneW(s).forEach((b) => ws.push({ w: b, c: live.current.cards[b].c, cross: live.current.cards[b].cross === id || live.current.cards[b].aura === id, gone: true }));
     handSaverGB(s, s4Repl).forEach((h) => h !== id && ws.push({ w: h, c: s.cards[h].c })); // 全カード点検 gb
     const out = [];
     for (const x of ws) {
@@ -5069,7 +5074,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const steps = cost.map((y) => {
           if (y.k === "pick" && y.from && s.z[y.from]) {
             const cand = s.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, y.from === "battle" ? linkC(s, c, y.f, s.cards[c].c) : s.cards[c].c || s.cards[c], y.from)) && (!y.upOnly || s.cards[c].up) && !(y.from === "battle" && y.to === "grave" && noDie(s, c))); // 40294：破壊されないクリーチャーは、かわりに破壊できない // 担当 qa7：表向きのシールドだけ
-            if (!y.upTo && cand.length < (y.n || 1)) ok = false;
+            if (!y.upTo && cand.length < (y.n || 1) && !gone.some((g) => s4With(s, x.w, y, g))) ok = false; // 12-27：いっしょに破壊されるカードも選べる（46825。前は、先に動かし終わっていると、聞かずに破壊していた）
             price += (y.n || 1) * (y.from === "hand" || y.from === "shield" ? 3 : y.from === "battle" ? 4 : y.from === "mana" ? 2 : 1);
             return { ...y, only: cand };
           }
@@ -5077,7 +5082,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           price += 2;
           return y;
         });
-        if (!ok) continue;
+        if (!ok || (x.gone && !steps.every((y) => y.k === "top" || (y.k === "pick" && s.z[y.from])))) continue; // いっしょに離れたカードの置き換えは、そのカード自身を動かさずに払える物だけ
         const st5 = s4Fix(e, x, cc, steps, s, s.z.battle.filter((b) => s.cards[b].cross === id)); // 続き5
         if (!st5) continue;
         out.push({ w: x.w, self: !!x.self, wn: s.cards[x.w].n, e, key, steps: st5, price });
@@ -5100,10 +5105,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const simSh = dest === "grave" && s.simSh && s.simSh.t === s.turn && s.simSh.by === simByNow() ? s.simSh.ids.filter((x) => s.z.grave.includes(x) || (s.simSh.pend && s.z.shield.includes(x))) : [];
     if (simSh.length && (hasEscape(cc) || [...((bs[id] || {}).kws || [])].some((k) => /^エスケープ(?:P'S)?$/.test(k)))) add(id, "escsim", "いっしょに墓地に置かれるシールドを1つ手札に加える", [{ k: "pick", from: "grave", n: 1, may: false, to: "hand", f: {}, only: simSh, cond: "エスケープ：いっしょに墓地に置かれるシールドから、手札に加えるもの" }], 1);
     if (dest === "grave" && s.z.shield.length && (hasEscape(cc) || [...((bs[id] || {}).kws || [])].some((k) => /^エスケープ(?:P'S)?$/.test(k)))) add(id, "esc", "シールドを1つ手札に加える", [{ k: "pick", from: "shield", n: 1, may: false, to: "hand", gUp: true, f: {}, cond: "エスケープ：手札に加えるシールド（S・トリガーは使えない）" }], 3);
-    for (const w of s.z.battle) {
-      if (w === id || s.cards[w].up === false || !s.cards[w].c || sIg(s.cards[w])) continue;
-      const hit = ((bs[w] || {}).kws ? [...bs[w].kws] : []).concat(String(s.cards[w].c.e || "").normalize("NFKC").split("\n"), svLines(s, w)).some((k) => { const sv = saverA14(k); return !!sv && (sv.leave || dest === "grave") && (!ncE || (!sv.f.loose && !/クリーチャー/.test(sv.f.type || ""))) && (sv.f.loose || matchFilter(sv.f, cc, "battle")); });
-      if (hit) add(w, "sv", `《${s.cards[w].n}》を破壊する（セイバー）`, [{ k: "pick", from: "battle", n: 1, may: false, force: true /* 12-26：決まった1体なので、選ぶ画面で止めない */, to: "grave", only: [w], f: {}, cond: "セイバー：かわりに破壊する", noRp: true /* Q&A 36939・39682：置き換えは連鎖しない */ }], 4 + (+((bs[w] || {}).power || 0)) / 1e5);
+    const gw = s4GoneW(s), bg = gw.length ? boardStats(live.current) : {}; // 12-27：いっしょに破壊されるセイバー（46824。前は、先に動かし終わっていると使えなかった）
+    for (const w of [...s.z.battle, ...gw]) {
+      const s0 = gw.includes(w) ? live.current : s, b0 = s0 === s ? bs : bg;
+      if (w === id || s0.cards[w].up === false || !s0.cards[w].c || sIg(s0.cards[w])) continue;
+      const hit = ((b0[w] || {}).kws ? [...b0[w].kws] : []).concat(String(s0.cards[w].c.e || "").normalize("NFKC").split("\n"), svLines(s0, w)).some((k) => { const sv = saverA14(k); return !!sv && (sv.leave || dest === "grave") && (!ncE || (!sv.f.loose && !/クリーチャー/.test(sv.f.type || ""))) && (sv.f.loose || matchFilter(sv.f, cc, "battle")); });
+      if (hit) add(w, "sv", `《${s.cards[w].n}》を破壊する（セイバー）`, [{ k: "pick", from: "battle", n: 1, may: false, force: true /* 12-26：決まった1体なので、選ぶ画面で止めない */, to: "grave", only: [w], f: {}, cond: "セイバー：かわりに破壊する", noRp: true /* Q&A 36939・39682：置き換えは連鎖しない */ }], 4 + (+((b0[w] || {}).power || 0)) / 1e5);
     }
     return out.filter((a) => !(a.steps.some((y) => y.op === "gbSeal") && sealStop(s))); // Q&A 39787：封印を付けられなければ「かわりに封印を付ける」は使えない
   };
@@ -5129,7 +5136,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // （それを残したいなら、はじめに他を選べばよく、結果は同じ。《龍后凰翔クイーン・ルピア》で自身を破壊してメクレイドする時）
   const s4Same = (s, a, id, to) => {
     const cur = fxRef.current, x = cur && cur.steps && cur.steps[cur.i], y = a.steps && a.steps.length === 1 ? a.steps[0] : null;
-    if (to !== "grave" || !x || oppFxRef.current || cur.kind === "oppfx" || x.k !== "pick" || x.from !== "battle" || x.to !== "grave" || (x.n || 1) !== 1 || x.only || x.forOpp || (Array.isArray(cur.sel) && cur.sel.length && !cur.sel.includes(id))) return false;
+    if (s4Gone(s).length || to !== "grave" || !x || oppFxRef.current || cur.kind === "oppfx" || x.k !== "pick" || x.from !== "battle" || x.to !== "grave" || (x.n || 1) !== 1 || x.only || x.forOpp || (Array.isArray(cur.sel) && cur.sel.length && !cur.sel.includes(id))) return false;
     if (!y || !a.e || !a.e.may || a.e.after || String(a.key).startsWith("kw:") || y.k !== "pick" || y.from !== "battle" || y.to !== "grave" || (y.n || 1) !== 1 || !y.only || thenA15(s.cards[a.w] && s.cards[a.w].c, a.e.text)) return false;
     // 続きが「破壊した物」を見る時は、選んだ物を見るので結果が変わる（Q&A 45122）。そのまま聞く
     if (/moved|"ref"|それ|その|こうして|このように/.test(JSON.stringify(cur.steps.slice(cur.i + 1)).replace(/その後|そのターン|そうしたら/g, ""))) return false;
@@ -5138,6 +5145,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const forced = (c) => { const k = s.cards[c], e = String((k.c || {}).e || "").normalize("NFKC"), r = leaveRedirect(k.c, to); return (exLife(k.c) && qa5ExlOf(s, c).length > 0) || (/スター進化/.test(e) && (k.under || []).length > 0) || (r && !r.may) || /(?:離れ|破壊され|置かれ)る[^\n。]*かわりに|とどまる/.test(e); };
     return y.only.every((c) => s.cards[c] && !(a.self && id === src ? false : forced(c)) && !(x.f && x.f.other && c === src) && (!x.f || x.f.loose || matchFilter(x.f, linkC(s, c, x.f, s.cards[c].c), "battle")));
   };
+  // いっしょに離れるカード g を、「かわりに破壊する」カードとして選べるか（46825）
+  const s4With = (s, w, y, g) => !!y && y.k === "pick" && y.from === "battle" && y.to === "grave" && (y.n || 1) === 1 && !y.up1 && !!s.cards[g] && !(y.f && y.f.other && g === w) && (!y.f || y.f.loose || matchFilter(y.f, s.cards[g].c || s.cards[g], "battle"));
   const s4PendEff = (pd, s, ev = { gone: [], used: new Set() }) => {
     const nm = s.cards[pd.id].n;
     const rk = () => `s4${Date.now()}${Math.random()}`;
@@ -5171,9 +5180,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 12-26：いっしょに破壊された自分のカードを「かわりに破壊する」カードとして選べる（公式Q&A 46825）。1枚を2つの置き換えには使えない（609.9b・46824）
     for (const a of pd.av) {
       const y = a.steps.length === 1 ? a.steps[0] : null;
-      if (!y || y.k !== "pick" || y.from !== "battle" || y.to !== "grave" || (y.n || 1) !== 1 || y.up1) continue;
       for (const g of ev.gone) {
-        if (g === a.w && a.key.startsWith("kw:sv")) { /* セイバー自身がいっしょに破壊された */ } else if (!s.cards[g] || (y.f && !y.f.loose && !matchFilter(y.f, s.cards[g].c || s.cards[g], "battle")) || a.key.startsWith("kw:")) continue;
+        if (g === a.w && a.key.startsWith("kw:sv")) { /* セイバー自身がいっしょに破壊された */ } else if (a.key.startsWith("kw:") || !s4With(s, a.w, y, g)) continue;
         const gk = rk();
         loseFnRef.current[gk] = () => { if (ev.used.has(g)) return flash(`《${s.cards[g].n}》は、ほかの置き換えですでに選んでいます`, 3500); ev.used.add(g); st.paid = true; if (!live.current.z.grave.includes(g)) change(`《${s.cards[g].n}》はかわりに破壊される`, (s2) => place(s2, g, "grave")); };
         opts.push({ text: `${a.self ? "" : `《${a.wn}》の効果：`}かわりに、いっしょに離れる《${s.cards[g].n}》を破壊する（《${nm}》は残る）`, steps: [{ k: "losefx", key: gk, b5label: `《${nm}》は残る` }] });
