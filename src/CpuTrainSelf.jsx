@@ -8,6 +8,9 @@ import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
 import { loadSelf, selfLine } from "./cpuSelfReal.js";
 import { loadRev, revProposal } from "./cpuSelfReview.js"; // 1戦ごとの振り返り
 import { adoptFixes } from "./cpuFix.js";
+import { envDecks } from "./cpuSelfDecks.js";
+import { adoptJoseki, joText } from "./cpuJoseki.js";
+import { loadJol, joView, cloudJo } from "./cpuJosekiLearn.js"; // 定石
 import { loadCloud, cloudLine, knobProp } from "./cpuSelfCloud.js";
 import { addKnob } from "./cpuTune.js";
 import { setCpuFlag } from "./cpuFlags.js";
@@ -22,6 +25,7 @@ const applyProp = (x) => {
   else if (x.kind === "flag" && x.data) [x.data.flag, ...(x.data.flags || [])].filter(Boolean).forEach((f) => setCpuFlag(f, true));
   else if (x.kind === "knob" && x.data) addKnob(x.data.knob), setCpuFlag("tune", true); // 自己対戦で見つけた調整
   else if (x.kind === "fix" && x.data) adoptFixes(x.data.fixes), setCpuFlag("fix", true); // 自己対戦の振り返りの直し（cpuFix.js）
+  else if (x.kind === "joseki" && x.data) adoptJoseki(x.data), setCpuFlag("joseki", true); // 自己対戦で見つけた定石（cpuJoseki.js）
   else if (x.kind === "lesson" && x.data) addLesson(x.data);
   else if (x.kind === "think" && x.data) {
     // 話し合い・作戦・見直しで考えた教え（cpuTalk.js・cpuRecheck.js）。入れた時に、読み直しで置きかわる前の決まりをやめる
@@ -42,6 +46,7 @@ export function Proposals({ P }) {
       if (!on || !d) return;
       Object.entries(d.rec).forEach(([k, r]) => { const p = knobProp(k, r); if (p) propose(p); });
       if (d.rev) propose(revProposal(d.rev, "。アプリを閉じている間の自己対戦（環境デッキどうし）"));
+      cloudJo(d.jo || [], envDecks()).forEach((p) => propose(p));
       setCloud(d);
     }).catch(() => {});
     const up = () => setN((n) => n + 1);
@@ -85,6 +90,26 @@ export function Proposals({ P }) {
   );
 }
 
+// 見つけた定石：デッキごとに、ベースと、その下に相手ごとの対処
+function JosekiList({ P, box }) {
+  const jol = loadJol(), l = joView(jol), sub = { color: P.sub, fontSize: 12 };
+  const one = (t, x, k) => (
+    <div key={k} style={{ marginLeft: k === "base" ? 0 : 12, padding: "4px 0" }}>
+      <div><b>{t}</b><span style={sub}>　{x.st}（{x.n}戦）</span></div>
+      {x.ph !== "try" && x.c.length > 0 && <div style={{ fontSize: 12.5 }}>{joText(x.c)}</div>}
+      {x.wl && <div style={sub}>{x.wl}</div>}
+    </div>
+  );
+  return (
+    <div style={box} data-joseki="1">
+      <div style={{ fontWeight: 700 }}>デッキごとの定石</div>
+      <div style={sub}>勝った試合に多い動きから候補を作り、入れた時と入れない時をくらべます。勝ち越した物だけ「改善の提案」に出します。ベースの答えが出たデッキは、続けて、よく当たる相手への対処も探します。</div>
+      {l.map((x) => <div key={x.name} style={{ borderTop: `1px solid ${P.line}` }}>{one(`${x.name}のベース`, x, "base")}{x.vs.map((v) => one(`${v.foe}への対処`, v, v.foe))}</div>)}
+      {jol.log.length > 0 && <div style={{ borderTop: `1px solid ${P.line}`, paddingTop: 4, ...sub }}>{[...jol.log].reverse().slice(0, 8).map((x) => <div key={x.at + x.t}>{x.t}</div>)}</div>}
+    </div>
+  );
+}
+
 export default function CpuTrainSelf({ onClose }) {
   const P = palette();
   const [s, setS] = useState(() => selfState());
@@ -123,6 +148,7 @@ export default function CpuTrainSelf({ onClose }) {
             <div style={{ fontWeight: 700, marginTop: 4 }}>見つけた事・直した事</div>
             {log.length ? log.map((x) => <div key={x.at + x.t} style={{ borderTop: `1px solid ${P.line}`, padding: "4px 0", fontSize: 12.5 }}><span style={{ color: P.sub }}>{new Date(x.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}　</span>{x.t}</div>) : <div style={{ color: P.sub }}>まだありません。1戦終わるごとに、ここに1〜2行で残します。</div>}
           </div>
+          <JosekiList P={P} box={box} />
           <div style={{ display: "flex", gap: 8 }}>
             {!s.run ? (
               <button onClick={start} style={{ flex: 1, padding: "10px", borderRadius: 20, border: "none", background: P.accent, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit" }}>自己対戦を始める</button>

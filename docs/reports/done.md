@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## CPUがデッキごとの定石（ベース＋相手ごとの対処）を自動で学ぶ（12-27・枝 claude/joseki＝claude/self-review-2 の上）
+- 何ターンもの進め方を部品の組で持つ（cpuJoseki.js・cpuJosekiLearn.js・cpuJosekiBg.js・tools/selfplay/joseki*.mjs、SoloPlay の joPs）。見る→試す→確かめる→数え直す、を通った物だけ「改善の提案」。対処は見えたカードから相手を見分けた時だけ
+- 約7,400試合：3デッキのベースも6つの対処も差なし（1つは +7.1% で1回通ったが、数え直すと +3.0%±3.7）。順番を替えるだけでは勝ち負けが変わる組が2〜19%しかない。次に強くするなら、CPUが今できない手順（ループの導入のような）を足すほう。くわしくは reports/joseki.md
+
 ## 自己対戦の振り返りを、たくさん試せる形に作り直した（12-27・枝 claude/self-review-2・main de992e5c の上）
 - マナ・使う・攻撃の全部の判断を対象に（SoloPlay revPick）、3ターン先の形勢で比べ（realValue.js）、結果を何試合分もためて決める（cpuSelfReview.js の pool・views・syncFixes）。教えに逆らう向きは試さない。直しあり・なし 547勝529敗（50.8%±1.1）＝差なし。3つ試して止めた。1手の替えでは頭打ち、次は進め方（ループの導入のような）を測る。くわしくは共有の reports/self-review.md
 

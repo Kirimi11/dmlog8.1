@@ -3,6 +3,7 @@
 // 勝ち負けの数だけを枝 self-data の self-play.json に置く。アプリは自己対戦の画面を開いた時だけそれを読む（起動やほかの画面では読まない）。
 // 本人のデッキ・記録・入れた提案は外に出さない。CPU には自動で入れない。読めない・壊れている時は、何もなかったのと同じ。
 import { KNOBS } from "./cpuTune.js";
+import { cleanJo } from "./cpuJosekiLearn.js";
 
 export const CLOUD_URL = "https://raw.githubusercontent.com/Kirimi11/dmlog8.1/self-data/self-play.json";
 const int = (x, max = 1e8) => (Number.isInteger(x) && x >= 0 && x <= max ? x : null);
@@ -33,7 +34,7 @@ export function cleanCloud(j) {
     if (w == null || l == null || n == null || w + l > n) return;
     rec[k] = { w, l, n, st: ["run", "check", "good", "none"].includes(r.st) ? r.st : "run" };
   });
-  return { at: int(j.at, 1e14) || 0, games: int(j.games) || 0, odd: Array.isArray(j.odd) ? Math.min(j.odd.length, 99) : 0, rec, rev: cleanWon(j.rev) };
+  return { at: int(j.at, 1e14) || 0, games: int(j.games) || 0, odd: Array.isArray(j.odd) ? Math.min(j.odd.length, 99) : 0, rec, rev: cleanWon(j.rev), jo: cleanJo(j.joWon) };
 }
 let memo = null;
 export async function loadCloud(fetchFn = typeof fetch === "function" ? fetch : null, now = Date.now()) {
