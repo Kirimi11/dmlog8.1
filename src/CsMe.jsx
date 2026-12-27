@@ -30,7 +30,7 @@ export function MePick({ P, btn, db, lists, all, cur, onPick, onClose }) {
 }
 
 // 2. デッキとリスト の下に出す行。mix：withMe の答え、stale：保存したデッキが40枚でなくなった・消えた
-export function MeRow({ P, btn, me, mix, decks, stale, busy, onOpen, onRemove }) {
+export function MeRow({ P, btn, me, mix, decks, stale, busy, onOpen, onRemove, onPlay, noPlay }) {
   if (!me)
     return (
       <div style={{ borderTop: `1px solid ${P.line}`, marginTop: 6, paddingTop: 8 }}>
@@ -48,9 +48,11 @@ export function MeRow({ P, btn, me, mix, decks, stale, busy, onOpen, onRemove })
         <button onClick={onRemove} disabled={busy} style={{ ...btn(false), padding: "5px 10px", fontSize: 12 }}>外す</button>
       </div>
       <div style={{ fontSize: 11.5, color: P.sub }}>
-        {d ? `「${d.name}」${d.count}人のうち1人を、自分に入れ替えます（参加${mix.players}人のまま）。` : mix.players > mix.before ? `同じ種類のデッキがないので、1人足します（${mix.before}人 → ${mix.players}人）。` : `同じ種類のデッキがないので、1人足します（参加${mix.players}人のまま）。`}
+        {mix.scaled ? `大会のルールで決めた${mix.players}人のうちの1人として入れます。` : d ? `「${d.name}」${d.count}人のうち1人を、自分に入れ替えます（参加${mix.players}人のまま）。` : mix.players > mix.before ? `同じ種類のデッキがないので、1人足します（${mix.before}人 → ${mix.players}人）。` : `同じ種類のデッキがないので、1人足します（参加${mix.players}人のまま）。`}
         {stale ? "いまの保存デッキは40枚ではないか、消えているので、前に選んだ時のリストを使っています。" : ""}
       </div>
+      <button data-csenter="1" onClick={onPlay} disabled={busy || !!noPlay} style={{ ...btn(true), marginTop: 6, opacity: busy || noPlay ? 0.45 : 1 }}>自分でプレイして参加</button>
+      <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>{noPlay || "この大会に出て、自分の試合だけCPUと対戦します。"}</div>
     </div>
   );
 }

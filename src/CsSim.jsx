@@ -13,9 +13,14 @@ import { realGame, deckSig } from "./build/buildReal.js";
 import { propose } from "./cpuPropose.js";
 import {
   READ_PROMPT, READ_SCHEMA, parseDist, parseDistText, hashSig, loadCsBench, saveCsBench, addCsGame, recOf, winProb, nextCsJob, coverage,
-  simulate, swissRounds, defaultCut, loadCs, saveCs, csDecksProposal, distFromShares,
+  simulate, defaultCut, loadCs, saveCs, csDecksProposal, distFromShares,
   withMe, pickList, pickOwn, meCoverage, meSummary,
 } from "./csSim.js";
+import CsRules from "./CsRules.jsx";
+import { cleanRule, ruleOf, ruleErr } from "./csRules.js";
+import CsPlay from "./CsPlay.jsx";
+import { loadPlay, savePlay, newPlay, probOf, record } from "./csPlay.js";
+import { askBox } from "./askBox.jsx";
 import { MePick, MeRow, MeResult, meLists } from "./CsMe.jsx";
 
 const SRC = { tier: "今週のサンプル", mine: "自分のデッキ", dhub: "DUEL HUB", ai: "AIの仮のリスト" };
@@ -76,12 +81,15 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
   const put = (v) => setCs(saveCs({ ...v }));
   const [mePer, setMePer] = useState(() => (cs && cs.mePer) || 6); // 自分の1人が入る組の試合数
   const [picking, setPicking] = useState(false);
+  const [play, setPlay] = useState(() => loadPlay()); // 自分でプレイして参加している大会（csPlay.js）
+  const [playOpen, setPlayOpen] = useState(false);
   // 自分の1人：保存したデッキを直したら、直した後のリストを使う（40枚でなくなった・消えた時は、選んだ時のまま）
   const mine = useMemo(() => meLists(db, myLists), [db, myLists]);
   const live = cs && cs.me ? mine.find((l) => l.id === cs.me.id) : null;
   const me = useMemo(() => (cs && cs.me ? (live ? { id: live.id, name: live.name, cards: live.cards } : cs.me) : null), [cs, live]);
   const meH = me ? hOf(me.cards) : "";
-  const mix = useMemo(() => withMe(cs, me), [cs, me]);
+  const mix = useMemo(() => withMe(cs, me, cleanRule(cs && cs.rule).people), [cs, me]);
+  const R = useMemo(() => ruleOf(cs, mix.players), [cs, mix]); // 大会のルール（csRules.js）
 
   // 今週のサンプルどうしの組は、環境デッキどうしのCPU対戦の結果も使う
   const extra = useMemo(() => {
@@ -155,7 +163,7 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
     setBusy("");
   };
   const start = (d) => {
-    put({ ...d, finalists: defaultCut(d.players), decks: d.decks.map((x) => ({ ...x, list: null })), results: null, per, mePer, me: (cs && cs.me) || null });
+    put({ ...d, finalists: defaultCut(d.players), decks: d.decks.map((x) => ({ ...x, list: null })), results: null, per, mePer, me: (cs && cs.me) || null, rule: (cs && cs.rule) || {} });
     const gap = d.gap > 0 ? `画像の参加人数より${d.gap}人少なく読めています（読み落としがあれば足してください）。` : d.gap < 0 ? `画像の参加人数より${-d.gap}人多く読めています（人数の読みちがいがないか見てください）。` : "";
     setMsg(`${d.decks.length}種類・${d.players}人を読みました。${gap}人数や名前がちがっていたら直してから「リストを集める」を押してください。`);
   };
@@ -305,16 +313,30 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
       if (!A.h || !B.h || A.h === B.h) return 0.5;
       return winProb(recOf(b, A.h, B.h, extra));
     };
-    const opt = { runs, cut: cs.finalists || defaultCut(cs.players), rounds: cs.rounds || swissRounds(cs.players) };
+    const opt = { ...R, runs };
     const rows = simulate(types, pm, opt).filter((x) => x.count > 0);
     const m = me && meSummary(rows, meCoverage(types, b, mePer, extra), { ...opt, players: types.reduce((n, t) => n + t.count, 0) });
     put({ ...cs, results: { at: Date.now(), runs, rows, cov: coverage(types, b, per, extra), ...(m ? { me: { ...m, name: `自分：${me.name}`, h: meH } } : {}) } });
   };
 
+  // ---- 自分でプレイして参加 ----
+  const enter = async () => {
+    if (play && play.phase !== "done" && !(await askBox("参加中の大会があります。やめて、新しい大会に参加しますか？", { ok: "新しく参加" }))) return;
+    const e = newPlay({ name: cs.event || "CS", types, prob: probOf(types, loadCsBench(), extra), R });
+    if (!e) return setMsg("対戦できる相手のリストがありません。先に「リストを集める」を押してください。");
+    if (!savePlay(e)) return setMsg("大会を始められませんでした。端末の保存容量がいっぱいかもしれません。");
+    setMeasuring(false);
+    setPlay(e);
+    setPlayOpen(true);
+  };
+  const noPlay = ruleErr(R).length ? "大会のルールに直す所があります。" : !types.some((t) => !t.me && t.cards && t.count > 0) ? "先に「リストを集める」を押すと、参加できます。" : "";
+  const go = play && record(play);
+
   const P2 = { box: { padding: "10px 12px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 13, lineHeight: 1.7 } };
   const btn = (main) => ({ padding: "7px 14px", borderRadius: 16, border: main ? "none" : `1px solid ${P.line}`, background: main ? P.accent : "transparent", color: main ? "#fff" : P.text, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
   const inp = { padding: "4px 6px", borderRadius: 6, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontFamily: "inherit", fontSize: 13 };
   const res = cs && cs.results;
+  if (playOpen && play) return <CsPlay P={P} btn={btn} ev={play} onEv={setPlay} onClose={() => setPlayOpen(false)} />;
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, height: "88vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
@@ -323,6 +345,15 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
           <button onClick={onClose} style={btn(false)}>閉じる</button>
         </div>
         <div style={{ flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+          {play && (
+            <div data-csplaynow="1" style={{ ...P2.box, border: `2px solid ${P.accent}`, display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                <b>{play.phase === "done" ? "参加した大会" : "参加中の大会"}</b>
+                <div style={{ fontSize: 12, color: P.sub }}>{play.name}・{play.types[play.pl[play.me]].name}・{go.w}勝{go.l}敗</div>
+              </div>
+              <button onClick={() => (setMeasuring(false), setPlayOpen(true))} style={btn(play.phase !== "done")}>{play.phase === "done" ? "結果を見る" : "続ける"}</button>
+            </div>
+          )}
           <div style={P2.box}>
             <b>1. 使用デッキ分布を読む</b>
             <div style={{ fontSize: 12, color: P.sub }}>大会の「使用デッキ分布」の画像を選ぶと、デッキ名と使用した人数を読み取ります。手で入れるときは1行に「デッキ名 人数」。</div>
@@ -359,8 +390,7 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
             <div style={P2.box}>
               <b>2. デッキとリスト</b>
               <div style={{ fontSize: 12, color: P.sub }}>
-                {cs.event ? `${cs.event} ${cs.date}・` : ""}参加{mix.players}人・予選{cs.rounds || swissRounds(cs.players)}回戦・決勝進出
-                <input type="number" min={1} max={64} value={cs.finalists || ""} onChange={(e) => put({ ...cs, finalists: Math.max(1, +e.target.value || 1), results: null })} style={{ ...inp, width: 48, margin: "0 4px" }} />人
+                {cs.event ? `${cs.event} ${cs.date}・` : ""}{cs.players}人の分布
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
                 {cs.decks.map((d, i) => (
@@ -373,10 +403,15 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
                   </div>
                 ))}
               </div>
-              <MeRow P={P} btn={btn} me={me} mix={mix} decks={cs.decks} stale={!!me && !!db && !live} busy={!!busy} onOpen={() => setPicking(true)} onRemove={() => setMe(null)} />
+              <MeRow P={P} btn={btn} me={me} mix={mix} decks={cs.decks} stale={!!me && !!db && !live} busy={!!busy} onPlay={enter} noPlay={noPlay} onOpen={() => setPicking(true)} onRemove={() => setMe(null)} />
               <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                 <button onClick={() => gather()} disabled={!!busy} style={btn(true)}>リストを集める</button>
               </div>
+            </div>
+          )}
+          {cs && (
+            <div style={P2.box}>
+              <CsRules P={P} btn={btn} inp={inp} rule={cs.rule} R={R} onChange={(rule) => put({ ...cs, rule, results: null })} />
             </div>
           )}
           {cs && cs.decks.some((d) => d.list) && (
@@ -412,7 +447,7 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
                 <select value={runs} onChange={(e) => setRuns(+e.target.value)} style={inp}>
                   {[200, 1000, 3000, 10000].map((n) => <option key={n} value={n}>{n}回</option>)}
                 </select>
-                <button onClick={run} style={{ ...btn(true), marginLeft: 8 }}>回す</button>
+                <button onClick={run} disabled={ruleErr(R).length > 0} style={{ ...btn(true), marginLeft: 8, opacity: ruleErr(R).length ? 0.45 : 1 }}>回す</button>
               </div>
               {res && (
                 <>
