@@ -50,6 +50,7 @@ import { selfHeld } from "./cpuQuiet.js";
 import { denyPick, modePick, discWant, numPick, namePick, borrowVal } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
 import { N as CZN, czDeck, czNew, step as czStep, declare as czDeclare } from "./cpuCaesar.js"; // 担当 cpureal：シーザー
 import { GY, gyDeck, gyPlan, gyReady, GY_ATK, gyCastle, gyOrder, gyNext, gyModes, gyFoe, gyFight, gyPut, gyBreak, gyMill, gyWant, gyHold } from "./cpuKit3.js"; // 担当 cpureal：逆転龍神ループ
+import { leanOf } from "./cpuThink.js"; // 教えの効き目（ハイパー化）
 import { introOf, introReady, DIGS, introHold, introNext, introGet, introWant, introPut, JAS, EM } from "./cpuIntro.js"; // 担当 cpureal：ループの導入
 import { evoPick } from "./cpuEvo.js"; // 担当 cpureal：進化元の選び方
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
@@ -23117,7 +23118,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 cpureal：侵略・革命チェンジで大きいクリーチャーになれるなら、迷わず攻撃する（swP＝入れ替わった後のパワー）
       const swM = {};
       const swOf = (x) => (x in swM ? swM[x] : (swM[x] = (() => { const w = canAttack(x) && (!sickOf(x) || plHaste(x)) ? swapFor(s0, x) : null; return w && w.k !== "chance" && w.v >= 2 ? w : null; })()));
-      const edgeOf = (x) => Math.max(swOf(x) ? 0.95 + Math.min(0.04, swOf(x).v / 500) : 0, attackEdge(prof, ctxOf(x), { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker }));
+      const edgeOf = (x) => Math.max(swOf(x) ? 0.95 + Math.min(0.04, swOf(x).v / 500) : 0, attackEdge(prof, ctxOf(x), { n: s0.cards[x].n, p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker }));
       // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える。
       // ほかに攻撃できるクリーチャーがいなくても考える（前は先に「攻撃できるものがない」で終わり、相手のブロッカーがタップしてとどめをさせるのにターンを終えていた）
       Object.keys(r.dec || {}).forEach((x) => {
@@ -23574,6 +23575,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       pause(500);
       return true;
     };
+    // 教えてもらった時だけ：ハイパー化する（cpuThink.js の hyper）。タップするのは、攻撃できない物・パワーの小さい物から
+    const hyperStep = () => {
+      if (!opt.auto || !(r.les || []).some((l) => (l.lean || []).some((x) => x.a === "hyper"))) return false;
+      for (const id of s0.z.battle) {
+        const c = s0.cards[id];
+        if (!c.hp || c.hy || c.hp.manual || !isCreature(c.c) || sIg(c) || r.tried.has("hy" + id)) continue;
+        const l = leanOf(r.les, "hyper", { n: c.n, cost: +(c.c || {}).k || 0, tags: cardTags(c.c) }, ctx);
+        if (l.v < 0.5) continue;
+        const bs = boardStats(s0), pw = (x) => (bs[x] || {}).power || 0, can = (x) => canAttack(x) && (!sickOf(x) || plHaste(x));
+        const tg = s0.z.battle.filter((x) => x !== id && s0.cards[x].up && !s0.cards[x].tap && isCreature(s0.cards[x].c)).sort((a, b) => can(a) - can(b) || pw(a) - pw(b)).slice(0, c.hp.tap || 0);
+        if (tg.length < (c.hp.tap || 0)) continue;
+        r.tried.add("hy" + id);
+        trace("use", c.n, { from: "battle", hyper: 1 });
+        change(`《${c.n}》をハイパー化（${tg.map((x) => `《${s0.cards[x].n}》をタップ`).join("")}。教えてもらったこと）`, (s) => { tg.forEach((x) => (s.cards[x] = { ...s.cards[x], tap: true })); hyperOn(s, id); });
+        pause(700);
+        return true;
+      }
+      return false;
+    };
+    plan.push(hyperStep);
     if (gyD) plan.unshift(gyStart);
     if (intro) plan.unshift(introStep);
     if (nHost >= 2) plan.unshift(kit2Step);

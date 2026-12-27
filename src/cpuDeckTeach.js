@@ -2,7 +2,8 @@
 // 文はこれまでの読み取り（cpu.js の teachCpu＝parsePolicy・cpuVague・readAnswer、こみいった文は learnReason＝readReason・コンボ）で読み、
 // 読めた方針・覚えた例・役わり・使う予定のターン・コンボは、記録（プロフィール）ではなく dmlog_cpu_deckinfo の、そのデッキの teach に置く。
 // CPUがそのデッキ（中身が6割以上同じデッキ。CPU用に直したデッキも）を使う時だけ、understandDeck → deckCtx の pol・ex・roles・want・combos で効く。
-import { teachCpu, learnReason, isComplexReason, loadProfiles, deleteProfile, rememberVague } from "./cpu.js";
+import { teachCpu, learnReason, isComplexReason, loadProfiles, deleteProfile, rememberVague, loadWords } from "./cpu.js";
+import { useWords } from "./cpuReach.js"; // 本人が教えた言葉の意味
 import { loadDeckInfo, findDeckKey, deckTeachOf, editDeckTeach, DROLE, DTYPES } from "./cpuDeck.js";
 import { policyLabel } from "./cpuPolicy.js";
 import { PRINC_KEY, teachPrinciple, loadPrincEdits } from "./cpuPrinciples.js";
@@ -28,7 +29,7 @@ async function aiFillDeck(names, id, sents, dk) {
   try {
     const { aiTeach } = await import("./cpuTeachAi.js");
     for (const u of sents) {
-      const r = await aiTeach(u);
+      const r = await aiTeach(u, { words: loadWords() });
       if (!r) continue;
       const now = Date.now();
       const its = r.items.map((x) => ({ id: newId(), ...x, w: 1, at: now, deck: 1, src: "ai", text: u }));
@@ -61,7 +62,8 @@ export function teachDeck(names, text, opts = {}) {
   let reply = "";
   try {
     const o = { keys: [TMP_KEY], meKeys: [TMP_KEY], cards, attr: opts.attr, noChat: true, out };
-    reply = isComplexReason(t, cards) ? learnReason(t, { ...o, deck: { names } }) : teachCpu(t, o);
+    const u = useWords(t, loadWords()); // 教えてもらった言葉は、その意味で読む
+    reply = isComplexReason(u, cards) ? learnReason(u, { ...o, deck: { names } }) : teachCpu(u, o);
   } catch {
     reply = "";
   }

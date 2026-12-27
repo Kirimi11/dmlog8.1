@@ -6,6 +6,14 @@
 - デッキ → CPUに教える → デッキの方針（DeckPlans.jsx）。貼った文を cpuDeckPlan.js が読み、「入れる」で使う。直す・止める・消す・書き出し・引き継ぎ（サーバーへは鍵つき、syncCore.js の SEALED）。**方針の中身はコードにもリポジトリにも書かない**（使う人の保存データだけ）
 - 使うのは全部の機能を開放した端末の画面の対戦だけ（ownerOn・cpuFast では見ない）。試験 tools/cpu-deck-plan-test.mjs
 - 部品（cpuJoseki.js）：stand・spare・grow・feed・meta・until・pref（相手のデッキの性質＝cpuMeta.js の foeTraits）と、出したいカードの文明をそろえるマナの置き方（civFit）
+## プレイの用語とカードの俗称を、ネットの用語集から入れた（12-27・枝 claude/term-book＝main 473449f2 の上・公開前）
+- src/termBook.js（用語152語。意味だけで、手の決まりにしない）を talkPrompt などに1行で渡す。src/nickWeb.js（俗称146個）は cardNick.js が、本人の呼び名・手の表・いまのデッキの後ろで使う。Gemini の回数は同じ
+- 用語と同じ言葉は、デッキにそのカードがなければカードと読まない（ピーピング・プリンなど）。確かめ：tools/term-book-test.mjs。くわしくは docs/features/term-book.md
+
+## 教えた言葉を、CPUの動きに正しくつなげる（12-27・枝 claude/teach-reach＝claude/joseki-2 の上）
+- 普段の言葉：知らない用語は「◯◯ってどういう意味？」と1つだけ聞き、答えを覚えて元の話を読み直す（cpuTalk.js の askWord・wordAsked、cpuReach.js の meaningOf・strangeWord、Gemini は同じ1回の中の unknown）。一覧は「覚えたこと」の「あなたの言葉」（CpuChat.jsx の Words）。用語集（term-book）もつないだ。Gemini の回数は同じ
+- 「なんで〜しなかったの？」・短い返事・損得の比べ・言葉の説明を、その場面の教えにする（src/cpuReach.js・cpuTalk.js）。教えた時の盤面も残す。前の教えの読みちがいは「改善の提案」へ（cpuRecheck.js の runReach）
+- 動きの側の穴：CPUはハイパー化を選べなかった → 教えた時だけする（SoloPlay の hyperStep）。「《カード》で攻撃する」の教えが攻撃の判断に効いていなかった → 名前を渡す（attackEdge）。詳しくは teach-reach.md
 
 ## CPUが新しい手順を自分で見つける（12-27・枝 claude/joseki-2＝claude/joseki の上）
 - 1枚ずつ枝を広げて、くり返せる手順を探す道具（tools/selfplay/hunt.mjs・hunt-lib.mjs、SoloPlay の drv、src/cpuSeq.js。アプリでは動かない）。創世竜は5盤面のうち4つで見つけたが、対戦は3つの形とも差なし（創世竜 47→44/160・ジョーカーズ 92→88/160・生徒会 103→106/160）。勝ち切る動きがないのと、1ターンの使い方に大きな伸びしろがないのが理由（見込み）。詳しくは joseki-2.md
