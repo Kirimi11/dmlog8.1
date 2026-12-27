@@ -19,6 +19,7 @@ import { KEEP_EV, isPinned, setPinned, pinSort, trashList, revive, purgeDeck, TR
 import { labOn, deckOn } from "./cpuLock.js";
 import { isFrPass, frRoomName } from "./friend/client.js"; // 12-27：フレンドとの部屋
 import { FoldSection } from "./Fold.jsx";
+import { nickNames, nickBook, NICK_EV } from "./cardNick.js"; // 12-27：覚えた呼び名で探す
 import { loadTier, importTier, sampleToDeck, TIER_EVENT } from "./tierSamples.js";
 import { markTwinVersions, placeTwinsAfter, twinHints, swapToTwin } from "./fx/kernel.js"; // 担当 kernel
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
@@ -399,6 +400,24 @@ export function physicalName(db, name) {
   return front ? front.n : c ? c.n : name;
 }
 
+// 呼び名（略称）で探す：入れた言葉がまるごと、覚えた呼び名か呼び名の表にある時だけ、そのカード（cardNick.js の nickNames）
+export function nickCards(db, raw) {
+  if (!db) return [];
+  return [...new Set(nickNames(raw).map((n) => { const c = findCard(db, n); return c && c._fc2 ? findCard(db, physicalName(db, n)) : c; }).filter(Boolean))];
+}
+// 書いた名前 → カードにない名前で、呼び名として1枚に決まれば正式名。ほかはそのまま
+export function nickOne(db, raw) {
+  if (!db || findCard(db, raw)) return raw;
+  const l = nickCards(db, raw);
+  return l.length === 1 ? l[0].n : raw;
+}
+// 覚えた呼び名が変わったら描き直す（返り値を useMemo の条件に入れる）
+const onNick = (f) => {
+  [NICK_EV, "storage"].forEach((e) => window.addEventListener(e, f));
+  return () => [NICK_EV, "storage"].forEach((e) => window.removeEventListener(e, f));
+};
+export const useNickBook = () => useSyncExternalStore(onNick, nickBook, () => "");
+
 // パワーの数値化："3000+" → 3000、"+2000"（オーラの加算）→ 2000、"∞" → Infinity
 export function powerNum(p) {
   if (p == null || p === "") return NaN;
@@ -711,12 +730,18 @@ export function searchCards(db, query, opts = {}) {
   const needFace = type || race || ability || costMin !== "" || costMax !== "" || powMin !== "" || powMax !== "";
   let out = []; // 担当 kernel：並べ替えで入れ直すので let
   const fuzzy = [];
+  // 呼び名（略称）のカードは一番上に全部。ほかの条件（文明・コストなど）には合う物だけ。今までの一致はそのまま後ろに続ける
+  const nick = q ? nickCards(db, query) : [];
+  const nk = nick.length ? new Set(nick) : null;
+  const top = new Set();
   for (const c of db.list) {
     if (fronts && c.fr) continue; // すべてのカードを並べるときは、両面カードの裏の面を出さない（表の面で1枚）
     // 名前・よみに含まれる → 区切った言葉がすべて含まれる → 文字が飛び飛びに順番どおり含まれる（略称など）
     let loose = false;
+    let only = false; // 呼び名でだけ見つかった
     if (q && !c._s.includes(q) && !(toks.length > 1 && toks.every((t) => c._s.includes(t)))) {
       if (q.length >= 2 && (subseq(c._n, q) || (c._y && subseq(c._y, q)))) loose = true;
+      else if (nk && nk.has(c)) only = true;
       else continue;
     }
     if (civs.length || civMode !== "all") {
@@ -732,7 +757,8 @@ export function searchCards(db, query, opts = {}) {
       if (kwMode === "or" ? !kws.some(hit) : !kws.every(hit)) continue;
     }
     if (needFace && !cardFaces(c).some((f) => faceMatches(f, faceCond))) continue;
-    (loose ? fuzzy : out).push(c);
+    if (nk && nk.has(c)) top.add(c);
+    if (!only) (loose ? fuzzy : out).push(c);
   }
   // ふつうに一致するものが少ないときだけ、飛び飛びの一致を後ろに足す
   const fuzzyAdd = out.length < 20 ? fuzzy.sort((a, b) => a.n.length - b.n.length).slice(0, 40) : [];
@@ -769,6 +795,7 @@ export function searchCards(db, query, opts = {}) {
   }
   if (fuzzyAdd.length) out.push(...fuzzyAdd);
   if (q) out = placeTwinsAfter(out); // 担当 kernel：同じ名前のツインパクト版を、ふつうのカードのすぐ後ろに並べる
+  if (top.size) out = [...nick.filter((c) => top.has(c)), ...out.filter((c) => !top.has(c))];
   return limit ? out.slice(0, limit) : out;
 }
 
@@ -1267,7 +1294,8 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
   const { db, loading, error } = useCards(true);
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
-  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 0 }) : focus ? suggestCards(db, 8) : []), [db, q, focus]);
+  const book = useNickBook();
+  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 0 }) : focus ? suggestCards(db, 8) : []), [db, q, focus, book]); // eslint-disable-line react-hooks/exhaustive-deps
   const [shown, setShown] = useState(40);
   useEffect(() => setShown(40), [q]);
   const pick = (name) => {
@@ -1307,7 +1335,7 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
           style={{ ...styles.input, flex: 1 }}
         />
         <button
-          onClick={() => pick(hits[0] && normCard(hits[0].n) === normCard(q) ? hits[0].n : q)}
+          onClick={() => pick((hits.find((c) => c._n === normCard(q)) || { n: nickOne(db, q) }).n)}
           disabled={!q.trim()}
           style={{ ...styles.chip, padding: "0 12px", flexShrink: 0 }}
         >
@@ -1528,7 +1556,7 @@ export function DeckListEditor({ styles, value, onChange }) {
           />
           <button
             onClick={() => {
-              onChange(parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n })));
+              onChange(parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, nickOne(db, x.n)) || x).n })));
               setPasteOpen(false);
             }}
             style={styles.addMatchToTournamentBtn}
@@ -2114,8 +2142,10 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const smallBtn = { ...styles.addMatchToTournamentBtn, marginTop: 0 };
 
   // 保存したデッキの絞り込み：デッキ名・カード名（よみも）・フォーマット
+  const book = useNickBook();
   const shown = useMemo(() => {
     const q = normCard(findQ.trim());
+    const nick = q ? nickCards(db, findQ) : []; // 呼び名（略称）のカード
     return orderLists(pinned, listOrder, isPinned, matches)
       .filter((l) => !findFmt || formatOf(l.format).id === findFmt)
       .map((l) => {
@@ -2123,13 +2153,13 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         const hitCards = (l.cards || []).filter((x) => {
           if (normCard(x.n).includes(q)) return true;
           const c = findCard(db, x.n);
-          return !!(c && c._s && c._s.includes(q));
+          return !!(c && ((c._s && c._s.includes(q)) || nick.includes(c)));
         });
         if (!normCard(l.name || "").includes(q) && !normCard(l.memo || "").includes(q) && hitCards.length === 0) return null;
         return { l, hitCards };
       })
       .filter(Boolean);
-  }, [pinned, findQ, findFmt, db, listOrder, matches]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pinned, findQ, findFmt, db, listOrder, matches, book]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const newId = () => `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   if (scanning) {
@@ -2731,12 +2761,13 @@ function useCardSearch() {
   const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), kws.length > 0, costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
   // カード名の入力は先に画面へ出し、重い検索はそのあとで（スマホで1文字ごとに入力が引っかからないように）
   const dq = useDeferredValue(q);
+  const book = useNickBook();
   // 何も入れていなくても「一致度順」以外の並べ替えを選んだら、すべてのカードをその順に出す
   // （前は何も入れていないとき、よく入力するカード・新しいカードの候補のままで、並べ替えが効かなかった）
   const { browse, active } = searchMode(dq, condCount, sort);
   const hits = useMemo(
     () => (active ? searchCards(db, dq, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, kws, kwMode, sort, limit: 0, fronts: browse }) : []),
-    [db, dq, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort, textData.ready, defs]
+    [db, dq, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort, textData.ready, defs, book]
   );
   useEffect(() => setLimit(60), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort]);
   const clearConds = () => {
@@ -3822,7 +3853,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
               onClick={() => {
                 const parsed = [];
                 parseDeckText(pasteText).forEach((x) => {
-                  const n = physicalName(db, x.n);
+                  const n = physicalName(db, nickOne(db, x.n));
                   const hit = parsed.find((y) => y.n === n);
                   if (hit) hit.q += x.q;
                   else parsed.push({ ...x, n });

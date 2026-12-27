@@ -2,7 +2,7 @@
 // 盤面（board）の形は src/startScene.js（側・カード）。始めるのは SceneHost.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import { vw, vh } from "./rotate.js";
-import { CardImage, CardZoom, findCard, normCard } from "./cards.jsx";
+import { CardImage, CardZoom, findCard, normCard, nickCards } from "./cards.jsx";
 import { cardZone } from "./deckrules.js";
 import { flipName, hyperPair } from "./effects.js";
 import { turnsOf, boardStop } from "./startScene.js";
@@ -148,7 +148,9 @@ function Adder({ P, db, side, z, under, onAdd, onClose }) {
     return out;
   }, [side.deck, z, db, under]);
   const k = normCard(q.trim()), hit = (c) => !k || normCard(c.n).includes(k) || !!(c._s && c._s.includes(k));
-  const inDeck = mine.filter((x) => hit(x.c)), more = k.length >= 2 ? db.list.filter((c) => hit(c) && !(z === "battle" && !under && noField(c)) && !mine.some((x) => x.n === c.n)).slice(0, 24) : [];
+  const nick = k ? nickCards(db, q) : [], isNick = (c) => nick.some((y) => y.n === c.n), okMore = (c) => !(z === "battle" && !under && noField(c)) && !mine.some((x) => x.n === c.n); // 呼び名（略称）のカードを先に
+  const found = mine.filter((x) => hit(x.c) || isNick(x.c)), inDeck = nick.length ? [...found.filter((x) => isNick(x.c)), ...found.filter((x) => !isNick(x.c))] : found;
+  const more = k.length >= 2 ? [...nick.filter(okMore), ...db.list.filter((c) => hit(c) && okMore(c)).slice(0, 24).filter((c) => !isNick(c))] : [];
   const cell = (c, left, key) => (
     <button key={key} data-be="pick" data-name={c.n} aria-label={`${c.n}を置く`} onClick={() => onAdd(c.n)} style={{ position: "relative", width: 72, padding: 0, border: "none", background: "transparent", cursor: "pointer", opacity: left != null && left <= 0 ? 0.45 : 1, fontFamily: "inherit", color: P.text }}>
       <CardImage card={c} name={c.n} width={72} />

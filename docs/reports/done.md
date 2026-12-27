@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 覚えた呼び名（略称）で、カードを探す所ぜんぶを引ける（12-27・枝 claude/nick-search＝claude/old-windows 0dd21659 の上・まだ公開していない）
+- 入れた言葉がまるごと呼び名（fold でそろえて一致）の時だけ、そのカードを一番上に全部。今までの結果は消さず、順番もそのまま後ろ。文明・コストなどの条件も効く。覚えた物 → なければ表（cardNick.js の nickNames）。cards.jsx の nickCards・nickOne（1枚に決まる時だけ正式名に）・useNickBook（変わったら描き直す。useMemo の条件に入れる）
+- 使う所：searchCards（図鑑・デッキ作成・CardPicker）・保存したデッキ・DeckPick・BoardEdit・build/DeckCard・記録の検索（matchSearch.js）・まとめ貼り・対戦の「カード名を言う」（SoloPlay modeFind）。カードを探す欄を足す時もこれを通す。テスト tools/nick-search-test.mjs
+
 ## 残っていた昔の窓（▼ たたんで盤面を見る）を、今の形にそろえた（12-27・枝 claude/old-windows＝claude/release-1227d 0dba5b91 の上・まだ公開していない）
 - 人が見る画面（SoloPlay の hum＝!cpuMode || demoShow）では、処理パネルは4つの形だけ：細い帯 barOn・中央の窓 fxBig・winOn（winDim＝暗い中央／それ以外＝盤面の上に浮かべる。見ているカード・手で処理する依頼）・出さない（winHide）。下から出る前の形は、見えないCPUの画面だけ
 - Sheet の peek は win={hum} で同じ窓（枠 winBox・小さいボタン winBtn）。「盤面を見る」で隠すと「選ぶ画面へ」。新しい窓を足す時はこれを使う
