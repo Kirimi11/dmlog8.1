@@ -5459,7 +5459,7 @@ export default function BattleRecord() {
   };
 
   // 12-27：メモからまとめて入れる（画面は MemoImport.jsx）。保存と、まとめて元に戻す
-  const [memoOpen, setMemoOpen] = useState(false);
+  const [memoOpen, setMemoOpen] = useState(""); // "memo"：試合を入れる／"rank"：順位とポイント
   const saveMemoImport = async ({ entries, points: pts }) => {
     if (!(await persist(mergeNew(entries, matches)))) return null;
     const had = new Set(deckProfiles.map((p) => (p.deckType || "").trim()));
@@ -7279,6 +7279,10 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>ポイント計算</span>
           </div>
+          <button onClick={() => setMemoOpen("rank")} style={{ ...styles.photoUploadBtn, minHeight: 44, margin: "0 0 12px", fontFamily: "inherit" }}>
+            <Trophy size={15} />
+            順位とポイントがまだの大会に入れる
+          </button>
           <label style={styles.fieldLabel}>参加人数</label>
           <input
             type="number"
@@ -11161,7 +11165,9 @@ export default function BattleRecord() {
       {memoOpen && (
         <React.Suspense fallback={null}>
           <MemoImportLazy
-            onClose={() => setMemoOpen(false)}
+            start={memoOpen}
+            boardName={boards.length > 1 ? (boards.find((b) => b.id === activeBoardId) || {}).name || "" : ""}
+            onClose={() => setMemoOpen("")}
             styles={styles}
             th={th}
             matches={matches}
@@ -11208,7 +11214,7 @@ export default function BattleRecord() {
               </div>
             )}
             {!editingId && (
-              <button onClick={() => { setShowForm(false); setMemoOpen(true); }} style={{ ...styles.photoUploadBtn, width: "100%", boxSizing: "border-box", minHeight: 44, margin: "0 0 12px", fontFamily: "inherit" }}>
+              <button onClick={() => { setShowForm(false); setMemoOpen("memo"); }} style={{ ...styles.photoUploadBtn, width: "100%", boxSizing: "border-box", minHeight: 44, margin: "0 0 12px", fontFamily: "inherit" }}>
                 <ClipboardPaste size={16} />
                 メモの文を貼って、まとめて入れる
               </button>

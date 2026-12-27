@@ -14,10 +14,12 @@ const RES = { win: "○", lose: "●", draw: "△" }, NEXT = { win: "lose", lose
 const TURN = { first: "先", second: "後" }, TNEXT = { first: "second", second: null };
 const ms = (s) => s.items.filter((x) => x.kind === "m");
 const wl = (s) => { const a = ms(s); const n = (r) => a.filter((x) => x.result === r).length; return `${n("win")}勝${n("lose")}敗${n("draw") ? `${n("draw")}分` : ""}`; };
+// 押す所の字：紙の色が暗い配色では白にする
+const dark = (h) => { const m = /^#(..)(..)(..)$/.exec(h || ""); return !!m && parseInt(m[1], 16) * 0.3 + parseInt(m[2], 16) * 0.6 + parseInt(m[3], 16) * 0.1 < 110; };
 const today = () => dayOf(new Date().toISOString());
 
-export default function MemoImport({ onClose, styles, th, matches, profiles, carried, points, calcPoints, geminiKey, boardId, onSave, onUndo, onPoints, links }) {
-  const [tab, setTab] = useState("memo");
+export default function MemoImport({ onClose, styles, th, matches, profiles, carried, points, calcPoints, geminiKey, boardId, onSave, onUndo, onPoints, links, boardName, start }) {
+  const [tab, setTab] = useState(start || "memo");
   const d0 = useRef(null);
   if (!d0.current) { const d = get(DRAFT, {}); d0.current = d.board === boardId ? d : {}; }
   const [text, setText] = useState(d0.current.text || "");
@@ -82,6 +84,8 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
     const rest = plan.rest.length ? plan.rest : null;
     setSecs(rest);
     setLost([]);
+    setMsg("");
+    setAll(false);
     if (!rest) setText("");
   };
   const undo = async () => {
@@ -97,25 +101,24 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
     setDone(null);
   };
 
-  const C = { ink: th("#2b2620"), sub: th("#8a7a5c"), line: th("#d9cfb8"), acc: th("#b5432e"), paper: th("#fdfaf4"), soft: th("#fbf7ee"), warn: "#d9a21b" };
+  const C = { ink: th("#2b2620"), sub: th("#8a7a5c"), line: th("#d9cfb8"), acc: th("#b5432e"), paper: th("#fdfaf4"), soft: th("#fbf7ee"), warn: "#d9a21b", on: dark(th("#fdfaf4")) ? "#ffffff" : th("#fdfaf4") };
   const ui = { C, styles, th, ctx, dups, patchSec, patchItem, fixDeck, setSecs };
-  const btn = (main) => ({ minHeight: 44, padding: "0 16px", borderRadius: 10, border: `1px solid ${main ? C.acc : C.line}`, background: main ? C.acc : "transparent", color: main ? C.paper : C.ink, fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 });
+  const btn = (main) => ({ minHeight: 44, padding: "0 16px", borderRadius: 10, border: `1px solid ${main ? C.acc : C.line}`, background: main ? C.acc : "transparent", color: main ? C.on : C.ink, fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 });
   ui.btn = btn;
 
   return (
     <div role="dialog" aria-label="メモからまとめて入れる" className="memo-imp" style={{ position: "fixed", inset: 0, zIndex: 60, background: C.paper, color: C.ink, display: "flex", flexDirection: "column", fontSize: 14, paddingLeft: "env(safe-area-inset-left,0px)", paddingRight: "env(safe-area-inset-right,0px)" }}>
-      <style>{`.memo-imp input,.memo-imp textarea{font-size:16px!important}.memo-imp .mi-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}@media (min-width:760px){.memo-imp .mi-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-height:500px){.memo-imp .mi-h{padding-top:4px!important;padding-bottom:4px!important}.memo-imp .mi-f{padding-top:6px!important;padding-bottom:6px!important}}`}</style>
+      <style>{`.memo-imp input,.memo-imp textarea{font-size:16px!important}.memo-imp .mi-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}@media (min-width:760px){.memo-imp .mi-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-height:500px){.memo-imp .mi-h{padding-top:4px!important;padding-bottom:4px!important}.memo-imp .mi-f{padding-top:6px!important;padding-bottom:6px!important;display:flex;align-items:center;gap:12px}.memo-imp .mi-f>div{flex:0 1 40%;margin:0!important}.memo-imp .mi-f>button{flex:1;min-height:42px!important}}`}</style>
       <div className="mi-h" style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", paddingTop: "calc(10px + env(safe-area-inset-top,0px))", borderBottom: `1px solid ${C.line}` }}>
-        <div style={{ ...styles.modeToggleRow, margin: 0, flex: 1, maxWidth: 420 }}>
+        <div style={{ ...styles.modeToggleRow, margin: "0 auto 0 0", flex: 1, maxWidth: 420 }}>
           {[["memo", "試合を入れる"], ["rank", "順位とポイント"]].map(([k, n]) => (
-            <button key={k} onClick={() => setTab(k)} style={{ ...(tab === k ? styles.modeTabActive : styles.modeTab), minHeight: 40, fontSize: 14 }}>{n}</button>
+            <button key={k} onClick={() => { setTab(k); setMsg(""); }} style={{ ...(tab === k ? styles.modeTabActive : styles.modeTab), minHeight: 40, fontSize: 14 }}>{n}</button>
           ))}
         </div>
-        <span style={{ flex: 1 }} />
         <button onClick={onClose} aria-label="閉じる" style={{ ...styles.closeBtn, padding: 12, margin: 0 }}><X size={20} /></button>
       </div>
 
-      <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "12px 14px 24px" }}>
+      <div key={tab} style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "12px 14px 24px" }}>
         {msg && <div role="status" style={{ ...box(C), borderColor: C.warn, marginBottom: 12 }}>{msg}</div>}
         {tab === "rank" ? (
           <RankTab ui={ui} matches={matches} points={points} calcPoints={calcPoints} onPoints={onPoints} links={links} boardId={boardId} setMsg={setMsg} />
@@ -129,7 +132,7 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
                   <button onClick={() => setTab("rank")} style={btn(false)}>次は順位とポイント</button>
                   <button onClick={onClose} style={btn(true)}>閉じる</button>
                 </div>
-                {secs && <div style={{ color: C.sub, marginTop: 10 }}>決まっていない{secs.length}大会は、下に残してあります。</div>}
+                {secs && <div style={{ color: C.sub, marginTop: 10 }}>まだ入れていない大会は、下に残してあります。</div>}
               </div>
             )}
             {!secs && !done && last && (
@@ -146,7 +149,7 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
 
       {tab === "memo" && secs && (
         <div className="mi-f" style={{ borderTop: `1px solid ${C.line}`, padding: "10px 14px", paddingBottom: "calc(10px + env(safe-area-inset-bottom,0px))", background: C.paper }}>
-          {waitDeck.length > 0 && <div style={{ color: C.sub, fontSize: 12.5, marginBottom: 6 }}>自分のデッキがまだの{waitDeck.length}大会は入れずに残します</div>}
+          {(waitDeck.length > 0 && onCount > 0 || boardName) && <div style={{ color: C.sub, fontSize: 12.5, marginBottom: 6 }}>{boardName ? `「${boardName}」のタブに入ります。` : ""}{waitDeck.length > 0 && onCount > 0 ? `自分のデッキがまだの${waitDeck.length}大会は残します` : ""}</div>}
           <button onClick={save} disabled={!onCount || busy} style={{ ...btn(true), width: "100%", minHeight: 48, fontSize: 16, opacity: onCount ? 1 : 0.45 }}>
             {busy ? <Loader2 size={18} className="spin" /> : null}{onCount ? `${plan.tours}大会、${onCount}試合を入れる` : waitDeck.length ? "自分のデッキを選ぶと入れられます" : "入れる試合がありません"}
           </button>
@@ -413,7 +416,7 @@ function MyDecks({ ui, secs, allSecs, full, setFull }) {
           return (
             <div key={s.id} style={{ display: "flex", alignItems: "stretch", borderTop: i ? `1px solid ${C.line}` : "none", background: on ? ui.th("#f7ece7") : "transparent" }}>
               <button role="checkbox" aria-checked={on} onClick={() => flip(s.id)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, minHeight: 46, padding: "4px 10px", border: "none", background: "transparent", color: C.ink, textAlign: "left", fontFamily: "inherit", fontSize: 13.5, cursor: "pointer" }}>
-                <span aria-hidden style={{ width: 20, height: 20, flexShrink: 0, borderRadius: 5, border: `2px solid ${on ? C.acc : C.line}`, background: on ? C.acc : "transparent", color: C.paper, fontSize: 13, lineHeight: "16px", textAlign: "center" }}>{on ? "✓" : ""}</span>
+                <span aria-hidden style={{ width: 20, height: 20, flexShrink: 0, borderRadius: 5, border: `2px solid ${on ? C.acc : C.line}`, background: on ? C.acc : "transparent", color: C.on, fontSize: 13, lineHeight: "16px", textAlign: "center" }}>{on ? "✓" : ""}</span>
                 <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{md(s.date)} {s.tournament || "大会名なし"}<span style={{ color: C.sub }}>　{wl(s)}</span>{secReady(s) && <span style={{ display: "block", color: C.sub, fontSize: 12 }}>{s.noDeck ? "デッキなしで入れる" : s.myDeck}</span>}</span>
               </button>
               {i < secs.length - 1 && <button onClick={() => setSel(new Set(secs.slice(i).map((q) => q.id)))} style={{ border: "none", borderLeft: `1px solid ${C.line}`, background: "transparent", color: C.sub, fontSize: 12, padding: "0 10px", fontFamily: "inherit", cursor: "pointer" }}>ここから下</button>}
@@ -440,7 +443,7 @@ function SecCard({ ui, s, open: o0 }) {
       <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, minHeight: 40, border: "none", background: "transparent", color: C.ink, fontFamily: "inherit", fontSize: 14, textAlign: "left", padding: 0, cursor: "pointer" }}>
         {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         <span style={{ flex: 1, minWidth: 0 }}><b>{md(s.date)} {s.tournament || "大会名なし"}</b><span style={{ color: C.sub }}>　{wl(s)}</span>
-          <span style={{ display: "block", color: C.sub, fontSize: 12 }}>{s.myDeck || (s.noDeck ? "デッキなし" : "自分のデッキがまだです")}{out ? `・${out === a.length ? "全部" : `${out}試合`}入力済み` : ""}{s.rank ? `・${s.rank}位` : ""}</span></span>
+          <span style={{ display: "block", color: C.sub, fontSize: 12 }}>{out === a.length && out ? "全部入力済み" : `${s.myDeck || (s.noDeck ? "デッキなし" : "自分のデッキがまだです")}${out ? `・${out}試合は入力済み` : ""}`}{s.rank ? `・${s.rank}位` : ""}</span></span>
       </button>
       {open && (
         <>
@@ -474,7 +477,7 @@ function Row({ ui, s, x, no }) {
     <div style={{ borderTop: `1px solid ${C.line}`, padding: "5px 0" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <button role="checkbox" aria-checked={on} aria-label={`${no}試合目を入れる`} disabled={!x.result} onClick={() => patchItem(x.id, { on: !on })} style={{ ...sq, width: 34, border: "none" }}>
-          <span aria-hidden style={{ display: "inline-block", width: 20, height: 20, borderRadius: 5, border: `2px solid ${on ? C.acc : C.line}`, background: on ? C.acc : "transparent", color: C.paper, fontSize: 13, lineHeight: "17px" }}>{on ? "✓" : ""}</span>
+          <span aria-hidden style={{ display: "inline-block", width: 20, height: 20, borderRadius: 5, border: `2px solid ${on ? C.acc : C.line}`, background: on ? C.acc : "transparent", color: C.on, fontSize: 13, lineHeight: "17px" }}>{on ? "✓" : ""}</span>
         </button>
         <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ flex: 1, minWidth: 0, minHeight: 40, textAlign: "left", border: "none", background: "transparent", color: on ? C.ink : C.sub, fontFamily: "inherit", fontSize: 14, padding: 0, cursor: "pointer" }}>
           <span style={q(gs.deck || x.unk || x.amb)}>{x.deck || "デッキ名なし"}</span>{x.opp && <span style={{ color: C.sub, fontSize: 12.5, ...q(gs.opp) }}>　{x.opp}</span>}
@@ -567,7 +570,7 @@ function RankTab({ ui, matches, points, calcPoints, onPoints, links, boardId, se
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden", maxWidth: 720 }}>
           {todo.slice(0, show).map((e, i) => (e === now && !pickOn
             ? <RankRow key={e.key} ui={ui} e={e} i={i} link={linkOf(e, links)} calcPoints={calcPoints} onSave={(r) => save(e, r)} onNone={() => none([e])} />
-            : <button key={e.key} {...(pickOn ? { role: "checkbox", "aria-checked": sel.has(e.key) } : null)} onClick={() => (pickOn ? setSel((p) => { const n = new Set(p); n.has(e.key) ? n.delete(e.key) : n.add(e.key); return n; }) : setCur(e.key))} style={{ width: "100%", minHeight: 46, padding: "4px 12px", border: "none", borderTop: i ? `1px solid ${C.line}` : "none", background: "transparent", color: C.ink, textAlign: "left", fontFamily: "inherit", fontSize: 14, cursor: "pointer" }}>{pickOn && <span aria-hidden style={{ display: "inline-block", width: 18, height: 18, marginRight: 10, verticalAlign: "-4px", borderRadius: 5, border: `2px solid ${sel.has(e.key) ? C.acc : C.line}`, background: sel.has(e.key) ? C.acc : "transparent", color: C.paper, fontSize: 13, lineHeight: "16px", textAlign: "center" }}>{sel.has(e.key) ? "✓" : ""}</span>}{md(e.date)} {e.tournament}<span style={{ color: C.sub }}>　{e.w}勝{e.l}敗</span></button>))}
+            : <button key={e.key} {...(pickOn ? { role: "checkbox", "aria-checked": sel.has(e.key) } : null)} onClick={() => (pickOn ? setSel((p) => { const n = new Set(p); n.has(e.key) ? n.delete(e.key) : n.add(e.key); return n; }) : setCur(e.key))} style={{ display: "flex", alignItems: "center", width: "100%", minHeight: 46, padding: "4px 12px", border: "none", borderTop: i ? `1px solid ${C.line}` : "none", background: "transparent", color: C.ink, textAlign: "left", fontFamily: "inherit", fontSize: 14, cursor: "pointer" }}>{pickOn && <span aria-hidden style={{ flexShrink: 0, width: 18, height: 18, marginRight: 10, borderRadius: 5, border: `2px solid ${sel.has(e.key) ? C.acc : C.line}`, background: sel.has(e.key) ? C.acc : "transparent", color: C.on, fontSize: 13, lineHeight: "16px", textAlign: "center" }}>{sel.has(e.key) ? "✓" : ""}</span>}{md(e.date)} {e.tournament}<span style={{ color: C.sub }}>　{e.w}勝{e.l}敗</span></button>))}
           {todo.length > show && <button onClick={() => setShow(show + 60)} style={{ ...btn(false), width: "100%", borderRadius: 0, border: "none", borderTop: `1px solid ${C.line}` }}>続きを見る（あと{todo.length - show}）</button>}
         </div>
       )}
