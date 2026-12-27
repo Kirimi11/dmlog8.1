@@ -134,7 +134,7 @@ export async function reviewGame({ A, B, me, play, say, stop, flags = cpuFlags()
   for (let miss = 0; miss < 3 && !judgeTry(h.ds, max); ) {
     const w = [];
     for (const j of toks) {
-      say({ phase: `振り返り：${sitText(x.s)}の場面で、${actText(x.k, x.toks[j], x.who)}と どうなるか（${h.ds.length + 1}回目）` });
+      say({ phase: `振り返り：${sitText(x.s)}の場面で、${actText(x.k, x.toks[j], x.who)}とどうなるか（${h.ds.length + 1}組目）` });
       const n = seed + h.ds.length * 7919 + miss * 104729;
       const v = await play(d, foe, { flagsA: flags, flagsB: flags, stage: (wa, wb) => (stageBoth(wa, wb, { ...x, who: x.wid, ids: toks.map((i) => x.ids[i]) }, toks.indexOf(j), rng(n), (nm) => findCard(cardsNow(), nm)), true) });
       if (stop() || !v) return { won, h: null };
@@ -149,6 +149,7 @@ export async function reviewGame({ A, B, me, play, say, stop, flags = cpuFlags()
     if (!judgeTry(h.ds, max)) h.max = h.ds.length; // 並べられない場面：ここまでで決める
     const t = addTry(s, h);
     addLog(s, logLine(h, t));
+    say({ found: logLine(h, t) }); // いちばん新しい「見つけた事・直した事」は、上のカードにも出す
   } else s.done[h.key] = 2;
   saveRev(s);
   emit();
