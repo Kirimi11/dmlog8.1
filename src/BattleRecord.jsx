@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target,
+import { ClipboardPaste, Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target,
   Users,
 } from "lucide-react";
 import { UNLOCKS } from "./unlockList.js";
@@ -23,6 +23,7 @@ import WatchBtn from "./WatchBtn.jsx"; // 12-26：人との対戦の観戦
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { VsNote } from "./ideas/VsNote.jsx"; // 案7
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
+import { mergeNew } from "./memoImportMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
 import { WhyChips, WhySection } from "./ideas/LoseWhy.jsx"; // 案8
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
@@ -48,6 +49,7 @@ import { TurnByDeck } from "./ideas/TurnByDeck.jsx"; // 案14
 const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.jsx"))); // パスワードを変える（持ち主だけ）
 import { RowTools, toolRows, rowTool0 } from "./ideas/RowTools.jsx"; // 案15
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
+const MemoImportLazy = React.lazy(() => importRetry(() => import("./MemoImport.jsx"))); // 12-27：メモの大会記録をまとめて入れる
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
 import { useLastWeek } from "./ideas/lastWeek.js"; // 案17
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
@@ -1711,6 +1713,7 @@ const readLocalExtras = () => {
   });
   return out;
 };
+LOCAL_EXTRA_KEYS.push("dmlog_entry_names", "dmlog_memo_names", "dmlog_rank_skip"); // 12-27：メモの取り込み（登録名・覚えた書き方・飛ばした大会）
 // 読み込み：CPUの記録は、記録ごとに多い方（行数）を残してまぜる。ほかは読み込んだもので置きかえる
 // merge（「いまのデータにまとめる」）のとき：CPUの記録はプレーの数を足す（cpu.js の mergeCpuProfiles）。
 // 試合のまとめ・デッキの理解・考え方の直し・チャット・よく使う順・絵柄・合言葉は両方を残す（importMerge.js の mergeLocalExtra。担当 ui7）。設定はこの端末にないときだけ入れる
@@ -3572,11 +3575,13 @@ export default function BattleRecord() {
     setMatches(next);
     try {
       await window.storage.set(keyFor(STORAGE_KEY, activeBoardId), JSON.stringify(next), false);
+      return true;
     } catch {
       setMatches(prev);
       setError(
         "保存に失敗しました。端末の保存容量が上限に達している可能性があります。不要な写真を削除するか、データを書き出してから空き容量を確保してください。"
       );
+      return false;
     }
   };
 
@@ -3627,11 +3632,13 @@ export default function BattleRecord() {
     setTournamentPoints(next);
     try {
       await window.storage.set(keyFor(POINTS_KEY, activeBoardId), JSON.stringify(next), false);
+      return true;
     } catch {
       setTournamentPoints(prev);
       setError(
         "ポイントの保存に失敗しました。端末の保存容量が上限に達している可能性があります。不要な写真を削除するか、データを書き出してから空き容量を確保してください。"
       );
+      return false;
     }
   };
 
@@ -5490,6 +5497,28 @@ export default function BattleRecord() {
     noteSaved(`${entries.length}戦を記録しました（${w}勝${l}敗${d ? `${d}分` : ""}）`);
   };
 
+  // 12-27：メモからまとめて入れる（画面は MemoImport.jsx）。保存と、まとめて元に戻す
+  const [memoOpen, setMemoOpen] = useState(""); // "memo"：試合を入れる／"rank"：順位とポイント
+  const saveMemoImport = async ({ entries, points: pts }) => {
+    if (!(await persist(mergeNew(entries, matches)))) return null;
+    const had = new Set(deckProfiles.map((p) => (p.deckType || "").trim()));
+    const decks = [...new Set(entries.map((x) => x.opponentDeck).filter((n) => n && !had.has(n)))];
+    const u = { ids: entries.map((x) => x.id), decks, pts: null };
+    if (pts && (await persistPoints(pts))) u.pts = pts.filter((p) => !tournamentPoints.includes(p)).map((p) => ({ id: p.id, old: tournamentPoints.find((q) => q.id === p.id) || null }));
+    ensureDeckProfilesExist(decks);
+    return u;
+  };
+  const undoMemoImport = async (u) => {
+    const ids = new Set(u.ids), rest = matches.filter((m) => !ids.has(m.id));
+    if (!(await persist(rest))) return false;
+    if (u.pts) await persistPoints(tournamentPoints.flatMap((p) => { const x = u.pts.find((q) => q.id === p.id); return !x ? [p] : x.old ? [x.old] : []; }));
+    // 図鑑に自動で足した、まだ何も書いていないデッキも外す
+    const used = new Set(rest.map((m) => m.opponentDeck)), mine = new Set(u.decks || []);
+    const keep = deckProfiles.filter((p) => !(mine.has(p.deckType) && !used.has(p.deckType) && !p.finish && !p.icon && !p.category && !p.link && !(p.photos || []).length && !(p.aliases || []).length));
+    if (keep.length !== deckProfiles.length) persistProfiles(keep);
+    return true;
+  };
+
   const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -7319,6 +7348,10 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>ポイント計算</span>
           </div>
+          <button onClick={() => setMemoOpen("rank")} style={{ ...styles.photoUploadBtn, minHeight: 44, margin: "0 0 12px", fontFamily: "inherit" }}>
+            <Trophy size={15} />
+            順位とポイントがまだの大会に入れる
+          </button>
           <label style={styles.fieldLabel}>参加人数</label>
           <input
             type="number"
@@ -11238,6 +11271,28 @@ export default function BattleRecord() {
           <TrainScreenLazy onClose={() => setTrainOpen(false)} />
         </React.Suspense>
       )}
+      {memoOpen && (
+        <React.Suspense fallback={null}>
+          <MemoImportLazy
+            start={memoOpen}
+            boardName={boards.length > 1 ? (boards.find((b) => b.id === activeBoardId) || {}).name || "" : ""}
+            onClose={() => setMemoOpen("")}
+            styles={styles}
+            th={th}
+            matches={matches}
+            profiles={deckProfiles}
+            carried={carriedSuggestions}
+            points={tournamentPoints}
+            calcPoints={calcTournamentPoints}
+            geminiKey={geminiApiKey}
+            boardId={activeBoardId}
+            onSave={saveMemoImport}
+            onUndo={undoMemoImport}
+            onPoints={persistPoints}
+            links={links}
+          />
+        </React.Suspense>
+      )}
       {tierNote && (
         <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", maxWidth: "90vw", textAlign: "center" }}>
           {tierNote}
@@ -11288,6 +11343,12 @@ export default function BattleRecord() {
                   大会をまとめて
                 </button>
               </div>
+            )}
+            {!editingId && (
+              <button onClick={() => { setShowForm(false); setMemoOpen("memo"); }} style={{ ...styles.photoUploadBtn, width: "100%", boxSizing: "border-box", minHeight: 44, margin: "0 0 12px", fontFamily: "inherit" }}>
+                <ClipboardPaste size={16} />
+                メモの文を貼って、まとめて入れる
+              </button>
             )}
 
             {!editingId && (
