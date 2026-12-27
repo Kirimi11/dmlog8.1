@@ -49,7 +49,7 @@ export function add(st, key, x) {
 export function readState(f) {
   try {
     const j = JSON.parse(fs.readFileSync(f, "utf8"));
-    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], rev: j.rev && j.rev.v === 1 ? { ...blankRev(), ...j.rev } : blankRev() };
+    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], rev: j.rev && j.rev.v === 2 ? { ...blankRev(), ...j.rev } : blankRev() };
   } catch { /* はじめて・壊れている：最初から */ }
   return { v: 1, at: 0, games: 0, rec: {}, odd: [], runs: [], rev: blankRev() };
 }
@@ -98,6 +98,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   st.games += st.rev.n - n0;
   st.at = Date.now();
   st.runs = [...st.runs, { at: t0, min: Math.round((Date.now() - t0) / 60000), games: st.games - g0 }].slice(-20);
-  fs.writeFileSync(f, JSON.stringify(st, null, 1) + "\n");
+  fs.writeFileSync(f, JSON.stringify(st) + "\n");
   console.log(`合計 ${st.games - g0}試合（これまで ${st.games}）`);
 }

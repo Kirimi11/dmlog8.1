@@ -71,7 +71,7 @@ import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 �
 import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
 import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存容量がいっぱいのときに知らせる
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
-import { savedFixes, fitDeck, tokOf, sitKey, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
+import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
 import CpuChat, { CpuChatDot, CpuChatButton, AskModeSwitch } from "./CpuChat.jsx";
@@ -21825,6 +21825,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 確かめる用：CPUの判断を盤面ごと window.__dmlogCpuTrace に残す（テストの「おかしな手」の見つけ方に使う。画面には出ない）
     const trace = (a, n, x = {}) => {
+      if ((a === "atk" || a === "noatk") && r.rvLast && r.rvLast.open && r.rvLast.who === n && r.rvLast.turn === s0.turn) { const v = r.rvLast, j = v.toks.indexOf(a === "noatk" ? "-" : x.tgt === "player" ? "pl" : "cr"); v.open = 0; v.pick = j; } // 振り返り用：この攻撃で実際に選んだ手
       try {
         const T = window.__dmlogCpuTrace || (window.__dmlogCpuTrace = []);
         const bs = boardStats(s0);
@@ -22834,23 +22835,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 返り値：{ best, rate, n, pick }（答え。pick は聞いた時の候補の印 ids[best]。呼ぶ側は今の候補から印で探す）・{ wait: true }（考えている）・null（使わない・答えがない）
     // ids：候補の印（カードの id・"pl"・-1 など）。待つあいだに足された AI の判断の記録（rlRec）は消す（1つの判断が何件にもならないように）
     // pris：候補ごとの教えの寄せ方（cpu.js の teachPrior）。教えを絶対にせず、試し打ちの勝率と足して比べる
-    // 自己対戦の振り返りの直し（cpuFix.js）：選んだ手を、前に打ち直して良かった手に替える。__dmlogRv：振り返り用に、比べた場面を残す（自己対戦の画面だけ）
-    const lookPick = (key, ids, mk, labels = [], pris = null) => {
-      const a = lookPick0(key, ids, mk, labels, pris);
-      if ((a && a.wait) || (cpuFast && window.__dmlogSim)) return a;
+    // 自己対戦の振り返り（cpuFix.js・cpuSelfReview.js）：ふつうの判断・先読み・部品を残す決まりが全部済んだ後に通る（先読みで比べない判断も通る）。
+    // ①打ち直しの対戦（__dmlogSim）：決められた最初の1手 ②直し（自己対戦の席の __dmlogFix・「改善の提案」で入れた物） ③場面を残す（__dmlogRv）
+    // ids[0] は今選んでいる手（攻撃は、選ぶ前なので後で trace が入れる）。pris：教えの寄せ方。教えてもらった事に逆らう向きへは替えない・試さない（教えが先）。→ 選ぶ候補の番号（0＝そのまま）
+    const revPick = (k, wid, ids, labels, pris) => {
+      const S = cpuFast && window.__dmlogSim, rv = cpuFast && window.__dmlogRv;
+      if (S) {
+        const F = S.force;
+        if (!F || F.k !== k || (F.who != null && F.who !== wid) || !ids.includes(F.id)) return 0;
+        S.force = null;
+        return ids.indexOf(F.id);
+      }
       if (!r.fix || r.fix.g !== gameNo) r.fix = { g: gameNo, l: (window.__dmlogFix || (cpuFlags().fix ? savedFixes() : [])).filter((f) => fitDeck(f.d, rows.map((x) => x.n))) }; // このデッキの直しだけ
-      const fixes = r.fix.l, rv = cpuFast && window.__dmlogRv;
-      if (!fixes.length && !rv) return a;
-      const k = key[0], wid = k === "a" ? key.split(":")[1] : null, who = wid && s0.cards[wid] ? s0.cards[wid].n : "", toks = ids.map((id) => tokOf(k, id, s0.cards[id] && s0.cards[id].n));
-      const s = sitKey({ turn: s0.turn, oshield: ctx.oshield, shield: s0.z.shield.length, oboard: ctx.oboard });
-      const p0 = a ? Math.max(0, a.best) : 0, h = fixPick(fixes, { k, who, toks, pick: p0, s });
-      if (h) (window.__dmlogFixHit = window.__dmlogFixHit || []).push(h.id);
-      if (rv && !rv.some((x) => x.key === key)) rv.push({ key, k, who, wid, ids: ids.slice(), toks, labels: labels.slice(), pick: h ? h.j : p0, rate: a && a.rate ? a.rate.slice() : null, s, turn: s0.turn, fix: h ? h.id : "", st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: k !== "c" && !!r.charged, used: (r.used || []).slice(), atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + wid), aim: r.aim || null }, opp: oppSnap, rows: rows.map((x) => ({ n: x.n, q: x.q })) });
-      if (!h) return a;
-      change(`CPU：自己対戦で直した手（${String(labels[p0] || "")} → ${String(labels[h.j] || "")}）`, () => {});
-      return { n: 1, rate: ids.map(() => 0.5), ...(a || {}), best: h.j, pick: ids[h.j], fix: h.id };
+      if ((!r.fix.l.length && !rv) || ids.length < 2 || kitOn()) return 0;
+      const who = wid && s0.cards[wid] ? s0.cards[wid].n : "", toks = ids.map((id) => tokOf(k, id, s0.cards[id] && s0.cards[id].n)), t = turnBox(s0.turn), pv = ids.map((id, j) => (id === -1 ? 0 : +((pris[j] || {}).v || 0).toFixed(2)));
+      const h = fixPick(r.fix.l, { k, who, toks, t, pv }), key = k + s0.turn + ":" + (wid || "") + ":" + ids.join(",");
+      if (rv && !rv.some((x) => x.key === key)) rv.push((r.rvLast = { key, k, who, wid, ids: ids.slice(), toks, pv, labels, pick: h ? h.j : 0, over: h ? h.over : "", open: k === "a" && !h ? 1 : 0, t, turn: s0.turn, fix: h ? h.id : "", st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: k !== "c" && !!r.charged, used: (r.used || []).slice(), atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + wid), aim: r.aim || null }, opp: oppSnap, rows: rows.map((x) => ({ n: x.n, q: x.q })) }));
+      if (!h) return 0;
+      (window.__dmlogFixHit = window.__dmlogFixHit || []).push(h.id);
+      if (h.j) change(`CPU：自己対戦で直した手（${labels[h.j]}）`, () => {});
+      return h.j;
     };
-    const lookPick0 = (key, ids, mk, labels = [], pris = null) => {
+    const lookPick = (key, ids, mk, labels = [], pris = null) => {
       // 本物の処理の先読みの中の対戦（src/headless/look.js）：決められた最初の1手だけその手を選び、あとはふつうの判断で進める
       if (cpuFast && window.__dmlogSim) {
         const F = window.__dmlogSim.force;
@@ -22976,8 +22982,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ist = introSt(), hold = (n) => introHold(intro, ist, n, "mana");
         if (rk.length && hold(rk[0].c.n)) { const o = rk.find((x) => !hold(x.c.n)); if (o) rk.splice(rk.indexOf(o), 1), rk.unshift(o); }
       }
-      const c = rk.length ? rk[0].c : null;
+      let c = rk.length ? rk[0].c : null;
       if (!c) return false;
+      if (!teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
+        const sn = new Set(), l = rk.filter((x) => !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, 6), j = revPick("c", null, l.map((x) => x.c.id), l.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), l.map((x) => teachPrior("charge", x.c, prof, ctx, pf)));
+        if (j) c = l[j].c;
+      }
       if (gc) change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(c.n).split("／")[0]}》をマナに置く`, () => {});
       else if (!looked) rlSay(ctx, "charge"); // 担当 cpurl
       // 考えた候補（点の高い順）を残す。相手の画面（自分）が「この中から選んだよ。どれが正しかった？」と質問するのに使う
@@ -23037,6 +23047,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const gu = gp && gp.n ? can.find((x) => x.n === gp.n) : null;
       if (gu) (u = gu), change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(gu.n).split("／")[0]}》を先に使う`, () => {});
       else if (u && !looked) rlSay(ctx, "use"); // 担当 cpurl
+      if (can.length && !ctx.lethal && !(u && u.altKey) && !teachHard("use", can, prof, ctx, true)) {
+        const sn = new Set(u ? [u.n] : []), l = [u || null, ...can.filter((x) => x !== u && !x.altKey && !sn.has(x.n) && sn.add(x.n)).slice(0, 4), ...(u ? [null] : [])];
+        const sim = cpuFast && window.__dmlogSim && window.__dmlogSim.force, j = revPick("u", null, l.map((x) => (x ? x.id : -1)), l.map((x) => (x ? `《${String(x.n).split("／")[0]}》を使う` : "今はカードを使わない")), l.map((x) => teachPrior("use", x, prof, ctx, pf)));
+        if (j) u = l[j];
+        if (!u && (j || (sim && !window.__dmlogSim.force))) r.lookStop = lk; // 待つと決めた：盤面が変わるまで
+      }
       if (!u) {
         if (can.length && r.nouseT !== s0.turn + ":" + free.length) {
           r.nouseT = s0.turn + ":" + free.length;
@@ -23196,29 +23212,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const opts = suicideAtk(ctxOf(id), myP) ? [-1, ...(okPl ? ["pl"] : []), ...crs] : [...(okPl ? ["pl"] : []), ...crs, -1];
         if (opts.length > 1) {
           const key = "a" + s0.turn + ":" + id + ":" + ob.map((x) => (x && x.n ? x.n + (x.tap ? "t" : "") : "")).join(",") + ":" + (Array.isArray(oppSnap && oppSnap.shield) ? oppSnap.shield.length : 5) + ":" + s0.z.shield.length;
-          const lp = lookPick(key, opts.map((o) => (o === "pl" || o === -1 ? o : "c" + o.i)), () => {
+          const oid = opts.map((o) => (o === "pl" || o === -1 ? o : "c" + o.i)), prA = opts.map((o) => teachPrior("atk", { to: o === "pl" ? "pl" : o === -1 ? "" : "cr", p: myP, n: s0.cards[id].n, cost: costOf(s0.cards[id].c) || 0, tags: cardTags(s0.cards[id].c) }, prof, ctxOf(id), pf));
+          const had = cpuFast && window.__dmlogSim && window.__dmlogSim.force, rj = revPick("a", id, oid, oid.map(String), prA), forced = rj || (had && !window.__dmlogSim.force) || (r.rvLast && r.rvLast.wid === id && r.rvLast.fix);
+          const lp = forced ? { best: rj, pick: oid[rj], rate: opts.map(() => 0.5), fix: 1 } : lookPick(key, oid, () => {
             const L = lookView(ctx.rl);
             const ai = L ? L.ids.board.indexOf(id) : -1;
             return L && ai >= 0 && { ...L.q, kind: "atk", a: ai, opts: opts.map((o) => (o === "pl" || o === -1 ? o : ((i) => (i < 0 ? null : i))(L.ids.ob.findIndex((x) => x.i === o.i)))) };
-          }, opts.map((o) => `《${String(s0.cards[id].n).split("／")[0]}》${o === "pl" ? "でプレイヤーを攻撃" : o === -1 ? "は攻撃しない" : `で《${String(o.n).split("／")[0]}》を攻撃`}`), opts.map((o) => teachPrior("atk", { to: o === "pl" ? "pl" : o === -1 ? "" : "cr", p: myP, n: s0.cards[id].n, cost: costOf(s0.cards[id].c) || 0, tags: cardTags(s0.cards[id].c) }, prof, ctxOf(id), pf)));
+          }, opts.map((o) => `《${String(s0.cards[id].n).split("／")[0]}》${o === "pl" ? "でプレイヤーを攻撃" : o === -1 ? "は攻撃しない" : `で《${String(o.n).split("／")[0]}》を攻撃`}`), prA);
           if (lp && lp.wait) return rlBack(rlA), r.tried.delete("a" + id), true;
           const o = lp ? opts.find((x) => (x === "pl" || x === -1 ? x : "c" + x.i) === lp.pick) : undefined;
           if (lp && o !== undefined) {
             const nm = String(s0.cards[id].n).split("／")[0];
             if (o === -1) {
               if (!(sickOf(id) && !plHaste(id))) (r.dec || (r.dec = {}))[id] = suicideAtk(ctxOf(id), myP) ? 0 : edge;
-              if (lp.best > 0) lookSay(`《${nm}》は攻撃しない`, lp);
+              if (lp.best > 0 && !lp.fix) lookSay(`《${nm}》は攻撃しない`, lp);
               trace("noatk", s0.cards[id].n, { why: "look", myP, lethal, edge });
               pause(200);
               return true;
             }
             r.atkN++;
             if (o === "pl") {
-              if (lp.best > 0) lookSay(`《${nm}》でプレイヤーを攻撃する`, lp);
+              if (lp.best > 0 && !lp.fix) lookSay(`《${nm}》でプレイヤーを攻撃する`, lp);
               trace("atk", s0.cards[id].n, { tgt: "player", myP, lethal, edge, look: 1 });
               attack(id, "player");
             } else {
-              if (lp.best > 0) lookSay(`《${nm}》で《${String(o.n).split("／")[0]}》を攻撃する`, lp);
+              if (lp.best > 0 && !lp.fix) lookSay(`《${nm}》で《${String(o.n).split("／")[0]}》を攻撃する`, lp);
               trace("atk", s0.cards[id].n, { tgt: o.n, tp: o.p, myP, lethal, look: 1 });
               attack(id, "creature", o.i);
             }
