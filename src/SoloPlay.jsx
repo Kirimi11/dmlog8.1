@@ -23272,9 +23272,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const k = sp.length ? keepFor(sp, s0.z.hand.filter((id) => !r.tried.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map((id) => ({ ...info(id), print: costOf(s0.cards[id].c) || 0 })).filter((x) => x.playable && x.cost > 0), free.length) : null;
       if (!k) return false;
       if (!r.charged && chargeStep()) return true; // マナに置くのは攻撃の前
-      r.keepT = s0.turn;
-      trace("keep", s0.cards[k.h].n, { cost: k.cost, free: free.length });
-      return atkStep();
+      if (r.keepTr !== s0.turn) (r.keepTr = s0.turn), trace("keep", s0.cards[k.h].n, { cost: k.cost, free: free.length });
+      if (atkStep()) return true; // 先読みの答えを待つ間も、マナは残したまま
+      r.keepT = s0.turn; // 攻撃しないと決めた：このターンはふつうにカードを使う
+      return false;
     };
     // 12-28：ハイパー化（攻撃できる物だけ。コストは、いま攻撃できないクリーチャー）
     const hyperFree = () => {
