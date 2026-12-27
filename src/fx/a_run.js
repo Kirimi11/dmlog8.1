@@ -305,6 +305,13 @@ export function fxaRun(x, api) {
     }
     case "stayT": {
       // 担当 常在2：次の自分のターンのはじめまで、自分の X は離れない（SoloPlay の s7Stay が stayT を見る）
+      // 12-27：離れなくなるのは、解決した時にバトルゾーンにいる物だけ（公式Q&A 49027 と同じ決まり）。1体ずつ印（tmp）で持つので、進化しても続き、盤面にも「離れない」と出る。エレメントならクリーチャーでない物も
+      //   名前で決まる物（オンセン・無敵タイム「自分の《X》が離れる時、かわりにとどまる」）は、置き換えなので stayT のまま
+      if (!(x.f && x.f.name)) {
+        const s0 = api.live(), sc = s0.cards[x.src], ids = s0.z.battle.filter((id) => { const c = s0.cards[id]; return c && c.up !== false && c.c && ((x.f || {}).type !== "クリーチャー" || api.isCreature(c.c)) && api.matchFilter(x.f || {}, c.c, "battle"); });
+        api.change(`効果：${x.text}（${ids.map((id) => `《${s0.cards[id].n}》`).join("・") || "対象なし"}）`, (s) => { s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: "次の自分のターンのはじめまで、離れない", until: "mystart", power: 0, kws: [], bplus: 0, ref: x.src, srcName: sc ? sc.n : "", n: 1 }))]; });
+        return [];
+      }
       api.change(`効果：${x.text}`, (s) => {
         s.stayT = [...(s.stayT || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {} }];
       });
