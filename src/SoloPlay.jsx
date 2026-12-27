@@ -12296,19 +12296,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const stlNeed = () => !!stlNeedRef.current && stlNeedRef.current(); // 前の描画の見張りから呼んでも、いまのカードの一覧で見る
   stlNeedRef.current = () => {
     const r = stlRef.current, os = oppSnapRef.current, s = live.current;
-    if (!vs || !opt.auto || !os || !os.sk || vsResultRef.current || vsTurnRef.current !== "me" || !s.turn) return void ((r.ok = null), (r.sq = null)), false;
+    if (!vs || !opt.auto || !os || !os.sk || vsResultRef.current || vsTurnRef.current !== "me" || !s.turn) return void ((r.ok = null), (r.sq = null), (r.force = 0)), false;
     const w = foeWatch(os, oppCard, s), now = watchState(s), tk = s.turn;
-    if (!r.ok || r.t !== tk) (r.ok = now), (r.t = tk), (r.sq = null);
+    if (!r.ok || r.t !== tk) (r.ok = now), (r.t = tk), (r.sq = null), (r.force = 0);
     if (!w) r.ok = now;
     else { const o = (r.ok = { ...r.ok }); for (const k of Object.keys(now)) if (k !== "b" && !w.includes(k)) o[k] = now[k]; if (!/[el]/.test(w)) o.b = now.b; }
-    if (r.sq && waitNow() - r.at > STL_MAX && !oppLive()) (r.ok = now), (r.sq = null); // 相手が何も選んでいないのに返事が来ない
-    return watchDiff(w, r.ok, now);
+    if (r.sq && waitNow() - r.at > STL_MAX && !oppLive()) (r.ok = now), (r.sq = null), (r.force = 0); // 相手が何も選んでいないのに返事が来ない
+    return !!r.force || watchDiff(w, r.ok, now); // force：攻撃の中止・終わりを知らせた時は、見ている能力がなくても1回聞く（相手の「攻撃の終わりに」・攻撃中の効果）
   };
   const stlTick = () => {
     const r = stlRef.current;
     if (!stlNeed() || r.sq || atkLocalBusy()) return;
     const sq = `${vs.seat || ""}s${Date.now().toString(36)}${++sqNRef.current}`;
-    r.sq = sq; r.at = waitNow(); r.ask = watchState(live.current);
+    r.sq = sq; r.at = waitNow(); r.ask = watchState(live.current); r.fa = r.force;
     vsSend({ t: "stq", sq });
     if (!vsSnapRef.current.wait) setSnapRetry((n) => n + 1); // いまの盤面に印を付けて送る
   };
@@ -12383,7 +12383,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 12-28（Q&A 44346）：ターンの終わりに入った後に送る知らせには印を付ける。受けた側は、その前から墓地にあったカードだけ「相手のターンの終わりに、墓地から」を使える
   const endGrRef = useRef(null, NK); // 相手がターンの終わりに入った時に、自分の墓地にあったカード
   const vsSend = (msg0) => { const m = pwTag(msg0); return vsSend0(m && m.t !== "turn" && vsTurnRef.current === "me" && live.current.ended ? { ...m, en: 1 } : m); };
-  const vsSend0 = (msg) => (eyeAfter(msg), vsActed(), msg && msg.t === "act" && oppSnapRef.current && (lastActRef.current = { t: Date.now(), v: oppSnapRef.current.v }), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  // 12-28：バトルの結果などで、こちらの「破壊された時」「バトルに勝った時」「攻撃の終わりに」などが誘発した時は印（bz）を付ける。相手は、それが終わる（trigdone）まで、攻撃の終わり・次の攻撃へ進まない
+  // 誘発は結果を返した直後に待機へ入るので、少しだけ待ってから見る（送る順番は変わらない。versus.js の prep）
+  const atkresTag = (m) => new Promise((go) => setTimeout(() => {
+    if (!vsResultRef.current && (atkLocalBusy() || nioRef.current)) { m.bz = 1; if (!trigWaitRef.current) waitTrigDone(); }
+    go();
+  }, 40));
+  const vsSend0 = (msg) => (eyeAfter(msg), msg && /^(atkcancel|atkgone|oatkend)$/.test(msg.t) && (stlRef.current.force = 1), vsActed(), msg && msg.t === "act" && oppSnapRef.current && (lastActRef.current = { t: Date.now(), v: oppSnapRef.current.v }), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000), msg.t === "atkres" && !(msg.trig && msg.broke > 0) && opt.auto ? atkresTag : null).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
@@ -12974,6 +12980,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => void (s.oppAtk = false));
       flash(`相手の《${m.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
     } else if (m.t === "atkres") {
+      if (m.bz) mainAckRef.current.pend = { ...mainAckRef.current.pend, bz: waitNow() }; // 12-28
       if (m.sub != null && bgSubRef.current != null) { const sid = bgSubRef.current, sn = (live.current.cards[sid] || {}).n; bgSubRef.current = null; late(() => batAsk(() => effBattle(sid, m.sub, sn, { noG: 1 }), `sub${sid}`)); }
       if (brkPreRef.current) brkPreStop(); // 担当 breakcast
       const grNow = grRef.current; // 並列 H：封魔グレミー（この攻撃の分だけ）
@@ -13089,7 +13096,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃の終わりの能力（攻撃したクリーチャーがまだバトルゾーンにいるとき）
       // 相手がS・トリガーなどを処理しているときは、それが終わってから（trigdone）
       if (!m.lose && wid0) {
-        if (m.trig && m.broke > 0) (atkEndWaitRef.current = [...atkEndWaitRef.current, wid0]), (trigWaitAtRef.current = waitNow()); // 担当 turnwait：待ちはじめた時刻（5分で待つのをやめる）
+        if ((m.trig && m.broke > 0) || m.bz) (atkEndWaitRef.current = [...atkEndWaitRef.current, wid0]), (trigWaitAtRef.current = waitNow()); // 担当 turnwait：待ちはじめた時刻（5分で待つのをやめる）
         else atkEndSoon(wid0, 100);
       }
     } else if (m.t === "blkq" && m.ub) {
@@ -13121,6 +13128,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "blkqa") {
       blkSeqRef.current.ack = { ...blkSeqRef.current.ack, [m.q]: 1 }; // 担当 turnwait
     } else if (m.t === "trigdone") {
+      if (mainAckRef.current.pend.bz) { const { bz: _d, ...rest } = mainAckRef.current.pend; mainAckRef.current.pend = rest; } // eslint-disable-line no-unused-vars
       const ids = atkEndWaitRef.current;
       atkEndWaitRef.current = [];
       ids.forEach((id, k) => atkEndSoon(id, 100 + k * 50));
@@ -13343,7 +13351,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const y = cur && cur.steps && cur.steps[cur.i];
       if (y && y.k === "oppwait" && y.sq === m.sq) fxNext();
     } else if (m.t === "actack") {
-      { const r = stlRef.current; if (r.sq && r.sq === m.aq) (r.ok = r.ask), (r.sq = null); } // 12-28
+      { const r = stlRef.current; if (r.sq && r.sq === m.aq) (r.ok = r.ask), (r.sq = null), r.fa && (r.force = 0); } // 12-28
       atkAckDone(m.aq); // 担当 atkorder
       if (m.aq && turnAckRef.current.pend[m.aq]) { const { [m.aq]: _d, ...rest } = turnAckRef.current.pend; turnAckRef.current.pend = rest; } // 担当 turnwait
       if (m.aq && mainAckRef.current.pend[m.aq]) { const { [m.aq]: _d, ...rest } = mainAckRef.current.pend; mainAckRef.current.pend = rest; } // 担当 turnwait：自分のターン中に送った効果

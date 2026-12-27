@@ -4,7 +4,8 @@
 // watchEarly(T, hit) → { bump }：場面の操作（go）をする前に bump() を呼ぶ（「押した」に数える）
 export function watchEarly(T, hit) {
   const run = T.run, { A, B } = T, st = { a: {}, b: {} }, cl = { a: 0, b: 0 }; let last = -1, in1 = 0;
-  for (const P of [A, B]) { const pr = Object.getPrototypeOf(P.w.document.body); if (!pr.__w) { const c0 = pr.click; pr.__w = {}; pr.click = function (...x) { pr.__w.f(); return c0.apply(this, x); }; } pr.__w.f = () => cl[P.k]++; }
+  // 押した数（どちらの画面で押しても、両方に数える）
+  for (const P of [A, B]) { const pr = Object.getPrototypeOf(P.w.document.body); if (!pr.__w) { const c0 = pr.click; pr.__w = {}; pr.click = function (...x) { pr.__w.f(); return c0.apply(this, x); }; } pr.__w.f = () => { cl.a++; cl.b++; }; }
   const busy = (P) => { const S = P.S(), f = P.fx(), y = P.step(); return S.pendRef.current.length || S.nioQ || (f && !(y && ["oppwait", "h2wait"].includes(y.k)) && ((f.steps || []).length || (f.wait || []).length)) ? (f ? f.name || ((f.wait || [])[0] || {}).name : "待機") || "効果" : ""; };
   const open = (P) => {
     const S = P.S(), D = P.w.document, l = {}, s = P.st(); if (S.vsResultRef.current) return l;
@@ -18,7 +19,7 @@ export function watchEarly(T, hit) {
       const now = open(P), w = st[P.k];
       for (const k of new Set([...Object.keys(w), ...Object.keys(now)])) {
         if (now[k] && w[k] && w[k].key === now[k]) { const b = P === A ? busy(O) : ""; if (b && T.C.now - w[k].at > 0 && !w[k].b) (w[k].b = 1), hit("早い" + P.k + k, `早い ${P.k.toUpperCase()} ${k}：相手が《${b}》を処理している`); continue; }
-        if (w[k] && !now[k] && cl[P.k] === w[k].c && T.C.now > w[k].at) { const b = busy(P); if (b) hit("一瞬" + P.k + k, `一瞬 ${P.k.toUpperCase()} ${k}：${((T.C.now - w[k].at) / 1000).toFixed(2)}秒開いてから《${b}》`); }
+        if (w[k] && !now[k] && cl[P.k] === w[k].c && T.C.now > w[k].at) { const b = busy(P); if (b && !(k === "受ける・ブロック" && !P.st().oppAtk)) hit("一瞬" + P.k + k, `一瞬 ${P.k.toUpperCase()} ${k}：${((T.C.now - w[k].at) / 1000).toFixed(2)}秒開いてから《${b}》`); }
         if (now[k]) w[k] = { key: now[k], at: T.C.now, c: cl[P.k] }; else delete w[k];
       }
     }
