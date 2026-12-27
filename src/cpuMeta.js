@@ -255,8 +255,7 @@ export function metaHits(rows, opp, src = "") {
     const stack = cats.some((o) => o.stack && o.hit >= HIT_LOW);
     cards[x.n] = { hit, k: best.k, f: best.f, cats, why: whyOf(best), ex: best.ex, ...(stack ? { stack: 1 } : {}) };
   });
-  let tr = null;
-  return { cards, usage, src, n: (opp || []).length, trait: (k) => (tr || (tr = foeTraits(opp)))[k] || 0 };
+  return { cards, usage, src, n: (opp || []).length, traits: foeTraits(opp) }; // 関数は入れない：CPU対戦の「続きから」（cpuKeep.js）が写せなくなる
 }
 // 「相手は呪文が多い」
 export function whyOf(o) {

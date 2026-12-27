@@ -7,7 +7,7 @@ import { popPlace } from "./popPlace.js";
 import { vw, vh, rectIn, measureIn } from "./rotate.js";
 
 // 画面の端の、カメラ・角の丸みをよける幅
-const safeNow = () => {
+export const safeNow = () => {
   const d = document.createElement("div"), v = (k, c) => `max(8px, var(--sa-${k}, env(safe-area-inset-${k}, 0px)), var(--dmS${c}, 0px))`;
   d.style.cssText = `position:fixed;visibility:hidden;padding:${v("top", "T")} ${v("right", "R")} ${v("bottom", "B")} ${v("left", "L")}`;
   measureIn().appendChild(d);

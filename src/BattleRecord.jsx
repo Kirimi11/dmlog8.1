@@ -68,7 +68,7 @@ import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } 
 import { rangeStat, RangeTabs } from "./ideas/StatRange.jsx"; // 案26
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { profileStats, byMet, MetNote } from "./ideas/profileRecord.jsx"; // 案28
-import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
+import { importRetry, useNickBook, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 import { HardSection } from "./ideas/HardDecks.jsx"; // 案30
 import { practiceList, wantCpu } from "./ideas/cpuPractice.js"; // 案40
 
@@ -5711,11 +5711,12 @@ export default function BattleRecord() {
   }, [matches, filter, sel]);
 
   const [quick, setQuick] = useState({ result: "", turn: "", deck: "" });
+  const nickBk = useNickBook(); // 12-27：カードの呼び名でも探す
   const searchedAll = useMemo(() => {
     const q = opponentSearchQuery.trim();
     if (!q) return filtered;
-    return filtered.filter((m) => matchHit(m, q));
-  }, [filtered, opponentSearchQuery]);
+    return filtered.filter((m) => matchHit(m, q, nickBk));
+  }, [filtered, opponentSearchQuery, nickBk]);
 
   const searchedMatches = useMemo(() => quickPick(searchedAll, quick), [searchedAll, quick]);
 

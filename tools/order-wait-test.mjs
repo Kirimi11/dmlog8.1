@@ -43,7 +43,7 @@ await T.run(30, () => B.S().vsTurn === "me" && B.btn(/^ターン終了/)); { con
 // ② 山札4枚を4枚とも見る
 const D4 = [JC, "天災 デドダム", "哀樹 コシン", "れもんきー"];
 const look4 = async () => { A.set({ hand: [JJ, FC], mana: 7, deck: D4 }); await T.run(3); T.sent.length = 0; A.cast(JJ); await T.run(1); };
-const pick1 = async () => { const o = A.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand")); A.S().fxDo(o.slice(0, 1)); await T.run(2); };
+const pick1 = async () => { const o = A.w.document.querySelectorAll("[data-pcand]").filter((e) => (e.props.style || {}).cursor === "pointer").map((e) => e.getAttribute("data-pcand")); A.S().fxDo(o.slice(0, 1)); await T.run(2); await T.run(6, () => !!B.btn(/^確認した/)); }; // 90秒動きがない後は、相手の画面に届くまで長くて数秒かかる（vsPace.js）
 const snapA = () => (T.sent.filter((m) => m.t === "snap" && m.who === "a").pop() || {}).snap || {};
 await look4(); await T.run(90);
 ok(A.z().look.length === 4 && !ends(), "山札4枚で4枚を見ている間（90秒）、山札切れにならない");

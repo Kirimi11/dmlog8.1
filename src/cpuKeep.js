@@ -81,7 +81,7 @@ function makeKeep(boot, ver, names) {
     useState(init, o) {
       const k = i++;
       const r = React.useState(o !== NK && vals && vals.has(k) ? () => vals.get(k) : init);
-      if (o !== NK && (!cur[k] || !Object.is(cur[k].v, r[0]))) { cur[k] = { v: r[0] }; K.n++; }
+      if (o !== NK && (!cur[k] || !Object.is(cur[k].v, r[0]))) { cur[k] = { v: r[0] }; K.n++; if (K.poke) K.poke(); }
       let s = sets[k];
       if (!s || s.raw !== r[1]) { const raw = r[1]; s = sets[k] = (v) => { K.at = Date.now(); raw(v); }; s.raw = raw; }
       return [r[0], s];
@@ -228,15 +228,22 @@ export function startSaver(K, o) {
       at = Date.now();
       const ls = {};
       LS.forEach((k) => { const x = localStorage.getItem(k); if (x != null) ls[k] = x; });
-      saveKeep({ ...v, ls, ver: o.ver, key: o.key, info: o.info(), at }).catch(() => { sig = ""; });
+      saveKeep({ ...v, ls, ver: o.ver, key: o.key, info: o.info(), at }).catch(() => { sig = ""; wake(); });
     } catch (e) { console.error("keep", e); }
   };
   const mark = () => (touch = Date.now());
   const EV = ["pointerdown", "keydown", "touchstart"];
   EV.forEach((e) => window.addEventListener(e, mark, { passive: true }));
-  const t = setInterval(() => clockTick(C, Date.now(), touch), 500);
+  // 12-27：0.1秒おきに見るのは、まだ覚えていない変化がある間だけ。盤面が変わると、控え（makeKeep）が poke で起こす。何も変わらない間は止まっている（電池）
+  let t2 = 0;
+  const dirty = () => { const c = cpuK(); return !!c && sig !== `${K.n}|${c.n}`; };
+  const wake = () => { if (!t2 && !end) t2 = setTimeout(spin, 100); };
+  const hook = () => { K.poke = wake; const c = cpuK(); if (c && c.poke !== wake) { c.poke = wake; wake(); } }; // CPUの画面は開き直されることがある
+  let end = false;
+  const spin = () => { t2 = 0; if (Date.now() - at > gap) go(); if (dirty()) wake(); };
+  hook(); wake();
+  const t = setInterval(() => { clockTick(C, Date.now(), touch); hook(); }, 500);
   // 落ち着く時は、続けて操作していると一瞬しかない。0.5秒おきだと何度も外して1ターン近く古いままになった（12-25）ので、細かく見る（変わっていない・動いている間は、すぐ戻るだけ）
-  const t2 = setInterval(() => { if (Date.now() - at > gap) go(); }, 100);
   // 隠れた時にちょうど動いている途中なら、止められるまでの間に落ち着いたらすぐ覚える（間をあけない）
   const hide = () => { go(); if (cpuK() && sig !== `${K.n}|${cpuK().n}`) at = 0; };
   document.addEventListener("visibilitychange", hide);
@@ -244,7 +251,9 @@ export function startSaver(K, o) {
   flushNow = go;
   return () => {
     clearInterval(t);
-    clearInterval(t2);
+    end = true;
+    clearTimeout(t2);
+    if (K.poke === wake) K.poke = null;
     EV.forEach((e) => window.removeEventListener(e, mark));
     document.removeEventListener("visibilitychange", hide);
     window.removeEventListener("pagehide", hide);

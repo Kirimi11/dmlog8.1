@@ -46,6 +46,10 @@ export function setValueOn(on) {
 // 結果を何試合分もためて、良くなる手を次の試合から使う（しくみ・決め方は cpuSelfReview.js）。デッキは cpuSelfDecks.js（8割は環境デッキどうし、2割は本人のデッキ 対 環境デッキ）。
 // 画面が隠れている間・デッキや対戦の画面を開いている間は休む。Gemini は使わない
 const busyWhy = () => (document.hidden ? "hidden" : window.__dmlogScreen === "deck" || window.__dmlogCsBusy || window.__dmlogRealBusy ? "match" : "");
+// 12-27（電池）：スマホ・タブレットでは、1試合ごとに同じ長さだけ休み（長くて REST_MAX）、始めて RUN_MAX たったら自動で止まる。パソコンは前のまま
+export const REST_MAX = 60 * 1000, RUN_MAX = 30 * 60 * 1000;
+export const onPhone = () => { try { return matchMedia("(pointer: coarse)").matches; } catch { return false; } };
+export const restFor = (ms) => Math.max(5000, Math.min(REST_MAX, ms || 0));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const TRY_APP = 5; // 端末では、1戦ごとに打ち直す場面の数（1場面1組＝元の手と別の手で、その場面から3ターン先まで。直しにした物は最後まで。結果は何試合分もためて決める）
 const myDecks = () => deviceDecks().map((d) => ({ name: d.name, cards: d.cards.map(([n, q]) => ({ n, q })) })).filter((d) => d.cards.reduce((a, c) => a + (+c.q || 0), 0) >= 40);
@@ -57,6 +61,8 @@ export async function startSelf() {
   emit();
   let why = "stop";
   const unwatch = watchTouch(); // 触っている間は休む
+  const phone = onPhone(), t0 = Date.now();
+  let restTo = 0;
   try {
     const { realGame } = await import("./build/buildReal.js");
     // 1試合。休む所になったらやめて、空いたら打ち直す。止めたら null
@@ -66,11 +72,19 @@ export async function startSelf() {
           selfNowSet({ why: busyWhy() });
           await wait(3000);
         }
+        while (phone && !st.stop && Date.now() < restTo) { // 電池のための休み
+          selfNowSet({ rest: 1 });
+          await wait(Math.min(1000, Math.max(1, restTo - Date.now())));
+        }
+        if (phone && !st.stop && Date.now() - t0 > RUN_MAX) st.stop = true, why = "time";
         if (st.stop) return null;
+        if (busyWhy()) continue; // 休んでいる間に、対戦などを始めた
+        selfNowSet({ rest: 0 });
         const ac = new AbortController();
         st.ac = ac;
         window.__dmlogSelfBusy = 1;
         let k = 0;
+        const g0 = Date.now();
         const t = setInterval(() => (busyWhy() ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた・画面を隠した時はその試合をやめる
         try {
           const r = await realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });
@@ -81,6 +95,7 @@ export async function startSelf() {
           clearInterval(t);
           window.__dmlogSelfBusy = 0;
           st.ac = null;
+          restTo = Date.now() + restFor(Date.now() - g0);
         }
       }
     };

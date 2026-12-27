@@ -1443,6 +1443,7 @@ export function matchFilter(f, c, zone) {
   if (f.notName && (faces.some((x) => (x.n || "") === f.notName) || c._full === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.notNameHas && (faces.some((x) => (x.n || "").includes(f.notNameHas)) || String(c._full || "").includes(f.notNameHas))) return false; // 335：名前に《X》とあるカード以外
+  if (f.kw === "S・トリガー" && /^(?:呪文|クリーチャー)$/.test(f.type || "") && faces.length > 1 && !faces.some((x) => (x.t || "").includes(f.type) && ownKwText(x).includes(f.kw))) return false; // 12-27：「「S・トリガー」を持つ呪文」：ツインパクトは、その種類の面が持っている時だけ（Q&A 46518 と同じ見方）
   if (f.kw && !(c._kwG || []).includes(f.kw) && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => ownKwText(x).includes(f.kw))) return false; // Q&A 35091：「「ブロッカー」を持つクリーチャーを〜」のように、文の中に出てくるだけのカードは持っていない（いま得ている分は _kwG） // 担当 qa3：条件で「S・トリガー」を与えるだけのカードは持っていない（公式Q&A 2026.4.10 ベンゾルス）
   // orWord：文明が合わなくても、この言葉（種族など）を持てば合う（「闇、火、またはナイト呪文」担当 a 10回目）
   const cv = civsForFilter(f, c, zone); // 担当 twin：ツインパクトは両方の面の文明

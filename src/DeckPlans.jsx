@@ -14,7 +14,7 @@ export default function DeckPlans({ onClose }) {
   const l = allPlans(), sub = { color: P.sub, fontSize: 12, lineHeight: 1.6 };
   const btn = (main) => ({ padding: "8px 16px", borderRadius: 16, border: main ? "none" : `1px solid ${P.line}`, background: main ? P.accent : "transparent", color: main ? "#fff" : P.text, fontSize: 13, fontFamily: "inherit" });
   const box = { padding: "10px 12px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 13, lineHeight: 1.7 };
-  const inp = { width: "100%", boxSizing: "border-box", padding: "9px 11px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" };
+  const inp = { width: "100%", boxSizing: "border-box", flexShrink: 0, padding: "9px 11px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" };
   const re = () => setN((n) => n + 1);
   const r = txt.trim() ? readPlanText(txt) : null;
   const body = (p) => (

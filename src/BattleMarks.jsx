@@ -43,6 +43,7 @@ export function oppMarks(b, { exBg, noAtk }) {
   if (typeof b.b === "number" && b.b >= 2) L.push(mark("brk", { s: b.b >= 99 ? "×全" : `×${b.b}`, t: `シールドを${b.b >= 99 ? "すべて" : `${b.b}つ`}ブレイクします` }));
   if (b.hy) L.push(mark("hyper"));
   if (typeof b.ex === "number") L.push(mark("ex", { s: "EX", bg: exBg }));
+  if (b.os || b.sy) L.push(mark("stay", { t: b.sy ? "効果で、バトルゾーンを離れません" : "あなたのカードの効果では離れません。バトルに負けた時・パワーが0以下の時は破壊されます" }));
   if (b.u > 0) L.push(mark("under", { s: `下${b.u}`, l: `下のカード${b.u}枚`, t: (b.un || []).filter(Boolean).map((n) => `《${n}》`).join("") }));
   return L;
 }
