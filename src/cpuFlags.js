@@ -27,10 +27,12 @@ export function setCpuFlag(k, on = true) {
 // CPUどうしで測った相性（CPUと構築する・CSシミュレーター・環境デッキどうし）は、CPUの手が変わる強化を入れたら測り直す。
 // 前のCPUで測った分は「キー_old」に残し、新しいCPUの分だけを数える（混ぜると、弱かった頃の結果で相性がゆがむ）
 export const PLAY_FLAGS = ["cost", "swap", "first", "fxsel", "decl", "guide", "bdisc", "intro", "gy", "cz", "tune"];
+// 裏の試合のCPUのしくみの版：変えたら、前に測った相性を「_old」に残して数え直す。p1（12-27）＝普段のCPU対戦と同じCPU（動きのくせも入る）
+export const BENCH_VER = "p1";
 export const cpuSig = (f = cpuFlags()) => PLAY_FLAGS.filter((k) => f[k]).join("+");
 export function benchFresh(key) {
   try {
-    const k = `${key}_cpu`, sig = cpuSig();
+    const k = `${key}_cpu`, sig = `${BENCH_VER}:${cpuSig()}`;
     if ((localStorage.getItem(k) || "") === sig) return false;
     const old = localStorage.getItem(key);
     if (old) {

@@ -21590,7 +21590,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (nioDrawRef.current) return; // 12-25：答えが来て効果が進んだばかりで、画面がまだ前のまま（前のボタンを押さない）
     const r = cpuRef.current;
     const s0 = live.current;
-    if (window.__dmlogQuiet && selfHeld()) return void (r.since && (r.since = Date.now())); // 自己対戦だけ：画面を触っている間は休む（cpuQuiet.js）
+    if (window.__dmlogHold && selfHeld()) return void (r.since && (r.since = Date.now())); // 自己対戦だけ：画面を触っている間は休む（cpuQuiet.js）
     const prof = cpu && cpu.atk ? cpu : null; // 記録がなければふつうのCPU
     const kitOld = () => !!(r.kit && r.kit.on && r.kit.turn === s0.turn && vsTurn === "me"); // 担当 sousei：創世竜ループを回している最中
     const kit2On = () => !!(r.kit2 && r.kit2.on && !r.kit2.done && r.kit2.turn === s0.turn && vsTurn === "me"); // 担当 sousei2：ユーザーの手順の創世竜ループを回している最中

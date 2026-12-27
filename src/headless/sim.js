@@ -70,7 +70,7 @@ export async function makePair({ load, fetchPub, tag = "", Worker = null, resetS
       // J.quiet：アプリの自己対戦と同じく、保存に何も書かない形で動かす（cpuQuiet.js の確かめ用）
       if (s.w.__dmlogQuiet) { for (const n of ["getItem", "setItem", "removeItem", "clear"]) if (s.lsF) ls[n] = s.lsF[n]; delete s.w.__dmlogQuiet; }
       s.lsF = { getItem: ls.getItem, setItem: ls.setItem, removeItem: ls.removeItem, clear: ls.clear };
-      s.w.__dmlogCpuJobs = J.quiet ? { [`${tag}${k}`]: { pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, flags: d.flags || {}, guides: [J.a, J.b].map((x) => ({ name: x.name, cards: x.cards })), quiet: 1 } } : undefined;
+      s.w.__dmlogCpuJobs = J.quiet ? { [`${tag}${k}`]: { pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, flags: d.flags || {}, guides: [J.a, J.b].map((x) => ({ name: x.name, cards: x.cards })), quiet: 1 } } : undefined;
       if (!J.quiet) ls.setItem("dmlog_cpu_job", JSON.stringify({ pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, ...(d.flags ? { flags: d.flags } : {}), ...(d.scene ? { scene: d.scene } : {}) /* 決めた盤面から始める（startScene.js） */ }));
       delete s.w.__dmlogFlags; // 席ごとのスイッチ（自己対戦。CpuHost.jsx が job から入れる）
       for (const [n, v] of Object.entries(d.storage || {})) ls.setItem(n, typeof v === "string" ? v : JSON.stringify(v));
