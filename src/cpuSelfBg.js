@@ -1,10 +1,10 @@
 // 自己対戦で鍛えるCPU（担当 cpurl→cpureal。持ち主だけ。2026-12-22〜）の画面側。12-24 から本物のカード処理で戦わせる（前は cpuSim.js の簡単な対戦で、
 // そこで勝ち越した考え方が本物の対戦では差にならなかった）。勝ち越した考え方は「改善の提案」に結果をつけて見せる。自動では入れない。
 import { deviceDecks } from "./cpuLearnBg.js";
-import { VALUE_KEY, cleanValue } from "./cpuValue.js";
+import { VALUE_KEY, cleanValue, winOf } from "./cpuValue.js";
 import { cpuFlags } from "./cpuFlags.js";
-import { loadRev, saveRev, pickScene, noteSeen, tryKey, judgeTry, addTry, afterGame, addLog, logLine, pruneRev, revProposal, cardNames } from "./cpuSelfReview.js";
-import { savedFixes, fixText, sitText, actText } from "./cpuFix.js";
+import { loadRev, saveRev, pickScenes, noteGame, addPairs, pairText, LOOK, syncFixes, afterGame, addLog, logLine, pruneRev, revProposal, cardNames } from "./cpuSelfReview.js";
+import { savedFixes, fixText, fixMini, sitText, actText } from "./cpuFix.js";
 import { envDecks, selfPair } from "./cpuSelfDecks.js";
 import { propose } from "./cpuPropose.js";
 import { selfHeld, watchTouch } from "./cpuQuiet.js";
@@ -41,12 +41,16 @@ export function setValueOn(on) {
   return !!on;
 }
 // 自己対戦（2026-12-27 ユーザー「一戦ごとに対戦を振り返って…改善した手で試合をするというのを繰り返す」「環境デッキを中心に」）：
-// 本物のカード処理（build/buildReal.js の realGame）で、「直しをためるCPU」と「直す前（今）のCPU」を戦わせ、1戦ごとに負けた側の迷った場面を打ち直して、
-// 良くなる手を次の試合から使う（しくみ・決め方は cpuSelfReview.js）。デッキは cpuSelfDecks.js（8割は環境デッキどうし、2割は本人のデッキ 対 環境デッキ）。
+// 本物のカード処理（build/buildReal.js の realGame）で、「直しをためるCPU」と「直す前（今）のCPU」を戦わせ、1戦ごとにいくつかの場面を打ち直して、
+// 結果を何試合分もためて、良くなる手を次の試合から使う（しくみ・決め方は cpuSelfReview.js）。デッキは cpuSelfDecks.js（8割は環境デッキどうし、2割は本人のデッキ 対 環境デッキ）。
 // 画面が隠れている間・デッキや対戦の画面を開いている間は休む。Gemini は使わない
 const busyWhy = () => (document.hidden ? "hidden" : window.__dmlogScreen === "deck" || window.__dmlogCsBusy || window.__dmlogRealBusy ? "match" : "");
+// 12-27（電池）：スマホ・タブレットでは、1試合ごとに同じ長さだけ休み（長くて REST_MAX）、始めて RUN_MAX たったら自動で止まる。パソコンは前のまま
+export const REST_MAX = 60 * 1000, RUN_MAX = 30 * 60 * 1000;
+export const onPhone = () => { try { return matchMedia("(pointer: coarse)").matches; } catch { return false; } };
+export const restFor = (ms) => Math.max(5000, Math.min(REST_MAX, ms || 0));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-export const TRY_APP = 8; // 端末では、1つの比べは同じ配りで8組まで（多くは4組で終わる。その場面から後だけなので、1組は1試合分くらい）
+export const TRY_APP = 5; // 端末では、1戦ごとに打ち直す場面の数（1場面1組＝元の手と別の手で、その場面から3ターン先まで。直しにした物は最後まで。結果は何試合分もためて決める）
 const myDecks = () => deviceDecks().map((d) => ({ name: d.name, cards: d.cards.map(([n, q]) => ({ n, q })) })).filter((d) => d.cards.reduce((a, c) => a + (+c.q || 0), 0) >= 40);
 export async function startSelf() {
   if (st.run) return "";
@@ -56,6 +60,8 @@ export async function startSelf() {
   emit();
   let why = "stop";
   const unwatch = watchTouch(); // 触っている間は休む
+  const phone = onPhone(), t0 = Date.now();
+  let restTo = 0;
   try {
     const { realGame } = await import("./build/buildReal.js");
     // 1試合。休む所になったらやめて、空いたら打ち直す。止めたら null
@@ -65,11 +71,19 @@ export async function startSelf() {
           selfNowSet({ why: busyWhy() });
           await wait(3000);
         }
+        while (phone && !st.stop && Date.now() < restTo) { // 電池のための休み
+          selfNowSet({ rest: 1 });
+          await wait(Math.min(1000, Math.max(1, restTo - Date.now())));
+        }
+        if (phone && !st.stop && Date.now() - t0 > RUN_MAX) st.stop = true, why = "time";
         if (st.stop) return null;
+        if (busyWhy()) continue; // 休んでいる間に、対戦などを始めた
+        selfNowSet({ rest: 0 });
         const ac = new AbortController();
         st.ac = ac;
         window.__dmlogSelfBusy = 1;
         let k = 0;
+        const g0 = Date.now();
         const t = setInterval(() => (busyWhy() ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた・画面を隠した時はその試合をやめる
         try {
           const r = await realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });
@@ -80,6 +94,7 @@ export async function startSelf() {
           clearInterval(t);
           window.__dmlogSelfBusy = 0;
           st.ac = null;
+          restTo = Date.now() + restFor(Date.now() - g0);
         }
       }
     };
@@ -104,16 +119,16 @@ export async function reviewGame({ A, B, me, play, say, stop, flags = cpuFlags()
   if (pruneRev(s, [...envDecks(), ...myDecks()])) saveRev(s);
   const old = flags.fix ? savedFixes() : [], D = { a: A, b: B }, side = me === "a" ? "A" : "B";
   if (old.length && !s.chk) s.fixes = s.fixes.filter((f) => !old.some((o) => o.id === f.id)); // もう普段のCPUに入れた直しは、両方が使う
-  let hits = [], pick = null;
+  let hits = [], picks = [];
   const tag = (d, x) => `${x ? "直すCPU" : "直す前のCPU"}（${d.name}）`;
   say({ phase: s.fixes.length ? `これまでの直し${s.fixes.length}件を使って対戦中` : "対戦中（まだ直しはありません）", game: s.n + 1, a: tag(A, me === "a"), b: tag(B, me === "b"), ...count(s) });
   const r = await play(A, B, {
     flagsA: flags, flagsB: flags, [`fixes${side}`]: [...old, ...s.fixes], rec: true,
-    onEnd(wa, wb, out) { // 画面を片づける前に、負けた側の迷った場面を1つ取っておく
+    onEnd(wa, wb, out) { // 画面を片づける前に、試す場面を取っておく
       hits = [...((me === "a" ? wa : wb).__dmlogFixHit || [])];
-      noteSeen(s, wa.__dmlogRv, A.name), noteSeen(s, wb.__dmlogRv, B.name);
-      const x = pickScene((out.win === "a" ? wb : wa).__dmlogRv || [], D[out.win === "a" ? "b" : "a"].name, s.done, rnd, s.seen);
-      if (x) pick = JSON.parse(JSON.stringify({ x: x.x, j: x.j }));
+      const sides = [[A, wa], [B, wb]].map(([d, w]) => ({ deck: d.name, recs: w.__dmlogRv || [] }));
+      sides.forEach((x, i) => noteGame(s, x.recs, x.deck, cardNames((i ? B : A).cards)));
+      picks = JSON.parse(JSON.stringify(pickScenes(s, sides, max, rnd)));
     },
   });
   if (stop() || !r) return null; // 途中で止めた試合は数えない
@@ -124,36 +139,30 @@ export async function reviewGame({ A, B, me, play, say, stop, flags = cpuFlags()
   else if (g.ev === "reset") addLog(s, "勝ち越せなかったので、役に立っていない直しを外して続ける");
   saveRev(s);
   say({ ...count(s), last: r.win ? `${D[r.win].name}の勝ち` : "決着しませんでした", ended: true });
-  if (!pick || !r.win) return { won, h: null };
-  // 振り返り：同じ場面・同じ配りで、元の手と別の手を打ち比べる
-  const lose = r.win === "a" ? "b" : "a", d = D[lose], foe = D[r.win], x = pick.x, toks = [x.pick, pick.j];
-  const h = { key: tryKey(d.name, x, x.toks[pick.j]), deck: d.name, d: cardNames(d.cards), k: x.k, who: x.who, over: x.toks[x.pick], to: x.toks[pick.j], s: x.s, ds: [], max };
-  const [{ stageBoth }, { rng }, { findCard, cardsNow, loadCards }] = await Promise.all([import("./headless/stage.js"), import("./headless/rng.js"), import("./cards.jsx")]);
+  if (!picks.length || !r.win) return { won, tried: 0 };
+  // 振り返り：選んだ場面から、同じ配りで、元の手と別の手を打ち比べる
+  const [{ stageBoth }, { rng }, { findCard, cardsNow, loadCards }, { gameView }, { REAL_VALUE }] = await Promise.all([import("./headless/stage.js"), import("./headless/rng.js"), import("./cards.jsx"), import("./headless/feat.js"), import("./realValue.js")]);
   await loadCards();
-  const seed = Math.floor(rnd() * 1e9);
-  for (let miss = 0; miss < 3 && !judgeTry(h.ds, max); ) {
-    const w = [];
-    for (const j of toks) {
-      say({ phase: `振り返り：${sitText(x.s)}の場面で、${actText(x.k, x.toks[j], x.who)}とどうなるか（${h.ds.length + 1}組目）` });
-      const n = seed + h.ds.length * 7919 + miss * 104729;
-      const v = await play(d, foe, { flagsA: flags, flagsB: flags, stage: (wa, wb) => (stageBoth(wa, wb, { ...x, who: x.wid, ids: toks.map((i) => x.ids[i]) }, toks.indexOf(j), rng(n), (nm) => findCard(cardsNow(), nm)), true) });
-      if (stop() || !v) return { won, h: null };
-      w.push(v.win ? (v.win === "a" ? 1 : 0) : null);
-      if (w[w.length - 1] == null) break;
+  let tried = 0;
+  for (const [i, { side, x, o, j, key, h, full }] of picks.entries()) {
+    const d = side ? B : A, foe = side ? A : B, w = [], n = Math.floor(rnd() * 1e9);
+    for (const q of [o, j]) {
+      say({ phase: `振り返り（${i + 1}/${picks.length}）：${sitText(h.t)}に、${actText(h.k, x.toks[q], h.who)}とどうなるか` });
+      const v = await play(d, foe, { flagsA: flags, flagsB: flags, stage: (wa, wb) => (stageBoth(wa, wb, { ...x, who: x.wid }, q, rng(n), (nm) => findCard(cardsNow(), nm)), true), ...(full ? {} : { depth: LOOK, value: (wa, wb) => winOf(REAL_VALUE, gameView({ S: { a: { w: wa }, b: { w: wb } } }, "a"), 0) }) });
+      if (stop() || !v) return { won, tried };
+      if (!v.win && v.v == null) break; // 並べられない・決着しない場面は数えない
+      w.push(v.v != null ? v.v : v.win === "a" ? 1 : 0);
     }
-    if (w.length < 2 || w.includes(null)) miss++;
-    else h.ds.push(w[1] - w[0]);
+    if (w.length < 2) continue;
+    s = loadRev();
+    const e = addPairs(s, key, [w[1] - w[0]], full), z = syncFixes(s);
+    tried++;
+    [[z.add, true], [z.drop, false]].forEach(([l, good]) => l.forEach((f) => (addLog(s, logLine(f, good)), say({ found: logLine(f, good) }))));
+    saveRev(s);
+    if (e && !z.add.length && !z.drop.length && i === picks.length - 1) say({ found: `試した【${d.name}】${fixMini(h)}（これまで${pairText(e)}）` });
+    emit();
   }
-  s = loadRev();
-  if (h.ds.length) {
-    if (!judgeTry(h.ds, max)) h.max = h.ds.length; // 並べられない場面：ここまでで決める
-    const t = addTry(s, h);
-    addLog(s, logLine(h, t));
-    say({ found: logLine(h, t) }); // いちばん新しい「見つけた事・直した事」は、上のカードにも出す
-  } else s.done[h.key] = 2;
-  saveRev(s);
-  emit();
-  return { won, h };
+  return { won, tried };
 }
 export function stopSelf() {
   st.stop = true;

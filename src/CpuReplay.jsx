@@ -13,7 +13,7 @@ import DeckPick, { Bottom } from "./DeckPick.jsx";
 import { labOn } from "./cpuLock.js";
 import { loadOdd, canOdd, markOdd, unmarkOdd, exportOdd } from "./cpuOdd.js";
 
-export const REASON = { direct: "とどめ", deckout: "山札切れ", bothdeck: "お互いの山札が同時になくなった", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
+export const REASON = { direct: "とどめ", deckout: "山札切れ", bothdeck: "お互いの山札が同時になくなった", time: "時間切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果", oppeffect: "相手のカードの効果", efflose: "カードの効果", oppefflose: "相手のカードの効果" };
 const day = (at) => { const d = new Date(at), p = (x) => String(x).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const foe = (m) => (m.vs ? "相手" : "CPU");
 const SPEED = [1300, 400]; // 1手を見せる長さ（ふつう・早送り）

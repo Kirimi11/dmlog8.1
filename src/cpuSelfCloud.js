@@ -16,11 +16,11 @@ export const knobKeys = () => Object.keys(KNOBS).flatMap((k) => [`knob:${k}+`, `
 
 // 1戦ごとの振り返り（tools/selfplay/review.mjs）で勝ち越した直し。形の合う物だけ
 const str = (x, n = 60) => typeof x === "string" && x.length > 0 && x.length <= n;
-const okFix = (f) => f && /^f\w{1,20}$/.test(f.id) && ["c", "u", "a"].includes(f.k) && str(f.to) && str(f.over) && (f.who == null || str(f.who)) && Array.isArray(f.d) && f.d.length > 0 && f.d.length <= 60 && f.d.every((n) => str(n)) && f.s && ["t", "os", "ms", "ob"].every((k) => int(f.s[k], 9) != null);
+const okFix = (f) => f && /^f\w{1,20}$/.test(f.id) && ["c", "u", "a"].includes(f.k) && str(f.to) && str(f.over) && (f.who == null || str(f.who)) && Array.isArray(f.d) && f.d.length > 0 && f.d.length <= 60 && f.d.every((n) => str(n)) && int(f.t, 9) > 0;
 function cleanWon(r) {
   const w = r && r.won;
   if (!w || int(w.w) == null || int(w.l) == null || !Array.isArray(w.fixes)) return null;
-  const fixes = w.fixes.slice(0, 80).filter(okFix).map(({ id, d, k, who, to, over, s }) => ({ id, d, k, ...(who ? { who } : {}), to, over, s: { t: s.t, os: s.os, ms: s.ms, ob: s.ob } }));
+  const fixes = w.fixes.slice(0, 80).filter(okFix).map(({ id, d, k, who, to, over, t }) => ({ id, d, k, ...(who ? { who } : {}), to, over, t }));
   return fixes.length ? { w: w.w, l: w.l, fixes } : null;
 }
 // 読んだファイル → 使える形だけ（おかしければ null）。文はファイルから取らない

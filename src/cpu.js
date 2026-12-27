@@ -482,11 +482,12 @@ export function rlGate(kind, cands, p, ctx, pf, ex) {
 }
 // 担当 cpurl（2026-12-24）：前は教えたことが関係する判断では先読みを止めていて、教えが絶対の決まりになっていた。
 // いまは「絶対・必ず」と言われた教え・このターンに使うと決めたカードの時だけ止め、ほかは寄せる点（teachPrior）にして先読みの勝率と比べる
-export function teachHard(kind, cands, p, ctx) {
+// noPlan：デッキの回し方（使う予定のターン）は「絶対」に数えない（自己対戦の振り返り）
+export function teachHard(kind, cands, p, ctx, noPlan = false) {
   const pol = polOf(p, ctx).filter((x) => HARD.test(x.text || ""));
   const dk = (ctx && ctx.deck) || {};
   const turn = (ctx && ctx.turn) || 0;
-  const want = kind === "atk" ? {} : Object.fromEntries(Object.entries(dk.want || {}).filter(([, t]) => t === turn));
+  const want = kind === "atk" || noPlan ? {} : Object.fromEntries(Object.entries(dk.want || {}).filter(([, t]) => t === turn));
   if (rlGate(kind, cands, null, { ...(ctx || {}), pol, ex: [], deck: { want } })) return true;
   const a = kind === "atk" ? ["atk", "cr"] : [kind];
   const les = ((ctx && ctx.les) || []).filter((l) => l.hard);

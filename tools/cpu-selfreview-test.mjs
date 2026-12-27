@@ -2,54 +2,50 @@
 import fs from "node:fs";
 const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k] };
-const { blankRev, judgeTry, addTry, afterGame, pickScene, pruneRev, revProposal, logLine, tryKey } = await import("../src/cpuSelfReview.js");
-const { fixPick, fitDeck, sitKey, tokOf, fixText, adoptFixes, savedFixes } = await import("../src/cpuFix.js");
+const { blankRev, hypsOf, hypKey, noteGame, pickScenes, addPairs, syncFixes, afterGame, pruneRev, revProposal, logLine, views } = await import("../src/cpuSelfReview.js");
+const { fixPick, fitDeck, tokOf, fixText, adoptFixes, savedFixes } = await import("../src/cpuFix.js");
 const { envPair, selfPair, envDecks } = await import("../src/cpuSelfDecks.js");
 const { cpuSig } = await import("../src/cpuFlags.js");
 const { cleanCloud } = await import("../src/cpuSelfCloud.js");
 const { rng } = await import("../src/headless/rng.js");
 let ng = 0;
 const ok = (c, m) => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}`); };
-const rep = (n, v) => Array(n).fill(v), D = ["甲", "乙", "丙", "丁", "戊"], S = sitKey({ turn: 3, oshield: 5, shield: 5, oboard: 1 });
-// 直しにする・しないの決め方
-ok(judgeTry([1]) === "" && judgeTry(rep(4, 0)) === "no" && judgeTry([1, 1, 1, -1]) === "" && judgeTry(rep(8, 1)) === "good" && judgeTry([1, 1, 1, 0, 1, -1, 1, -1]) !== "good", "1回の偶然では直さない。差がはっきりした手だけ");
-{ const r = rng(5); let miss = 0; for (let i = 0; i < 3000; i++) { const d = []; while (!judgeTry(d)) { const x = r(); d.push(x < 0.2 ? 1 : x < 0.4 ? -1 : 0); } if (judgeTry(d) === "good") miss++; } ok(miss < 90, `同じ強さの手を、まちがって直しにする割合 ${(miss / 30).toFixed(1)}%`); }
-// 直しの使い方：場面・デッキ・選んだ手が合う時だけ
-const fix = { id: "f1", d: D, k: "u", to: "乙", over: "甲", s: S };
-ok(fixPick([fix], { k: "u", toks: ["甲", "乙", "-"], pick: 0, s: S }).j === 1, "同じ場面なら、直した手に替える");
-ok(!fixPick([fix], { k: "u", toks: ["甲", "丙"], pick: 0, s: S }) && !fixPick([fix], { k: "u", toks: ["乙", "甲"], pick: 0, s: S }) && !fixPick([fix], { k: "u", toks: ["甲", "乙"], pick: 0, s: { ...S, t: 5 } }) && !fixPick([fix], { k: "c", toks: ["甲", "乙"], pick: 0, s: S }), "手がない・もう選んでいる・ちがう場面・ちがう種類では使わない");
+const D = ["甲", "乙", "丙", "丁", "戊"], X = { k: "u", who: "", toks: ["甲", "乙", "-"], pick: 0, t: 3 };
+// 直しの使い方：ターン・デッキ・選んだ手が合う時だけ
+const fix = { id: "f1", d: D, k: "u", to: "乙", over: "甲", t: 3 };
+ok(fixPick([fix], X).j === 1, "同じ頃に同じ手を選んだら、直した手に替える");
+ok(!fixPick([fix], { ...X, toks: ["甲", "丙"] }) && !fixPick([fix], { ...X, toks: ["乙", "甲"] }) && !fixPick([fix], { ...X, t: 5 }) && !fixPick([fix], { ...X, k: "c" }), "直した手ができない時・ほかの手を選んだ時・ほかのターンでは替えない");
+ok(!fixPick([fix], { ...X, pv: [1, 0, 0] }) && fixPick([fix], { ...X, pv: [0, 0, 0] }) && hypsOf({ ...X, pv: [1, 0, 1] }).length === 1, "教えてもらった事に逆らう向きへは、替えない・試さない");
 ok(fitDeck(D, D) && !fitDeck(D, ["甲", "己", "庚", "辛", "壬"]) && tokOf("a", "c2") === "cr" && tokOf("u", -1) === "-", "ほかのデッキでは使わない");
-ok(/3ターン目.*《甲》を使うより、《乙》を使う/.test(fixText(fix)), fixText(fix));
-// 場面選び：答えの出た比べは選ばない
-const X = { k: "u", who: "", toks: ["甲", "乙"], pick: 0, s: S, turn: 3, rate: [0.5, 0.48] };
-const p = pickScene([X], "赤", {}, () => 0);
-ok(p.j === 1 && !pickScene([X], "赤", { [tryKey("赤", X, "乙")]: 2 }) && !pickScene([{ ...X, fix: "f1" }], "赤"), "迷った場面を選ぶ。前に答えが出た比べ・直しを使った場面は選ばない");
+ok(/3ターン目は、《甲》を使うより、《乙》を使う/.test(fixText(fix)), fixText(fix));
+// 場面 → 仮説。直しを使った所では、その直しと元の手だけ（入れた後も確かめる）
+ok(hypsOf(X).length === 2 && hypsOf({ ...X, fix: "f1", over: "甲", pick: 1 }).length === 1 && !hypsOf({ ...X, open: 1 }).length, "選んだ手と、ほかの手を比べる組を作る");
+// 本当に良い手だけ、何試合分もためて直しになる。悪く見えたら取り消す
+const learn = (gain, games, rnd, st = blankRev()) => { for (let i = 0; i < games; i++) { noteGame(st, [X], "赤", D); for (const s of pickScenes(st, [{ deck: "赤", recs: [X] }], 1, rnd)) { const g = s.h.to === "乙" ? gain : 0, u = rnd(); addPairs(st, s.key, [u < 0.1 + g / 2 ? 1 : u < 0.2 ? -1 : 0]); } syncFixes(st); } return st; };
+{ const r = rng(5); let good = 0, bad = 0; for (let i = 0; i < 40; i++) { if (learn(0.15, 200, r).fixes.some((f) => f.to === "乙")) good++; if (learn(-0.1, 200, r).fixes.some((f) => f.to === "乙")) bad++; } ok(good >= 32 && bad <= 3, `15%良い手は見つかり（${good}/40）、10%悪い手は入らない（${bad}/40）`); }
+{ const st = learn(0.2, 300, rng(9)), key = hypKey("赤", { k: "u", over: "甲", to: "乙", t: 3 }), e = st.pool[key], f = st.fixes.find((x) => x.to === "乙"); ok(f && /直した/.test(logLine(f, true)), f ? logLine(f, true) : "見つからない"); addPairs(st, key, Array(200).fill(0).map((_, i) => (i % 3 ? 0 : -1))); const z = syncFixes(st); ok(e && views(st).get(key).mean < 0 && z.drop.some((x) => x.to === "乙") && /取り消した/.test(logLine(z.drop[0], false)), "入れた後に悪いと分かったら、取り消す"); }
+{ const st = blankRev(); noteGame(st, [{ ...X, toks: ["甲", "乙", "丙"] }, { ...X, toks: ["丁", "乙", "丙"], t: 5 }], "赤", D); const K = (over, to, t) => hypKey("赤", { k: "u", over, to, t }); addPairs(st, K("甲", "乙", 3), Array(60).fill(0.15), false); const v = views(st); ok(v.get(K("甲", "乙", 3)).mean > 0.05 && v.get(K("丁", "乙", 5)).mean > v.get(K("丁", "丙", 5)).mean + 0.01 && v.get(K("丁", "乙", 5)).mean < v.get(K("甲", "乙", 3)).mean, "同じカードの結果を、ほかの組・ほかのターンにも少し生かす"); }
 // 1戦ごとの進み方
-const h = (ds, to = "乙") => ({ key: "k" + to, deck: "赤", d: D, k: "u", who: "", over: "甲", to, s: S, ds });
-let st = blankRev();
-const g1 = addTry(st, h(rep(8, 1)));
-ok(g1.v === "good" && st.fixes.length === 1 && /直した/.test(logLine(h(rep(8, 1)), g1)), logLine(h(rep(8, 1)), g1));
-const g2 = addTry(st, h(rep(4, 0), "丙"));
-ok(g2.v === "no" && st.fixes.length === 1 && /そのまま/.test(logLine(h(rep(4, 0), "丙"), g2)), logLine(h(rep(4, 0), "丙"), g2));
-const id = st.fixes[0].id;
-for (let i = 0; i < 3; i++) afterGame(st, false, [id]);
-ok(st.fixes.length === 1 && afterGame(st, false, [id]).drop.length === 1 && !st.fixes.length, "使った試合で負け越した直しは、自動で外す");
-st = blankRev(); addTry(st, h(rep(8, 1)));
+const mk = () => { const st = blankRev(); noteGame(st, [X], "赤", D); addPairs(st, hypKey("赤", { k: "u", over: "甲", to: "乙", t: 3 }), Array(20).fill(1)); syncFixes(st); return st; };
+let st = mk(); const id = st.fixes[0].id;
+for (let i = 0; i < 6; i++) afterGame(st, false, [id]);
+ok(st.fixes.length === 1 && afterGame(st, false, [id]).drop.length === 1 && !st.fixes.length && !syncFixes(st).add.length, "使った試合ではっきり負け越した直しは外し、もう入れない");
+st = mk();
 let ev = "", n = 0;
 while (ev !== "check") { ev = afterGame(st, n++ % 5 !== 0, []).ev; }
-addTry(st, h(rep(8, 1), "丁"));
-ok(st.fixes.length === 1 && st.wait.length === 1, `${n}戦で勝ち越し → 確かめの間は、新しい直しを混ぜない`);
+noteGame(st, [{ ...X, t: 4 }], "赤", D); addPairs(st, hypKey("赤", { k: "u", over: "甲", to: "丙", t: 4 }) in st.pool ? "" : hypKey("赤", { k: "u", over: "甲", to: "乙", t: 4 }), Array(20).fill(1));
+ok(!syncFixes(st).add.length && st.fixes.length === 1, `${n}戦で勝ち越し → 確かめの間は、新しい直しを混ぜない`);
 while (ev !== "good") ev = afterGame(st, n++ % 5 !== 0, []).ev;
-ok(st.won.fixes.length === 1 && st.fixes.length === 2 && !st.chk, `確かめでも勝ち越したら提案（${n}戦）。待たせた直しは次の回から`);
+ok(st.won.fixes.length === 1 && syncFixes(st).add.length === 1 && st.fixes.length === 2 && !st.chk, `確かめでも勝ち越したら提案（${n}戦）。待たせた直しは次の回から`);
 const pr = revProposal(st.won);
 ok(pr.kind === "fix" && /勝/.test(pr.ev) && pr.data.fixes.length === 1 && !savedFixes().length, "提案に出すだけで、普段のCPUにはまだ入らない");
 const sig0 = cpuSig({ fix: 1 }); adoptFixes(pr.data.fixes, 9);
-ok(savedFixes().length === 1 && cpuSig({ fix: 1 }) !== sig0, "入れると使われ、相性は数え直しになる");
-st = blankRev(); addTry(st, h(rep(8, 1))); ev = ""; n = 0;
-while (ev !== "reset" && n < 700) ev = afterGame(st, n++ % 2 === 0, [st.fixes[0] && st.fixes[0].id].slice(0, n % 2)).ev;
-ok(ev === "reset" && n < 700, `勝ち越せない時は、数え直して続ける（${n}戦）`);
-st = blankRev(); addTry(st, h(rep(8, 1)));
-ok(pruneRev(st, [{ cards: D.map((x) => ({ n: x })) }]) === 0 && pruneRev(st, [{ cards: [{ n: "己" }] }]) === 1 && !st.fixes.length, "環境から消えたデッキの直しは外す");
+ok(savedFixes().length === 1 && savedFixes()[0].t === 3 && cpuSig({ fix: 1 }) !== sig0, "入れると使われ、相性は数え直しになる");
+st = mk(); ev = ""; n = 0;
+while (ev !== "reset" && n < 700) ev = afterGame(st, n++ % 2 === 0, []).ev;
+ok(ev === "reset" && n < 700 && st.fixes.length === 1, `勝ち越せない時は、数え直して続ける（${n}戦）`);
+st = mk();
+ok(pruneRev(st, [{ cards: D.map((x) => ({ n: x })) }]) === 0 && pruneRev(st, [{ cards: [{ n: "己" }] }]) === 1 && !st.fixes.length && !Object.keys(st.pool).length, "環境から消えたデッキの直しと記録は外す");
 // 公開の場所から読む時は、形の合う物だけ
 const J = { v: 1, rec: {}, rev: { won: { w: 30, l: 10, fixes: [{ ...fix, x: "<b>" }, { ...fix, id: "bad id" }, { ...fix, to: 5 }] } } }, C = cleanCloud(J);
 ok(C.rev.fixes.length === 1 && !C.rev.fixes[0].x && cleanCloud({ v: 1, rec: {} }).rev === null, "閉じている間の結果は、形の合う直しだけ読む");
@@ -67,11 +63,12 @@ const K = JSON.parse(fs.readFileSync(new URL("./headless/bench-decks.json", impo
 const [A, B] = ["レッドゾーン", "バード"].map((x) => K.find((d) => d.name === x));
 const g = await P.play({ seed: 3, first: "a", a: { ...A, rec: 1 }, b: { ...B, rec: 1 } }), rec = P.S.a.w.__dmlogRv;
 ok(g.why === "決着" && rec.length > 5 && rec.every((x) => x.toks.length === x.ids.length), `比べた場面が残る（${rec.length}）`);
-const x = rec.find((y) => y.k !== "a"), j = x.toks.findIndex((t, i) => i !== x.pick && t !== x.toks[x.pick]);
-const a = await lookReal(Q, () => 0.5, { k: x.k, who: x.wid, ids: [x.ids[x.pick], x.ids[j]], st: x.st, once: x.once, r: x.r, opp: x.opp, pool: [], known: [], rows: x.rows }, { n: 2, depth: 400, lists: [{ cards: B.cards, w: 1 }], seed: 5 });
-ok(a && a.vals.length === 2 && a.vals.flat().every((v) => v === 0 || v === 1), "同じ場面から、2つの手を最後まで打ち直せる");
-const F = { id: "f9", d: A.cards.map((c) => c.n), k: x.k, ...(x.who ? { who: x.who } : {}), to: x.toks[j], over: x.toks[x.pick], s: x.s };
-await P.play({ seed: 3, first: "a", a: { ...A, rec: 1, fixes: [F] }, b: { ...B, rec: 1 } });
-const y = P.S.a.w.__dmlogRv.find((z) => z.key === x.key);
-ok(y && y.fix === "f9" && y.toks[y.pick] === F.to && P.S.a.w.__dmlogFixHit.includes("f9") && !(P.S.b.w.__dmlogFixHit || []).length, "直した手を、次の試合の同じ場面で使う（相手の席は使わない）");
+ok(new Set(rec.map((x) => x.k)).size === 3 && rec.filter((x) => x.k === "a" && !x.fix).every((x) => !x.open || x.pick === 0), `マナ・使う・攻撃の判断が全部残る（${["c", "u", "a"].map((k) => rec.filter((x) => x.k === k).length).join("・")}）`);
+for (const k of ["c", "u", "a"]) { const x = rec.find((y) => y.k === k && hypsOf(y).length), { o, j } = hypsOf(x)[0]; const a = await lookReal(Q, () => 0.5, { k, who: x.wid, ids: [x.ids[o], x.ids[j]], st: x.st, once: x.once, r: x.r, opp: x.opp, pool: [], known: [], rows: x.rows }, { n: 2, depth: 400, lists: [{ cards: B.cards, w: 1 }], seed: 5 }); ok(a && a.vals.length === 2 && a.vals.flat().every((v) => v === 0 || v === 1), `同じ場面から、2つの手を最後まで打ち直せる（${k}：${x.toks[o]} と ${x.toks[j]}）`); }
+for (const k of ["c", "u", "a"]) {
+  const x = rec.find((y) => y.k === k && hypsOf(y).length), { h } = hypsOf(x)[0], F = { id: "f9", d: A.cards.map((c) => c.n), ...h };
+  await P.play({ seed: 3, first: "a", a: { ...A, rec: 1, fixes: [F] }, b: { ...B, rec: 1 } });
+  const y = P.S.a.w.__dmlogRv.find((z) => z.key === x.key);
+  ok(y && y.fix === "f9" && y.toks[y.pick] === h.to && P.S.a.w.__dmlogFixHit.includes("f9") && !(P.S.b.w.__dmlogFixHit || []).length, `直した手を、次の試合の同じ場面で使う（${k}。相手の席は使わない）`);
+}
 process.exit(ng ? 1 : 0);

@@ -72,11 +72,16 @@ export async function realGame(a, b, opt = {}) {
         await sleep(100);
       }
     }
+    const turnNo = () => { const q = rooms() && rooms().get(room); return q ? q.log.filter((m) => m.t === "turn").length + 1 : 0; }, turn0 = opt.depth ? turnNo() : 0;
     let last = -1;
     let lastAt = Date.now();
     while (Date.now() - t0 < timeout) {
-      await sleep(500);
+      await sleep(opt.depth ? 100 : 500);
       if (opt.signal && opt.signal.aborted) throw new Error("止めました");
+      if (opt.depth && turnNo() - turn0 >= opt.depth) { // 途中で止めて、形勢で見る（opt.value(a の窓, b の窓) → a の勝つ見込み）
+        out = { win: null, v: opt.value(wins[0].contentWindow, wins[1].contentWindow), why: "途中", turn: turnNo() };
+        break;
+      }
       const ra = res()[`${room}|${id}a`];
       const rb = res()[`${room}|${id}b`];
       if (ra || rb) {

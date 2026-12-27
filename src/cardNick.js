@@ -214,6 +214,26 @@ export function dropNick(src) {
   delete o[fold(src)];
   putNick(o);
 }
+// ---- カード検索から引く（12-27）：入れた言葉がまるごと呼び名の時だけ、正式名の並び ----
+// 覚えた呼び名があればそれだけ（「カードの話じゃない」と覚えた言葉は空）、なければ表。覚え直し・消したあともすぐ効くように、毎回いまの中身と比べる
+const TAB = new Map();
+NICKS.forEach(([s, n]) => TAB.set(fold(s), [...new Set([...(TAB.get(fold(s)) || []), n])]));
+export const nickBook = () => {
+  try {
+    return localStorage.getItem(NICK_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+let BOOK = null;
+export function nickNames(raw) {
+  const k = fold(String(raw || "").slice(0, 60));
+  if (k.length < 2) return [];
+  const r = nickBook();
+  if (!BOOK || BOOK.r !== r) BOOK = { r, o: loadNick() };
+  const x = Object.hasOwn(BOOK.o, k) ? BOOK.o[k] : null;
+  return x ? (Array.isArray(x.n) ? x.n : []) : TAB.get(k) || [];
+}
 export const listNick = () => Object.values(loadNick()).filter((x) => x && x.s).sort((a, b) => (b.at || 0) - (a.at || 0));
 
 // ---- 少しくずした呼び方（区切りの頭どうしをつなぐ・途中を抜く・名前の途中まで） ----

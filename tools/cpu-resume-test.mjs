@@ -137,7 +137,7 @@ store.set("last", { ...old, idle: false, ver: "前の版" }); store.set("safe", 
 ok("アプリが新しくなった後：落ち着いた所から続けられる", /アプリが新しくなりました/.test(txt()) && btn(/^続きから/) && btn(/^新しく始める/), txt().slice(-300));
 click(/^続きから/); await wait(); await run(2); await wait(); await run(8, () => A.w.__dmlogKeep && all("button").length > 5);
 ok("アプリが新しくなった後：盤面が出て、番を進められる", board().s.turn >= 1 && !P.errs.length && (await play(40, () => board().s.turn > calm0.info.turn)), txt().slice(-200));
-close();
+close(); await wait(); // 閉じた時の最後の保存が終わってから、保存を作り物に替える（待たないと、後から上書きされる）
 for (const [t, x, y] of [["しくみが変わった（番号がちがう）", { ...calm0, ver: "前の版", fmt: 0 }, null], ["落ち着いた所がない", { ...old, idle: false, ver: "前の版" }, null], ["別の対戦の物しかない", { ...old, idle: false, ver: "前の版" }, { ...calm0, key: "別" }]]) {
   store.delete("safe"); if (y) store.set("safe", y); store.set("last", x); await open();
   ok(`続けられない時は、新しく始める案内だけ：${t}`, /続きはできません/.test(txt()) && !btn(/^続きから/) && !!btn(/^新しく始める/)); close();

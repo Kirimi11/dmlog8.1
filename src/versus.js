@@ -150,6 +150,15 @@ export async function vsPoll(room, seat, since, f = {}) {
   return { items: [], next: since, opp: mid[0], more: 1 };
 }
 
+// 12-27：CPU対戦の部屋だけ。自分の様子（処理中・待っている・動きの印）を置いて、相手の様子を返す
+export function vsLocalSee(room, seat, f) {
+  if (!isLocal(room)) return null;
+  const r = lroom(room), fl = r.fl || (r.fl = {});
+  fl[seat] = { ...f, at: Date.now(), n: r.log.length };
+  const o = fl[seat === "p1" ? "p2" : "p1"];
+  return o ? { ...o, len: r.log.length } : null;
+}
+
 export const VS_ERR = {
   no_store: "対戦用のデータ置き場がまだ設定されていません（Vercel の Storage で Upstash Redis を追加してください）",
   full: "この合言葉の部屋はもう2人そろっています。別の合言葉にしてください",

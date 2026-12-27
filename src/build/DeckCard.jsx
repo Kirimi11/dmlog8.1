@@ -1,7 +1,8 @@
 // CPUと構築する：デッキの案の見せ方（2026-12-26 画面の整理で BuildScreen.jsx から分けた）
 // DeckRow：会話や一覧に出す小さい札（押すと開く）／DeckDetail：開いた中身／EditPanel：直す
 import React, { useMemo, useState } from "react";
-import { findCard, CivDots, DeckListView, CardImage } from "../cards.jsx";
+import { findCard, CivDots, DeckListView, CardImage, useNickBook } from "../cards.jsx";
+import { nickNames } from "../cardNick.js"; // カードの呼び名（略称）
 import { swapCards, resolveName } from "./buildGen.js";
 import { short } from "./buildCards.js";
 import { pill } from "../ChatKit.jsx";
@@ -187,6 +188,7 @@ export function EditPanel({ P, c, ctx, pool, onDone, onCancel, suggest }) {
   const [why, setWhy] = useState("");
   const [edits, setEdits] = useState([]);
   const [cards, setCards] = useState(c.cards);
+  const book = useNickBook();
   const sugg = useMemo(() => {
     const k = q.trim();
     const inDeck = new Set(cards.map((x) => x.n));
@@ -195,8 +197,9 @@ export function EditPanel({ P, c, ctx, pool, onDone, onCancel, suggest }) {
       const n = resolveName(ctx, k);
       if (n && !fromPool.includes(n)) fromPool.unshift(n);
     }
-    return fromPool;
-  }, [q, cards, pool, ctx]);
+    const nick = nickNames(k).map((n) => (ctx.find(n) || {}).n).filter((n) => n && !inDeck.has(n)); // 呼び名（略称）のカードを先に
+    return [...new Set([...nick, ...fromPool])];
+  }, [q, cards, pool, ctx, book]); // eslint-disable-line react-hooks/exhaustive-deps
   // 組み方の教えに合わせるなら、どれを入れ替えるか（教えと合わない所がある時だけ）
   const tip = useMemo(() => (suggest ? suggest(cards) : null), [cards, suggest]);
   const apply = () => {
