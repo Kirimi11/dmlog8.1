@@ -5,6 +5,9 @@
 ## ツインパクトのS・トリガーは、いまS・トリガーを持つ面だけ使える（12-27・枝 claude/trigger-face＝main 473449f2 の上・公開前）
 - 面ごとに、書かれている・与えられている・止められているを見る（SoloPlay の twFacesOf・strigFacesOf・strigOpen）。1つだけなら面は聞かない。シールドを離れる前に調べて宣言の手順（fc）に写すので、途中でライオネルなどが離れても変わらない。タマシードと呪文・両面とも呪文・CPUも同じ
 - 与える条件は面ごと（Q&A 40662・33716・46251・47922）。「〜のシールドカード」だけカード全体で見る（38015）。「「S・トリガー」を持つカード（呪文）を使う」効果も同じ面だけ（46518）。場面 tools/qa/s-face.mjs。くわしくは reports/trigger-face.md
+## プレイの用語とカードの俗称を、ネットの用語集から入れた（12-27・枝 claude/term-book＝main 473449f2 の上・公開前）
+- src/termBook.js（用語152語。意味だけで、手の決まりにしない）を talkPrompt などに1行で渡す。src/nickWeb.js（俗称146個）は cardNick.js が、本人の呼び名・手の表・いまのデッキの後ろで使う。Gemini の回数は同じ
+- 用語と同じ言葉は、デッキにそのカードがなければカードと読まない（ピーピング・プリンなど）。確かめ：tools/term-book-test.mjs。くわしくは docs/features/term-book.md
 
 ## まとめて公開 release-1227d（12-27 夜10時・戻す版 a5a31ed8）
 - 入れた物：chain-stop・gyakuten-mana・self-review-2・cs-me・battery・lupia-swap・final-stay・old-windows・nick-search（下の各項目）
