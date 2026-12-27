@@ -126,7 +126,7 @@ has(/mainAckRef\.current\.pend\[m\.aq\]/, "actack で自分のターン中に送
 has(/data-actwait="1"/, "相手の処理を待っている帯");
 has(/onClick=\{actSkipWait\}/, "帯に「待たずに進める」");
 has(/data-actwaitbtn="1"/, "効果の処理中はターン終了ボタンのかわりに押せない表示");
-has(/ids\.forEach\(\(id, k\) => setTimeout\(\(\) => atkEndRef\.current && atkEndRef\.current\(id\)/, "待たずに進めたら、S・トリガーを待っていた攻撃の終わりも進める");
+has(/change\("相手の処理を待たずに進めた", \(\) => \{\}\);\s*ids\.forEach\(\(id, k\) => atkEndLater\(id/, "待たずに進めたら、S・トリガーを待っていた攻撃の終わりも進める");
 // ターンのはじめのドロー：効果がすべて終わるのを見張ってから
 has(/drawWatchRef\.current = setInterval\(\(\) => \{[\s\S]{0,400}calm = actLocalBusy\(\) \? 0 : calm \+ 1;\s*if \(calm < 2\) return;/, "ドローは自分の効果（あとから待機に入る効果も）が少しの間なにも残っていないのを見てから");
 has(/const startWaiting = \(\) => !!drawRef\.current;/, "ドローするまでは「ターン終了」を押せない");
