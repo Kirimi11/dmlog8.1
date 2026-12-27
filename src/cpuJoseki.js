@@ -47,7 +47,13 @@ export function partsNow(jo, foe) {
   const v = foe && (jo.vs || []).find((x) => fitDeck(x.d, [...foe.names]));
   return v ? tidy([...v.c, ...jo.c]) : jo.c;
 }
-export const pickJoseki = (list, names) => (list || []).find((j) => j && j.c && fitDeck(j.d, names)) || null;
+// 貼った方針（plan）は、毎週の入れ替えで少し変わったデッキにも合わせる：半分以上が同じで、方針の軸のカードが全部入っているか
+const CORE = ["stand", "spare", "grow", "feed"];
+export function fitPlan(j, names) {
+  const b = new Set(names || []), a = [...new Set(j.d || [])], k = a.filter((n) => b.has(n)).length;
+  return a.length > 0 && b.size > 0 && k / Math.min(a.length, b.size) >= 0.55 && j.c.every((p) => !CORE.includes(p.k) || b.has(p.n));
+}
+export const pickJoseki = (list, names) => (list || []).find((j) => j && j.c && (j.plan ? fitPlan(j, names) : fitDeck(j.d, names))) || null;
 
 // 盤面 st：{ t, hand, mana, battle, grave：名前の配列, used：この番までに使ったカードの Set }。introHold・introWant の形にする
 const done = (st, n) => st.battle.includes(n) || st.grave.includes(n) || (st.used && st.used.has(n));

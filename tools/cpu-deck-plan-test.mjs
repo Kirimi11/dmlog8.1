@@ -28,6 +28,7 @@ const id = got.id;
 ok(P.putPlan({ ...got, c: [{ k: "stand", n: names[0], t: 2 }] }, 11) && P.allPlans().length === 1 && P.usePlans()[0].c[0].t === 2, "直す・入れ替える");
 P.putPlan(got, 12);
 ok(P.planLines(P.allPlans()[0]).every((t) => t && !/undefined/.test(t)), "普通の言葉で出る");
+ok(!!J.pickJoseki(P.usePlans(), [...names.slice(0, 7), "新しいカード1", "新しいカード2", "新しいカード3"]) && !J.pickJoseki(P.usePlans(), [...names.slice(1), "ほか"]) && !J.pickJoseki(P.usePlans(), [names[0], "ほか1", "ほか2", "ほか3"]), "少し入れ替えたデッキにも合い、軸のカードがない・別のデッキには合わない");
 P.setPlan(id, false, 13);
 ok(P.usePlans().length === 0, "「止める」で使わなくなる");
 P.setPlan(id, true, 14);

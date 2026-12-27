@@ -76,6 +76,6 @@ export function putPlan(p, now = Date.now()) {
 export const setPlan = (id, on, now = Date.now()) => save(read().map((p) => (p.id === id && !p.del ? { ...p, st: on ? "on" : "off", at: now } : p)));
 export const dropPlan = (id, now = Date.now()) => save(read().map((p) => (p.id === id ? { id, del: 1, at: now } : p)));
 // CPUが使う方針。全部の機能を開いていない端末では、いつも空
-export const usePlans = () => (read().length && ownerOn() ? allPlans().filter((p) => p.st === "on") : []);
+export const usePlans = () => (read().length && ownerOn() ? allPlans().filter((p) => p.st === "on").map((p) => ({ ...p, plan: 1 })) : []); // plan：貼った方針の印（cpuJoseki.js の fitPlan）
 export const planLines = (p) => p.c.map(partText);
 export const hasNum = (p) => NUMBERED.includes(p.k);
