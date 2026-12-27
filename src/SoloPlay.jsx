@@ -2116,7 +2116,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
     // Q&A 41119・45062：両方が同時に負ける時（ドキンダムX同士のバトルなど）は、ターン・プレイヤーの負けが先。相手のターンで、相手にも同じ能力のカードがあれば少し待つ
     const os = oppSnapRef.current;
-    if (vsTurnRef.current === "opp" && os && [...(os.battle || []), ...(os.grave || [])].some((o) => { const c = oppCard((o && o.n) || o); return c && s4LoseOnLeave(c); })) { const t = setTimeout(go, 900); return () => clearTimeout(t); }
+    if (vsTurnRef.current === "opp" && os && [...(os.battle || []), ...(os.grave || [])].some((o) => { const c = oppCard((o && o.n) || o); return c && s4LoseOnLeave(c); })) { const t = setTimeout(go, 3000); return () => clearTimeout(t); } // 0.9秒では、結果が相手に届いて「負け」が返って来るまでに足りない事があった
     go();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st.loseStat, vsTurn, st.turn, st.z.battle.length, st.loseStat && vs ? oppSnap : null]);
@@ -2228,6 +2228,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             }
             if (!oppSnapRef.current || oppSnapRef.current.v !== r.opp.v) { ignHold(); IGN_OPP = r.opp; }
             setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
+            if (atkFlNowRef.current) atkFlNowRef.current(r.opp); // 36039：裏返った攻撃クリーチャーは、一緒に届いた「処理が終わった」の知らせより先に反映する
             setNoCiv(qa5JoeOn(live.current, r.opp)); // 担当 qa6：相手のジョー星
             // 相手の《滅亡の起源 零無》：ゲーム開始時、相手（自分）はもう1枚カードを引く（ゲームごとに1回）
             if (!zmDrewRef.current && Array.isArray(r.opp.battle) && r.opp.battle.some((b) => b && b.n === "滅亡の起源 零無") && zmDrawRef.current) {
@@ -17703,7 +17704,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return fxc8Run({ ...x, src: src8, srcName: (fxRef.current && fxRef.current.name) || "" }, { ...fxaApi(src8), swapEl, oppCard, vs: !!vs, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: withSrc(st) }; return []; } });
       }
       case "fxc7": {
-        if (x.op === "mzgo") { const o = (x.opts || [])[faAnsTake() || 0] || x.opts[0]; setTimeout(() => live.current.z.battle.includes(x.id) && !live.current.cards[x.id].tap && attackRef.current(x.id, o.t, o.t === "player" ? undefined : o.i, true), 0); return []; } // 47491
+        if (x.op === "mzgo") { const o = (x.opts || [])[faAnsTake() || 0] || x.opts[0]; const go = (k) => (actOppBusy() && k < 100 ? void setTimeout(go, 200, k + 1) /* 答えだけが先に届いて、相手の処理が終わった知らせがまだの間に攻撃すると、攻撃が消えていた */ : live.current.z.battle.includes(x.id) && !live.current.cards[x.id].tap && !live.current.atk && attackRef.current(x.id, o.t, o.t === "player" ? undefined : o.i, true)); setTimeout(go, 0, 0); return []; } // 47491
         // 担当 c（6回目）（src/fx/c7.js）。insert：続く手順をいまの効果に差しこむ（fxc6 と同じしくみ）
         const src7 = x.src != null ? x.src : fxRef.current && fxRef.current.src;
         return fxc7Run({ ...x, src: src7, srcName: (fxRef.current && fxRef.current.name) || "" }, { ...fxaApi(src7), vs: !!vs, turnKey: turnK(live.current), live: () => live.current, cardsNow, findCard, mkEff, stepsFor, castWatch, discardTrig, boardStats, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: st }; return []; } });
@@ -20476,11 +20477,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 breakcast：相手の「ブレイクの前に」を待つ間、15秒たったら「待たずに受ける」を出す（人が押したときだけ）。返事が来ないまま5分たったら受ける（通信切れ）
   // 36037：攻撃しているクリーチャーが、攻撃の途中で裏返ったら（解除など）、名前とブレイクする数を裏返った面に合わせる
   const atkFlRef = useRef(null);
+  const atkFlNowRef = useRef(null, NK); // 下で決める
   const atkFlA = vs && oppSnap && st.oppAtk && st.oppAtk.vs && !st.oppAtk.brkIds && st.oppAtk.breaks != null && st.oppAtk.ai != null ? st.oppAtk : null;
   const atkFlQ = atkFlA ? `${st.turn}:${atkFlA.an || 1}:${atkFlA.ai}` : "";
   if (atkFlA && !(atkFlRef.current && atkFlRef.current.q === atkFlQ)) { const b = (oppSnap.battle || [])[atkFlA.ai]; if (b && b.ci && b.n === atkFlA.by) atkFlRef.current = { q: atkFlQ, id: b.ci[0] }; }
   const atkFl = atkFlA && atkFlRef.current && atkFlRef.current.q === atkFlQ ? (oppSnap.battle || []).find((b) => b && b.ci && b.ci[0] === atkFlRef.current.id) : null;
   const atkFlN = atkFl && atkFl.n && atkFl.n !== atkFlA.by && atkFl.b > 0 ? atkFl.n : "";
+  atkFlNowRef.current = (o) => {
+    const a = live.current.oppAtk, k = atkFlRef.current;
+    if (!vs || !a || !a.vs || a.brkIds || a.breaks == null || !k || k.q !== `${live.current.turn}:${a.an || 1}:${a.ai}`) return;
+    const b = (o.battle || []).find((x) => x && x.ci && x.ci[0] === k.id);
+    if (b && b.n && b.n !== a.by && b.b > 0) (oppSnapRef.current = o), change(`相手の《${a.by}》は《${b.n}》になって攻撃を続ける`, (s) => void (s.oppAtk = { ...s.oppAtk, by: b.n, breaks: b.b }));
+  };
   useEffect(() => {
     if (atkFlN) change(`相手の《${atkFlA.by}》は《${atkFlN}》になって攻撃を続ける`, (s) => void (s.oppAtk = { ...s.oppAtk, by: atkFlN, breaks: atkFl.b }));
   }, [atkFlN]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -20562,11 +20570,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oaKey = st.oppAtk && st.oppAtk.vs && !st.oppAtk.blocked && !st.oppAtk.ub && !st.oppAtk.brkIds ? `${st.turn}:${st.oppAtk.by}:${st.oppAtk.tc || st.oppAtk.target}:${st.z.shield.length}` : "";
   useEffect(() => {
     if (!oaKey || cpuMode) return;
-    let t = 0;
+    let t = 0, was = false;
     const tick = () => {
       const s0 = live.current;
       const a = s0.oppAtk;
-      if (vs && a && a.vs && (actOppBusy() || actLate(a))) return void (t = setTimeout(tick, 600)); // Q&A 45456の場面：逆転撃などで相手に送った効果（攻撃しているクリーチャーの破壊など）が終わるまでは、攻撃を受けない（破壊されたのにシールドがブレイクされていた）
+      if (vs && a && a.vs && (actOppBusy() || actLate(a))) return (was = true), void (t = setTimeout(tick, 600));
+      if (was) return (was = false), void (t = setTimeout(tick, 300)); // 36037：相手の処理が終わった知らせと一緒に届いた盤面（裏返ったクリーチャーのブレイク数など）を、先に反映する
+      // Q&A 45456の場面：逆転撃などで相手に送った効果（攻撃しているクリーチャーの破壊など）が終わるまでは、攻撃を受けない（破壊されたのにシールドがブレイクされていた）
       if (!a || !a.vs || a.blocked || a.brkIds || fxRef.current || pendRef.current.length || trigAskRef.current) return;
       if (a.tgone) return void (vsTakeRef.current && vsTakeRef.current());
       if (s0.z.battle.some((x) => canBlock(x))) return;

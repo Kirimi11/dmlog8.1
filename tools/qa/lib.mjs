@@ -15,6 +15,8 @@ const KILL = { kill: "デーモン・ハンド", bounce: "スパイラル・ゲ�
 let uid = 0;
 // 暗い選ぶ画面のカードに、カードの番号と名前の目印を付けて読む
 globalThis.__srcPatch = (f, s) => (process.env.QA_FLASH && /SoloPlay\.jsx$/.test(f) ? s.replace("const flash = (m, ms = 2000) => {", "const flash = (m, ms = 2000) => {\n    (globalThis.__fl = globalThis.__fl || []).push(String(m));") : /DuelBoard\.jsx$/.test(f) ? s.replace("data-tcard={", 'data-tk={String(x.k)} data-tn={x.n || (x.c && x.c.n) || ""} data-ton={x.on ? "1" : "0"} data-tok={x.can ? "1" : "0"} data-tcard={') : null);
+// OFF=300 のように渡すと、2人目の画面が相手の動きを見に行く時刻を、その分（ミリ秒）ずらす（12-27）。本物の対戦では、ずれ方は対戦ごとに違い、結果と盤面が一緒に届いたり別々に届いたりする
+if (+process.env.OFF) { const p0 = globalThis.__srcPatch, A = "\n    tick();\n"; globalThis.__srcPatch = (f, s0, w) => { const s = p0(f, s0, w) ?? s0; if (!/SoloPlay\.jsx$/.test(f)) return s; const j = s.indexOf(A, s.indexOf(" r = await vsPoll(")); if (j < 0) throw new Error("OFF：ずらす所が見つからない"); return s.slice(0, j) + `\n    if (vs.seat === "p2") t = setTimeout(tick, ${+process.env.OFF}, ["-"]); else tick();\n` + s.slice(j + A.length); }; }
 const ZONES = { deck: 20, hand: 0, shield: 5, mana: 0 };
 const norm = (s) => String(s || "").normalize("NFKC").replace(/\s/g, "");
 export function setBoard(T, P, o) {
@@ -81,6 +83,7 @@ export async function scene(o, V = 0) {
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
   const DEC = /^(決定(?!（0)|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|これで使う|.{2,40}[てで](?:唱える|出す)$|出す$)/;
   const act = async (P) => {
+    if (P.S().nioW) return false; // 相手が答えを選んでいる間は、全部をおおう窓が出ていて、下のボタンは押せない
     { const q = P.S().nioQ; if (q) { // 12-26：相手の「かわりに〜してもよい」を使うか聞かれた："no"／"/使わない/" で使わない。名前か "使う" で使う。書いてなければ使う（答えの列は減らさない）
       const L = Q[P.k], a = L[0], off = /もう聞かない/.test(String(a || "")); let k = 0;
       if (off || a === "no" || a === "/使わない/" || a === "使わない") (k = -1), L.shift(); else if (a === "使う") L.shift(); else { const i = a ? q.names.findIndex((n) => norm(n).includes(norm(a))) : -1; if (i >= 0) (k = i), L.shift(); }
@@ -142,7 +145,7 @@ export async function scene(o, V = 0) {
       if (want.length === 1 && st && st.k === "modes") { const pl = bs.filter((b) => b.textContent.trim() === "＋"), oi = (st.options || []).findIndex((y) => norm(y.text).includes(norm(a))); if (pl.length && pl[oi]) { say(P, `［＋ ${a}］`); pl[oi].click(); q.splice(i, 1); await T.run(0.3); return true; } }
       if (want.length === 1) { const b = bs.find((x) => norm(x.textContent).includes(norm(a))); if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); q.splice(i, 1); await T.run(0.3); if (P.step() === st) press(P, DEC); return true; } }
     }
-    if (++idle[P.k] < (o.patience || 6)) return true;
+    if (++idle[P.k] < (o.patience || 10)) return true;
     if (P.S().pay && o.opt) { // 支払いの画面：文明を満たすように、選べるマナから払う（o.opt = { payMana: true } の場面だけ）
       const S = P.S(), y = S.pay, k = S.payInfo(y).cost, s = P.st(), c0 = s.cards[y.id].c, c1 = y.mode === "spell" && !/呪文/.test(c0.t) ? (c0.b || []).find((f) => /呪文/.test(f.t || "")) || c0 : c0, cv = (y.reds || []).some((r) => r.free && y.on && y.on[r.key]) ? [] : (y.alt && y.alt.civs) || (c1.c || c0.c || []).filter((v) => v !== "無色");
       const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => (S.mCivs ? S.mCivs(s, m) : s.cards[m].c.c || []), got = [];
@@ -175,14 +178,14 @@ export async function scene(o, V = 0) {
   const x = { A, B, T, log, card: (n) => { const e = T.P.S[A.k].e; return e.findCard(e.cardsNow(), n); }, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z] || []) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
   const settle = async (sec = o.sec || 40) => {
     let still = 0;
-    for (let i = 0; i < sec * 5 && still < 14 && !(o.max && log.length > o.max); i++) {
+    for (let i = 0; i < sec * 5 && still < 28 /* 12-27：動きがない間は、相手の画面に届くまで長くて数秒かかる（src/vsPace.js） */ && !(o.max && log.length > o.max); i++) {
       await T.run(0.2);
       for (const P of o.cpu ? [A] : [A, B]) await act(P);
       const over = A.S().vsResultRef.current && B.S().vsResultRef.current; // 勝ち負けが決まったら、残りの処理は待たない
       const free = over || !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !B.st().atk && !A.st().oppAtk && !A.st().z.use?.length && !(o.opt && o.opt.payMana && (A.S().pay || B.S().pay));
       still = free ? still + 1 : 0;
     }
-    return still >= 14;
+    return still >= 28;
   };
   let stuck = "";
   if (o.ready) await o.ready(x);
