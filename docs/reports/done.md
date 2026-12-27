@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 人との対戦は「効果を自動で処理」を切れない・「手で軽減」は臨時の間だけ（12-27・枝 claude/move-limit-2＝claude/qa-sweep-9 3e4951cb の上・未公開）
+- 設定は optIn（本人の設定）と opt（実際に使う方）に分けた。人との対戦中は opt.auto がいつも true。保存は optIn だけ
+- 「手で軽減」は redHandOk() の時だけ（臨時の間、一人回し、《松本大大大先生》がいる間）。必ず効くシンパシーは handSymp で支払いに入る。軽減4枚を自動にした。くわしくは reports/move-limit.md の「2回目」
+
 ## よくある質問：残っていた違い（12-27・枝 claude/qa-sweep-8＝main a62594e8 の上・未公開）
 - 可能なら攻撃するクリーチャーは、攻撃するまでターンを終われない（対戦だけ。mustOf・lureForce・atkTriedRef）。「攻撃する時、可能なら」は攻撃しなくてよい
 - 《振舞の超人》《パラディーンS》（battleLoseTo の mek8・mek8h）、《ヨミノ晴明R》（ocMax・faOc）、《ストラトバッグ》（rpLeave の part）、《テック団》（unNo）、《ラトリエ》（difCost）は、選べるようにした
