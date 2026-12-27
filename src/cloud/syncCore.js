@@ -23,8 +23,23 @@ const SHARED_FIELDS = {
   card_keyword_defs: "cardKeywordDefs",
 };
 // 端末に置いているほかのデータ（BattleRecord.jsx の LOCAL_EXTRA_KEYS と同じ。足したらここにも）
-export const EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_vers", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"];
+export const EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_cpu_dplan", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_vers", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"];
 const OTHER = ["boards_meta"];
+// サーバーに読める形で置かない物：引き継ぎコードから作った鍵（AES-GCM）で閉じて送る。サーバーに来るのはコードの SHA-256 だけなので、サーバーでは開けられない
+export const SEALED = new Set(["dmlog_cpu_dplan"]);
+const b64 = (u) => { let s = ""; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const sealKey = async (code) => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode("dmlog-seal:" + code)), "AES-GCM", false, ["encrypt", "decrypt"]);
+export async function sealValue(k, code, v) {
+  if (v == null || !SEALED.has(k)) return v;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return "sealed:" + b64(iv) + ":" + b64(new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await sealKey(code), new TextEncoder().encode(v))));
+}
+export async function openValue(k, code, s) {
+  if (!SEALED.has(k) || typeof s !== "string" || !s.startsWith("sealed:")) return s;
+  const [, iv, d] = s.split(":");
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await sealKey(code), unb64(d)));
+}
 const BOARD_RE = new RegExp(`^(${[...Object.keys(BOARD_FIELDS), "carried_suggestions"].join("|")})(?:_(.+))?$`);
 
 export function isSyncedKey(k) {

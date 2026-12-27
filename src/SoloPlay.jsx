@@ -51,6 +51,7 @@ import { selfHeld } from "./cpuQuiet.js";
 import { denyPick, modePick, discWant, numPick, namePick, borrowVal } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
 import { N as CZN, czDeck, czNew, step as czStep, declare as czDeclare } from "./cpuCaesar.js"; // 担当 cpureal：シーザー
 import { GY, gyDeck, gyPlan, gyReady, GY_ATK, gyCastle, gyOrder, gyNext, gyModes, gyFoe, gyFight, gyPut, gyBreak, gyMill, gyWant, gyHold } from "./cpuKit3.js"; // 担当 cpureal：逆転龍神ループ
+import { leanOf } from "./cpuThink.js"; // 教えの効き目（ハイパー化）
 import { introOf, introReady, DIGS, introHold, introNext, introGet, introWant, introPut, JAS, EM } from "./cpuIntro.js"; // 担当 cpureal：ループの導入
 import { evoPick } from "./cpuEvo.js"; // 担当 cpureal：進化元の選び方
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
@@ -73,6 +74,7 @@ import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // �
 import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存容量がいっぱいのときに知らせる
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
+import { usePlans } from "./cpuDeckPlan.js"; // デッキの方針（全部の機能を開放した端末だけ）
 import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk } from "./cpuJoseki.js"; // 定石
 import { envDecks } from "./cpuSelfDecks.js";
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
@@ -21850,7 +21852,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const introK = intro && !intro.auto ? intro : null; // 自分で見つけた手順（cpuSeq.js）の時は、決め打ちのループの回し方は使わない
     const introSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), under: s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).flatMap((id) => nm(s0.cards[id].under || [])) }; };
     // 定石（cpuJoseki.js。自己対戦の席の __dmlogJo・「改善の提案」で入れた物）：jo＝このデッキの定石、joPs＝今使う部品（ベース＋見えたカードで見分けた相手への対処）
-    const jo = (() => { if (r.joD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; const nm = [...new Set(l.map((x) => x && x.n).filter(Boolean))]; r.joD = pickJoseki(window.__dmlogJo || (cpuFlags().joseki ? savedJoseki() : []), nm); } return r.joD; })();
+    const jo = (() => { if (r.joD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; const nm = [...new Set(l.map((x) => x && x.n).filter(Boolean))]; r.joD = pickJoseki(window.__dmlogJo || [...(cpuFast ? [] : usePlans()), ...(cpuFlags().joseki ? savedJoseki() : [])], nm); } return r.joD; })();
     const joPs = (() => {
       if (!jo) return null;
       if (!(jo.vs || []).length) return jo.c;
@@ -21859,7 +21861,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return r.joF.ps;
     })();
     if (jo && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));
-    const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { t: s0.turn, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]) }; };
+    const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { t: s0.turn, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]), boost: joPs.some((p) => p.k === "grow") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && cardTags(s0.cards[id].c).boost).map((id) => s0.cards[id].n)) : null, shieldUp: joPs.some((p) => p.k === "feed") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && /シールド化する|シールド化しても|（G城は/.test(String(s0.cards[id].c.e || ""))).map((id) => s0.cards[id].n)) : null, hit: (n) => { try { return ctx.meta.cards[n].hit || 0; } catch { return 0; } }, trait: (k) => { try { return ctx.meta.trait(k) || 0; } catch { return 0; } }, /* ctx がまだない所（はじめの選び）でも呼ばれる */ civ: (n) => { const c = Object.values(s0.cards).find((x) => x && x.n === n && x.c); return (c && c.c.c) || []; } }; };
     { const f = joPs ? joPs.filter((p) => p.k === "first").map((p) => p.n) : []; if (f.length || window.__dmlogJoFirst) window.__dmlogJoFirst = f.length ? f : undefined; }
     // 手順を探す対戦（cpuHunt.js）：この席の判断を全部、外から選ばせる。toks[0]＝ふつうの判断 → 選ぶ番号
     const drv = cpuFast && vsTurn === "me" && vsPhase === "game" ? window.__dmlogDrive : null;
@@ -23302,7 +23304,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 cpureal：侵略・革命チェンジで大きいクリーチャーになれるなら、迷わず攻撃する（swP＝入れ替わった後のパワー）
       const swM = {};
       const swOf = (x) => (x in swM ? swM[x] : (swM[x] = (() => { const w = canAttack(x) && (!sickOf(x) || plHaste(x)) ? swapFor(s0, x) : null; return w && w.k !== "chance" && w.v >= 2 ? w : null; })()));
-      const edgeOf = (x) => Math.max(swOf(x) ? 0.95 + Math.min(0.04, swOf(x).v / 500) : 0, attackEdge(prof, ctxOf(x), { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker }));
+      const edgeOf = (x) => Math.max(swOf(x) ? 0.95 + Math.min(0.04, swOf(x).v / 500) : 0, attackEdge(prof, ctxOf(x), { n: s0.cards[x].n, p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker }));
       // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える。
       // ほかに攻撃できるクリーチャーがいなくても考える（前は先に「攻撃できるものがない」で終わり、相手のブロッカーがタップしてとどめをさせるのにターンを終えていた）
       Object.keys(r.dec || {}).forEach((x) => {
@@ -23417,7 +23419,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const key = "a" + s0.turn + ":" + id + ":" + ob.map((x) => (x && x.n ? x.n + (x.tap ? "t" : "") : "")).join(",") + ":" + (Array.isArray(oppSnap && oppSnap.shield) ? oppSnap.shield.length : 5) + ":" + s0.z.shield.length;
           const oid = opts.map((o) => (o === "pl" || o === -1 ? o : "c" + o.i)), prA = opts.map((o) => teachPrior("atk", { to: o === "pl" ? "pl" : o === -1 ? "" : "cr", p: myP, n: s0.cards[id].n, cost: costOf(s0.cards[id].c) || 0, tags: cardTags(s0.cards[id].c) }, prof, ctxOf(id), pf));
           // 定石：攻め方（プレイヤーをどんどん攻撃・まだ攻撃しない）。負けるだけの攻撃はしない。教えに逆らう向きへは替えない
-          const ja = joPs && !kitOn() ? joAtk(joPs, s0.turn, !!ctx.olethal) : 0, jt = ja === 1 && okPl && opts[0] === "pl" ? 0 : ja === -1 && opts.includes("pl") ? opts.findIndex((o) => o !== "pl") : -1;
+          const ja = joPs && !kitOn() ? joAtk(joPs, s0.turn, !!ctx.olethal, joSt().battle) : 0, jt = ja === 1 && okPl && opts[0] === "pl" ? 0 : ja === -1 && opts.includes("pl") ? opts.findIndex((o) => o !== "pl") : -1;
           if (jt >= 0 && prA[jt].v >= Math.max(...prA.map((x) => x.v))) {
             joHit("a");
             const o = opts[jt];
@@ -23759,6 +23761,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       pause(500);
       return true;
     };
+    // 教えてもらった時だけ：ハイパー化する（cpuThink.js の hyper）。タップするのは、攻撃できない物・パワーの小さい物から
+    const hyperStep = () => {
+      if (!opt.auto || !(r.les || []).some((l) => (l.lean || []).some((x) => x.a === "hyper"))) return false;
+      for (const id of s0.z.battle) {
+        const c = s0.cards[id];
+        if (!c.hp || c.hy || c.hp.manual || !isCreature(c.c) || sIg(c) || r.tried.has("hy" + id)) continue;
+        const l = leanOf(r.les, "hyper", { n: c.n, cost: +(c.c || {}).k || 0, tags: cardTags(c.c) }, ctx);
+        if (l.v < 0.5) continue;
+        const bs = boardStats(s0), pw = (x) => (bs[x] || {}).power || 0, can = (x) => canAttack(x) && (!sickOf(x) || plHaste(x));
+        const tg = s0.z.battle.filter((x) => x !== id && s0.cards[x].up && !s0.cards[x].tap && isCreature(s0.cards[x].c)).sort((a, b) => can(a) - can(b) || pw(a) - pw(b)).slice(0, c.hp.tap || 0);
+        if (tg.length < (c.hp.tap || 0)) continue;
+        r.tried.add("hy" + id);
+        trace("use", c.n, { from: "battle", hyper: 1 });
+        change(`《${c.n}》をハイパー化（${tg.map((x) => `《${s0.cards[x].n}》をタップ`).join("")}。教えてもらったこと）`, (s) => { tg.forEach((x) => (s.cards[x] = { ...s.cards[x], tap: true })); hyperOn(s, id); });
+        pause(700);
+        return true;
+      }
+      return false;
+    };
+    plan.push(hyperStep);
     if (gyD) plan.unshift(gyStart);
     if (intro) plan.unshift(introStep);
     if (nHost >= 2) plan.unshift(kit2Step);

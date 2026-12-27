@@ -88,6 +88,8 @@ export function parseAi(text) {
   });
   return { items: items.slice(0, 4), note: String((j && j.note) || "").replace(/\s+/g, " ").slice(0, 40) };
 }
+// 本人が教えた言葉の意味（1行）
+const wordLine = (l) => ((l || []).length ? `プレイヤーの言葉づかい：${l.slice(-20).map((x) => `${x.w}＝${x.to}`).join("、")}` : "");
 // 聞く：{ items, note } か null（キーなし・回数切れ・失敗）
 export async function aiTeach(text, opt = {}) {
   try {
@@ -95,7 +97,7 @@ export async function aiTeach(text, opt = {}) {
     if (!key) return null;
     const u = await (opt.readUsage || readGeminiUsage)();
     if (u.exhausted || GEMINI_DAILY_LIMIT - (u.count || 0) <= AI_KEEP) return null;
-    const ans = await (opt.call || callGemini)(key, [{ text: aiPrompt(text) }], 600, { temperature: 0.2 });
+    const ans = await (opt.call || callGemini)(key, [{ text: [aiPrompt(text), wordLine(opt.words), termText(text, opt.words)].filter(Boolean).join("\n\n") }], 600, { temperature: 0.2 });
     const r = parseAi(ans);
     return r.items.length ? r : null;
   } catch {
@@ -115,6 +117,7 @@ export function understandPrompt(text, ctx = {}) {
     aiPrompt(text).split("\n").slice(2, 5).join("\n"),
     chat.length ? `直近の会話：\n${chat.join("\n")}` : "",
     rules.length ? `いまCPUが覚えている決まり（id：内容）：\n${rules.join("\n")}` : "",
+    wordLine(ctx.words),
     termText(text, ctx.words),
     `新しい教え：「${String(text).slice(0, 300)}」`,
     "読み方の決まり：",
@@ -172,7 +175,7 @@ export function recallPrompt(q, ctx = {}) {
   return [
     "デュエル・マスターズの対戦をするCPUが、プレイヤーに「覚えていること」を聞かれました。下の記録だけを使って、CPUとしてやさしい話し言葉で2〜4文で答えてください。記録にないことは「まだ教えてもらっていない」と言い、作らないでください。",
     `質問：「${String(q).slice(0, 200)}」`,
-    ...[termText(q, ctx.words)].filter(Boolean),
+    ...[wordLine(ctx.words), termText(q, ctx.words)].filter(Boolean),
     `覚えている決まり：\n${rules.join("\n") || "（なし）"}`,
     `教えてもらったメモ：\n${memo.join("\n") || "（なし）"}`,
     "答えの文だけを書いてください。",

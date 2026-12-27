@@ -15,7 +15,7 @@ import { loadCloud, cloudLine, knobProp } from "./cpuSelfCloud.js";
 import { addKnob } from "./cpuTune.js";
 import { setCpuFlag } from "./cpuFlags.js";
 import { addLesson } from "./cpuLesson.js";
-import { teachCpu, addLes, forgetTaught } from "./cpu.js";
+import { teachCpu, addLes, addWords, forgetTaught } from "./cpu.js";
 import { SelfNowCard } from "./SelfNow.jsx";
 
 // 提案を入れた時の中身（kind ごと）
@@ -29,7 +29,8 @@ const applyProp = (x) => {
   else if (x.kind === "lesson" && x.data) addLesson(x.data);
   else if (x.kind === "think" && x.data) {
     // 話し合い・作戦・見直しで考えた教え（cpuTalk.js・cpuRecheck.js）。入れた時に、読み直しで置きかわる前の決まりをやめる
-    addLes(x.data.keys, x.data.lessons || []);
+    if ((x.data.lessons || []).length) addLes(x.data.keys, x.data.lessons);
+    addWords(x.data.words);
     (x.data.drop || []).forEach((id) => forgetTaught(id));
   }
 };

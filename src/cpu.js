@@ -32,6 +32,7 @@ export { cardTags } from "./cpuPolicy.js";
 const KEY = "dmlog_cpu_prof";
 // 実験機能・デッキ機能のロックは cpuLock.js（起動時に読む小さなファイル。ここは前と同じ名前で使えるように出し直す）
 export { labOn, hashCode, unlockLab, deckOn, markDeckOn, unlockDeck, lockLab } from "./cpuLock.js";
+import { mergePlans, plansRaw, PLAN_KEY } from "./cpuDeckPlan.js"; // デッキの方針（書き出し・読み込み）
 import { labOn } from "./cpuLock.js"; // 今週のサンプルを読みの候補にするかどうか（knownDecks）
 
 // 自分のすべての対戦（一人回し・対戦・どのデッキでも）のプレーをまとめた記録
@@ -960,6 +961,20 @@ export function loadLes(key, names = null, withUnread = false) {
   const les = [...out.values(), ...loadLessons().map(fromOld)];
   return les.filter((l) => (withUnread || (l.lean || []).length) && (!names || deckFits(l, names)));
 }
+// 言葉の意味（「走る」＝「攻撃する」）。どのCPUにも効くので「自分：すべての対戦」に1つだけ持つ
+export const loadWords = () => { const p = loadProfiles()[ALL_ME]; return ((p && p.notes && p.notes.words) || []).filter((x) => x && x.w && x.to); };
+export function dropWord(w) {
+  forgetTaught("w:" + w);
+}
+export function addWords(list) {
+  const w = (list || []).filter((x) => x && x.w && x.to);
+  if (!w.length) return;
+  const all = loadProfiles();
+  const p = prof(all, ALL_ME, true);
+  p.notes = { ...blank("", false).notes, ...(p.notes || {}) };
+  p.notes.words = [...(p.notes.words || []).filter((x) => x && !w.some((y) => y.w === x.w)), ...w.map((x) => ({ w: x.w, to: x.to, at: Date.now() }))].slice(-40);
+  saveProfiles(all);
+}
 // 教えを足す（keys の記録に）。同じ作戦（from: "plan" で同じデッキ）は新しいほうに置きかえる
 export function addLes(keys, list) {
   const all = loadProfiles();
@@ -1457,7 +1472,7 @@ export async function aiRecallChat(t, keys) {
     const { aiRecall } = await import("./cpuTeachAi.js");
     const ps = recallProfs(keys);
     const memo = ps.flatMap((p) => [...((p.notes && p.notes.memo) || []).map((m) => m.text), ...((p.notes && p.notes.free) || []).map((f) => f.a)]).filter(Boolean);
-    const ans = await aiRecall(t, { rules: rulesOf(ps), memo });
+    const ans = await aiRecall(t, { rules: rulesOf(ps), memo, words: loadWords() });
     if (!ans) return;
     const c = loadChat();
     const now = Date.now();
@@ -1965,7 +1980,7 @@ export async function aiFillChat(sents, keys) {
   try {
     const { aiTeach } = await import("./cpuTeachAi.js");
     for (const u of sents) {
-      const r = await aiTeach(u);
+      const r = await aiTeach(u, { words: loadWords() });
       if (!r) continue;
       const all = loadProfiles();
       const ps = keys.map((k) => prof(all, k, k.startsWith("自分："))).filter(Boolean);
@@ -2238,6 +2253,7 @@ export function listTaught(keys) {
   ks.forEach((k) => {
     const n = (all[k] && all[k].notes) || {};
     (n.les || []).forEach((x) => x && x.id && !seen.has(x.id) && (seen.add(x.id), lessons.push({ id: x.id, label: lessonLabel(x), sub: lessonSub(x), at: x.at || 0, unread: !(x.lean || []).length })));
+    (n.words || []).forEach((x) => x && x.w && !seen.has("w:" + x.w) && (seen.add("w:" + x.w), lessons.push({ id: "w:" + x.w, label: `言葉：「${x.w}」は「${x.to}」の意味`, sub: "", at: x.at || 0 })));
     (n.policy || []).forEach((x) => x && x.act && !seen.has(x.id) && (seen.add(x.id), policies.push({ id: x.id, label: policyLabel(x), text: x.text || "", act: actLabel(x.act), loose: !!x.loose, src: k, at: x.at || 0 })));
     if ((keys || []).includes(k) || k === ALL_ME)
       Object.entries(n.roles || {}).forEach(([c, r]) => !roles.some((y) => y.n === c) && roles.push({ id: "r:" + c, n: c, r, label: `《${String(c).split("／")[0]}》：${ROLES[r] || r}` }));
@@ -2276,6 +2292,7 @@ export function forgetTaught(id) {
       if (n.policy) n.policy = n.policy.filter((x) => x && x.id !== id);
       if (n.memo) n.memo = n.memo.filter((x) => x && x.id !== id);
       if (n.les) n.les = n.les.filter((x) => x && x.id !== id);
+      if (n.words) n.words = n.words.filter((x) => x && "w:" + x.w !== id);
       if (n.ex) n.ex = n.ex.filter((x) => x && x.id !== id);
       // お手本を消す：その理由から足した方針も消す
       if (n.demo && n.demo.some((x) => x && x.id === id)) {
@@ -2479,7 +2496,7 @@ export function exportCpuData(names) {
   } catch {
     deck = null;
   }
-  return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat(), deckinfo: loadDeckInfo(), games: loadGames(), princ: loadPrincEdits() };
+  return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat(), deckinfo: loadDeckInfo(), games: loadGames(), princ: loadPrincEdits(), ...(names && names.length ? {} : { plan: plansRaw() }) };
 }
 // 教えてもらったこと（方針・メモ・カードの役わり・理由・感想・覚えた例）は、もう一方の記録からも足す（同じ id・同じ条件と種類なら keep 側のまま）
 export function mergeTaught(keep, other) {
@@ -2505,6 +2522,8 @@ export function mergeTaught(keep, other) {
   a.ex = [...(a.ex || []), ...(b.ex || []).filter((x) => x && x.act && !es.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150);
   const ls = new Set((a.les || []).map((x) => x && x.id));
   if ((a.les || []).length || (b.les || []).length) a.les = [...(a.les || []), ...(b.les || []).filter((x) => x && x.id && !ls.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-60);
+  const ws = new Set((a.words || []).map((x) => x && x.w));
+  if ((b.words || []).length) a.words = [...(a.words || []), ...b.words.filter((x) => x && x.w && !ws.has(x.w))].slice(-40);
   mergeDemo(a, b);
   return keep;
 }
@@ -2526,7 +2545,7 @@ export function importCpuData(obj) {
       const L = o.localExtras;
       const j = (k, d) => (L[k] ? JSON.parse(L[k]) : d);
       // 担当 ui7：デッキの理解・試合のまとめ・考え方の直しも（前は記録・デッキ・チャットだけだった）
-      o = { prof: JSON.parse(L.dmlog_cpu_prof), deck: j("dmlog_cpu_deck", null), chat: j("dmlog_cpu_chat", []), deckinfo: j("dmlog_cpu_deckinfo", null), games: j("dmlog_cpu_games", null), princ: j("dmlog_cpu_princ", null) };
+      o = { prof: JSON.parse(L.dmlog_cpu_prof), deck: j("dmlog_cpu_deck", null), chat: j("dmlog_cpu_chat", []), deckinfo: j("dmlog_cpu_deckinfo", null), games: j("dmlog_cpu_games", null), princ: j("dmlog_cpu_princ", null), plan: j(PLAN_KEY, null) };
     } catch {
       return null;
     }
@@ -2550,6 +2569,7 @@ export function importCpuData(obj) {
     if (o.deckinfo && typeof o.deckinfo === "object") localStorage.setItem("dmlog_cpu_deckinfo", JSON.stringify(mergeDeckInfo(loadDeckInfo(), o.deckinfo)));
     if (Array.isArray(o.games) && o.games.length) localStorage.setItem("dmlog_cpu_games", JSON.stringify(mergeGames(loadGames(), o.games)));
     // 考え方の直しは、考え方ごとに直した日時が新しいほう（前はいつもこの端末のほうで、新しく直した分が入らなかった）。担当 ui7
+    if (o.plan && Array.isArray(o.plan.list) && o.plan.list.length) localStorage.setItem(PLAN_KEY, JSON.stringify(mergePlans(plansRaw(), o.plan)));
     if (o.princ && typeof o.princ === "object") localStorage.setItem("dmlog_cpu_princ", JSON.stringify(mergePrinc(loadPrincEdits(), o.princ)));
   } catch {
     // ignore

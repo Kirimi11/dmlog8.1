@@ -425,6 +425,8 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
   switch (k) {
     case "dmlog_cpu_games":
       return J(mergeGames(jp(cur, []), jp(inc, [])));
+    case "dmlog_cpu_dplan": // デッキの方針（cpuDeckPlan.js）：方針ごとに新しいほう
+      return J(mergePlans(jp(cur, null), jp(inc, null)));
     case "dmlog_cpu_nick": // カードの呼び名：呼び名ごとに新しいほう
     case "dmlog_cpu_princ":
       return J(mergePrinc(jp(cur, {}), jp(inc, {})));
@@ -473,4 +475,14 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
     default:
       return cur; // 設定（一人回しの設定・テーマ・CPU用のデッキ・鍵など）はいまの端末のまま
   }
+}
+
+// デッキの方針（cpuDeckPlan.js）を、2つの端末・書き出しでまとめる：方針ごとに新しいほう
+export function mergePlans(a, b) {
+  const m = new Map();
+  [...((a && a.list) || []), ...((b && b.list) || [])].forEach((p) => {
+    const o = p && m.get(p.id);
+    if (p && p.id && (!o || (+p.at || 0) > (+o.at || 0))) m.set(p.id, p);
+  });
+  return { list: [...m.values()] };
 }

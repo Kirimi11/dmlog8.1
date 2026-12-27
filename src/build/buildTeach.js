@@ -409,6 +409,7 @@ export function teachPrompt(text, S = {}) {
     (S.cards || []).length ? `関係するカードの文（書いていない効果を作らない）：\n${S.cards.join("\n")}` : "",
     (S.chat || []).length ? `これまでの会話：\n${S.chat.slice(-8).map((x) => `${x.who === "user" ? "プレイヤー" : "あなた"}：${cut(x.t, 200)}`).join("\n")}` : "",
     (S.rules || []).length ? `今までに教わって覚えていること（id：内容）：\n${S.rules.slice(-30).map((r) => `${r.id}：${cut(r.label, 140)}`).join("\n")}` : "",
+    (S.words || []).length ? `プレイヤーの言葉づかい：${S.words.slice(-20).map((x) => `${x.w}＝${x.to}`).join("、")}` : "",
     termText(text, S.words),
     `プレイヤーの言葉：「${cut(text, 500)}」`,
     [
