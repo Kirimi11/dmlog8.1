@@ -1545,8 +1545,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 0);
   };
   // 12-28：まだ待機に入れていない効果があるので進まなかった所（ターンを渡す・次のターンを始めるなど）を、入れ終わった時にもう一度見る
-  const lateInRef = useRef(0, NK), lateKickRef = useRef(0, NK), gateShutRef = useRef(false, NK);
-  const [, setGateN] = useState(0, NK);
+  const lateInRef = useRef(0, NK);
+  const lateKickRef = useRef(0, NK);
+  const gateShutRef = useRef(false, NK);
+  const [gateN, setGateN] = useState(0, NK); // eslint-disable-line no-unused-vars
   const lateLeft = () => lateRef.current > lateInRef.current;
   const lateHold = () => !!lateRef.current && !!(lateKickRef.current = 1);
   const lateKick = () => { if (!lateRef.current && lateKickRef.current) (lateKickRef.current = 0), setGateN((n) => n + 1); };
@@ -12308,7 +12310,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const stlTick = () => {
     const r = stlRef.current;
-    if (!stlNeed() || r.sq || atkLocalBusy()) return;
+    if (!stlNeed() || r.sq || fxRef.current || pendRef.current.length || trigAskRef.current || lateLeft()) return; // 支払いの画面を出しているだけの時は聞く（聞かないと、CPUは待ったまま支払わない）
     const sq = `${vs.seat || ""}s${Date.now().toString(36)}${++sqNRef.current}`;
     r.sq = sq; r.at = waitNow(); r.ask = watchState(live.current, useSeqRef.current); r.fa = r.force;
     vsSend({ t: "stq", sq });
@@ -22022,7 +22024,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const myIdle = !fx && !pendRef.current.length && !trigAskRef.current && !vsReqs.length;
     // 12-24：両方の画面に効果が出ていると、お互いに相手を待ったまま止まっていた（テレスコ＝テレスとザロスト）。自分の効果（選ぶ・待機）が出ている時は、待たずに処理する
     const myFx = !!fx && ((fx.steps && fx.steps.length > 0) || (fx.wait || []).length > 0);
-    if (vs && ((!myFx && (turnHoldRef.current || (drawRef.current && osWaitRef.current))) || (drawRef.current && myIdle) || (vsTurn === "me" && myIdle && ((!s0.atk && actOppBusy()) || stlNeed())) || (fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait"))) {
+    if (vs && ((!myFx && (turnHoldRef.current || (drawRef.current && osWaitRef.current))) || (drawRef.current && myIdle) || (vsTurn === "me" && myIdle && ((!s0.atk && actOppBusy()) || (!busyRef.current && stlNeed()))) || (fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait"))) {
       r.same = 0;
       r.since = now;
       r.last = "";
