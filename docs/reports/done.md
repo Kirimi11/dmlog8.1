@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 自己対戦の振り返りを、たくさん試せる形に作り直した（12-27・枝 claude/self-review-2・main de992e5c の上）
+- マナ・使う・攻撃の全部の判断を対象に（SoloPlay revPick）、3ターン先の形勢で比べ（realValue.js）、結果を何試合分もためて決める（cpuSelfReview.js の pool・views・syncFixes）。教えに逆らう向きは試さない。直しあり・なし 547勝529敗（50.8%±1.1）＝差なし。3つ試して止めた。1手の替えでは頭打ち、次は進め方（ループの導入のような）を測る。くわしくは共有の reports/self-review.md
+
 ## 自己対戦を、1戦ごとに振り返って直す形にした・相手は環境デッキ中心（12-27・枝 claude/self-review＝claude/cpu-same の上）
 - 1戦ごとに負けた側の迷った場面を打ち直し、差がはっきりした手を次の試合から使う（cpuSelfReview.js・cpuFix.js・cpuSelfDecks.js・cpuSelfBg.js）。勝ち越して、確かめでも勝ち越したら「改善の提案」へ。普段のCPUには自動で入れない
 - アプリを閉じている間（tools/selfplay/run.mjs）も時間の6割を同じ形に（tools/selfplay/review.mjs・環境デッキだけ）。しくみは cpu-core.md の最後、測った結果は reports/self-review.md

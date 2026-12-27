@@ -80,8 +80,8 @@ export function noteGame(st, recs, deck, ns) {
     got.add(key);
     (st.pool[key] = st.pool[key] || { d: deck, k: h.k, ...(h.who ? { who: h.who } : {}), over: h.over, to: h.to, t: h.t, up: 0, dn: 0, m: 0, c: 0 }).c++;
   }));
-  const l = Object.entries(st.pool);
-  if (l.length > POOL_MAX * 1.2) st.pool = Object.fromEntries(l.sort((a, b) => tries(b[1]) - tries(a[1]) || b[1].c - a[1].c).slice(0, POOL_MAX));
+  const l = Object.entries(st.pool), fx = new Set(st.fixes.map((f) => f.id.slice(1))), worth = ([k, e]) => (fx.has(k) || e.x ? 9 : Math.min(1, e.c / Math.max(5, (st.dk[e.d] || {}).g || 1)) + tries(e) / 200); // よく出る組・よく試した組から残す
+  if (l.length > POOL_MAX * 1.2) st.pool = Object.fromEntries(l.sort((a, b) => worth(b) - worth(a)).slice(0, POOL_MAX));
 }
 // めったに出ない組は試さない（学ぶ前に終わり、覚えても使う所がない）。10試合より多く見たデッキで、8試合に1回より少ない物
 const rare = (c, g) => g >= 10 && c / g < 0.125;

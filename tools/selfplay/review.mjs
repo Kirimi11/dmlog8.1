@@ -28,7 +28,7 @@ export async function review({ st, decks, minutes = 30, jobs = 4, games = 1e9, t
       clearTimeout(t); t = setTimeout(() => p.kill("SIGKILL"), 15 * 60000); // 固まったら入れかえる
       const N = [J.a.name, J.b.name];
       p.J = J;
-      p.send({ ...J, flags, tries, fixes: st.fixes, st: { pool: Object.fromEntries(Object.entries(st.pool).filter(([, e]) => N.includes(e.d))), dk: Object.fromEntries(N.filter((n) => st.dk[n]).map((n) => [n, st.dk[n]])) } });
+      p.send({ ...J, flags, tries, fixes: st.fixes, st: { fixes: st.fixes, pool: Object.fromEntries(Object.entries(st.pool).filter(([, e]) => N.includes(e.d))), dk: Object.fromEntries(N.filter((n) => st.dk[n]).map((n) => [n, st.dk[n]])) } });
     };
     const boot = () => {
       p = fork(path.join(ROOT, "tools/selfplay/review-one.mjs"), [], { execArgv: ["--max-old-space-size=3000"], stdio: ["ignore", "ignore", "inherit", "ipc"] });
