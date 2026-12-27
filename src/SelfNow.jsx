@@ -1,6 +1,6 @@
 // 「自己対戦中」の表示（2026-12-24）：自己対戦の画面のカード（SelfNowCard）と、ほかの画面の小さな印（SelfNowChip）。中身は selfNow.js
 import React, { useEffect, useState } from "react";
-import { selfNow, selfNowView, SELF_NOW_EV } from "./selfNow.js";
+import { selfNow, selfNowSet, selfNowView, SELF_NOW_EV } from "./selfNow.js";
 
 const useNow = () => {
   const [, setN] = useState(0);
@@ -12,8 +12,8 @@ const useNow = () => {
   }, []);
   return [selfNow(), selfNowView()];
 };
-const css = "@keyframes dmSelfPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}@media (prefers-reduced-motion:reduce){.dm-self-dot{animation:none!important}}";
-const Dot = ({ on, c }) => <span className="dm-self-dot" style={{ width: 9, height: 9, borderRadius: 5, background: on ? c : "#9a9a9a", flexShrink: 0, animation: on ? "dmSelfPulse 1.4s ease-in-out infinite" : "none" }} />;
+const css = "@keyframes dmSelfPulse{0%,100%{opacity:1}50%{opacity:.4}}@media (prefers-reduced-motion:reduce){.dm-self-dot{animation:none!important}}";
+const Dot = ({ on, c }) => <span className="dm-self-dot" style={{ width: 9, height: 9, borderRadius: 5, background: on ? c : "#9a9a9a", flexShrink: 0, animation: on ? "dmSelfPulse 1.6s steps(1) infinite" : "none" }} />;
 const hm = (t) => (t ? new Date(t).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "まだありません");
 
 export function SelfNowCard({ P }) {
@@ -50,12 +50,14 @@ export function SelfNowCard({ P }) {
 // ほかの画面の小さな印。動いている間（と、始めたのに止まっている間）だけ出す。押すと自己対戦の画面へ
 export function SelfNowChip({ onOpen, bottom = 84 }) {
   const [s, v] = useNow();
-  if (!s.on) return null;
+  const done = !s.on && s.why === "time" && !s.seen; // 30分で自動で止まった：押すまで知らせておく
+  if (!s.on && !done) return null;
+  const label = done ? "自己対戦は30分で自動で止まりました" : v.label;
   return (
-    <button data-selfchip={v.run ? "run" : "stop"} onClick={onOpen} aria-label={`${v.label}。押すと自己対戦の画面を開く`} style={{ position: "fixed", left: "max(10px, env(safe-area-inset-left, 0px))", bottom: `calc(${bottom}px + env(safe-area-inset-bottom, 0px))`, zIndex: 41, display: "flex", alignItems: "center", gap: 6, minHeight: 32, padding: "4px 12px", borderRadius: 16, border: "1px solid rgba(255,255,255,.35)", background: v.run ? "rgba(24,74,46,.94)" : "rgba(70,70,76,.94)", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", boxShadow: "0 2px 8px rgba(0,0,0,.25)", cursor: "pointer" }}>
+    <button data-selfchip={v.run ? "run" : "stop"} onClick={() => { if (done) selfNowSet({ seen: 1 }); onOpen(); }} aria-label={`${label}。押すと自己対戦の画面を開く`} style={{ position: "fixed", left: "max(10px, env(safe-area-inset-left, 0px))", bottom: `calc(${bottom}px + env(safe-area-inset-bottom, 0px))`, zIndex: 41, display: "flex", alignItems: "center", gap: 6, minHeight: 32, padding: "4px 12px", borderRadius: 16, border: "1px solid rgba(255,255,255,.35)", background: v.run ? "rgba(24,74,46,.94)" : "rgba(70,70,76,.94)", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", boxShadow: "0 2px 8px rgba(0,0,0,.25)", cursor: "pointer" }}>
       <style>{css}</style>
       <Dot on={v.run} c="#5fe08f" />
-      {v.label}
+      {label}
     </button>
   );
 }
