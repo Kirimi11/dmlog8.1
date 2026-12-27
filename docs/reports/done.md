@@ -3,7 +3,7 @@
 古い行は短くまとめ直してよい。
 
 ## サンプルリストの更新を、使用率のグラフと同じ時・同じ週に（12-28・枝 claude/samples-sync＝claude/release-1228a e4b465e の上・公開前）
-- update-tierlists.yml：月曜 4:41 をやめ、火・水 20:47（枝 meta-data に前の週のグラフがあり、サンプルがまだその週でない時だけ）と木 20:47（控え）。tools/tierlists/update.py の decide()・week_days()、tier-lists.json に statsWeek・statsPeriod。サンプルリストのタブに週を出す。Tier の入賞率は直近2週のまま。レポート samples-sync.md
+- update-tierlists.yml：月曜 4:41 をやめ、使用率の数字が枝 meta-data に送られた時（その枝の on-graph.yml）と、控えの火・水 20:47（枝 meta-data に前の週のグラフがあり、サンプルがまだその週でない時だけ）と木・金 20:47（グラフなしでも）。tools/tierlists/update.py の decide()・week_days()、tier-lists.json に statsWeek・statsPeriod。サンプルリストのタブに週を出す。Tier の入賞率は直近2週のまま。レポート samples-sync.md
 
 ## まとめて公開 release-1228a（12-28 朝7時・戻す版 473449f2）
 - 入れた物：trigger-face・block-screen・joseki-2・term-book・learn-backup・deck-plan（teach-reach 込み）（下の各項目）

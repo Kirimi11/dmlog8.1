@@ -1,13 +1,20 @@
 # 今週の Tier1〜2 のサンプル：田園補完計画の週間使用率のグラフが枝 meta-data に入るのに合わせて、週に1回だけ、DUEL HUB の CS 結果（オリジナル）から Tier1〜2 のデッキリストを取り込み、
 # 変わっていれば public/tier-lists.json だけをコミットする（Vercel が自動で公開し直す。アプリはデッキ機能を開いた端末が取り込む）
-# グラフは火曜（記事がまだなら水曜）の 19:41 に取り込む。取り込むかどうかは update.py の decide() が決め、いらない日は DUEL HUB にもつながず何もコミットしない
+# グラフは火曜（記事がまだなら水曜）の 19:41 に取り込む。枝 meta-data に数字が送られると、その枝の .github/workflows/on-graph.yml（控え：tools/tierlists/on-graph.yml）がすぐこれを when=graph で動かす。
+# 下の予定は、それが動かなかった時の控え（GitHub の予定は2〜5時間遅れたり、飛ばされたりする）。取り込むかどうかは update.py の decide() が決め、いらない日は DUEL HUB にもつながず何もコミットしない
 name: Tier1〜2のサンプルの更新
 
 on:
   schedule:
     - cron: "47 11 * * 2,3" # 火・水 20:47（日本時間）。前の週のグラフが入っていて、サンプルがまだその週でない時だけ
-    - cron: "47 11 * * 4" # 木 20:47。グラフの記事が出なかった週の控え（サンプルがまだその週でない時だけ）
-  workflow_dispatch: # 手動はいつでも取り込む
+    - cron: "47 11 * * 4,5" # 木・金 20:47。グラフの記事が出なかった週の控え（サンプルがまだその週でない時だけ）
+  workflow_dispatch: # 手動（force）はいつでも取り込む
+    inputs:
+      when:
+        description: "graph＝新しい週のグラフがある時だけ／fallback＝サンプルがまだその週でない時／force＝いつでも"
+        type: choice
+        options: [force, graph, fallback]
+        default: force
 
 permissions:
   contents: write
@@ -38,7 +45,7 @@ jobs:
       # 予定が遅れて動いても曜日を取りちがえないよう、どの予定で動いたか（github.event.schedule）で決める
       - name: Tier1〜2 のリストを取り込む（新しい週の時だけ）
         env:
-          WHEN: ${{ github.event_name != 'schedule' && 'force' || github.event.schedule == '47 11 * * 4' && 'fallback' || 'graph' }}
+          WHEN: ${{ github.event_name != 'schedule' && (inputs.when || 'force') || github.event.schedule == '47 11 * * 4,5' && 'fallback' || 'graph' }}
         run: python tools/tierlists/update.py --when "$WHEN" --meta /tmp/meta-shares.json
       - name: 変わっていればコミット（public/tier-lists.json と控えだけ）
         run: |
