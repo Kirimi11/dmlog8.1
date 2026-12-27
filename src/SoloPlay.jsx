@@ -8739,6 +8739,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // ターンの終わりの効果をすべて処理してから、相手にターンを渡す（下の useEffect）
     passAfterRef.current = true;
     const s0 = live.current;
+    const eotOf = (id) => s0.cards[id].eot || { to: "grave", bottom: false, draw: 0 }; // 攻撃したので破壊する札（akHd）は、印がまだ盤面に入っていないことがある
     // 手札の儀（仮）：自分のターンの終わりに、手札が1枚もないプレイヤーがいれば
     const teRit = s0.z.battle.some((id) => s0.cards[id].zm) && (!s0.z.hand.length || (vs && oppSnap && oppZoneN(oppSnap, "hand") === 0)) ? /* 担当 opphand0 */ s0.z.battle.find((id) => s0.cards[id].up && s0.cards[id].n === "手札の儀") : null;
     queue(handDc([
@@ -8754,7 +8755,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ...abyss.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, ...(s0.cards[id].abyE === s0.turn ? {} : { onlyCre: true }) /* 49915：効果で「山札の下に置かれる」物は、タマシードでも置く */ }], "abyss")),
       ...jgEnd.filter((id) => !abyss.includes(id)).map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "jgst")), // 担当 jagaist
       ...s0.z.battle.filter((id) => s0.cards[id].ninja).map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "eot")), // 自分のターンに（ブロックされた時）ニンジャ・ストライクで出たシノビ
-      ...eot.flatMap((id) => Array(s0.cards[id].eot.n || 1).fill(id)).map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: s0.cards[id].eot.to, bottom: !!s0.cards[id].eot.bottom, auto: true, src: id, eotChk: true }, ...(s0.cards[id].eot.draw ? [{ k: "draw", n: s0.cards[id].eot.draw, ifPrev: true }] : [])], "eot")),
+      ...eot.flatMap((id) => Array(eotOf(id).n || 1).fill(id)).map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: eotOf(id).to, bottom: !!eotOf(id).bottom, auto: true, src: id, eotChk: true }, ...(eotOf(id).draw ? [{ k: "draw", n: eotOf(id).draw, ifPrev: true }] : [])], "eot")),
       ...later.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved })),
       ...Array.from({ length: taizai }, () => mkEff(null, "無月の大罪", [{ k: "pick", from: "battle", n: 1, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "無月の大罪：破壊する自分のクリーチャー" }], "taizai")),
     ], "ターンの終わり"));
@@ -21675,7 +21676,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const canAttack = (id) => canAttack0(id) && !(czD && s0.cards[id].n === CZN.E && s0.z.deck.length <= (((oppSnap && Array.isArray(oppSnap.shield) && oppSnap.shield.length) || 0) > 2 ? 3 : 1)); // 担当 cpureal：覚醒は攻撃する時かならず山札を1枚使う。山札切れになる攻撃はしない
     const kitOn = () => kitOld() || kit2On() || (gyOn() && !!fx);
     // 担当 cpureal：ループの導入を最初から目指す（cpuIntro.js。「改善の提案」で入れた時）
-    const intro = (() => { if (!cpuFlags().intro) return null; if (r.introD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; r.introD = introOf(l.map((x) => x && x.n)); } return r.introD; })();
+    const intro = (() => { if (window.__dmlogSeqPlan) return window.__dmlogSeqPlan; if (!cpuFlags().intro) return null; if (r.introD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; r.introD = introOf(l.map((x) => x && x.n)); } return r.introD; })();
+    const introK = intro && !intro.auto ? intro : null; // 自分で見つけた手順（cpuSeq.js）の時は、決め打ちのループの回し方は使わない
     const introSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), under: s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).flatMap((id) => nm(s0.cards[id].under || [])) }; };
     // 定石（cpuJoseki.js。自己対戦の席の __dmlogJo・「改善の提案」で入れた物）：jo＝このデッキの定石、joPs＝今使う部品（ベース＋見えたカードで見分けた相手への対処）
     const jo = (() => { if (r.joD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; const nm = [...new Set(l.map((x) => x && x.n).filter(Boolean))]; r.joD = pickJoseki(window.__dmlogJo || (cpuFlags().joseki ? savedJoseki() : []), nm); } return r.joD; })();
@@ -21689,6 +21691,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (jo && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));
     const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { t: s0.turn, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]) }; };
     { const f = joPs ? joPs.filter((p) => p.k === "first").map((p) => p.n) : []; if (f.length || window.__dmlogJoFirst) window.__dmlogJoFirst = f.length ? f : undefined; }
+    // 手順を探す対戦（cpuHunt.js）：この席の判断を全部、外から選ばせる。toks[0]＝ふつうの判断 → 選ぶ番号
+    const drv = cpuFast && vsTurn === "me" && vsPhase === "game" ? window.__dmlogDrive : null;
+    const drvC = () => ({ once: [...onceRef.current], r: { turn: r.turn, charged: !!r.charged, used: (r.used || []).slice(), atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried], aim: r.aim || null, manaT: r.manaT || null } }); // 外から選ぶ時に渡す、番の途中の覚え
     const joHit = (n) => { try { (window.__dmlogJoHit = window.__dmlogJoHit || {})[n] = (window.__dmlogJoHit[n] || 0) + 1; } catch { /* ignore */ } }; // 定石で手が変わった数（自己対戦が数える）
     if (!r.rlInit) {
       r.rlInit = 1;
@@ -22072,6 +22077,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (el) return F.clicks.shift(), el.click(), pause(150);
           if (c0 && (F.miss = (F.miss || 0) + 1) < 8) return pause(150);
           if (SF) window.__dmlogSim.force = null; else r.fxDo = null;
+        } else if (drv && ax && !kitOn() && r.dvAsk !== `${fx.key}:${fx.i}`) {
+          r.dvAsk = `${fx.key}:${fx.i}`;
+          const opts = fxLookOpts(ax, { btns: btns(), oc: [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null), pc: [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer"), sel: document.querySelectorAll("[data-osel]").length + ((fx.sel || []).length || 0), on: (i) => { const z = (oppSnap && oppSnap[ax.zone]) || []; const o = z[i]; return o && typeof o === "object" ? `${o.n}${o.tap ? "t" : ""}` : String(o || ""); }, mn: (id) => (s0.cards[id] || {}).n || "" });
+          const j = opts && opts.length > 1 ? drv("f", opts.map((o, i) => `${String(fx.name || "").split("／")[0]}:${i ? o.label : "*"}`), s0) : 0;
+          if (j) return (r.fxDo = { key: `${fx.key}:${fx.i}`, clicks: opts[j].clicks.map((x) => ({ ...x })) }), pause(100);
         } else if (window.__dmlogReal && !(cpuFast && window.__dmlogSim) && ax && vs && vsTurn === "me" && !s0.atk && !s0.oppAtk && !kitOn() && oppSnap && r.fxAsk !== `${fx.key}:${fx.i}` && (r.fxAskN || {})[s0.turn] !== 4) {
           const opts = fxLookOpts(ax, { btns: btns(), oc: [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null), pc: [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer"), sel: document.querySelectorAll("[data-osel]").length + ((fx.sel || []).length || 0), on: (i) => { const z = oppSnap[ax.zone] || []; const o = z[i]; return o && typeof o === "object" ? `${o.n}${o.tap ? "t" : ""}` : String(o || ""); }, mn: (id) => (s0.cards[id] || {}).n || "" });
           if (opts && opts.length > 1) {
@@ -22096,6 +22106,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const hs = [...document.querySelectorAll("[data-tuckhost]")].filter((d) => d.offsetParent !== null);
         const hostOf = (d) => s0.cards[d.dataset.tuckhost];
         const tc = s0.cards[ax.what === "self" ? fx.src : ax.that];
+        if (drv && tc && !kitOn() && r.dvTk !== `${fx.key}:${fx.i}`) {
+          r.dvTk = `${fx.key}:${fx.i}`;
+          const hn = hs.map((d) => (hostOf(d) || {}).n || ""), l = ["*", ...new Set(hn), "置かない"], j = drv("t", l.map((x) => `${String(tc.n).split("／")[0]}>${x}`), s0);
+          if (j === l.length - 1 && press(/^(置かない|次へ)$/)) return pause(300);
+          if (j) { const d = hs[hn.indexOf(l[j])]; if (d) return d.click(), pause(300); }
+        }
         const gneo = hs.find((d) => hostOf(d) && /G-NEO/.test((hostOf(d).c && hostOf(d).c.t) || ""));
         // ループ中はかならず創世竜の下へ。ふだんもシンカパワーのあるタマシードは G-NEO の下へ（シンカパワーが使え、除去の身代わりにもなる）
         // 担当 sousei2：ユーザーの手順のループ中は、スコーピオン・アトランティスだけを決めた創世竜の下へ（心絵・海幻などは置かない：置くとシンカパワーで山札が減る）
@@ -22963,6 +22979,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (j < 0) return joHit("c"), false;
         if (l[j] && l[j] !== rk[0]) joHit("c"), rk.splice(rk.indexOf(l[j]), 1), rk.unshift(l[j]);
       }
+      if (drv && rk.length > 1) { const nm = [...new Set(rk.map((x) => x.c.n))], j = drv("c", nm, s0, { ...drvC(), r: { ...drvC().r, charged: false } }); if (j < 0) return pause(50), true; if (j) { const x = rk.find((y) => y.c.n === nm[j]); rk.splice(rk.indexOf(x), 1), rk.unshift(x); } }
       let c = rk.length ? rk[0].c : null;
       if (!c) return false;
       if (!teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
@@ -23037,6 +23054,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const sim = cpuFast && window.__dmlogSim && window.__dmlogSim.force, j = revPick("u", null, l.map((x) => (x ? x.id : -1)), l.map((x) => (x ? `《${String(x.n).split("／")[0]}》を使う` : "今はカードを使わない")), l.map((x) => teachPrior("use", x, prof, ctx, pf)));
         if (j) u = l[j];
         if (!u && (j || (sim && !window.__dmlogSim.force))) r.lookStop = lk; // 待つと決めた：盤面が変わるまで
+      }
+      if (drv && !kitOn()) { // 手札（一度使って戻ってきたカードも）・マナから使えるタマシードなど。同じ盤面で押したのに変わらなかった物は出さない
+        const sg = [s0.z.hand.length, s0.z.battle.length, s0.z.deck.length, s0.z.grave.length, free.length, s0.z.battle.map((x) => (s0.cards[x].under || []).length).join("")].join(":"), T = r.dvTried && r.dvTried.sg === sg ? r.dvTried : (r.dvTried = { sg, s: new Set() });
+        const hs = s0.z.hand.filter((id) => !T.s.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0 && !(x.dr >= s0.z.deck.length));
+        const ms = free.length ? s0.z.mana.filter((id) => !T.s.has(id)).map((id) => { let o = null; try { o = zoneOpts(id, "mana").find((x) => /^mub/.test(x.key)); } catch { o = null; } return o ? { id, n: s0.cards[id].n, o } : null; }).filter(Boolean) : [];
+        const L = [{ t: u ? `h:${u.n}` : "-" }], seen = new Set([L[0].t]);
+        for (const x of hs) if (!seen.has(`h:${x.n}`)) seen.add(`h:${x.n}`), L.push({ t: `h:${x.n}`, h: x });
+        for (const x of ms) if (!seen.has(`m:${x.n}`)) seen.add(`m:${x.n}`), L.push({ t: `m:${x.n}`, m: x });
+        if (u) L.push({ t: "-", no: 1 });
+        const j = drv("u", L.map((x) => x.t), s0, drvC());
+        if (j < 0) return pause(50), true; // 待つ：外で次の盤面を並べる
+        if (j && L[j].m) { T.s.add(L[j].m.id); r.manaT = { [s0.turn]: ((r.manaT || {})[s0.turn] || 0) + 1 }; (r.used || (r.used = [])).push(L[j].m.n); L[j].m.o.run(); pause(600); return true; }
+        if (j) u = L[j].no ? null : L[j].h;
+        if (u) T.s.add(u.id);
       }
       if (!u) {
         if (can.length && r.nouseT !== s0.turn + ":" + free.length) {
@@ -23152,6 +23183,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const oi = rlRank("ord", items, ctx);
         if (oi > 0) atk.unshift(...atk.splice(oi, 1));
       }
+      if (drv && atk.length > 1) { const nm = [...new Set(atk.map((x) => s0.cards[x].n))], j = drv("w", nm, s0); if (j) { const x = atk.find((y) => s0.cards[y].n === nm[j]); atk.splice(atk.indexOf(x), 1), atk.unshift(x); } }
       const id = atk[0];
       const edge = edgeOf(id);
       if (!lethal && r.atkN >= r.atkMax && edge < 0.5) return false;
@@ -23209,6 +23241,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (o === "pl") attack(id, "player"); else attack(id, "creature", o.i);
             pause(1500);
             return true;
+          }
+          if (drv) {
+            const l = opts.map((o) => `${s0.cards[id].n}>${o === "pl" ? "pl" : o === -1 ? "-" : o.n}`), j = drv("a", ["*", ...l], s0);
+            if (j) {
+              const o = opts[j - 1];
+              if (o === -1) return trace("noatk", s0.cards[id].n, { why: "drive", myP, lethal, edge }), pause(200), true;
+              r.atkN++;
+              if (o === "pl") attack(id, "player"); else attack(id, "creature", o.i);
+              pause(1500);
+              return true;
+            }
           }
           const had = cpuFast && window.__dmlogSim && window.__dmlogSim.force, rj = revPick("a", id, oid, oid.map(String), prA), forced = rj || (had && !window.__dmlogSim.force) || (r.rvLast && r.rvLast.wid === id && r.rvLast.fix);
           const lp = forced ? { best: rj, pick: oid[rj], rate: opts.map(() => 0.5), fix: 1 } : lookPick(key, oid, () => {
@@ -23323,7 +23366,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const wasRamp = K.ramp;
       K.ramp = 0;
       let nx = null;
-      if (intro && !K.sparks && K.castTry == null) {
+      if (introK && !K.sparks && K.castTry == null) {
         // 心絵で山札の上をマナに置いてもマナが増えない（相手のカードで墓地へ行く など）：もう増やすために使わない
         if (K.mill != null && K.rf && K.rf.n !== KIT2.pearl) K.mill = null;
         if (K.mill != null && bz.some((x) => String(x.id) === String(K.rf && K.rf.host) && x.under.filter((n) => n === KIT2.pearl).length > K.rf.c)) { if (s0.z.mana.length <= K.mill) K.noMill = 1; K.mill = null; }
@@ -23334,8 +23377,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (nx) { K.ramp = 1; K.host = K.rhost = nx.host; K.rmiss = nx.miss || K.rmiss; K.rmid = nx.why === "untap" ? 1 : 0; if (nx.n === KIT2.blue) K.blk = (K.blk || 0) + 1; if (nx.n === EM) K.emN = (K.emN || 0) + 1; if (nx.why === "feed") K.rf = { n: nx.n, host: nx.host, c: (bz.find((x) => String(x.id) === String(nx.host)).under || []).filter((n) => n === nx.n).length }, K.rpure = 0, K.mill = nx.n === KIT2.pearl ? s0.z.mana.length - (nx.from === "mana" ? 1 : 0) : null; if (nx.pure) K.rpure = (K.rpure || 0) + 1; }
         else if (wasRamp) { say(`ramp end m${s0.z.mana.length} d${s0.z.deck.length} h${nm(s0.z.hand).filter((n) => Object.values(KIT2).includes(n)).map((n) => n.slice(0, 3))}`); K.host = null; }
       }
-      if (!nx) nx = kit2Next(intro ? { ...kst, npMax: 4 } : kst);
-      if (nx && intro && !K.ramp && nx.why === "spark" && !K.sparks && ![KIT2.pearl, KIT2.blue].every((n) => bz.some((x) => x.n === n) || s0.z.hand.some((id) => s0.cards[id].n === n))) nx = null; // くり返せない（心絵・海幻がない）：スパークを1回だけ唱えない
+      if (!nx) nx = kit2Next(introK ? { ...kst, npMax: 4 } : kst);
+      if (nx && introK && !K.ramp && nx.why === "spark" && !K.sparks && ![KIT2.pearl, KIT2.blue].every((n) => bz.some((x) => x.n === n) || s0.z.hand.some((id) => s0.cards[id].n === n))) nx = null; // くり返せない（心絵・海幻がない）：スパークを1回だけ唱えない
       // 押しても使えない（同じ盤面のまま同じ手が続く）：くり返さずにやめる
       if (nx && !nx.stop && K.ramp) {
         const sk = `${nx.id}:${nx.why}:${s0.z.mana.filter((m) => !s0.cards[m].tap).length}:${s0.z.hand.length}:${s0.z.deck.length}`;
@@ -23343,7 +23386,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         K.skey = sk;
         if (K.srep > 6) { say(`ramp stuck ${nx.why} ${nx.n} ${nx.from} ${G.dbg || cpuFast ? window.__dmlogFlash || "" : ""}`); nx = null; K.ramp = 0; K.done = true; }
       }
-      if (!nx && intro) K.on = false; // 導入の周が止まった：このあとはふだんの動き
+      if (!nx && introK) K.on = false; // 導入の周が止まった：このあとはふだんの動き
       if (!nx) { if (G.dbg && !K.saidNull) { K.saidNull = 1; say(`null free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length} hand${nm(s0.z.hand).filter((n) => Object.values(KIT2).includes(n)).map((n) => n.slice(0, 3))}`); } return false; }
       if (nx.stop) { K.done = true; say(`stop ${nx.stop} s${K.sparks} a${K.acts} free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length}`); return false; }
       if (nx.why === "spark" && K.castTry === nx.id && ++K.tries > 8) { K.done = true; say("stop sparkfail"); return false; }
@@ -23489,7 +23532,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const plan = [mergeStep, ...(chargeLater(prof, ctx) ? [useStep, chargeStep] : [chargeStep, mergeStep, useStep]), manaUseStep];
     // 担当 sousei2：創世竜が2体いれば、ユーザーの手順のループを先に試す（できない時はすぐ false で、ふだんの順番のまま。マナを置く・手札の使い方は変えない：
     // 2体目を目指す・部品をマナに置かない・スパークをマナに置かない、は測ると勝ちが減ったので入れない）
-    const nHost = s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length;
+    const nHost = s0.z.battle.filter((id) => s0.cards[id].n === (intro ? intro.key : KIT2.host)).length;
     // 担当 cpureal：導入の部品がそろい、このターンに創世竜を2体並べて始められるなら、先に創世竜を出す
     const introStep = () => {
       if (!opt.auto || nHost >= 2) return false;
