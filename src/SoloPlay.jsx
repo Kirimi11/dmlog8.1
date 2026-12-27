@@ -12041,7 +12041,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const gx = vs && oppSnapRef.current && oppFreeRef.current === oppSnapRef.current.turn && !s0g.z.battle.some((b) => s0g.cards[b].n === "流星のガイアッシュ・カイザー") ? [...s0g.z.hand, ...s0g.z.mana, ...s0g.z.grave].filter((h) => s0g.cards[h].n === "流星のガイアッシュ・カイザー" && (s0g.z.hand.includes(h) || altOptions(h).some((o) => o.zone && !o.spell)) /* Q&A 48500・40445：マナゾーン（墓地）から召喚できる能力があれば、そこからも使える */).map((h) => mkEff(h, s0g.cards[h].n, [{ k: "if", c: { zone: "battle", w: "《流星のガイアッシュ・カイザー》", n: 1, op: "以上", neg: true }, text: "自分の《流星のガイアッシュ・カイザー》がなければ", g: 40443 }, { k: "self", to: "battle", bottom: false, tap: false, may: true, src: h, ig: 40443 }] /* Q&A 40443：何枚でも宣言できて、1枚目がマナに置かれたら2枚目を出せる */, "gaiash")) : [];
       const zx = vs && oppSnapRef.current && oppFreeCrRef.current === oppSnapRef.current.turn ? s0g.z.hand.filter((h) => trigZone(s0g.cards[h].c, "oppend") !== "hand" /* 全カード点検 gc：バサラは trigEffs で */ && /侵略ZERO[:：]相手のターンの終わりに、そのターン、?相手(?:が|のクリーチャーが)コストを支払わずに/.test(String(s0g.cards[h].c && s0g.cards[h].c.e || "").normalize("NFKC").replace(/:/g, "："))).map((h) => mkEff(h, s0g.cards[h].n, [{ k: "self", to: isSpell(s0g.cards[h].c) ? "cast" : "battle", bottom: false, tap: false, may: true, src: h }], "gaiash")) : []; // 担当 常在2：侵略ZERO（相手がそのターン、コストを支払わずにクリーチャーを出していたら手札から出してもよい）
       const bx = vs && oppSnapRef.current ? s0g.z.hand.filter((h) => { const m = String((s0g.cards[h].c && s0g.cards[h].c.e) || "").normalize("NFKC").match(/(?:^|\n)\s*相手のターンの終わりに、そのターン相手がクリーチャーを(\d+)体以上召喚していれば、このクリーチャーを手札からバトルゾーンに出してもよい/); return m && oppSumNRef.current.k === `${s0g.turn}:${whoseT()}` && oppSumNRef.current.n >= +m[1]; }).map((h) => mkEff(h, s0g.cards[h].n, [{ k: "self", to: "battle", bottom: false, tap: false, may: true, src: h }], "gaiash")) : []; // 担当 常在2：バレット・ザ・シルバー
-      queue(handDc([...gx, ...zx, ...bx, ...trigEffs("oppend", gx.length + zx.length + bx.length > 0), ...mgEffs(live.current, "oppend", null, dcOn()), ...lo.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved })), ...nsEnd.map((id) => mkEff(id, s0g.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "eot"))], "相手のターンの終わり"));
+      queue(handDc([...gx, ...zx, ...bx, ...trigEffs("oppend", gx.length + zx.length + bx.length > 0).filter((e) => !(e && endGrRef.current && e.src != null && zoneOf(live.current, e.src) === "grave" && !endGrRef.current.has(e.src))), ...mgEffs(live.current, "oppend", null, dcOn()), ...lo.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved })), ...nsEnd.map((id) => mkEff(id, s0g.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "eot"))], "相手のターンの終わり"));
       queue(s5TurnEffs("oppend")); // 担当 s5
     }
   };
@@ -12295,7 +12295,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const pwTag = (msg0) => { const msg = spTag(msg0); return msg && msg.t === "act" && vsTurnRef.current === "me" && fxRef.current && (fxRef.current.wait || []).some((w) => !w.cut) ? { ...msg, pw: 1 } : msg; };
   const oppSpNow = (by) => { const f = fxRef.current, sp = f && f.kind === "oppfx" ? f.oppSp : oppSpRef.current, c = by ? oppCard(by) : null; return sp != null ? !!sp : !!c && /呪文/.test(c.t || "") && !/クリーチャー/.test(c.t || ""); };
-  const vsSend = (msg0) => vsSend0(pwTag(msg0));
+  // 12-28（Q&A 44346）：ターンの終わりに入った後に送る知らせには印を付ける。受けた側は、その前から墓地にあったカードだけ「相手のターンの終わりに、墓地から」を使える
+  const endGrRef = useRef(null, NK); // 相手がターンの終わりに入った時に、自分の墓地にあったカード
+  const vsSend = (msg0) => { const m = pwTag(msg0); return vsSend0(m && m.t !== "turn" && vsTurnRef.current === "me" && live.current.ended ? { ...m, en: 1 } : m); };
   const vsSend0 = (msg) => (eyeAfter(msg), vsActed(), msg && msg.t === "act" && oppSnapRef.current && (lastActRef.current = { t: Date.now(), v: oppSnapRef.current.v }), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
@@ -12764,6 +12766,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 届いたメッセージ（自分が送ったものは無視）
   vsRecv.current = (m) => {
     if (!vs) return;
+    if (m.en && vsTurnRef.current === "opp" && !endGrRef.current) endGrRef.current = new Set(live.current.z.grave);
+    if (m.t === "start") endGrRef.current = null;
     if (typeof window !== "undefined" && window.__dmlogVsMsgs) window.__dmlogVsMsgs.push({ to: deckName, t: m.t, from: m.from, ...(m.t === "atkres" ? { blocked: m.blocked, battle: m.battle, broke: m.broke, lose: m.lose, wid: vsWaitRef.current && vsWaitRef.current.id, auto: opt.auto } : {}) }); // 担当 tsweep：点検の道具だけが見る
     if (m.t === "start") {
       setVs((v) => v && { ...v, first: m.first });
@@ -12823,6 +12827,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oeWaitRef.current = true; // 担当 turnwait：自分の「相手のターンの終わりに」の効果（相手に送るものも）が終わってから自分のターンを始める
       setVsTurn("me");
       oppAttackEnd(true);
+      endGrRef.current = null;
       showMyTurn();
     } else if (m.t === "atk") {
       eyeByRef.current = m.target === "player" ? m.by : null;
