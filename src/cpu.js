@@ -32,6 +32,7 @@ export { cardTags } from "./cpuPolicy.js";
 const KEY = "dmlog_cpu_prof";
 // 実験機能・デッキ機能のロックは cpuLock.js（起動時に読む小さなファイル。ここは前と同じ名前で使えるように出し直す）
 export { labOn, hashCode, unlockLab, deckOn, markDeckOn, unlockDeck, lockLab } from "./cpuLock.js";
+import { mergePlans, plansRaw, PLAN_KEY } from "./cpuDeckPlan.js"; // デッキの方針（書き出し・読み込み）
 import { labOn } from "./cpuLock.js"; // 今週のサンプルを読みの候補にするかどうか（knownDecks）
 
 // 自分のすべての対戦（一人回し・対戦・どのデッキでも）のプレーをまとめた記録
@@ -2479,7 +2480,7 @@ export function exportCpuData(names) {
   } catch {
     deck = null;
   }
-  return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat(), deckinfo: loadDeckInfo(), games: loadGames(), princ: loadPrincEdits() };
+  return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat(), deckinfo: loadDeckInfo(), games: loadGames(), princ: loadPrincEdits(), ...(names && names.length ? {} : { plan: plansRaw() }) };
 }
 // 教えてもらったこと（方針・メモ・カードの役わり・理由・感想・覚えた例）は、もう一方の記録からも足す（同じ id・同じ条件と種類なら keep 側のまま）
 export function mergeTaught(keep, other) {
@@ -2526,7 +2527,7 @@ export function importCpuData(obj) {
       const L = o.localExtras;
       const j = (k, d) => (L[k] ? JSON.parse(L[k]) : d);
       // 担当 ui7：デッキの理解・試合のまとめ・考え方の直しも（前は記録・デッキ・チャットだけだった）
-      o = { prof: JSON.parse(L.dmlog_cpu_prof), deck: j("dmlog_cpu_deck", null), chat: j("dmlog_cpu_chat", []), deckinfo: j("dmlog_cpu_deckinfo", null), games: j("dmlog_cpu_games", null), princ: j("dmlog_cpu_princ", null) };
+      o = { prof: JSON.parse(L.dmlog_cpu_prof), deck: j("dmlog_cpu_deck", null), chat: j("dmlog_cpu_chat", []), deckinfo: j("dmlog_cpu_deckinfo", null), games: j("dmlog_cpu_games", null), princ: j("dmlog_cpu_princ", null), plan: j(PLAN_KEY, null) };
     } catch {
       return null;
     }
@@ -2550,6 +2551,7 @@ export function importCpuData(obj) {
     if (o.deckinfo && typeof o.deckinfo === "object") localStorage.setItem("dmlog_cpu_deckinfo", JSON.stringify(mergeDeckInfo(loadDeckInfo(), o.deckinfo)));
     if (Array.isArray(o.games) && o.games.length) localStorage.setItem("dmlog_cpu_games", JSON.stringify(mergeGames(loadGames(), o.games)));
     // 考え方の直しは、考え方ごとに直した日時が新しいほう（前はいつもこの端末のほうで、新しく直した分が入らなかった）。担当 ui7
+    if (o.plan && Array.isArray(o.plan.list) && o.plan.list.length) localStorage.setItem(PLAN_KEY, JSON.stringify(mergePlans(plansRaw(), o.plan)));
     if (o.princ && typeof o.princ === "object") localStorage.setItem("dmlog_cpu_princ", JSON.stringify(mergePrinc(loadPrincEdits(), o.princ)));
   } catch {
     // ignore

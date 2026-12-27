@@ -7,7 +7,7 @@
 //  ・送る時は「クラウドの値が、前にそろえた時（base）のままなら書く」。ちがえばまとめて送り直す（syncCore.js の decide・mergeValue。書き出しの「まとめる」と同じ決まり）
 //  ・別の端末のコードを入れたら、この端末のデータとそのコードのデータを「まとめる」（消さない）
 //  ・サーバーが使えない（置き場がない・手元の開発）時は、今までどおり端末だけで動く
-import { isSyncedKey, decide, mergeValue, hashOf, splitValue, makeCode, normCode } from "./syncCore.js";
+import { isSyncedKey, decide, mergeValue, hashOf, splitValue, makeCode, normCode, sealValue, openValue } from "./syncCore.js";
 import { setCloud, getCloud } from "./state.js";
 import { noteMove, tellMove } from "../friend/move.js"; // フレンドも、引き継ぎコードについていく
 
@@ -183,8 +183,8 @@ async function readRemote(k, m) {
     if (r.h !== m.h || r.data == null) return undefined; // まだそろっていない（次に読み直す）
     parts.push(r.data);
   }
-  const v = parts.join("");
-  return hashOf(v) === m.h ? v : undefined;
+  const v = await openValue(k, code, parts.join("")).catch(() => undefined);
+  return v !== undefined && hashOf(v) === m.h ? v : undefined;
 }
 async function onRemote(k, m) {
   if (!isSyncedKey(k)) return;
@@ -244,15 +244,16 @@ async function upload(k, v, opt) {
   for (let tries = 0; tries < 5; tries++) {
     const h = hashOf(v);
     try {
-      let r;
+      let r, sent = 0;
       if (v == null) r = await api({ op: "del", id, key: k, base: base[k] ?? null }, opt);
       else {
-        const parts = splitValue(v);
+        const parts = splitValue(await sealValue(k, code, v)); // 方針（SEALED）は鍵をかけて送る
         const up = rid();
+        sent = parts.length;
         for (let i = 0; i < parts.length - 1; i++) await api({ op: "part", id, up, i, data: parts[i] });
         r = await api({ op: "put", id, key: k, base: base[k] ?? null, h, n: parts.length, up, data: parts[parts.length - 1] }, opt);
       }
-      remote.set(k, { h, v: r.v, n: v == null ? 0 : splitValue(v).length, del: v == null });
+      remote.set(k, { h, v: r.v, n: sent, del: v == null });
       setBase(k, h);
       setCloud({ lastSyncAt: Date.now(), error: "" });
       return true;

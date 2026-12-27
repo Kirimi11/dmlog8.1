@@ -72,6 +72,7 @@ import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // �
 import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存容量がいっぱいのときに知らせる
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
+import { usePlans } from "./cpuDeckPlan.js"; // デッキの方針（全部の機能を開放した端末だけ）
 import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk } from "./cpuJoseki.js"; // 定石
 import { envDecks } from "./cpuSelfDecks.js";
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
@@ -21680,7 +21681,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const introK = intro && !intro.auto ? intro : null; // 自分で見つけた手順（cpuSeq.js）の時は、決め打ちのループの回し方は使わない
     const introSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), under: s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).flatMap((id) => nm(s0.cards[id].under || [])) }; };
     // 定石（cpuJoseki.js。自己対戦の席の __dmlogJo・「改善の提案」で入れた物）：jo＝このデッキの定石、joPs＝今使う部品（ベース＋見えたカードで見分けた相手への対処）
-    const jo = (() => { if (r.joD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; const nm = [...new Set(l.map((x) => x && x.n).filter(Boolean))]; r.joD = pickJoseki(window.__dmlogJo || (cpuFlags().joseki ? savedJoseki() : []), nm); } return r.joD; })();
+    const jo = (() => { if (r.joD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; const nm = [...new Set(l.map((x) => x && x.n).filter(Boolean))]; r.joD = pickJoseki(window.__dmlogJo || [...(cpuFast ? [] : usePlans()), ...(cpuFlags().joseki ? savedJoseki() : [])], nm); } return r.joD; })();
     const joPs = (() => {
       if (!jo) return null;
       if (!(jo.vs || []).length) return jo.c;
@@ -21689,7 +21690,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return r.joF.ps;
     })();
     if (jo && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));
-    const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { t: s0.turn, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]) }; };
+    const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { t: s0.turn, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]), boost: joPs.some((p) => p.k === "grow") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && cardTags(s0.cards[id].c).boost).map((id) => s0.cards[id].n)) : null, shieldUp: joPs.some((p) => p.k === "feed") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && /シールド化する|シールド化しても|（G城は/.test(String(s0.cards[id].c.e || ""))).map((id) => s0.cards[id].n)) : null, hit: (n) => { try { return ctx.meta.cards[n].hit || 0; } catch { return 0; } }, trait: (k) => { try { return ctx.meta.trait(k) || 0; } catch { return 0; } }, /* ctx がまだない所（はじめの選び）でも呼ばれる */ civ: (n) => { const c = Object.values(s0.cards).find((x) => x && x.n === n && x.c); return (c && c.c.c) || []; } }; };
     { const f = joPs ? joPs.filter((p) => p.k === "first").map((p) => p.n) : []; if (f.length || window.__dmlogJoFirst) window.__dmlogJoFirst = f.length ? f : undefined; }
     // 手順を探す対戦（cpuHunt.js）：この席の判断を全部、外から選ばせる。toks[0]＝ふつうの判断 → 選ぶ番号
     const drv = cpuFast && vsTurn === "me" && vsPhase === "game" ? window.__dmlogDrive : null;
@@ -23231,7 +23232,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const key = "a" + s0.turn + ":" + id + ":" + ob.map((x) => (x && x.n ? x.n + (x.tap ? "t" : "") : "")).join(",") + ":" + (Array.isArray(oppSnap && oppSnap.shield) ? oppSnap.shield.length : 5) + ":" + s0.z.shield.length;
           const oid = opts.map((o) => (o === "pl" || o === -1 ? o : "c" + o.i)), prA = opts.map((o) => teachPrior("atk", { to: o === "pl" ? "pl" : o === -1 ? "" : "cr", p: myP, n: s0.cards[id].n, cost: costOf(s0.cards[id].c) || 0, tags: cardTags(s0.cards[id].c) }, prof, ctxOf(id), pf));
           // 定石：攻め方（プレイヤーをどんどん攻撃・まだ攻撃しない）。負けるだけの攻撃はしない。教えに逆らう向きへは替えない
-          const ja = joPs && !kitOn() ? joAtk(joPs, s0.turn, !!ctx.olethal) : 0, jt = ja === 1 && okPl && opts[0] === "pl" ? 0 : ja === -1 && opts.includes("pl") ? opts.findIndex((o) => o !== "pl") : -1;
+          const ja = joPs && !kitOn() ? joAtk(joPs, s0.turn, !!ctx.olethal, joSt().battle) : 0, jt = ja === 1 && okPl && opts[0] === "pl" ? 0 : ja === -1 && opts.includes("pl") ? opts.findIndex((o) => o !== "pl") : -1;
           if (jt >= 0 && prA[jt].v >= Math.max(...prA.map((x) => x.v))) {
             joHit("a");
             const o = opts[jt];

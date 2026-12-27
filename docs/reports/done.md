@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## デッキの方針を貼って、CPUの目標にできる（12-27・枝 claude/deck-plan＝claude/joseki-2 の上）
+- デッキ → CPUに教える → デッキの方針（DeckPlans.jsx）。貼った文を cpuDeckPlan.js が読み、「入れる」で使う。直す・止める・消す・書き出し・引き継ぎ（サーバーへは鍵つき、syncCore.js の SEALED）。**方針の中身はコードにもリポジトリにも書かない**（使う人の保存データだけ）
+- 使うのは全部の機能を開放した端末の画面の対戦だけ（ownerOn・cpuFast では見ない）。試験 tools/cpu-deck-plan-test.mjs
+- 部品（cpuJoseki.js）：stand・spare・grow・feed・meta・until・pref（相手のデッキの性質＝cpuMeta.js の foeTraits）と、出したいカードの文明をそろえるマナの置き方（civFit）
+
 ## CPUが新しい手順を自分で見つける（12-27・枝 claude/joseki-2＝claude/joseki の上）
 - 1枚ずつ枝を広げて、くり返せる手順を探す道具（tools/selfplay/hunt.mjs・hunt-lib.mjs、SoloPlay の drv、src/cpuSeq.js。アプリでは動かない）。創世竜は5盤面のうち4つで見つけたが、対戦は3つの形とも差なし（創世竜 47→44/160・ジョーカーズ 92→88/160・生徒会 103→106/160）。勝ち切る動きがないのと、1ターンの使い方に大きな伸びしろがないのが理由（見込み）。詳しくは joseki-2.md
 - 直した物：攻撃したので終わりに破壊する札で、ターン終了が途中で止まる（endTurn の eotOf）。ジョーカーズの止まり28試合は claude/chain-stop で全部決着

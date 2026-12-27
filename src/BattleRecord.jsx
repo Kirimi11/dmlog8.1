@@ -51,6 +51,7 @@ import { RowTools, toolRows, rowTool0 } from "./ideas/RowTools.jsx"; // 案15
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
 const MemoImportLazy = React.lazy(() => importRetry(() => import("./MemoImport.jsx"))); // 12-27：メモの大会記録をまとめて入れる
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
+const DeckPlansLazy = React.lazy(() => importRetry(() => import("./DeckPlans.jsx"))); // デッキの方針（持ち主の端末だけ）
 import { useLastWeek } from "./ideas/lastWeek.js"; // 案17
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
 import { dropDead, trashRemoved, revive, mergeTrash, TRASH_KEY, saveTrash } from "./deckKeep.js"; // 最近消したデッキ
@@ -1700,7 +1701,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_vers", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_cpu_dplan", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_vers", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -2524,6 +2525,7 @@ export default function BattleRecord() {
   const [aiKeyOpen, setAiKeyOpen] = useState(false); // 設定の「AIのキー」
   const [reportsOpen, setReportsOpen] = useState(false); // 届いた不具合の報告（持ち主だけ）
   const [csOpen, setCsOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false); // デッキの方針（持ち主の端末だけ。DeckPlans.jsx）
   const [unlockBusy, setUnlockBusy] = useState(false);
   // 設定の「デッキ機能」「実験機能」を開く入力欄。1段目はパスワード、2段目は LINE に届いた6桁のコード（src/cpuLock.js・api/unlock.js）
   const unlockBox = (f) => {
@@ -7129,6 +7131,7 @@ export default function BattleRecord() {
             if (k === "review") return setReviewOpen(true);
             if (k === "trainopen") return setTrainOpen(true);
             if (k === "cssim") return setCsOpen(true);
+            if (k === "plans") return setPlansOpen(true);
             if (k === "scene") setSceneRun(null);
             setDeckHub(k);
             setDeckVsReady(false);
@@ -7138,7 +7141,7 @@ export default function BattleRecord() {
           const groups = [
             ["対戦する", big, [["solo", "一人回し", "デッキの動きを確かめる・分析", Shuffle], ...(labOk ? [["scene", "好きな盤面で練習", "場や手札を並べて、そこから始める", Target]] : [])]],
             ["デッキ", [], [["build", "デッキ作成", "リストを作る・カード検索", Layers], ["mat", "プレイマット", "対戦・一人回しで自分の側に敷く", ImageIcon], ...(labOk ? [["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む", Sparkles]] : [])]],
-            ...(labOk ? [["CPUに教える", [], [["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "終わった対戦を見て話し合う", History], ...(trainOk ? [["trainopen", "CPUの自己対戦", "CPU同士で戦わせる・改善の提案を見る", Cpu], ["cssim", "CSシミュレーター", "大会の使用デッキから勝ち上がりを試す", Trophy]] : [])]]] : []),
+            ...(labOk ? [["CPUに教える", [], [["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "終わった対戦を見て話し合う", History], ...(ownerOk ? [["plans", "デッキの方針", "CPUが目指すことを貼って入れる・直す", Target]] : []), ...(trainOk ? [["trainopen", "CPUの自己対戦", "CPU同士で戦わせる・改善の提案を見る", Cpu], ["cssim", "CSシミュレーター", "大会の使用デッキから勝ち上がりを試す", Trophy]] : [])]]] : []),
           ];
           const bigStyle = { flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10, minHeight: 104, padding: 14, border: "none", borderBottom: "3px solid #c9a64a", borderRadius: 8, background: th("#b5432e"), color: "#ffffff", textAlign: "left", fontFamily: "inherit", cursor: "pointer", ...(GAME_THEME ? { border: `1px solid ${GAME.gold}`, borderRadius: 0, clipPath: GAME.cut, background: "linear-gradient(100deg,#1b3378 0%,#2a4fae 55%,#1b3378 100%)" } : null) };
           return (
@@ -11261,6 +11264,7 @@ export default function BattleRecord() {
       {/* 自己対戦の画面（どの画面からでも開ける）と、動いている間の小さな印。対戦の画面（上に重なる）では隠れる */}
       {trainOk && !trainOpen && <SelfNowChip onOpen={() => setTrainOpen(true)} />}
       {/* CSシミュレーター：入口はデッキの「CPUに教える」 */}
+      {plansOpen && ownerOk && <React.Suspense fallback={null}><DeckPlansLazy onClose={() => setPlansOpen(false)} /></React.Suspense>}
       {csOpen && trainOk && (
         <React.Suspense fallback={null}>
           <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} metaShares={externalMetaShares} />

@@ -12,6 +12,7 @@ import { useCards, findCard } from "./cards.jsx";
 import { OldLater } from "./ideas/OldLater.jsx"; // 案29
 import { trainOn } from "./cpuLock.js";
 import { propose } from "./cpuPropose.js";
+import { isPlanText } from "./cpuDeckPlan.js"; // デッキの方針の文を見分ける
 import { listNick, learnNick, dropNick, oneCard, nickPend, warmNick, loadNickEnv, NICK_EV, NOT_CARD } from "./cardNick.js"; // カードの呼び名（略称）
 import { talkCpu, talkAnswer, resumeTalk, nickGate, sayInChat } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
 import { ChatSheet, Bubble, Chips, InputNote, ChatInput, Empty, pill, reply as replyBtn } from "./ChatKit.jsx"; // CPUと構築すると同じ形
@@ -481,6 +482,8 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   // 「こういう意味かな？」（教えた文の読み方を選ぶ）は、教えている時でもすぐ出す
   const cur = open.find((x) => x.kind === "guess") || (teach ? null : open[0] || null);
   const send = (v, t = "") => {
+    // デッキの方針の文は、ここでは読まない（考えるAIにも送らない）
+    if (isPlanText(t)) return setToast("デッキの方針は「CPUに教える」の「デッキの方針」に貼ってね");
     let o = talkOpts;
     // カードの呼び名（略称）を正式名に直してから読む。決まらない時は、どのカードか聞き返す（cpuTalk.js の nickGate）
     if (t.trim() && !(cur && cur.kind === "guess" && !pend)) {
