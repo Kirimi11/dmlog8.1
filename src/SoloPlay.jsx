@@ -1515,6 +1515,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const busyRef = useRef(false);
   busyRef.current = !!(pay || evo || gyakuPay);
   const trigWaitRef = useRef(null, NK);
+  const atkEndSoonRef = useRef(0); // 12-28：攻撃の終わりの処理が、このあとすぐ動く数。終わるまで、ターンの終わり・次の攻撃へ進まない（前は0.1秒のすきまに CPU がターンを終えて、攻撃の終わりの能力がターンの後に動いていた）
+  const atkEndLater = (id, ms) => { atkEndSoonRef.current++; setTimeout(() => { atkEndSoonRef.current = Math.max(0, atkEndSoonRef.current - 1); if (atkEndRef.current) atkEndRef.current(id); setKiriT((x) => (x + 1) % 1000); }, ms); };
   const atkEndWaitRef = useRef([]); // 相手のS・トリガーの処理が終わるのを待っている、自分の攻撃の終わり（クリーチャーの id）
   const keyRef = useRef(0);
   const drawRef = useRef(false); // ターンのはじめの効果のあとにドローする
@@ -8320,6 +8322,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.turn += 1;
       if (vs && (s.xturn || 0) > 0 && s.inXT !== s.turn && !s.xNorm) (s.inXT = s.turn), (s.xNorm = true); // Q&A 49429：相手のターン中に得た追加ターン（このターンが追加ターン。通常のターンはその後）
       s.atkN = 0;
+      s.kiri = null; // 12-28：前のターンの分は使えない
       s.atkL = []; // このターンに攻撃したクリーチャー（攻撃した順。龍解の「そのターンN度目の〜による攻撃」）
       s.brk = [];
       s.brokenMe = 0;
@@ -8558,7 +8561,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const actOppBusy = () => {
     if (!vs) return false;
     const now = waitNow();
-    return !!vsWaitRef.current || rvHoldKey().startsWith("rvm:") || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
+    return !!vsWaitRef.current || atkEndSoonRef.current > 0 || rvHoldKey().startsWith("rvm:") || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
   };
   // 次の行動をしてよいか：だめなら理由を出して true
   const actGateNow = (kind) => {
@@ -8591,7 +8594,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     actWaitAtRef.current = 0;
     setActWait(null);
     change("相手の処理を待たずに進めた", () => {});
-    ids.forEach((id, k) => setTimeout(() => atkEndRef.current && atkEndRef.current(id), 100 + k * 50));
+    ids.forEach((id, k) => atkEndLater(id, 100 + k * 50));
   };
   // 担当 orderwait：返事待ちの時刻を新しくする（待つ長さの上限を数え直す）
   const ackKeep = () => {
@@ -9694,7 +9697,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     kiriEndK.current = ek;
     const l = kiriList(L);
     if (!l.length && atkB) return;
-    change("攻撃の終わり", (s) => { if (!atkB) s.brkFC = { id: r.id, t: s.turn, a: s.atkN || 0 }; if (l.length) (s.kiri = name), (s.kiriL = l); });
+    change("攻撃の終わり", (s) => { if (!atkB) s.brkFC = { id: r.id, t: s.turn, a: s.atkN || 0 }; if (l.length && !s.ended) (s.kiri = name), (s.kiriL = l); });
   };
   // S・バック：ブレイクで手札に来たカードを捨てて、手札のS・バックを持つカードをコストなしで使う
   // シールドゾーンから手札に加えたカードで使えるストライク・バック（S・バック）の効果
@@ -11230,6 +11233,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.atk = { ...(dcOn() ? { decl: 1 } : {}), ...(mzOk || mzL ? { mz: 1 } : {}), id, target, tidx, ...(target !== "player" && vs && tidx != null && oppSnapRef.current && (oppSnapRef.current.battle || [])[tidx] && oppSnapRef.current.battle[tidx].ci ? { tc: oppSnapRef.current.battle[tidx].ci, tn: oppSnapRef.current.battle[tidx].n } : {}), oid: id, nw0: s.cards[id].bt === s.turn, on: s.cards[id].n, pw0: pwAt, d0: [...s.z.hand, ...s.z.battle, ...s.z.grave, ...s.z.mana, ...(s.z.hyper || []), ...s.z.shield, ...s.z.deck.slice(0, 1)] /* 攻撃した時に宣言できるカード */, ...((s.tmp || []).some((t) => t && t.id === id && (t.kws || []).includes("このクリーチャーの攻撃中、相手は呪文を唱えられない")) ? { ncast: s.cards[id].n } : {}) }; // pw0：攻撃を始めた時のパワー（侵略・革命チェンジの条件）
  // 担当 revswap：oid＝攻撃を始めたクリーチャー
       s.atkN = (s.atkN || 0) + 1;
+      s.kiri = null; // 12-28：キリフダッシュは攻撃の終わりだけ。次の攻撃を始めたら、前の攻撃の分は使えない
       s.atkL = [...(s.atkL || []), id];
       s.atkLC = [...(s.atkLC || []).slice(0, s.atkL.length - 1), s.cards[id].c]; // 44181：攻撃し始めた時の姿
       // 中途半端の点検 26：《砕神兵ガッツンダー》「このクリーチャーがパワー6000以上のクリーチャーを攻撃する時、そのターン、このクリーチャーのパワーは+9000される」
@@ -12986,7 +12990,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 相手がS・トリガーなどを処理しているときは、それが終わってから（trigdone）
       if (!m.lose && wid0) {
         if (m.trig && m.broke > 0) (atkEndWaitRef.current = [...atkEndWaitRef.current, wid0]), (trigWaitAtRef.current = waitNow()); // 担当 turnwait：待ちはじめた時刻（5分で待つのをやめる）
-        else setTimeout(() => atkEnd(wid0), 100);
+        else atkEndLater(wid0, 100);
       }
     } else if (m.t === "blkq" && m.ub) {
       // 12-25：自分の攻撃がブロックされなかった：「ブロックされなかった時」の効果を処理し終えたら、今のブレイクの数・パワーを付けて返す（相手はそれからブレイク・バトルする）
@@ -13019,7 +13023,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "trigdone") {
       const ids = atkEndWaitRef.current;
       atkEndWaitRef.current = [];
-      ids.forEach((id, k) => setTimeout(() => atkEnd(id), 100 + k * 50));
+      ids.forEach((id, k) => atkEndLater(id, 100 + k * 50));
     } else if (m.t === "won") {
       // 相手がカードの効果で勝つ：「相手が勝つ時、かわりに」「相手は勝てない」があれば使う
       if (vsResultRef.current) return;
