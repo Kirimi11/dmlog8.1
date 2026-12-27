@@ -16,6 +16,13 @@
 - 使う所：searchCards（図鑑・デッキ作成・CardPicker）・保存したデッキ・DeckPick・BoardEdit・build/DeckCard・記録の検索（matchSearch.js）・まとめ貼り・対戦の「カード名を言う」（SoloPlay modeFind）。カードを探す欄を足す時もこれを通す。テスト tools/nick-search-test.mjs
 
 ## 残っていた昔の窓（▼ たたんで盤面を見る）を、今の形にそろえた（12-27・枝 claude/old-windows＝claude/release-1227d 0dba5b91 の上・release-1227d）
+## ブロックするかを選ぶ画面を、盤面で選んで下の2つのボタンで決める形にした（12-27・枝 claude/block-screen＝claude/old-windows 0dd21659 の上・まだ公開していない）
+- 暗い盤面に、ブロックできるクリーチャーと攻撃しているクリーチャー（赤い枠 GLOW.foe）と矢印だけ残す。カードは押しても選ぶだけ（大きくなり、文の窓が出る）、「ブロックする」で決める。見た目は src/BlockView.jsx、窓の置き場所は src/blockPlace.js、つなぎは SoloPlay の blkOn・blkDark・blkSel・blkTap。縦・横・CPU対戦で同じ
+- ガードマン・シールド・セイバーなどがある時も暗い画面（前は細い帯だった）。「ほかの能力を使う」で帯へ、「ブロックの画面へ」で戻る（帯に出るボタンの数は cmp.ex。数えるのは data-oapanel の中だけ）
+- 必ずブロックする時は「ブロックしない」を押せない。それが1体だけなら、はじめから選んである。2体以上は「2体以上で使う」で、押した順の番号が付く
+- 出ている間は、相手のカードの動きの知らせを隠して待たせる（mvHold）。テスト blockview
+
+## 残っていた昔の窓（▼ たたんで盤面を見る）を、今の形にそろえた（12-27・枝 claude/old-windows＝claude/release-1227d 0dba5b91 の上・まだ公開していない）
 - 人が見る画面（SoloPlay の hum＝!cpuMode || demoShow）では、処理パネルは4つの形だけ：細い帯 barOn・中央の窓 fxBig・winOn（winDim＝暗い中央／それ以外＝盤面の上に浮かべる。見ているカード・手で処理する依頼）・出さない（winHide）。下から出る前の形は、見えないCPUの画面だけ
 - Sheet の peek は win={hum} で同じ窓（枠 winBox・小さいボタン winBtn）。「盤面を見る」で隠すと「選ぶ画面へ」。新しい窓を足す時はこれを使う
 - 待つだけの枠は出さず、相手の欄の小さい字だけ。15秒たった時の「待たずに進める」は出る。お手本中（自分の画面・前に出したCPUの画面）も同じ見せ方
