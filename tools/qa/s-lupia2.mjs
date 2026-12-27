@@ -2,7 +2,7 @@
 import { F } from "./lib.mjs";
 const has = (l, n, k = 1) => l.filter((x) => x.includes(n)).length >= k;
 const KT = F, W = "ウェーブ・ランス", BD = "ボルシャック・ドラゴン", BC = "暴淵 ボウチ＝トートロット", GG = "アーテル・ゴルギーニ", BG = "グ：ボガメン", JS = "アビスベル＝ジャシン帝";
-const first = (a, p, q) => { const t = a.L.join("\n"), i = t.indexOf(p), j = t.indexOf(q); return i >= 0 && j > i; };
+const QL = "龍后凰翔クイーン・ルピア", first = (a, p, q) => { const t = a.L.join("\n"), i = t.indexOf(p), j = t.indexOf(q); return i >= 0 && j > i; };
 const cr = (n, t, end, x = {}) => ({ t: `${n}：手札がない時（${t}）`, A: { hand: [n], ...x }, B: { battle: [KT, KT] }, go: ["sum " + n], a: [], end });
 const sp = (n, t, end, x = {}) => ({ ...cr(n, t, end, x), go: ["spell " + n] });
 export default [
@@ -32,6 +32,7 @@ export default [
   { t: "ボウチとゴルギーニ：残さない", A: { battle: [BC, GG, KT] }, B: {}, go: ["atk " + BC], a: ["ゴルギーニ", "/使わない/"], end: (a) => has(a.g, "ゴルギーニ") && a.h.length === 2 && first(a, "使わずに", "引く") },
   { t: "ボガメンとジャシン帝：手札を捨てて残すかは、メクレイドの前に決める（43246）", A: { battle: [BG, JS], hand: [KT, KT], deck: ["ア：エヌマクア", KT, KT, KT, KT, KT] }, B: {}, go: ["atk " + BG], a: ["ジャシン帝", "かわりに", KT + "+" + KT], end: (a) => has(a.b, "ジャシン帝") && a.h.length === 0 && first(a, "手札から墓地へ", "山札の上から3枚") },
   { t: "ルドルフとゴルギーニ：はじめから選べた物しか身代わりにできないので、聞かない", A: { hand: ["ルドルフ・カルナック"], battle: [GG, KT] }, B: {}, go: ["sum ルドルフ"], a: ["ゴルギーニ"], end: (a) => has(a.g, "ゴルギーニ") && a.b.length === 2 && a.h.length === 2, noask: 1 },
+  { t: "クイーン・ルピア：身代わりがカモネギ・ピッピーでも、自身を選んだ時は聞かない", A: { battle: [QL, "カモネギ・ピッピー"], deck: ["アリス・ルピア", KT, KT, KT] }, B: {}, go: ["atk " + QL], a: [QL, "アリス"], end: (a) => has(a.g, "クイーン") && has(a.b, "カモネギ") },
   { t: "バベル・アゲインとゴルギーニ：続きが破壊した物を見るので、聞く", A: { hand: ["バベル・アゲイン"], battle: [GG, KT] }, B: {}, go: ["spell バベル"], a: ["ゴルギーニ", "かわりに", KT], end: (a) => has(a.b, "ゴルギーニ") && has(a.g, KT) && a.h.length === 3 },
   { t: "クイーン・ルピア：相手に破壊された時は、今までどおり聞く", A: {}, B: { battle: ["龍后凰翔クイーン・ルピア", "コッコ・ルピア"] }, go: ["kill クイーン"], b: ["かわりに", "コッコ"], end: (a, b) => has(b.b, "クイーン") && has(b.g, "コッコ") },
   { t: "クイーン・ルピア：自分の呪文で2体同時に破壊した時は、聞く", A: { battle: ["龍后凰翔クイーン・ルピア", "コッコ・ルピア", KT] }, B: {}, go: ["killall x"], a: ["かわりに"], end: () => true, v: 1 },
