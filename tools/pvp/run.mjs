@@ -117,8 +117,8 @@ while (Date.now() - t0 < LIM) {
   if (va.end && vb.end) { why = "決着"; break; }
   if (Date.now() - moved > 45000 + THINK * 5000) { why = "止まり（45秒なにも変わらない）"; break; }
   if (va.end || vb.end) { await A.g.waitForTimeout(500); continue; } // 片方が先に終わったら、もう片方を待つだけ
-  // 枚数の照らし合わせ：1.5秒以上なにも動いていない時だけ（電波を切った直後は、送り直しが届くまで見ない）
-  if (Date.now() - moved > 1500 && sig !== A.chk && Date.now() > S.net.down + 9000) {
+  // 枚数の照らし合わせ：3秒以上なにも動いていない時だけ（12-27：相手の画面に出るまで、長くて2秒ほど）（電波を切った直後は、送り直しが届くまで見ない）
+  if (Date.now() - moved > 3000 && sig !== A.chk && Date.now() > S.net.down + 9000) {
     A.chk = sig; checks++;
     for (const [n, me, seat, op] of [["A", va.me, "p1", vb.opp], ["B", vb.me, "p2", va.opp]]) {
       const x = same(me, snapOf(seat), n + "本人", me), y = same(snapOf(seat), op, n + "相手から", op);
