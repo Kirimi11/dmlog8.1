@@ -1,8 +1,8 @@
 // メモの大会記録をまとめて入れる画面（2026-12-27）
-// 1段目：貼る → 迷った所だけ直す → 1回で入れる → まとめて元に戻せる。2段目：順位とポイントがまだの大会を1つずつ。読み取りは memoParse.js、順位は rankPaste.js、保存は BattleRecord.jsx（onSave・onUndo・onPoints）
+// 1段目：貼る（1大会ずつ続けて貼れる）→ 迷った所だけ直す → 1回で入れる → まとめて元に戻せる。2段目：順位とポイントがまだの大会を1つずつ。読み取りは memoParse.js、順位は rankPaste.js、保存は BattleRecord.jsx（onSave・onUndo・onPoints）
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X, ChevronDown, ChevronRight, ClipboardPaste, Loader2, Trash2, Undo2, ExternalLink } from "lucide-react";
-import { parseMemo, makeCtx, findDups, buildImport, relearn, readMatch, toItem, deckChoices, mineChoices, matchTour, isOn, secReady, needLook, nid, fk, dayOf } from "./memoParse.js";
+import { parseMemo, addSecs, makeCtx, findDups, buildImport, relearn, readMatch, toItem, deckChoices, mineChoices, matchTour, isOn, secReady, needLook, nid, fk, dayOf } from "./memoParse.js";
 import { parseStandings, parseMyList, findMe, guessEvent, putRank, autoPts, eventsOf, linkOf, loadNames, saveNames } from "./rankPaste.js";
 import { callGemini, geminiErrText } from "./gemini.js";
 
@@ -22,8 +22,8 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
   const [tab, setTab] = useState(start || "memo");
   const d0 = useRef(null);
   if (!d0.current) { const d = get(DRAFT, {}); d0.current = d.board === boardId ? d : {}; }
-  const [text, setText] = useState(d0.current.text || "");
-  const [secs, setSecs] = useState(d0.current.secs || null);
+  const [secs, setSecs] = useState(d0.current.secs || null); // 貼った大会（まだ入れていない分）。貼るたびに足す
+  const [view, setView] = useState(d0.current.view || "paste"); // paste：貼る／review：確かめて入れる
   const [lost, setLost] = useState(d0.current.lost || []);
   const [learn, setLearn] = useState(() => get(LEARN, {}));
   const [all, setAll] = useState(false);
@@ -35,23 +35,32 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
   const base = useMemo(() => makeCtx({ matches, profiles, carried, today: today() }), [matches, profiles, carried]);
   const ctx = useMemo(() => ({ ...base, learn }), [base, learn]);
   const dups = useMemo(() => (secs ? findDups(secs, matches, ctx) : { rows: {}, secs: {} }), [secs, matches, ctx]);
-  useEffect(() => { const t = setTimeout(() => put(DRAFT, text.trim() || secs ? { board: boardId, text, secs, lost } : null), 400); return () => clearTimeout(t); }, [text, secs, lost, boardId]);
+  // 貼った分は、アプリを行き来しても、閉じても残す
+  const keep = useRef(null);
+  keep.current = () => put(DRAFT, secs && secs.length ? { board: boardId, secs, lost, view } : null);
+  useEffect(() => { const t = setTimeout(() => keep.current(), 300); return () => clearTimeout(t); }, [secs, lost, view, boardId]);
+  useEffect(() => {
+    const f = () => keep.current();
+    document.addEventListener("visibilitychange", f);
+    window.addEventListener("pagehide", f);
+    return () => { document.removeEventListener("visibilitychange", f); window.removeEventListener("pagehide", f); f(); };
+  }, []);
 
-  const read = (t) => {
-    const v = t === undefined ? text : t;
-    if (!v.trim()) return;
-    const r = parseMemo(v, ctx);
+  const add = (t) => {
+    if (!t || !t.trim()) return false;
+    const r = parseMemo(t, ctx);
+    if (!r.secs.length) { setMsg("試合の行が見つかりませんでした。「相手のデッキ 先 ⭕」のように、1行に1試合ある文を貼ってください。"); return false; }
+    const v = addSecs(secs || [], r.secs, ctx);
     setDone(null);
-    setAll(false);
-    if (!r.secs.length) { setMsg("試合の行が見つかりませんでした。「相手のデッキ 先 ⭕」のように、1行に1試合ある文を貼ってください。"); setLost(r.lost); return; }
-    setMsg("");
-    setSecs(r.secs);
-    setLost(r.lost);
+    setSecs(v.secs);
+    setLost((l) => [...l, ...r.lost.filter((x) => !l.includes(x))]);
+    setMsg(v.fresh.length ? `足しました：${v.fresh.slice(0, 3).map((s) => `${md(s.date)} ${s.tournament || "大会名なし"} ${ms(s).length}試合`).join("、")}${v.fresh.length > 3 ? ` ほか${v.fresh.length - 3}大会` : ""}` : "同じメモがもうあるので、足しませんでした。");
+    return true;
   };
   const paste = async () => {
     try {
       const t = navigator.clipboard && navigator.clipboard.readText ? await navigator.clipboard.readText() : "";
-      if (t && t.trim()) { setText(t); read(t); return; }
+      if (t && t.trim()) { add(t); return; }
     } catch { /* 読めない端末では、欄に長押しで貼る */ }
     setMsg("下の欄を長押しして「ペースト」を選んでください。");
   };
@@ -80,13 +89,12 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
     const l = { ...u, board: boardId, n: plan.entries.length, t: plan.tours };
     put(LAST, l);
     setLast(l);
-    setDone({ n: plan.entries.length, t: plan.tours, back: { secs, text, lost } });
+    setDone({ n: plan.entries.length, t: plan.tours, back: { secs, lost } });
     const rest = plan.rest.length ? plan.rest : null;
     setSecs(rest);
     setLost([]);
     setMsg("");
     setAll(false);
-    if (!rest) setText("");
   };
   const undo = async () => {
     if (busy || !last) return;
@@ -95,7 +103,7 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
     setBusy(false);
     if (!ok) { setMsg("元に戻せませんでした。もう一度押してください。"); return; }
     put(LAST, null);
-    if (done) { setSecs(done.back.secs); setText(done.back.text); setLost(done.back.lost); }
+    if (done) { setSecs(done.back.secs); setLost(done.back.lost); setView("review"); }
     setMsg(`${last.n}試合を記録から外して、入れる前に戻しました。`);
     setLast(null);
     setDone(null);
@@ -118,8 +126,8 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
         <button onClick={onClose} aria-label="閉じる" style={{ ...styles.closeBtn, padding: 12, margin: 0 }}><X size={20} /></button>
       </div>
 
-      <div key={tab} style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "12px 14px 24px" }}>
-        {msg && <div role="status" style={{ ...box(C), borderColor: C.warn, marginBottom: 12 }}>{msg}</div>}
+      <div key={tab + view} style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "12px 14px 24px" }}>
+        {msg && !(tab === "memo" && (view === "paste" || !secs)) && <div role="status" style={{ ...box(C), borderColor: C.warn, marginBottom: 12 }}>{msg}</div>}
         {tab === "rank" ? (
           <RankTab ui={ui} matches={matches} points={points} calcPoints={calcPoints} onPoints={onPoints} links={links} boardId={boardId} setMsg={setMsg} />
         ) : (
@@ -135,19 +143,19 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
                 {secs && <div style={{ color: C.sub, marginTop: 10 }}>まだ入れていない大会は、下に残してあります。</div>}
               </div>
             )}
-            {!secs && !done && last && (
+            {view === "paste" && !done && last && (
               <button onClick={undo} disabled={busy} style={{ ...btn(false), marginBottom: 12, fontWeight: 500 }}><Undo2 size={16} />前に入れた{last.n}試合を元に戻す</button>
             )}
-            {!secs && <PasteBox ui={ui} text={text} setText={setText} paste={paste} read={read} />}
-            {secs && (
+            {(view === "paste" || !secs) && <PasteBox ui={ui} msg={msg} secs={secs || []} add={add} paste={paste} next={() => { setMsg(""); setView("review"); }} />}
+            {view === "review" && secs && (
               <Review ui={ui} secs={secs} dated={dated} nodate={nodate} waitDeck={waitDeck} lost={lost} all={all} setAll={setAll} geminiKey={geminiKey} setMsg={setMsg}
-                again={() => { setSecs(null); setLost([]); setDone(null); }} />
+                again={() => { setDone(null); setMsg(""); setView("paste"); }} />
             )}
           </>
         )}
       </div>
 
-      {tab === "memo" && secs && (
+      {tab === "memo" && view === "review" && secs && (
         <div className="mi-f" style={{ borderTop: `1px solid ${C.line}`, padding: "10px 14px", paddingBottom: "calc(10px + env(safe-area-inset-bottom,0px))", background: C.paper }}>
           {(waitDeck.length > 0 && onCount > 0 || boardName) && <div style={{ color: C.sub, fontSize: 12.5, marginBottom: 6 }}>{boardName ? `「${boardName}」のタブに入ります。` : ""}{waitDeck.length > 0 && onCount > 0 ? `自分のデッキがまだの${waitDeck.length}大会は残します` : ""}</div>}
           <button onClick={save} disabled={!onCount || busy} style={{ ...btn(true), width: "100%", minHeight: 48, fontSize: 16, opacity: onCount ? 1 : 0.45 }}>
@@ -160,31 +168,42 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
 }
 const box = (C) => ({ border: `1px solid ${C.line}`, borderRadius: 12, padding: "12px 12px", background: C.soft });
 
-// ---- 貼る ----
-function PasteBox({ ui, text, setText, paste, read }) {
-  const { C, styles, btn } = ui;
-  const [how, setHow] = useState(false);
+// ---- 貼る：メモは大会ごとに分かれているので、1つずつ続けて貼れる（ユーザー 12-27。まとめてコピーする手順は使いづらいので外した）----
+function PasteBox({ ui, msg, secs, add, paste, next }) {
+  const { C, styles, btn, setSecs, dups } = ui;
+  const [text, setText] = useState("");
+  const [ask, setAsk] = useState(false);
+  const n = secs.reduce((k, s) => k + ms(s).length, 0);
   return (
-    <div style={{ maxWidth: 640 }}>
-      <div style={{ marginBottom: 10 }}>メモの文をそのまま貼ってください。大会がいくつあっても、1回で分けます。</div>
-      <button onClick={paste} style={{ ...btn(true), width: "100%", minHeight: 48, fontSize: 15 }}><ClipboardPaste size={18} />コピーした文を貼る</button>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} aria-label="メモの文"
-        placeholder={"1/2〇〇杯\n相手のデッキ 先⭕\n相手のデッキ 相手の名前 後❌"}
-        style={{ ...styles.input, marginTop: 10, resize: "vertical", lineHeight: 1.6 }} />
-      {text.trim() && <button onClick={() => read()} style={{ ...btn(true), width: "100%", marginTop: 8 }}>この文を読む</button>}
-      <button onClick={() => setHow(!how)} aria-expanded={how} style={{ ...btn(false), width: "100%", marginTop: 14, justifyContent: "flex-start", fontWeight: 500 }}>
-        {how ? <ChevronDown size={16} /> : <ChevronRight size={16} />}たくさんのメモを1回でコピーする方法
-      </button>
-      {how && (
-        <div style={{ ...box(C), marginTop: 6, lineHeight: 1.7 }}>
-          iPhone の「ショートカット」アプリで、1回だけ作ります。
-          <ol style={{ margin: "6px 0 0", paddingLeft: 22 }}>
-            <li>右上の＋を押して「メモを検索」を足す。フィルタで「本文」が「⭕」を含む、もう1つ「❌」を含むを足し、「いずれか」にする</li>
-            <li>「テキストを結合」を足す（区切りは「改行」）</li>
-            <li>「クリップボードにコピー」を足す</li>
-            <li>▶ を押して動かし、この画面に戻って「コピーした文を貼る」を押す</li>
-          </ol>
-          <div style={{ color: C.sub, marginTop: 6 }}>大会と関係ないメモが混ざっても、分けてよけます。</div>
+    <div className="mi-cols">
+      <div style={{ minWidth: 0 }}>
+        <div style={{ marginBottom: 10 }}>メモを1つコピーするたびに、ここへ戻って押してください。押すたびに足されて、閉じても残ります。</div>
+        <button onClick={paste} style={{ ...btn(true), width: "100%", minHeight: 56, fontSize: 16 }}><ClipboardPaste size={18} />コピーした文を貼る</button>
+        {msg && <div role="status" style={{ ...box(C), borderColor: C.warn, marginTop: 10 }}>{msg}</div>}
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} aria-label="メモの文"
+          onPaste={(e) => { const t = e.clipboardData && e.clipboardData.getData("text"); if (t && !text.trim() && /\n/.test(t.trim())) { e.preventDefault(); if (!add(t)) setText(t); } }}
+          placeholder={"1/2〇〇杯\n相手のデッキ 先⭕\n相手のデッキ 相手の名前 後❌"}
+          style={{ ...styles.input, marginTop: 10, resize: "vertical", lineHeight: 1.6 }} />
+        {text.trim() && <button onClick={() => add(text) && setText("")} style={{ ...btn(false), width: "100%", marginTop: 8 }}>この文を足す</button>}
+      </div>
+      {secs.length > 0 && (
+        <div style={{ ...box(C), minWidth: 0 }}>
+          <div style={{ fontSize: 17, fontWeight: 700 }}>{secs.length}大会、{n}試合たまりました</div>
+          <button onClick={next} style={{ ...btn(true), width: "100%", minHeight: 48, margin: "10px 0" }}>確かめて入れる</button>
+          {[...secs].reverse().map((s) => {
+            const a = ms(s), out = a.length > 0 && a.every((x) => dups.rows[x.id]);
+            return (
+              <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, borderTop: `1px solid ${C.line}` }}>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{md(s.date)} {s.tournament || "大会名なし"}<span style={{ color: C.sub }}>　{a.length}試合{out ? "・入力済み" : ""}</span></span>
+                <button aria-label={`${md(s.date)} ${s.tournament}を外す`} onClick={() => setSecs((v) => v.filter((q) => q.id !== s.id))} style={{ ...styles.closeBtn, padding: 12, margin: 0 }}><X size={16} /></button>
+              </div>
+            );
+          })}
+          <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 8 }}>
+            {ask
+              ? <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span>貼った分を全部消しますか？</span><button onClick={() => { setSecs(null); setAsk(false); }} style={btn(false)}>消す</button><button onClick={() => setAsk(false)} style={btn(false)}>やめる</button></div>
+              : <button onClick={() => setAsk(true)} style={{ border: "none", background: "transparent", color: C.sub, fontFamily: "inherit", fontSize: 13, minHeight: 40, padding: 0, cursor: "pointer" }}>貼った分を全部消す</button>}
+          </div>
         </div>
       )}
     </div>
@@ -207,7 +226,7 @@ function Review({ ui, secs, dated, nodate, waitDeck, lost, all, setAll, again, g
           <div style={{ fontSize: 17, fontWeight: 700 }}>{dated.length}大会、{list.length}試合を読みました</div>
           {dup > 0 && <div style={{ color: C.sub, marginTop: 3 }}>もう記録にある{dup}試合は外してあります</div>}
         </div>
-        <button onClick={again} style={{ ...btn(false), fontWeight: 500, padding: "0 12px" }}>貼り直す</button>
+        <button onClick={again} style={{ ...btn(false), fontWeight: 500, padding: "0 12px" }}>メモを足す</button>
       </div>
       <div className="mi-cols">
         <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
@@ -481,7 +500,7 @@ function Row({ ui, s, x, no }) {
         </button>
         <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ flex: 1, minWidth: 0, minHeight: 40, textAlign: "left", border: "none", background: "transparent", color: on ? C.ink : C.sub, fontFamily: "inherit", fontSize: 14, padding: 0, cursor: "pointer" }}>
           <span style={q(gs.deck || x.unk || x.amb)}>{x.deck || "デッキ名なし"}</span>{x.opp && <span style={{ color: C.sub, fontSize: 12.5, ...q(gs.opp) }}>　{x.opp}</span>}
-          {dups.rows[x.id] && <span style={{ display: "block", color: C.sub, fontSize: 12 }}>{dups.rows[x.id] === "in" ? "入力済み" : "同じ文が2回あります"}</span>}
+          {dups.rows[x.id] && <span style={{ display: "block", color: C.sub, fontSize: 12 }}>入力済み</span>}
           {(gs.deck || x.unk || x.amb) && !dups.rows[x.id] && <span style={{ display: "block", color: C.sub, fontSize: 12 }}>メモ：{x.raw}</span>}
         </button>
         <button aria-label="先攻と後攻を変える" onClick={() => patchItem(x.id, { turn: x.turn ? TNEXT[x.turn] : "first" })} style={sq}>{TURN[x.turn] || "－"}</button>

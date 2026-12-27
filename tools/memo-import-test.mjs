@@ -1,6 +1,6 @@
 // 12-27：メモの大会記録の読み取り（src/memoParse.js）と順位の貼り付け（src/rankPaste.js）。名前・日付は全部作り物
 process.env.TZ = "Asia/Tokyo";
-const { parseMemo, makeCtx, findDups, buildImport, relearn, needLook, secReady } = await import("../src/memoParse.js");
+const { parseMemo, addSecs, makeCtx, findDups, buildImport, relearn, needLook, secReady } = await import("../src/memoParse.js");
 const { mergeNew } = await import("../src/memoImportMerge.js");
 const { parseStandings, findMe, guessEvent, parseMyList, putRank, eventsOf, linkOf } = await import("../src/rankPaste.js");
 let ng = 0;
@@ -64,7 +64,18 @@ eq([b.entries.length, b.entries[0].opponentDeck, b.entries[0].date], [1, "緑単
 const same = "4/20moon\n白緑コトリ先⭕\n緑単サンプル後❌\n";
 r = P(same + same.replace("4/20moon", "4/20 MOONcs"));
 d = findDups(r.secs, past, ctx);
-eq(r.secs.map((s) => s.items.filter((x) => d.rows[x.id]).length), [0, 2], "同じメモを2回貼ったら、後の方だけ外す");
+eq(r.secs.length, 1, "同じメモを2回貼っても1回と数える");
+{
+  // 1大会ずつ続けて貼る：前の分に足す。直した所は残り、同じメモは足さない
+  let a = P("4/20moon\nあたらし型ドラゴみかん先⭕");
+  a.secs[0].myDeck = "緑単サンプル";
+  a.secs[0].items.push({ id: "z", kind: "m", raw: "", name: "", w: "", deck: "手で足した", opp: "", turn: null, result: "win", note: "", g: {}, touched: true });
+  let v = addSecs(a.secs, P("4/13ほしぞら\nあたらし型ドラゴりんご後❌").secs, ctx);
+  eq([v.same, v.secs.map((s) => s.date), v.secs[1].myDeck, v.secs[1].items.length], [0, ["2030-04-13", "2030-04-20"], "緑単サンプル", 2], "続けて貼ると足され、直した所は残る");
+  eq(v.secs.map((s) => [s.items[0].deck, s.items[0].opp]), [["あたらし型ドラゴ", "りんご"], ["あたらし型ドラゴ", "みかん"]], "別々に貼ったメモどうしからも、新しいデッキ名を見つける");
+  v = addSecs(v.secs, P("4/20moon\nあたらし型ドラゴみかん先⭕").secs, ctx);
+  eq([v.same, v.secs.length], [1, 2], "直した後に同じメモを貼っても足さない");
+}
 b = buildImport(r.secs, d, { matches: past, points: [], name: ctx.name });
 eq([b.entries.length, b.rest.length], [0, 1], "自分のデッキがまだの大会は残す");
 const mix = mergeNew([{ date: "2030-04-20" }, { date: "2030-04-02T00" }], [{ date: "2030-04-03" }, { date: "2030-04-01" }]);

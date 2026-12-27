@@ -482,7 +482,16 @@ export function parseMemo(text, ctx) {
     if (tail.length > 2) { lost.push(tail.map((x) => x.raw).join("\n")); s.items = s.items.slice(0, k); }
     out.push(s);
   }
-  return { secs: discover(out, ctx).sort((a, b) => (a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : 0), lost };
+  // 同じメモかどうかを見る印（直した後も変わらない）
+  for (const s of out) s.key = [s.date, tcore(s.tournament), ...s.items.map((x) => (x.kind === "m" ? `${fk(x.name)}${x.turn}${x.result}` : fk(x.raw)))].join("|");
+  return { ...addSecs([], out, ctx), lost };
+}
+// 前に貼った分に足す。同じメモを2回貼っても1回と数える → { secs, same：足さなかった数 }
+export function addSecs(old, add, ctx) {
+  const seen = new Set(old.map((s) => s.key)), fresh = [];
+  for (const s of add) if (!seen.has(s.key)) { seen.add(s.key); fresh.push(s); }
+  const v = [...old, ...fresh].sort((a, b) => ((a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : 0));
+  return { secs: old.length ? relearn(v, ctx) : discover(v, ctx), same: add.length - fresh.length, fresh };
 }
 // 記録にない新しいデッキ：同じ書き出しが2試合以上あれば、そこまでをデッキ名と見る（後ろは相手の名前）
 function discover(secs, ctx) {
@@ -568,15 +577,6 @@ export function findDups(secs, matches, ctx) {
       info[s.id] = { n: p.list.length, date: p.off ? p.day : "" };
       if (n) break;
     }
-  }
-  // 同じ大会のメモを2回貼った時（中身が全部同じ）だけ、後の方を外す。1つの大会の中の同じ形の試合は外さない
-  const seen = new Set();
-  for (const s of secs) {
-    const mine = s.items.filter((x) => x.kind === "m");
-    const k = [s.date, tcore(s.tournament), ...mine.map((x) => `${fk(x.name)}${x.turn}${x.result}`)].join("|");
-    if (mine.length < 2) continue;
-    if (seen.has(k)) mine.forEach((x) => { if (!rows[x.id]) rows[x.id] = "paste"; });
-    seen.add(k);
   }
   return { rows, secs: info };
 }
