@@ -56,15 +56,15 @@ export default function WatchRoom({ pass, onClose }) {
   }, []);
   useEffect(() => {
     if (!me) return;
-    let stop = false, t = null, at = Date.now(), fails = 0;
+    let stop = false, t = null, at = Date.now(), fails = 0, seenV = "";
     const tick = async () => {
       if (stop) return;
       if (typeof document === "undefined" || document.visibilityState !== "hidden") {
         try {
-          const r = await vsLook(me.room, me.wid, me.key);
+          const r = await vsLook(me.room, me.wid, me.key, seenV);
           if (stop) return;
           fails = 0; setMsg("");
-          if (take(r)) at = Date.now();
+          if (!r.same) { if (take(r)) at = Date.now(); seenV = r.v || ""; }
           setStill(Date.now() - at > 300000);
         } catch (e) {
           if (stop) return;

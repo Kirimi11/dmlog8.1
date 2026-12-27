@@ -1,7 +1,7 @@
 // 本物の処理の先読み（2026-12-24）：考えている場面を、画面なしの対戦（sim.js）2人分にそのまま並べ、候補の手ごとに同じ配りで何ターンか進めて、形勢で比べる。
 // 簡単な先読み（src/cpuLook.js）との違い：カードの効果・誘発・相手の動きが本物の対戦と同じ。見えないカード（相手の手札・シールド・山札、自分の山札とシールド）は毎回混ぜなおす。
 import { rng } from "./sim.js";
-import { put, reshuffle } from "./stage.js";
+import { stageBoth } from "./stage.js";
 import { gameView } from "./feat.js";
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const cut = (n) => String(n || "");
@@ -40,11 +40,7 @@ export async function lookReal(P, win, q, o = {}) {
           if (!on) {
             const x = wa.__dmlogCpuNow();
             if (!(x.me && x.st.turn === 1 && !x.busy && x.st.z.hand.length)) { if (o.dbg && Q.C.now > 60000 && !on0) { on0 = 1; o.dbg({ me: x.me, turn: x.st.turn, busy: x.busy, hand: x.st.z.hand.length, deck: x.st.z.deck.length, fx: wa.document.querySelectorAll("button").map((b) => b.textContent).join("|").slice(0, 300), btm: (wb.__dmlogCpuNow().st.z.hand || []).length, bt: wb.document.querySelectorAll("button").map((b) => b.textContent).join("|").slice(0, 300) }); } return false; }
-            const y = wb.__dmlogCpuNow(), fb = (nm) => Q.S.b.e.findCard(Q.S.b.e.cardsNow(), nm);
-            wa.__dmlogSim = { force: q.k !== "f" ? { k: q.k, who: q.who, id: q.ids[j] } : q.opts[j] ? { k: "f", clicks: clone(q.opts[j]) } : null };
-            wb.__dmlogSim = {};
-            wb.__dmlogCpuLoad(put(clone(y.st), fb, { turn: os.turn || q.st.turn, hand: q.known || [], handN: os.hand || 0, mana: (os.mana || []).filter((m) => m && m.n), battle: (os.battle || []).filter((b) => b && b.n).map((b) => ({ n: b.n, tap: b.tap, un: b.u || 0 })), shield: Array.isArray(os.shield) ? os.shield.length : 5, grave: (os.grave || []).filter(Boolean), deckN: typeof os.deck === "number" ? os.deck : 25 }));
-            wa.__dmlogCpuLoad(reshuffle(clone(q.st), rnd), { once: q.once, r: q.r, ...(q.fx ? { fx: clone(q.fx) } : {}) });
+            stageBoth(wa, wb, q, j, rnd, (nm) => Q.S.b.e.findCard(Q.S.b.e.cardsNow(), nm));
             on = 1; t0 = Q.turnOf();
             return false;
           }

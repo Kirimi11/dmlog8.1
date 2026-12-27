@@ -1,6 +1,6 @@
 // アプリを閉じていても進む自己対戦（GitHub Actions の self-play.yml から呼ぶ）。node 22.15 以上。npm install は要らない（TypeScript だけ TSC で渡す）
 //   node tools/selfplay/run.mjs --state self-play.json --minutes 30 [--jobs 4] [--seeds 2]
-// 環境デッキ（public/tier-lists.json）どうしで「今までの提案を入れたCPU」対「それに1つ足したCPU」。結果は勝ち負けの数だけ書く（だれでも読める所に置くので、本人の物は何も入れない）。
+// 環境デッキ（public/tier-lists.json。毎週新しくなる。使用率の高いデッキほど多く選ぶ）どうしで「今までの提案を入れたCPU」対「それに1つ足したCPU」。結果は勝ち負けの数だけ書く（だれでも読める所に置くので、本人の物は何も入れない）。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +8,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { OFFLINE_PROPS } from "../../src/cpuOfflineProps.js";
 import { flagsOf } from "../../src/cpuSelfReal.js";
+import { review } from "./review.mjs";
+import { blankRev } from "../../src/cpuSelfReview.js";
 import { knobKeys, knobOf, judge, confirmed } from "../../src/cpuSelfCloud.js";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const LOOK = ["infer", "traps", "usejudge"]; // 簡単な先読みの中だけで効く物は、先読みをつけて測る（ほかは先読みなし。強さに差がなく2倍速い）
@@ -30,6 +32,9 @@ export function plan(st, props = OFFLINE_PROPS) {
   return out;
 }
 export const nextOf = (st, list) => list.find((c) => !["good", "none"].includes((st.rec[c.key] || {}).st));
+// 振り返り（review.mjs）に使う時間の割合と、その土台のCPU
+export const SHARE = 0.6;
+export const strong = (props = OFFLINE_PROPS) => Object.fromEntries(props.filter((x) => x.kind === "flag" && !x.noPlay && !flagsOf(x).some((k) => WEAK.includes(k))).flatMap((p) => flagsOf(p).map((k) => [k, 1])));
 // 結果を足す。pairs：[-1|0|1, …]、w・l・n：試合の数
 export function add(st, key, x) {
   const r = (st.rec[key] = st.rec[key] || { w: 0, l: 0, n: 0, p: 0, s: 0, s2: 0, st: "run", seed: 0 });
@@ -44,14 +49,14 @@ export function add(st, key, x) {
 export function readState(f) {
   try {
     const j = JSON.parse(fs.readFileSync(f, "utf8"));
-    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [] };
+    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], rev: j.rev && j.rev.v === 1 ? { ...blankRev(), ...j.rev } : blankRev() };
   } catch { /* はじめて・壊れている：最初から */ }
-  return { v: 1, at: 0, games: 0, rec: {}, odd: [], runs: [] };
+  return { v: 1, at: 0, games: 0, rec: {}, odd: [], runs: [], rev: blankRev() };
 }
 const opt = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]; };
 function round(c, seed, seeds, jobs, left) {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "self-")), "o.jsonl");
-  spawnSync(process.execPath, [path.join(ROOT, "tools/headless/bench.mjs"), "--deckfile", path.join(ROOT, "public/tier-lists.json"), "--test", JSON.stringify(c.test), "--base", JSON.stringify(c.base), "--seed", String(seed), "--seeds", String(seeds), "--jobs", String(jobs), "--out", f, ...(c.look ? [] : ["--look", "0"])], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"], timeout: left });
+  spawnSync(process.execPath, [path.join(ROOT, "tools/headless/bench.mjs"), "--deckfile", path.join(ROOT, "public/tier-lists.json"), "--by", "rate", "--test", JSON.stringify(c.test), "--base", JSON.stringify(c.base), "--seed", String(seed), "--seeds", String(seeds), "--jobs", String(jobs), "--out", f, ...(c.look ? [] : ["--look", "0"])], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"], timeout: left });
   const x = { w: 0, l: 0, n: 0, pairs: [], odd: [] }, by = {};
   for (const l of fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n") : []) {
     let r; try { r = JSON.parse(l); } catch { continue; }
@@ -67,15 +72,15 @@ function round(c, seed, seeds, jobs, left) {
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const f = opt("state", "self-play.json"), min = +opt("minutes", 30), jobs = +opt("jobs", 4), seeds = +opt("seeds", 2);
-  const st = readState(f), t0 = Date.now(), end = t0 + min * 60000;
+  const st = readState(f), t0 = Date.now(), end = t0 + min * 60000, left = Date.now() + min * 60000 * (1 - SHARE);
   let g0 = st.games, last = 0;
-  while (Date.now() + last * 0.7 < end) {
+  while (Date.now() + last * 0.7 < left) {
     const c = nextOf(st, plan(st));
     if (!c) { console.log("試す物がもうない"); break; }
     const sig = JSON.stringify([c.base, c.test]);
     if (st.rec[c.key] && st.rec[c.key].sig !== sig) delete st.rec[c.key]; // 土台か中身が変わった：最初から数え直す
     const r0 = st.rec[c.key], t = Date.now(), seed = ((r0 && r0.seed) || 0) + 1;
-    const x = round(c, seed, seeds, jobs, Math.max(60000, end - t + 240000));
+    const x = round(c, seed, seeds, jobs, Math.max(60000, left - t + 240000));
     last = Date.now() - t;
     if (!x.n) { console.log("試合ができなかった"); process.exitCode = 1; break; }
     const r = add(st, c.key, x);
@@ -83,6 +88,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     st.odd = [...st.odd, ...x.odd.map((o) => ({ ...o, at: Date.now() }))].slice(-30);
     console.log(`${c.key} ${r.w}勝${r.l}敗 ${r.st}（この回 ${x.n}試合 ${Math.round(last / 1000)}秒${x.odd.length ? `・決着しない/エラー ${x.odd.length}` : ""}）`);
   }
+  // 残りの時間：1戦ごとに振り返って直す（2026-12-27。土台は、強くなった提案を全部入れたCPU）
+  const decks = JSON.parse(fs.readFileSync(path.join(ROOT, "public/tier-lists.json"), "utf8")).decks.filter((d) => !(d.unresolved || []).length && (d.cards || []).reduce((a, c) => a + c.q, 0) === 40).map((d) => ({ name: d.archetype, rate: d.rate, cards: d.cards.map(({ n, q }) => ({ n, q })) }));
+  const n0 = st.rev.n, flags = strong();
+  if (st.rev.sig && st.rev.sig !== JSON.stringify(flags)) st.rev = { ...blankRev(), seed: st.rev.seed, won: st.rev.won }; // 土台のCPUが変わった：最初から
+  st.rev.sig = JSON.stringify(flags);
+  if (decks.length > 1 && end - Date.now() > 60000) await review({ st: st.rev, decks, minutes: (end - Date.now()) / 60000, jobs, flags, say: (x) => console.log(x) });
+  st.rev.log = st.rev.log.slice(-20);
+  st.games += st.rev.n - n0;
   st.at = Date.now();
   st.runs = [...st.runs, { at: t0, min: Math.round((Date.now() - t0) / 60000), games: st.games - g0 }].slice(-20);
   fs.writeFileSync(f, JSON.stringify(st, null, 1) + "\n");

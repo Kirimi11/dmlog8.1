@@ -15,7 +15,7 @@ if (only !== "cpu") {
   ok("人どうしの対戦が始まる", await T.start());
   const { A, B } = T, KN = "予言者クルト";
   A.set({ battle: [KN, KN], hand: [KN], mana: 3 }); await T.run(2);
-  A.S().onceRef.current.add("c1:2:m:e");
+  A.S().onceRef.current.add("c1:2:m:e"); A.S().nioOffRef.current["消王ケシカス"] = "1:me";
   A.w.document.querySelectorAll("button").find((b) => /メニュー/.test(b.textContent + (b.getAttribute("aria-label") || ""))).click(); await T.run(1);
   ok("投了できる", A.click(/^投了/)); await new Promise((r) => setTimeout(r, 30)); await T.run(1.2);
   const end = () => A.w.document.querySelectorAll("button").find((b) => b.getAttribute("data-rematch"));
@@ -31,6 +31,7 @@ if (only !== "cpu") {
   ok("2人とも押したら始まる", await T.run(15, () => A.S().vsPhase === "game" && B.S().vsPhase === "game" && (A.st().turn > 0 || B.st().turn > 0)));
   ok("デッキは同じまま、はじめの盤面", [A, B].every((s) => s.z().battle.length + s.z().grave.length === 0 && s.z().shield.length === 5 && Object.keys(s.st().cards).length === 40), JSON.stringify([A, B].map((s) => Object.values(s.z()).map((z) => z.length))));
   ok("「各ターンに1度」の記録が残っていない", !A.S().onceRef.current.has("c1:2:m:e"));
+  ok("「このターンは、もう聞かない」が次の対戦に残っていない", !A.S().nioOffRef.current["消王ケシカス"]);
   const ix = store.get("index") || [];
   ok("前の対戦のリプレイは、決着まで残っている", ix.some((x) => x.end && x.end.reason === "resign" && /\|1$/.test(x.key)), JSON.stringify(ix).slice(0, 400));
   ok("この部屋の戦績に、前の対戦が残っている", A.S().roomRec ? A.S().roomRec.length === 1 : true);

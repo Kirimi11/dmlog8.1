@@ -389,6 +389,30 @@ export function faRun(x, api, send) {
     case "faTell":
       send("faans", { ans: x.v }, "選んだものを知らせる");
       return [];
+    case "faOc": { // 44324：相手の「かわりに自分が選ぶ」（ヨミノ晴明R など）で、こちらのクリーチャーを相手が1体ずつ選ぶ
+      if (!api.vs) return [];
+      let sel = x.sel || [];
+      const W = (id) => x.w[x.ids.indexOf(id)] || 0, tot = (l) => l.reduce((a, id) => a + W(id), 0), b = x.base;
+      if (x.asked) {
+        const v = faAnsTake(), id = x.opts[v == null ? 0 : v];
+        if (id === "opp") return api.insert([{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: b.to, bottom: b.bottom, f: b.f, cond: b.cond, text: `相手の${b.cond || "クリーチャー"}を1体選ぶ`, ...(b.odraw ? { draw: b.odraw } : {}), ...(b.tap && b.to === "mana" ? { tap: true } : {}), src: b.src }]);
+        sel = [...sel, id];
+      }
+      for (;;) {
+        if (sel.length >= x.n) return api.insert([{ ...b, only: sel, n: sel.length, upTo: false, may: false, sumMin: undefined, sumMax: undefined, force: true, ocDone: 1 }]);
+        const left = x.ids.filter((id) => !sel.includes(id) && s0.z.battle.includes(id)), k = x.n - sel.length - 1;
+        const rest = (id, d) => left.filter((y) => y !== id).map(W).sort((p, q) => (d ? q - p : p - q)).slice(0, k).reduce((p, q) => p + q, 0);
+        const opts = [...left.filter((id) => (!b.sumMin || tot(sel) + W(id) + rest(id, 1) >= b.sumMin) && (b.sumMax == null || tot(sel) + W(id) + rest(id, 0) <= b.sumMax)), ...(x.either ? ["opp"] : [])];
+        if (!opts.length) return [];
+        if (opts.length > 1) {
+          ANS.v = null;
+          ANS.ids = null;
+          return api.insert([askStep(`${x.text}（かわりに相手が選ぶ）`, opts.map((id) => (id === "opp" ? "自分のクリーチャーから選ぶ" : `相手の${nmF(s0, id)}${s0.cards[id].tap ? "（タップ）" : ""}`))), { ...x, sel, opts, asked: 1 }]);
+        }
+        if (opts[0] === "opp") return api.insert([{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: b.to, bottom: b.bottom, f: b.f, cond: b.cond, text: `相手の${b.cond || "クリーチャー"}を1体選ぶ`, src: b.src }]);
+        sel = [...sel, opts[0]];
+      }
+    }
     case "faAskUnd": { // 46942：クリーチャーの下のカードから、相手が1枚選ぶ（裏向きのカードは名前を見せない）
       if (!api.vs) return [];
       ANS.v = null;

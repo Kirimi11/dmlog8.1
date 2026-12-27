@@ -22,7 +22,8 @@ src/fx/*.js  (75ファイル・約1.4MB)       … 担当（a, b, c, qa5, s4 …
 src/SoloPlay.jsx (18,020行・1.36MB)     … 盤面・ルール・効果の実行・2人対戦の通信・CPU操作・画面すべて
   └ export default function SoloPlay(...) は 776行目〜18020行目の「1つの関数コンポーネント」
      useState 101個 / useRef 133個 / useEffect 57個 / setTimeout 103か所
-src/versus.js (132行)                   … 部屋・メッセージ送受信（/api/room = Upstash Redis、CPUは端末内メモリ）
+src/versus.js (160行)                   … 部屋・メッセージ送受信（/api/room = Upstash Redis、CPUは端末内メモリ）
+src/vsPace.js                           … 人との対戦で、次に見に行くまでの間（12-27）
 src/CpuHost.jsx                         … 見えない iframe で SoloPlay をもう1つ開き、cpu プロフィールを渡すだけ
 src/strigOrder.js (19行)                … 待機中の効果の優先度 waitPri
 src/loopFind.js (241行)                 … ループ検出

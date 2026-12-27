@@ -41,6 +41,7 @@ export function SelfNowCard({ P }) {
         </div>
       )}
       {s.last && <div>前の試合：{s.last}</div>}
+      {s.found && <div data-selffound="1">振り返り：{s.found}</div>}
       <div style={{ fontSize: 12, color: P.sub }}>最後に終わった時刻：{hm(s.endAt)}</div>
     </div>
   );

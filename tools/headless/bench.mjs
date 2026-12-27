@@ -7,6 +7,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { envPair } from "../../src/cpuSelfDecks.js";
+import { rng } from "../../src/headless/rng.js";
 import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), R = path.join(HERE, "../..");
 const args = process.argv.slice(2);
@@ -14,7 +16,7 @@ const opt = (k, d) => { const i = args.indexOf("--" + k); return i >= 0 ? args[i
 const has = (k) => args.includes("--" + k);
 export const benchDecks = () => {
   const t = JSON.parse(fs.readFileSync(opt("deckfile") ? path.resolve(opt("deckfile")) : path.join(HERE, "bench-decks.json"), "utf8")).decks;
-  return opt("deckfile") ? t.filter((d) => !(d.unresolved || []).length && (d.cards || []).reduce((a, c) => a + c.q, 0) === 40).map((d) => ({ name: d.archetype || d.name, cards: d.cards.map(({ n, q }) => ({ n, q })) })) : t; // --deckfile：public/tier-lists.json の形
+  return opt("deckfile") ? t.filter((d) => !(d.unresolved || []).length && (d.cards || []).reduce((a, c) => a + c.q, 0) === 40).map((d) => ({ name: d.archetype || d.name, rate: d.rate, cards: d.cards.map(({ n, q }) => ({ n, q })) })) : t; // --deckfile：public/tier-lists.json の形
 };
 const OUT = opt("out", "/tmp/bench.jsonl");
 const D = benchDecks();
@@ -27,8 +29,10 @@ else {
   // f.tune が { 点の名前: ずらす数 } なら、判断の点の強さの調整（cpuTune.js）
   const st = (f) => (f ? { storage: { dmlog_cpu_flags: f.tune ? { ...f, tune: 1 } : f, ...(f.tune && typeof f.tune === "object" ? { dmlog_cpu_tune: { k: f.tune } } : {}) } } : {});
   let k = 0;
-  for (let s = s0; s < s0 + n; s++) for (const a of A) for (const b of B) {
-    const id = [a.name, b.name].sort().join("|") + s;
+  // --by rate：総当たりのかわりに、同じ数の組を使用率の高いデッキほど多く選ぶ（自己対戦と同じ選び方。cpuSelfDecks.js）
+  const pairsOf = (s) => (opt("by") === "rate" ? Array.from({ length: (A.length * (A.length - 1)) / 2 }, (_, i) => envPair(A, rng(s * 1000 + i))) : A.flatMap((a) => B.map((b) => [a, b])));
+  for (let s = s0; s < s0 + n; s++) for (const [a, b] of pairsOf(s)) {
+    const id = opt("by") === "rate" ? `${k}-${s}` : [a.name, b.name].sort().join("|") + s;
     if (a === b || seen.has(id)) continue;
     seen.add(id);
     const seed = s * 1000 + (++k % 1000);

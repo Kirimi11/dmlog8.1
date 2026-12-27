@@ -6,7 +6,7 @@ import { buildCpuProfile } from "./cpu.js";
 import { unpack } from "./cpuKeep.js";
 import { quietStorage } from "./cpuQuiet.js";
 
-// 自己対戦の中身は localStorage を通さずに受け取る（本人が始めた対戦の内容と混ざらない。build/buildReal.js の quiet）
+// 裏の試合（自己対戦・CSシミュレーター・CPUと構築する・環境デッキどうし）の中身は localStorage を通さずに受け取る（本人が始めた対戦の内容と混ざらない。build/buildReal.js の quiet）
 const quietJob = () => {
   try {
     const pid = new URLSearchParams(location.search).get("cpupid");
@@ -23,10 +23,13 @@ export default function CpuHost() {
       const q = quietJob();
       if (q) {
         quietStorage();
+        if (q.hold) window.__dmlogHold = 1; // 自己対戦：画面を触っている間は休む
         localStorage.setItem("dmlog_cpu_job", JSON.stringify(q)); // この画面のメモリだけに入る
       }
       const j = q || JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
       if (j && j.scene) quietStorage(window, ["dmlog_cpu_think", "dmlog_cpu_plan", "dmlog_cpu_cand"]); // 練習：CPUの学習などを端末に残さない（リプレイに出す考えと、続きからに要る物だけ残す）
+      if (j && j.fixes) window.__dmlogFix = j.fixes; // 自己対戦：この席だけが使う直し（cpuFix.js）
+      if (j && j.rec) window.__dmlogRv = []; // 自己対戦：振り返り用に、比べた場面を残す
       if (j && j.flags) window.__dmlogFlags = j.flags; // 自己対戦：席ごとに違う考え方で戦わせる（cpuSelfReal.js）
       return j;
     } catch {
@@ -50,7 +53,7 @@ export default function CpuHost() {
     }
   }, []);
   const text = useCardText(!!boot || !!(job && job.scene));
-  // 自己対戦：デッキの回し方（TopTier のまとめ）も、この画面の中だけで覚える
+  // 裏の試合：デッキの回し方（TopTier のまとめ）も、この画面の中だけで覚える
   const [ready, setReady] = React.useState(!(job && job.guides));
   React.useEffect(() => {
     if (ready) return;

@@ -13,3 +13,5 @@ export function moveStop(froms, to, { grave = false } = {}) {
   if (bad === undefined) return "";
   return `対戦中は、${ZJ[bad] || bad}から${ZJ[to] || to}へ直接動かせません。${MOVE_WAY}`;
 }
+// 「手で軽減」を残すカード：カードのデータにない物（イラストレーターの名前）で決まる軽減
+export const redByHand = (c) => /イラストレーター名が[^。]*コストを\d+少なく/.test(String((c && c.e) || "").normalize("NFKC"));

@@ -2,7 +2,7 @@
 // 自己対戦のしくみ（いまは cpuSelfBg.js の簡単な対戦。あとで本物のカード処理に替わる）とは切り離してあり、動かす側は selfNowSet で今の様子を渡すだけ。
 // 表示：SelfNow.jsx（自己対戦の画面のカード・ほかの画面の小さな印）
 export const SELF_NOW_EV = "dmlog-self-now";
-const zero = { on: false, phase: "", game: 0, total: 0, a: "", b: "", w: 0, l: 0, wl: "", last: "", endAt: 0, tickAt: 0, why: "" };
+const zero = { on: false, phase: "", game: 0, total: 0, a: "", b: "", w: 0, l: 0, wl: "", last: "", found: "", endAt: 0, tickAt: 0, why: "" };
 let now = { ...zero };
 let hidAt = 0; // 画面が隠れた時刻（隠れている間は端末が計算を止めることがある）
 const fire = () => {

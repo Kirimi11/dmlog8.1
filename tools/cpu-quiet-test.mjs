@@ -29,4 +29,11 @@ const run = async (quiet) => { for (const k of ["a", "b"]) real[k] = {}; const r
 const q = await run(true), n = await run(false);
 ok(q[0] === "決着" && q[4].length === 0, `自己対戦の試合で端末に書いた物：${q[4].length}（普通の裏の試合は ${n[4].length}）`);
 ok(q.slice(0, 4).join() === n.slice(0, 4).join(), "切り離しても、試合の中身は同じ");
+// 12-27：動きのくせ（普段のCPU対戦と同じ prof）が効き、そのCPUどうしの試合でも、くせの記録は変わらない
+const H = "自分：すべての対戦", cs = g("バード").cards;
+const store = { dmlog_cpu_prof: { [H]: { name: H, uid: "t", me: true, games: 9, lines: 99, charge: { [cs[0].n]: 30, [cs[1].n]: 25 }, use: { [cs[2].n]: { c: 20, t: 40 } }, atk: { pl: 5, cr: 30 }, atkT: { 3: 9 }, turnT: { 3: 9, 4: 9 }, order: { atkFirst: 9, useFirst: 0, chargeFirst: 0, chargeLater: 9 }, notes: { roles: {} } } } };
+const go = async (prof) => { for (const k of ["a", "b"]) real[k] = {}; const side = (n) => ({ ...g(n), flags: {}, storage: store, prof }); const r = await P.play({ id: "h", seed: 11, first: "a", quiet: true, a: side("バード"), b: side("レッドゾーン") }); const kept = ["a", "b"].every((k) => P.S[k].lsF.getItem.call(P.S[k].w.localStorage, "dmlog_cpu_prof") === JSON.stringify(store.dmlog_cpu_prof)); return { kept, s: JSON.stringify([r.win, r.turn, r.lab]), why: r.why, w: Object.keys({ ...real.a, ...real.b }).filter((n) => n !== "dmlog_cpu_prof") }; };
+const h1 = await go(H), h0 = await go(undefined);
+ok(h1.why === "決着" && h1.s !== h0.s, "記録から覚えた動きのくせが、裏の試合のCPUにも効く");
+ok(h1.w.length === 0 && h1.kept, `くせを使っても端末には書かない（${h1.w.join()}）`);
 process.exit(ng ? 1 : 0);

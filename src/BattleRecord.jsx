@@ -1,46 +1,75 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target,
+import { ClipboardPaste, Bot, Image as ImageIcon, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle, Target,
   Users,
 } from "lucide-react";
 import { UNLOCKS } from "./unlockList.js";
+import { matchHit } from "./ideas/matchSearch.js"; // 案1
 import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
+import { byDay, DayHead } from "./ideas/DayHead.jsx"; // 案2
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
+import { quickPick, QuickPickBar } from "./ideas/QuickPick.jsx"; // 案3
+import { BulkFix } from "./ideas/BulkFix.jsx"; // 案44
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
 import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.js"; // 週間使用率の予想（先週のグラフを土台に、毎週の差から学ぶ）
+import { recentFirst } from "./ideas/recentNames.js"; // 案5
+import { PreTour } from "./ideas/PreTour.jsx"; // 案48
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
 import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
+import { SameAsLast } from "./ideas/SameAsLast.jsx"; // 案6
 import FriendHost from "./friend/FriendHost.jsx"; // 12-27：フレンド
 import { isFrPass, useFriend, frRoomClear } from "./friend/client.js";
 import WatchBtn from "./WatchBtn.jsx"; // 12-26：人との対戦の観戦
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
+import { VsNote } from "./ideas/VsNote.jsx"; // 案7
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
+import { mergeNew } from "./memoImportMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
+import { WhyChips, WhySection } from "./ideas/LoseWhy.jsx"; // 案8
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
+import { CpuSkipOff } from "./ideas/CpuSkip.jsx"; // 案38
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
+import { keepDraft, DraftBar } from "./ideas/formDraft.jsx"; // 案9
 const SceneHost = React.lazy(() => importRetry(() => import("./SceneHost.jsx"))); // 好きな盤面で練習・リプレイの途中から
 const FriendScreenLazy = React.lazy(() => importRetry(() => import("./friend/FriendScreen.jsx")));
 const MatSettingsLazy = React.lazy(() => importRetry(() => import("./MatSettings.jsx")));
+import { UndoToast } from "./ideas/UndoToast.jsx"; // 案10
+import { noteVers } from "./ideas/deckVers.js"; // 案41
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
+import { CalJump } from "./ideas/CalJump.jsx"; // 案12
+import { MonthCard } from "./ideas/MonthCard.jsx"; // 案42
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
 import { FoldSection, useFolds } from "./Fold.jsx"; // たたむ箱（画面の整理）
+import { sortRows, SortPick } from "./ideas/SortPick.jsx"; // 案13
 import { SelfNowChip } from "./SelfNow.jsx"; // 「自己対戦中」の小さな印
 const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSelf.jsx")));
+import { TurnByDeck } from "./ideas/TurnByDeck.jsx"; // 案14
 // CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
 const PassChangeLazy = React.lazy(() => importRetry(() => import("./PassChange.jsx"))); // パスワードを変える（持ち主だけ）
+import { RowTools, toolRows, rowTool0 } from "./ideas/RowTools.jsx"; // 案15
 const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
+const MemoImportLazy = React.lazy(() => importRetry(() => import("./MemoImport.jsx"))); // 12-27：メモの大会記録をまとめて入れる
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
+import { useLastWeek } from "./ideas/lastWeek.js"; // 案17
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
 import { dropDead, trashRemoved, revive, mergeTrash, TRASH_KEY, saveTrash } from "./deckKeep.js"; // 最近消したデッキ
+import { resultText, copyText } from "./ideas/resultText.js"; // 案18
 import { dropNewEmpty } from "./deckTools.js"; // 空の新しいデッキは保存しない
+import { RowHead } from "./ideas/RowHead.jsx"; // 案19
 import { openReport } from "./report/source.js"; // 不具合の報告
+import { MedalSection } from "./ideas/Medals.jsx"; // 案32
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
+import { swipeX } from "./ideas/swipe.js"; // 案33
 import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js"; // 田園補完計画の週間使用率を、毎週自動で足す
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } from "./gemini.js";
+import { rangeStat, RangeTabs } from "./ideas/StatRange.jsx"; // 案26
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
+import { profileStats, byMet, MetNote } from "./ideas/profileRecord.jsx"; // 案28
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
+import { HardSection } from "./ideas/HardDecks.jsx"; // 案30
+import { practiceList, wantCpu } from "./ideas/cpuPractice.js"; // 案40
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
 // This shim backs the same get/set/delete/list interface with localStorage so the
@@ -1671,7 +1700,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_cpu_nick", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_vers", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_teach", "dmlog_deck_trash", "dmlog_deck_pins", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -1684,6 +1713,7 @@ const readLocalExtras = () => {
   });
   return out;
 };
+LOCAL_EXTRA_KEYS.push("dmlog_entry_names", "dmlog_memo_names", "dmlog_rank_skip"); // 12-27：メモの取り込み（登録名・覚えた書き方・飛ばした大会）
 // 読み込み：CPUの記録は、記録ごとに多い方（行数）を残してまぜる。ほかは読み込んだもので置きかえる
 // merge（「いまのデータにまとめる」）のとき：CPUの記録はプレーの数を足す（cpu.js の mergeCpuProfiles）。
 // 試合のまとめ・デッキの理解・考え方の直し・チャット・よく使う順・絵柄・合言葉は両方を残す（importMerge.js の mergeLocalExtra。担当 ui7）。設定はこの端末にないときだけ入れる
@@ -1955,6 +1985,9 @@ function formatWeekLabel(weekKey) {
 }
 
 // points are aggregated in two seasons per year: Apr 1 - Sep 30, and Oct 1 - Mar 31
+function readPeriodHide() {
+  try { return localStorage.getItem("dmlog_period_hide"); } catch (e) { return null; }
+}
 function getPeriodKey(dateStr) {
   const d = new Date(dateStr + "T00:00:00");
   const y = d.getFullYear();
@@ -2652,9 +2685,12 @@ export default function BattleRecord() {
     d.setDate(1);
     return d;
   });
+  const calSwipe = useRef(swipeX((d) => setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() + d, 1)))); // 案33
   const [selectedDate, setSelectedDate] = useState(null);
+  const [matchupSort, setMatchupSort] = useState("n"); // 案13
   const [pieWeekOffset, setPieWeekOffset] = useState(0);
   const [deckRateWeekOffset, setDeckRateWeekOffset] = useState(0);
+  const [rowTool, setRowTool] = useState(rowTool0); // 案15
   const [forecastWeekOffset, setForecastWeekOffset] = useState(0);
   const [mergePrompt, setMergePrompt] = useState(null);
   const [forecastShowCount, setForecastShowCount] = useState(8);
@@ -3539,11 +3575,13 @@ export default function BattleRecord() {
     setMatches(next);
     try {
       await window.storage.set(keyFor(STORAGE_KEY, activeBoardId), JSON.stringify(next), false);
+      return true;
     } catch {
       setMatches(prev);
       setError(
         "保存に失敗しました。端末の保存容量が上限に達している可能性があります。不要な写真を削除するか、データを書き出してから空き容量を確保してください。"
       );
+      return false;
     }
   };
 
@@ -3594,11 +3632,13 @@ export default function BattleRecord() {
     setTournamentPoints(next);
     try {
       await window.storage.set(keyFor(POINTS_KEY, activeBoardId), JSON.stringify(next), false);
+      return true;
     } catch {
       setTournamentPoints(prev);
       setError(
         "ポイントの保存に失敗しました。端末の保存容量が上限に達している可能性があります。不要な写真を削除するか、データを書き出してから空き容量を確保してください。"
       );
+      return false;
     }
   };
 
@@ -4072,6 +4112,7 @@ export default function BattleRecord() {
 
   const persistDeckLists = async (next) => {
     const prev = deckLists;
+    noteVers(prev, next, matches); // 案41
     setDeckLists(next);
     // 図鑑に追加済みのデッキは、元のリストを直したらその内容に合わせる
     const byId = new Map(next.map((l) => [l.id, l]));
@@ -5160,7 +5201,7 @@ export default function BattleRecord() {
               note: note.trim(),
               keyCards,
               myDeckList: matchDeckList || null,
-              date: new Date(dateBase).toISOString(),
+              date: toDateInputValue(m.date) === matchDate ? m.date : new Date(dateBase).toISOString(), // 日付を変えていなければ、回戦の順番をくずさない
             }
           : m
       );
@@ -5395,11 +5436,15 @@ export default function BattleRecord() {
   };
 
   const closeForm = () => {
+    if (!editingId) keepDraft({ batchMode, matchDate, tournament, opponent, opponentDeck, myDeck, note, keyCards, result, turnOrder, list: matchDeckList || null, batchRounds: batchMode ? batchRounds : null });
     setShowForm(false);
     setEditingId(null);
   };
 
+  const [undoDel, setUndoDel] = useState(null); // 案10：消した直後の記録 { m, at }
   const deleteMatch = (id) => {
+    const at = matches.findIndex((m) => m.id === id);
+    if (at >= 0) setUndoDel({ m: matches[at], at, board: activeBoardId });
     persist(matches.filter((m) => m.id !== id));
     setConfirmDeleteId(null);
   };
@@ -5450,6 +5495,28 @@ export default function BattleRecord() {
     const l = entries.filter((x) => x.result === "lose").length;
     const d = entries.length - w - l;
     noteSaved(`${entries.length}戦を記録しました（${w}勝${l}敗${d ? `${d}分` : ""}）`);
+  };
+
+  // 12-27：メモからまとめて入れる（画面は MemoImport.jsx）。保存と、まとめて元に戻す
+  const [memoOpen, setMemoOpen] = useState(""); // "memo"：試合を入れる／"rank"：順位とポイント
+  const saveMemoImport = async ({ entries, points: pts }) => {
+    if (!(await persist(mergeNew(entries, matches)))) return null;
+    const had = new Set(deckProfiles.map((p) => (p.deckType || "").trim()));
+    const decks = [...new Set(entries.map((x) => x.opponentDeck).filter((n) => n && !had.has(n)))];
+    const u = { ids: entries.map((x) => x.id), decks, pts: null };
+    if (pts && (await persistPoints(pts))) u.pts = pts.filter((p) => !tournamentPoints.includes(p)).map((p) => ({ id: p.id, old: tournamentPoints.find((q) => q.id === p.id) || null }));
+    ensureDeckProfilesExist(decks);
+    return u;
+  };
+  const undoMemoImport = async (u) => {
+    const ids = new Set(u.ids), rest = matches.filter((m) => !ids.has(m.id));
+    if (!(await persist(rest))) return false;
+    if (u.pts) await persistPoints(tournamentPoints.flatMap((p) => { const x = u.pts.find((q) => q.id === p.id); return !x ? [p] : x.old ? [x.old] : []; }));
+    // 図鑑に自動で足した、まだ何も書いていないデッキも外す
+    const used = new Set(rest.map((m) => m.opponentDeck)), mine = new Set(u.decks || []);
+    const keep = deckProfiles.filter((p) => !(mine.has(p.deckType) && !used.has(p.deckType) && !p.finish && !p.icon && !p.category && !p.link && !(p.photos || []).length && !(p.aliases || []).length));
+    if (keep.length !== deckProfiles.length) persistProfiles(keep);
+    return true;
   };
 
   const handleImageUpload = async (e) => {
@@ -5547,7 +5614,7 @@ export default function BattleRecord() {
         setMemoMessage({ error: true, text: "対戦記録を読み取れませんでした。手動で入力してください。" });
         return;
       }
-      // 過去に入力履歴のある対戦相手名がデッキ名欄などに含まれていたら、対戦相手欄に移す（例：「リースバイク duo」→ 相手=duo、デッキ=リースバイク）
+      // 過去に入力履歴のある対戦相手名がデッキ名欄などに含まれていたら、対戦相手欄に移す（例：「見本デッキ みほん」→ 相手=みほん、デッキ=見本デッキ）
       const knownOpponents = (suggestOpponentNames || [])
         .filter((n) => typeof n === "string" && n.trim().length >= 2)
         .sort((a, b) => b.length - a.length);
@@ -5641,11 +5708,14 @@ export default function BattleRecord() {
     return sharedOn ? matchesBy(null) : matches;
   }, [matches, filter, sel]);
 
-  const searchedMatches = useMemo(() => {
+  const [quick, setQuick] = useState({ result: "", turn: "", deck: "" });
+  const searchedAll = useMemo(() => {
     const q = opponentSearchQuery.trim();
     if (!q) return filtered;
-    return filtered.filter((m) => (m.opponent || "").includes(q));
+    return filtered.filter((m) => matchHit(m, q));
   }, [filtered, opponentSearchQuery]);
+
+  const searchedMatches = useMemo(() => quickPick(searchedAll, quick), [searchedAll, quick]);
 
   // matches grouped by local calendar date (YYYY-MM-DD)
   const matchesByDate = useMemo(() => {
@@ -5657,6 +5727,8 @@ export default function BattleRecord() {
     });
     return map;
   }, [matches]);
+
+  const metStats = useMemo(() => profileStats(matches), [matches]); // 案28
 
   // 日付ごとの出場大会（試合の大会名と、獲得ポイントの大会名をまとめる）。大会名のない試合は「大会外」
   const tournamentsByDate = useMemo(() => {
@@ -5793,6 +5865,9 @@ export default function BattleRecord() {
       filteredCalc: calc(filtered),
     };
   }, [matches, filtered, filter, sel]);
+
+  const [statRange, setStatRange] = useState("all"); // 案26
+  const homeStat = useMemo(() => rangeStat(stats.overall, matches, statRange), [stats.overall, matches, statRange]);
 
   // deck-type win rate regardless of who piloted it: combines matches where I
   // played the deck with matches where the opponent played it (inverted)
@@ -6164,6 +6239,8 @@ export default function BattleRecord() {
     });
   }, [stats.byTournament, tournamentPoints, searchRank, searchDeck, searchTournamentName]);
 
+  useLastWeek(matches, activeBoardId, [setDeckRateWeekOffset, setPieWeekOffset]); // 案17
+
   // this-week / navigable week window for the opponent-deck pie chart
   const pieWeekRange = useMemo(() => {
     const base = new Date();
@@ -6255,19 +6332,19 @@ export default function BattleRecord() {
   // known deck names, most-frequently-used first, for quick-select chips and as fallback
   // candidates for the recommendation engine when no matchup data exists yet
   const suggestOpponentNames = useMemo(
-    () => mergedSuggestionNames(matches, carriedSuggestions, "opponent"),
+    () => recentFirst(matches, "opponent", mergedSuggestionNames(matches, carriedSuggestions, "opponent")),
     [matches, carriedSuggestions]
   );
   const suggestMyDeckNames = useMemo(
-    () => mergedSuggestionNames(matches, carriedSuggestions, "myDeck"),
+    () => recentFirst(matches, "myDeck", mergedSuggestionNames(matches, carriedSuggestions, "myDeck")),
     [matches, carriedSuggestions]
   );
   const suggestOpponentDeckNames = useMemo(
-    () => mergedSuggestionNames(matches, carriedSuggestions, "opponentDeck"),
+    () => recentFirst(matches, "opponentDeck", mergedSuggestionNames(matches, carriedSuggestions, "opponentDeck")),
     [matches, carriedSuggestions]
   );
   const suggestTournamentNames = useMemo(
-    () => mergedSuggestionNames(matches, carriedSuggestions, "tournament"),
+    () => recentFirst(matches, "tournament", mergedSuggestionNames(matches, carriedSuggestions, "tournament")),
     [matches, carriedSuggestions]
   );
 
@@ -6742,6 +6819,9 @@ export default function BattleRecord() {
       });
   }, [stats.byTournament]);
 
+  const [trendAll, setTrendAll] = useState(false); // 案16：多い時は直近の20大会だけ
+  const trendRows = trendAll ? tournamentTrend : tournamentTrend.slice(-20);
+
   // most-frequently-used tournament names, narrowed by what's currently typed
   const allTournamentNames = useMemo(() => frequencySortedNames(matches, "tournament"), [matches]);
   const recentTournaments = useMemo(
@@ -6810,7 +6890,7 @@ export default function BattleRecord() {
 
   // recent streak (last 10, chronological)
   const streak = useMemo(() => {
-    return (matches || []).slice(0, 10);
+    return byDay(matches || []).slice(0, 10);
   }, [matches]);
 
   if (matches === null) {
@@ -6873,6 +6953,19 @@ export default function BattleRecord() {
     }
   };
 
+  // 案40：その相手のデッキを持ったCPUと練習する
+  const practiceOf = (name) => (deckOk && labOk ? practiceList(name, { lists: deckLists, profiles: deckProfiles }) : null);
+  const startPractice = (d) => {
+    wantCpu(d.id);
+    friendGoRef.current = screen !== "deck"; // デッキの選ぶ画面に戻さない
+    if (screen !== "deck") goTab("deck");
+    setMatOpen(false);
+    setCpuChatOpen(false);
+    setReviewOpen(false);
+    setDeckVsReady(false);
+    setDeckHub("cpu");
+  };
+
   // フレンドとの部屋に入る（招待を受けた・受けてもらった）：デッキを選ぶ画面へ
   const friendGo = ({ pass }) => {
     if (!deckOk || !isFrPass(pass)) return;
@@ -6895,7 +6988,9 @@ export default function BattleRecord() {
       {friendOpen && deckOk && <React.Suspense fallback={null}><FriendScreenLazy onClose={() => setFriendOpen(false)} /></React.Suspense>}
       <style>{(GAME_THEME ? "@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap');\n" : "") + fontImport}</style>
 
-      <header style={{ ...styles.header, position: "relative" }}>
+      {/* 案36：横向きのスマホでは、上の帯を細くして中身を広く */}
+      <style>{"@media (max-height:500px){.dmTop36{padding-top:calc(env(safe-area-inset-top) + 4px)!important;padding-bottom:4px!important}.dmTop36 button{bottom:5px!important;min-height:34px!important}}"}</style>
+      <header className="dmTop36" style={{ ...styles.header, position: "relative" }}>
         <button
           onClick={exportBoardData}
           disabled={backupBusy}
@@ -6990,9 +7085,10 @@ export default function BattleRecord() {
         </div>
       )}
 
-      {hasOlderPeriodData && !periodBannerDismissed && (
+      {/* 案11：ホームだけに出し、閉じたら同じ期間のあいだは出さない */}
+      {screen === "home" && hasOlderPeriodData && !periodBannerDismissed && readPeriodHide() !== currentPeriodKey && (
         <div style={styles.periodBanner}>
-          <span style={styles.periodBannerText}>
+          <span style={{ ...styles.periodBannerText, fontSize: 12.5, color: th("#5c5240") }}>
             この集計画面には前の集計期間（{formatPeriodLabel(currentPeriodKey)}より前）のデータが含まれています。新しい期間は別のタブで記録できます。
           </span>
           <div style={styles.periodBannerActions}>
@@ -7000,8 +7096,8 @@ export default function BattleRecord() {
               「{formatPeriodLabel(currentPeriodKey)}」タブを作成
             </button>
             <button
-              onClick={() => setPeriodBannerDismissed(true)}
-              style={styles.periodBannerDismiss}
+              onClick={() => { setPeriodBannerDismissed(true); try { localStorage.setItem("dmlog_period_hide", currentPeriodKey); } catch (e) {} }}
+              style={{ ...styles.periodBannerDismiss, color: th("#5c5240"), minWidth: 40, minHeight: 36 }}
               aria-label="閉じる"
             >
               <X size={14} />
@@ -7048,6 +7144,7 @@ export default function BattleRecord() {
           return (
             <>
             <section style={{ margin: "0 16px 16px" }}>
+              {labOk && <CpuSkipOff styles={styles} />}
               {groups.map(([title, tiles, rows]) => (
                 <div key={title}>
                   <div style={{ ...styles.settingsGroupLabel, margin: "18px 4px 6px" }}>{title}</div>
@@ -7121,8 +7218,8 @@ export default function BattleRecord() {
                     <div style={{ fontSize: 11.5, color: th("#8a7a5c"), marginBottom: 4 }}>前に使った合言葉</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       {vsPasses.map((x) => (
-                        <span key={x} style={{ display: "inline-flex", alignItems: "center", borderRadius: 16, border: `1px solid ${deckVsPass.trim() === x ? th("#b5432e") : th("#d8cfb8")}`, background: deckVsPass.trim() === x ? th("#f8e9e3") : "transparent" }}>
-                          <button onClick={() => setDeckVsPass(x)} style={{ padding: "5px 4px 5px 12px", border: "none", background: "transparent", color: th("#5a4e38"), fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}>
+                        <span key={x} style={{ display: "inline-flex", alignItems: "center", borderRadius: 16, border: `1px solid ${deckVsPass.trim() === x ? th("#b5432e") : th("#d8cfb8")}`, background: deckVsPass.trim() === x ? th("#b5432e") : "transparent" }}>
+                          <button onClick={() => setDeckVsPass(x)} style={{ padding: "5px 4px 5px 12px", border: "none", background: "transparent", color: deckVsPass.trim() === x ? "#fff" : th("#5a4e38"), fontWeight: deckVsPass.trim() === x ? 700 : 400, minHeight: 34, fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}>
                             {x}
                           </button>
                           <button
@@ -7136,7 +7233,7 @@ export default function BattleRecord() {
                                 // ignore
                               }
                             }}
-                            style={{ display: "flex", padding: "5px 8px 5px 2px", border: "none", background: "transparent", color: th("#a89c80"), cursor: "pointer" }}
+                            style={{ display: "flex", padding: "5px 8px 5px 2px", border: "none", background: "transparent", color: deckVsPass.trim() === x ? "#fff" : th("#a89c80"), cursor: "pointer" }}
                           >
                             <X size={13} />
                           </button>
@@ -7251,6 +7348,10 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>ポイント計算</span>
           </div>
+          <button onClick={() => setMemoOpen("rank")} style={{ ...styles.photoUploadBtn, minHeight: 44, margin: "0 0 12px", fontFamily: "inherit" }}>
+            <Trophy size={15} />
+            順位とポイントがまだの大会に入れる
+          </button>
           <label style={styles.fieldLabel}>参加人数</label>
           <input
             type="number"
@@ -7261,6 +7362,12 @@ export default function BattleRecord() {
             placeholder="例：64"
             style={styles.input}
           />
+          {/* 案27：よくある人数をひと押し */}
+          <div style={{ ...styles.chipRow, marginTop: 8 }}>
+            {["16", "32", "48", "64", "96", "128", "256"].map((n) => (
+              <button key={n} aria-pressed={pcPeople === n} onClick={() => setPcPeople(n)} style={{ ...styles.chip, ...(pcPeople === n ? styles.chipActive : {}), minHeight: 34, minWidth: 44 }}>{n}人</button>
+            ))}
+          </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10 }}>
             <span style={{ ...styles.fieldLabel, margin: 0, marginRight: "auto" }}>ジャッジボーナス（×{JUDGE_BONUS_RATE}）</span>
             <button onClick={() => setPcJudge(true)} style={pcJudge ? { ...styles.chip, ...styles.chipActive } : styles.chip}>オン</button>
@@ -8113,6 +8220,7 @@ export default function BattleRecord() {
                       .some((t) => normDeckName(t).includes(q))
                   );
                 })
+                .sort(byMet(metStats))
                 .map((p) => (
                 <div key={p.id} style={styles.profileCard}>
                   <div style={styles.profileCardTop}>
@@ -8136,6 +8244,7 @@ export default function BattleRecord() {
                       </button>
                     </div>
                   </div>
+                  <MetNote stats={metStats} name={p.deckType} color={th("#8a7a5c")} strong={th("#2b2620")} />
                   {p.finish && <div style={styles.profileFinish}>フィニッシュ：{p.finish}</div>}
                   {Array.isArray(p.aliases) && p.aliases.length > 0 && (
                     <div style={styles.profileFinish}>
@@ -8217,6 +8326,8 @@ export default function BattleRecord() {
             </button>
           </div>
 
+          <CalJump month={calendarMonth} matches={matches} points={tournamentPoints} styles={styles} onGo={(d) => { setCalendarMonth(d); setSelectedDate(null); setSelectedCalTournament(null); }} />
+
           {(calendarMonthSummary.rate.total > 0 ||
             calendarMonthSummary.reflected > 0 ||
             calendarMonthSummary.excluded > 0 ||
@@ -8242,7 +8353,7 @@ export default function BattleRecord() {
             </div>
           )}
 
-          <div style={styles.calendarGrid}>
+          <div style={styles.calendarGrid} {...calSwipe.current}>
             {["日", "月", "火", "水", "木", "金", "土"].map((w) => (
               <div key={w} style={styles.calendarWeekday}>
                 {w}
@@ -8292,6 +8403,7 @@ export default function BattleRecord() {
               <span style={styles.calendarLegendItem}>数字＝出た大会の数、外＝大会外だけ</span>
             </div>
           )}
+          <MonthCard month={calendarMonth} matches={matches} points={tournamentPoints} styles={styles} />
 
           {selectedDate && (
             <div style={styles.calendarDetail}>
@@ -8306,7 +8418,7 @@ export default function BattleRecord() {
                 </span>
               </div>
               {dayTournaments.length === 0 ? (
-                <div style={styles.empty}>この日の記録はありません。</div>
+                <div style={styles.empty}>この日の記録はありません。右下の＋を押すと、この日の記録として書けます。</div>
               ) : (
                 <>
                   <div style={styles.calendarTournamentTabs}>
@@ -8366,19 +8478,7 @@ export default function BattleRecord() {
                       </span>
                       <div style={styles.rowBody}>
                         <div style={styles.rowTop}>
-                          <span style={styles.rowOpponent}>
-                            {m.opponent || (
-                              <span style={styles.rowOpponentBlank}>対戦相手未記入</span>
-                            )}
-                          </span>
-                          {m.opponentDeck && (
-                            <span style={styles.rowDeck}>
-                              {deckIconMap[m.opponentDeck] && (
-                                <img src={deckIconMap[m.opponentDeck]} alt="" style={styles.rowDeckIcon} />
-                              )}
-                              相手: {m.opponentDeck}
-                            </span>
-                          )}
+                          <RowHead m={m} icon={deckIconMap[m.opponentDeck]} styles={styles} turn={m.turnOrder ? TURN_ORDERS[m.turnOrder].label : ""} />
                           {m.myDeck && (
                             <span style={styles.rowDeckMine}>
                               {deckIconMap[m.myDeck] && (
@@ -9261,36 +9361,37 @@ export default function BattleRecord() {
       {screen === "home" && (
       <>
       <section style={styles.statCard}>
+        {stats.overall.total > 30 && <RangeTabs value={statRange} onChange={setStatRange} styles={styles} />}
         {GAME_THEME ? (
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <WinRing rate={stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate : null} />
+            <WinRing rate={homeStat.win + homeStat.lose > 0 ? homeStat.rate : null} />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 11, color: "#9aa6c7", letterSpacing: "0.1em" }}>総合成績</div>
               <div style={{ fontFamily: GAME.num, fontWeight: 700, fontSize: 26, lineHeight: 1.15, color: "#eef1fa", marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
-                {stats.overall.win}
+                {homeStat.win}
                 <span style={{ fontSize: 13, color: "#9aa6c7", margin: "0 6px 0 2px" }}>勝</span>
-                {stats.overall.lose}
+                {homeStat.lose}
                 <span style={{ fontSize: 13, color: "#9aa6c7", marginLeft: 2 }}>敗</span>
-                {stats.overall.draw ? (
+                {homeStat.draw ? (
                   <>
-                    <span style={{ marginLeft: 6 }}>{stats.overall.draw}</span>
+                    <span style={{ marginLeft: 6 }}>{homeStat.draw}</span>
                     <span style={{ fontSize: 13, color: "#9aa6c7", marginLeft: 2 }}>分</span>
                   </>
                 ) : null}
               </div>
-              <div style={{ fontSize: 12, color: "#c6cde3", marginTop: 4 }}>全{stats.overall.total}戦</div>
-              <TurnSplitLine turn={stats.overall.turn} color="#c6cde3" />
+              <div style={{ fontSize: 12, color: "#c6cde3", marginTop: 4 }}>全{homeStat.total}戦</div>
+              <TurnSplitLine turn={homeStat.turn} color="#c6cde3" />
             </div>
           </div>
         ) : (
         <>
         <div style={styles.rateBlock}>
           {/* 引き分けは勝率に入れない。勝ち・負けが0のときは「—」 */}
-          <span style={styles.rateNumber}>{stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate.toFixed(1) : "—"}</span>
-          {stats.overall.win + stats.overall.lose > 0 && <span style={styles.ratePercent}>%</span>}
+          <span style={styles.rateNumber}>{homeStat.win + homeStat.lose > 0 ? homeStat.rate.toFixed(1) : "—"}</span>
+          {homeStat.win + homeStat.lose > 0 && <span style={styles.ratePercent}>%</span>}
         </div>
-        <div style={styles.rateLabel}>総合勝率（{stats.overall.win}勝{stats.overall.lose}敗{stats.overall.draw ? `${stats.overall.draw}分` : ""}・全{stats.overall.total}戦）</div>
-        <div style={{ textAlign: "center" }}><TurnSplitLine turn={stats.overall.turn} color={th("#8a7a5c")} /></div>
+        <div style={styles.rateLabel}>総合勝率（{homeStat.win}勝{homeStat.lose}敗{homeStat.draw ? `${homeStat.draw}分` : ""}・全{homeStat.total}戦）</div>
+        <div style={{ textAlign: "center" }}><TurnSplitLine turn={homeStat.turn} color={th("#8a7a5c")} /></div>
         </>
         )}
 
@@ -9400,12 +9501,21 @@ export default function BattleRecord() {
             )}
           </div>
       )}
+      {filter === "all" && <HardSection matches={matches} practiceOf={practiceOf} onPractice={startPractice} styles={styles} icon={Swords} open={!!folds.hard} onToggle={() => toggleFold("hard")} hintColor={thA()} colors={{ sub: th("#8a7a5c"), line: th("#ece5d2"), bad: rCol("lose") }} />}
+
       {/* Tournament win-rate trend chart */}
       {tournamentTrend.length > 0 && filter === "all" && (
         <FoldSection styles={styles} icon={Trophy} title="大会別 勝率の推移" hint={(() => { const t = tournamentTrend[tournamentTrend.length - 1]; return `最近：${t.fullName} ${t.rate}%`; })()} hintColor={thA()} open={!!folds.trend} onToggle={() => toggleFold("trend")}>
+          {tournamentTrend.length > 20 && (
+            <div style={{ display: "flex", gap: 6, margin: "2px 0 8px" }}>
+              {[[false, "直近20大会"], [true, `全部（${tournamentTrend.length}）`]].map(([v, l]) => (
+                <button key={l} aria-pressed={trendAll === v} onClick={() => setTrendAll(v)} style={{ ...styles.chip, ...(trendAll === v ? styles.chipActive : {}), minHeight: 32 }}>{l}</button>
+              ))}
+            </div>
+          )}
           <LazyCharts h={150}>{(R) => (
           <R.ResponsiveContainer width="100%" height={150}>
-            <R.BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
+            <R.BarChart data={trendRows} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
               <R.CartesianGrid stroke={th("#e6ddc6")} vertical={false} />
               <R.XAxis
                 dataKey="name"
@@ -9435,7 +9545,7 @@ export default function BattleRecord() {
                 }
               />
               <R.Bar dataKey="rate" radius={[3, 3, 0, 0]} maxBarSize={34}>
-                {tournamentTrend.map((entry, i) => (
+                {trendRows.map((entry, i) => (
                   <R.Cell key={i} fill={entry.rate >= 50 ? th("#b5432e") : th("#c9bda0")} />
                 ))}
               </R.Bar>
@@ -9445,9 +9555,11 @@ export default function BattleRecord() {
         </FoldSection>
       )}
 
+      {filter === "all" && <MedalSection points={tournamentPoints} styles={styles} icon={Award} open={!!folds.medal} onToggle={() => toggleFold("medal")} hintColor={thA()} colors={{ sub: th("#8a7a5c"), line: th("#ece5d2") }} />}
+
       {/* Unified deck win-rate chart (mine + opponents', combined) */}
       {(matches || []).some((m) => (m.myDeck || "").trim() || (m.opponentDeck || "").trim()) && filter === "all" && (
-        <FoldSection styles={styles} icon={Swords} title="デッキ別 勝率" note="自分・相手 合算" hint={unifiedDeckWinRates.length ? `${deckRateWeekOffset === 0 ? "今週" : "この週"}：` + [...unifiedDeckWinRates].sort((a, b) => b.total - a.total).slice(0, 2).map((d) => `${d.name} ${Math.round(d.rate)}%`).join("・") : "この週の記録はありません"} hintColor={thA()} open={!!folds.deckrate} onToggle={() => toggleFold("deckrate")}>
+        <FoldSection styles={styles} icon={Swords} title="デッキ別 勝率" note="自分・相手 合算" hint={unifiedDeckWinRates.length ? `${deckRateWeekOffset === 0 ? "今週" : formatWeekLabel(toDateInputValue(deckRateWeekRange.start.toISOString()))}：` + [...unifiedDeckWinRates].sort((a, b) => b.total - a.total).slice(0, 2).map((d) => `${d.name} ${Math.round(d.rate)}%`).join("・") : "この週の記録はありません"} hintColor={thA()} open={!!folds.deckrate} onToggle={() => toggleFold("deckrate")}>
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
             <div style={styles.weekNav}>
               <button
@@ -9524,6 +9636,18 @@ export default function BattleRecord() {
           <div style={styles.chartHeader}>
             <TrendingUp size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
             <span style={{ ...styles.chartTitle, fontSize: 13 }}>次回の使用候補</span>
+            <PreTour
+              decks={[...new Set([...recommendation.map((r) => r.myDeck), ...(matches || []).slice(0, 60).map((m) => (m.myDeck || "").trim()), ...allMyDeckNames])].filter(Boolean)}
+              dist={oppDist}
+              matches={matches}
+              rate={estimateMatchupRate}
+              listOf={(name) => (cpuDeckMap.opps.find((o) => normDeckName(o.archetype) === normDeckName(name)) || {}).cards}
+              practiceOf={practiceOf}
+              onPractice={startPractice}
+              styles={styles}
+              colors={{ text: th("#2b2620"), sub: th("#8a7a5c"), line: th("#ece5d2"), good: rCol("win"), bad: rCol("lose") }}
+              style={{ marginLeft: "auto" }}
+            />
           </div>
           <div style={styles.recoList}>
             {/* ふだんは上の2つを1行ずつ。くわしい中身は下のボタンで開く（2026-12-24 画面の整理） */}
@@ -9681,7 +9805,7 @@ export default function BattleRecord() {
       <>
       {/* Weekly opponent deck breakdown (pie chart) */}
       {(matches || []).some((m) => (m.opponentDeck || "").trim()) && filter === "all" && (
-        <FoldSection styles={styles} icon={PieChartIcon} title="週間 対戦相手デッキ内訳" hint={weeklyOpponentDeckPie.length ? `${pieWeekOffset === 0 ? "今週" : "この週"}：${weeklyOpponentDeckPie[0].name} ${Math.round(weeklyOpponentDeckPie[0].percentage)}%` : "この週の記録はありません"} hintColor={thA()} open={!!folds.pie} onToggle={() => toggleFold("pie")}>
+        <FoldSection styles={styles} icon={PieChartIcon} title="週間 対戦相手デッキ内訳" hint={weeklyOpponentDeckPie.length ? `${pieWeekOffset === 0 ? "今週" : formatWeekLabel(toDateInputValue(pieWeekRange.start.toISOString()))}：${weeklyOpponentDeckPie[0].name} ${Math.round(weeklyOpponentDeckPie[0].percentage)}%` : "この週の記録はありません"} hintColor={thA()} open={!!folds.pie} onToggle={() => toggleFold("pie")}>
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
             <div style={styles.weekNav}>
               <button onClick={() => setPieWeekOffset((v) => v - 1)} style={styles.weekNavBtn} aria-label="前の週">
@@ -10103,9 +10227,10 @@ export default function BattleRecord() {
             </>
           )}
 
+          {(filter === "opponentDeck" || filter === "myDeck") && <RowTools t={rowTool} setT={setRowTool} styles={styles} />}
           {filter === "opponentDeck" && (
             <div style={styles.breakdownList}>
-              {stats.byOpponentDeck.map((row) => (
+              {toolRows(stats.byOpponentDeck, rowTool).map((row) => (
                 <div key={row.name}>
                   <button
                     onClick={() => setFilterValue(filterValue === row.name ? null : row.name)}
@@ -10133,7 +10258,7 @@ export default function BattleRecord() {
 
           {filter === "myDeck" && (
             <div style={styles.breakdownList}>
-              {stats.byMyDeck.map((row) => {
+              {toolRows(stats.byMyDeck, rowTool).map((row) => {
                 const isOpen = expandedMyDeckRow === row.name;
                 const oppRows = myDeckOpponentComparison[row.name] || [];
                 return (
@@ -10565,6 +10690,19 @@ export default function BattleRecord() {
                           })()}
 
                           {rowMatches.length > 0 && (
+                            <button
+                              onClick={async () => {
+                                const e = tournamentPoints.find((p) => p.tournament === row.name && p.date === row.date);
+                                noteSaved((await copyText(resultText(row, rowMatches, e))) ? "結果の文をコピーしました" : "コピーできませんでした");
+                              }}
+                              style={styles.addMatchToTournamentBtn}
+                            >
+                              <ListTree size={13} />
+                              結果を文でコピー（XやLINEに貼る用）
+                            </button>
+                          )}
+
+                          {rowMatches.length > 0 && (
                             <ul style={styles.list}>
                               {rowMatches.map((m) => (
                                 <li key={m.id} style={styles.row}>
@@ -10579,25 +10717,7 @@ export default function BattleRecord() {
                                   </span>
                                   <div style={styles.rowBody}>
                                     <div style={styles.rowTop}>
-                                      <span style={styles.rowOpponent}>
-                                        {m.opponent || (
-                                          <span style={styles.rowOpponentBlank}>
-                                            対戦相手未記入
-                                          </span>
-                                        )}
-                                      </span>
-                                      {m.opponentDeck && (
-                                        <span style={styles.rowDeck}>
-                                          {deckIconMap[m.opponentDeck] && (
-                                            <img
-                                              src={deckIconMap[m.opponentDeck]}
-                                              alt=""
-                                              style={styles.rowDeckIcon}
-                                            />
-                                          )}
-                                          相手: {m.opponentDeck}
-                                        </span>
-                                      )}
+                                      <RowHead m={m} icon={deckIconMap[m.opponentDeck]} styles={styles} turn={m.turnOrder ? TURN_ORDERS[m.turnOrder].label : ""} />
                                       {m.myDeck && (
                                         <span style={styles.rowDeckMine}>
                                           {deckIconMap[m.myDeck] && (
@@ -10680,6 +10800,8 @@ export default function BattleRecord() {
             </div>
           )}
 
+          {filter === "turnOrder" && <TurnByDeck matches={matchesBy("turnOrder")} colors={{ sub: th("#8a7a5c"), line: th("#d9cfb8"), bg: th("#fdfaf4"), strong: thA() }} />}
+
           {filter === "matchup" && (() => {
             const activeMatchupDeck =
               filteredMatchupAnalysis.find((d) => d.myDeck === selectedMatchupDeck) ||
@@ -10738,7 +10860,8 @@ export default function BattleRecord() {
                         総合 {activeMatchupDeck.rate.toFixed(0)}%
                       </span>
                     </div>
-                    {activeMatchupDeck.rows.map((row) => {
+                    <SortPick value={matchupSort} onChange={setMatchupSort} styles={styles} />
+                    {sortRows(activeMatchupDeck.rows, matchupSort).map((row) => {
                       const pairKey = `${activeMatchupDeck.myDeck}__${row.opponentDeck}`;
                       const isOpen = expandedMatchupKey === pairKey;
                       const pairMatches = isOpen
@@ -10757,7 +10880,7 @@ export default function BattleRecord() {
                         <div key={row.opponentDeck}>
                           <button
                             onClick={() => setExpandedMatchupKey(isOpen ? null : pairKey)}
-                            style={styles.matchupRowBtn}
+                            style={row.total < 3 ? { ...styles.matchupRowBtn, opacity: 0.6 } : styles.matchupRowBtn}
                           >
                             <span style={styles.matchupOpponent}>
                               {deckIconMap[row.opponentDeck] && (
@@ -10924,6 +11047,8 @@ export default function BattleRecord() {
         </section>
       )}
 
+      {filter === "all" && <WhySection matches={matches} styles={styles} icon={Target} open={!!folds.why} onToggle={() => toggleFold("why")} hintColor={thA()} bar={rCol("lose")} />}
+
       {filter === "all" && <KeyCardStatsSection styles={styles} matches={matches} fold={{ open: !!folds.keycard, onToggle: () => toggleFold("keycard"), hintColor: thA() }} />}
 
       </>
@@ -10938,32 +11063,58 @@ export default function BattleRecord() {
             記録
             {filterValue ? `（${filterValue}）` : ""}
           </span>
-          <span style={styles.logCount}>{searchedMatches.length}件</span>
+          <span style={{ ...styles.logCount, marginLeft: 8 }}>{searchedMatches.length}件</span>
+          {matches.length > 0 && (
+            <BulkFix
+              data={{ matches, points: tournamentPoints, photos: tournamentPhotos }}
+              board={activeBoardId}
+              names={{ myDeck: suggestMyDeckNames, opponentDeck: suggestOpponentDeckNames, tournament: suggestTournamentNames }}
+              canon={canonicalDeckName}
+              onSave={(r) => {
+                persist(r.matches);
+                if (r.points !== tournamentPoints) persistPoints(r.points);
+                if (r.photos !== tournamentPhotos) persistPhotos(r.photos);
+              }}
+              styles={styles}
+              colors={{ text: th("#2b2620"), sub: th("#8a7a5c"), line: th("#ece5d2") }}
+            />
+          )}
         </div>
+        <QuickPickBar q={quick} setQ={setQuick} matches={matches} styles={styles} />
 
         <input
           value={opponentSearchQuery}
           onChange={(e) => setOpponentSearchQuery(e.target.value)}
-          placeholder="対戦相手の名前で検索"
+          placeholder="デッキ・相手・大会・メモで検索"
           style={styles.opponentSearchInput}
         />
+        {/* 案31：検索の字をひと押しで消す */}
+        {opponentSearchQuery && (
+          <div style={{ position: "relative", height: 0 }}>
+            <button onClick={() => setOpponentSearchQuery("")} aria-label="検索の字を消す" style={{ position: "absolute", right: 2, bottom: 10, width: 42, height: 40, display: "flex", alignItems: "center", justifyContent: "center", border: "none", background: "transparent", color: th("#8a7a5c"), cursor: "pointer" }}>
+              <X size={17} />
+            </button>
+          </div>
+        )}
 
         {searchedMatches.length === 0 ? (
           <div style={styles.empty}>
-            {opponentSearchQuery.trim()
+            {opponentSearchQuery.trim() || quick.result || quick.turn || quick.deck
               ? "該当する記録がありません。"
               : "まだ記録がありません。右下の＋から対戦結果を追加してください。"}
           </div>
         ) : (
           <ul style={styles.list}>
             {/* ふだんは2行だけ。押すと、すぐ下にくわしい中身と 編集・削除（2026-12-24 画面の整理） */}
-            {searchedMatches.slice(0, logShow).map((m) => {
+            {byDay(searchedMatches).slice(0, logShow).map((m, i, rows) => {
               const on = openRow === m.id;
               const hasList = m.myDeckList && Array.isArray(m.myDeckList.cards) && m.myDeckList.cards.length > 0;
               const cardsN = Array.isArray(m.keyCards) ? m.keyCards : [];
               const sub = [m.opponentDeck ? m.opponent : "", m.turnOrder ? TURN_ORDERS[m.turnOrder].label : "", formatDate(m.date, m.round), m.tournament].filter(Boolean).join("・");
               return (
-              <li key={m.id} style={{ ...styles.row, display: "block", padding: 0 }}>
+              <React.Fragment key={m.id}>
+              <DayHead m={m} prev={rows[i - 1]} all={matches} color={th("#8a7a5c")} first={!i} />
+              <li style={{ ...styles.row, display: "block", padding: 0 }}>
                 <button onClick={() => setOpenRow(on ? null : m.id)} aria-expanded={on} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 54, padding: "9px 12px", border: "none", background: "transparent", color: "inherit", fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
                   <span style={{ ...styles.resultBadge, color: rCol(m.result), background: rBg(m.result) }}>{RESULTS[m.result].short}</span>
                   <span style={styles.rowBody}>
@@ -10993,6 +11144,7 @@ export default function BattleRecord() {
                   </div>
                 )}
               </li>
+              </React.Fragment>
               );
             })}
             {searchedMatches.length > logShow && (
@@ -11119,6 +11271,28 @@ export default function BattleRecord() {
           <TrainScreenLazy onClose={() => setTrainOpen(false)} />
         </React.Suspense>
       )}
+      {memoOpen && (
+        <React.Suspense fallback={null}>
+          <MemoImportLazy
+            start={memoOpen}
+            boardName={boards.length > 1 ? (boards.find((b) => b.id === activeBoardId) || {}).name || "" : ""}
+            onClose={() => setMemoOpen("")}
+            styles={styles}
+            th={th}
+            matches={matches}
+            profiles={deckProfiles}
+            carried={carriedSuggestions}
+            points={tournamentPoints}
+            calcPoints={calcTournamentPoints}
+            geminiKey={geminiApiKey}
+            boardId={activeBoardId}
+            onSave={saveMemoImport}
+            onUndo={undoMemoImport}
+            onPoints={persistPoints}
+            links={links}
+          />
+        </React.Suspense>
+      )}
       {tierNote && (
         <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", maxWidth: "90vw", textAlign: "center" }}>
           {tierNote}
@@ -11129,6 +11303,17 @@ export default function BattleRecord() {
           ✓ {savedNote}
         </div>
       )}
+
+      <UndoToast
+        item={undoDel && undoDel.board === activeBoardId ? undoDel : null}
+        onEnd={() => setUndoDel(null)}
+        onUndo={() => {
+          const back = matches.filter((m) => m.id !== undoDel.m.id);
+          back.splice(undoDel.at, 0, undoDel.m);
+          persist(back);
+          setUndoDel(null);
+        }}
+      />
 
       {/* Add form modal */}
       {showForm && (
@@ -11158,6 +11343,33 @@ export default function BattleRecord() {
                   大会をまとめて
                 </button>
               </div>
+            )}
+            {!editingId && (
+              <button onClick={() => { setShowForm(false); setMemoOpen("memo"); }} style={{ ...styles.photoUploadBtn, width: "100%", boxSizing: "border-box", minHeight: 44, margin: "0 0 12px", fontFamily: "inherit" }}>
+                <ClipboardPaste size={16} />
+                メモの文を貼って、まとめて入れる
+              </button>
+            )}
+
+            {!editingId && (
+              <DraftBar
+                styles={styles}
+                color={th("#8a7a5c")}
+                onUse={(d) => {
+                  setBatchMode(!!d.batchMode);
+                  setMatchDate(d.matchDate || todayInputValue());
+                  setTournament(d.tournament || "");
+                  setOpponent(d.opponent || "");
+                  setOpponentDeck(d.opponentDeck || "");
+                  setMyDeck(d.myDeck || "");
+                  setNote(d.note || "");
+                  setKeyCards(d.keyCards || []);
+                  setResult(d.result || "win");
+                  setTurnOrder(d.turnOrder || null);
+                  setMatchDeckList(d.list || null);
+                  if (d.batchMode && d.batchRounds) setBatchRounds(d.batchRounds);
+                }}
+              />
             )}
 
             {!editingId && !batchMode && (
@@ -11196,7 +11408,7 @@ export default function BattleRecord() {
                       <div style={{ fontWeight: 700, marginBottom: 4 }}>ここまで {w}勝{l}敗</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                         {today.map((m, k) => (
-                          <span key={m.id} style={{ ...styles.chip, cursor: "default", borderColor: m.result === "win" ? th("#b5432e") : undefined }}>
+                          <span key={m.id} style={{ ...styles.chip, cursor: "default", borderColor: rCol(m.result), color: rCol(m.result) }}>
                             {m.round || k + 1}. {m.result === "win" ? "○" : m.result === "lose" ? "●" : "△"} {m.opponentDeck || "相手不明"}
                           </span>
                         ))}
@@ -11213,6 +11425,19 @@ export default function BattleRecord() {
               </div>
             )}
 
+            {!editingId && (
+              <SameAsLast
+                matches={matches}
+                tournament={tournament}
+                myDeck={myDeck}
+                styles={styles}
+                onUse={(m) => {
+                  setTournament((m.tournament || "").trim());
+                  setMyDeck((m.myDeck || "").trim());
+                  if (m.myDeckList) setMatchDeckList(m.myDeckList);
+                }}
+              />
+            )}
             <label style={styles.fieldLabel}>日付</label>
             <input
               type="date"
@@ -11389,9 +11614,9 @@ export default function BattleRecord() {
                       onClick={() => setResult(key)}
                       style={{
                         ...styles.resultOption,
-                        borderColor: val.color,
-                        background: result === key ? val.color : "transparent",
-                        color: result === key ? th("#fdfaf4") : val.color,
+                        borderColor: rCol(key),
+                        background: result === key ? rCol(key) : "transparent",
+                        color: result === key ? (GAME_THEME ? "#08122c" : th("#fdfaf4")) : rCol(key),
                       }}
                     >
                       {val.short} {val.label}
@@ -11448,6 +11673,8 @@ export default function BattleRecord() {
                   </div>
                 )}
 
+                <VsNote matches={matches} my={myDeck} opp={opponentDeck} skipId={editingId} color={th("#8a7a5c")} strong={th("#2b2620")} />
+
                 {liveMode && !editingId && !liveMore && myDeck.trim() ? (
                   <div style={{ ...styles.hintText, margin: "4px 0 10px" }}>自分のデッキ：<b>{myDeck}</b></div>
                 ) : (<>
@@ -11502,6 +11729,7 @@ export default function BattleRecord() {
                   style={styles.input}
                 />
                 </>)}
+                {result === "lose" && <WhyChips note={note} setNote={setNote} styles={styles} />}
                 {liveMode && !editingId && (
                   <button onClick={() => setLiveMore((v) => !v)} style={{ ...styles.weekNavBtn, width: "auto", padding: "4px 12px", fontSize: 12, margin: "2px 0 10px" }}>
                     {liveMore ? "くわしい欄をとじる" : "くわしく入れる（相手の名前・カード・メモ・デッキ）"}
@@ -11627,9 +11855,9 @@ export default function BattleRecord() {
                             onClick={() => updateRound(r.id, { result: key })}
                             style={{
                               ...styles.batchResultOption,
-                              borderColor: val.color,
-                              background: r.result === key ? val.color : "transparent",
-                              color: r.result === key ? th("#fdfaf4") : val.color,
+                              borderColor: rCol(key),
+                              background: r.result === key ? rCol(key) : "transparent",
+                              color: r.result === key ? (GAME_THEME ? "#08122c" : th("#fdfaf4")) : rCol(key),
                             }}
                           >
                             {val.short}

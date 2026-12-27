@@ -2,7 +2,8 @@
 // 時計・タイマー・乱数は自分で作るので、同じ種なら同じ対戦になり、待ち時間なしで進む。
 // load(名前, window) → src/headless/entry.js の中身（1人分ずつ別の部品）。fetchPub(道) → 文（cards.json など）
 import { makeWindow } from "./dom.js";
-export const rng = (s) => { let a = s >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+export { rng } from "./rng.js";
+import { rng } from "./rng.js";
 const T0 = 1798000000000;
 // たまっている Promise を全部進める（Node は setImmediate、ブラウザは MessageChannel）
 const drain = typeof setImmediate === "function" ? () => new Promise((r) => setImmediate(r)) : (() => { const c = new MessageChannel(), q = []; c.port1.onmessage = () => q.shift()(); return () => new Promise((r) => { q.push(r); c.port2.postMessage(0); }); })();
@@ -70,8 +71,9 @@ export async function makePair({ load, fetchPub, tag = "", Worker = null, resetS
       // J.quiet：アプリの自己対戦と同じく、保存に何も書かない形で動かす（cpuQuiet.js の確かめ用）
       if (s.w.__dmlogQuiet) { for (const n of ["getItem", "setItem", "removeItem", "clear"]) if (s.lsF) ls[n] = s.lsF[n]; delete s.w.__dmlogQuiet; }
       s.lsF = { getItem: ls.getItem, setItem: ls.setItem, removeItem: ls.removeItem, clear: ls.clear };
-      s.w.__dmlogCpuJobs = J.quiet ? { [`${tag}${k}`]: { pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, flags: d.flags || {}, guides: [J.a, J.b].map((x) => ({ name: x.name, cards: x.cards })), quiet: 1 } } : undefined;
-      if (!J.quiet) ls.setItem("dmlog_cpu_job", JSON.stringify({ pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, ...(d.flags ? { flags: d.flags } : {}), ...(d.scene ? { scene: d.scene } : {}) /* 決めた盤面から始める（startScene.js） */ }));
+      s.w.__dmlogCpuJobs = J.quiet ? { [`${tag}${k}`]: { pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, flags: d.flags || {}, guides: [J.a, J.b].map((x) => ({ name: x.name, cards: x.cards })), quiet: 1 } } : undefined;
+      if (!J.quiet) ls.setItem("dmlog_cpu_job", JSON.stringify({ pass: `cpu:${tag}`, cards: d.cards, deckName: `CPU：${d.name}`, prof: d.prof, ...(d.flags ? { flags: d.flags } : {}), ...(d.fixes ? { fixes: d.fixes } : {}), ...(d.rec ? { rec: 1 } : {}), ...(d.scene ? { scene: d.scene } : {}) /* 決めた盤面から始める（startScene.js） */ }));
+      for (const n of ["__dmlogFix", "__dmlogRv", "__dmlogFixHit"]) delete s.w[n];
       delete s.w.__dmlogFlags; // 席ごとのスイッチ（自己対戦。CpuHost.jsx が job から入れる）
       for (const [n, v] of Object.entries(d.storage || {})) ls.setItem(n, typeof v === "string" ? v : JSON.stringify(v));
       for (const n of Object.keys(s.w)) if (/^__(so|dmlogCpu(Look|Esc|Trace|Pred|Intent|Z|Rv))/.test(n) && typeof s.w[n] !== "function") delete s.w[n];

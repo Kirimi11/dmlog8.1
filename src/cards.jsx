@@ -3,13 +3,18 @@
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import { otherFaceFC, faceCardFC } from "./fx/face.js";
 import KwText from "./KwText.jsx";
+import { EDIT_LAND_CSS } from "./ideas/editLand.js"; // 案35
 import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { typoFix } from "./fx/idx1.js"; // 12-27：書き方のゆれ
+import { simIndex, similarTo } from "./similar.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
+import { deckRecord } from "./ideas/deckRecord.js"; // 案21
+import { DeckVers } from "./ideas/DeckVers.jsx"; // 案41
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, deckZone, isMerged, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev, deckCount } from "./deckTools.js";
+import { orderLists, OrderPick, readOrder } from "./ideas/DeckOrder.jsx"; // 案22
 import { KEEP_EV, isPinned, setPinned, pinSort, trashList, revive, purgeDeck, TRASH_DAYS } from "./deckKeep.js"; // デッキの固定・最近消したデッキ
 import { labOn, deckOn } from "./cpuLock.js";
 import { isFrPass, frRoomName } from "./friend/client.js"; // 12-27：フレンドとの部屋
@@ -1124,6 +1129,55 @@ function partLine(p) {
     .join("　");
 }
 
+// 似た働きのカード。押した時だけ探す。
+let simMem = null;
+function SimilarCards({ card, cards, styles, onPick }) {
+  const { ready } = useCardText(!!card);
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState(null);
+  const top = useRef(null), nameWas = useRef(card && card.n);
+  useEffect(() => { // 似たカードを選んだら、窓のいちばん上（そのカードの説明）へ戻す
+    if (nameWas.current !== (card && card.n) && top.current && top.current.parentElement) top.current.parentElement.scrollTop = 0;
+    nameWas.current = card && card.n;
+  }, [card && card.n]);
+  useEffect(() => {
+    if (!open || !ready || !card) return;
+    setList(null);
+    const t = setTimeout(() => {
+      if (!simMem || simMem.cards !== cards) simMem = simIndex(cards);
+      const by = new Map(cards.map((c) => [c.n, c]));
+      setList(similarTo(simMem, card.n, 12).map((x) => by.get(x.n)).filter(Boolean));
+    }, 30); // 「探しています」を先に出す
+    return () => clearTimeout(t);
+  }, [open, ready, card && card.n, cards]);
+  if (!card || !cards || !cards.length) return null;
+  return (
+    <div ref={top} style={{ marginTop: 10 }}>
+      <button data-similar onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ ...styles.chip, minHeight: 40, padding: "8px 14px" }}>
+        {open ? "似た働きのカードを閉じる" : "似た働きのカードを見る"}
+      </button>
+      {open && (
+        <div style={{ marginTop: 8, fontSize: 12 }}>
+          {!list ? (
+            "探しています…"
+          ) : !list.length ? (
+            "似た効果のカードは見つかりませんでした"
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+              {list.map((c) => (
+                <div key={c.n} style={{ minWidth: 0 }}>
+                  <CardImage card={c} width={80} onClick={() => onPick(c)} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+                  <div style={{ fontSize: 10, lineHeight: 1.3, marginTop: 2, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{c.n}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CardInfo({ card, styles }) {
   useCardText(!!card);
   if (!card) return null;
@@ -2026,6 +2080,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
     window.addEventListener(KEEP_EV, on);
     return () => window.removeEventListener(KEEP_EV, on);
   }, []);
+  const [listOrder, setListOrder] = useState(readOrder); // 案22
   const pinned = useMemo(() => pinSort(lists), [lists, keepV]); // eslint-disable-line react-hooks/exhaustive-deps
   const allLists = useMemo(() => (samples.length ? [...pinned, ...samples] : pinned), [pinned, samples]);
   const isSample = (id) => samples.some((x) => x.id === id);
@@ -2061,7 +2116,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   // 保存したデッキの絞り込み：デッキ名・カード名（よみも）・フォーマット
   const shown = useMemo(() => {
     const q = normCard(findQ.trim());
-    return pinned
+    return orderLists(pinned, listOrder, isPinned, matches)
       .filter((l) => !findFmt || formatOf(l.format).id === findFmt)
       .map((l) => {
         if (!q) return { l, hitCards: [] };
@@ -2074,7 +2129,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         return { l, hitCards };
       })
       .filter(Boolean);
-  }, [pinned, findQ, findFmt, db]);
+  }, [pinned, findQ, findFmt, db, listOrder, matches]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const newId = () => `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   if (scanning) {
@@ -2250,6 +2305,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 {label}
               </button>
             ))}
+            {lists.length > 3 && <OrderPick value={listOrder} onChange={setListOrder} style={{ ...styles.chip, marginLeft: "auto", height: 32, color: T("#2b2620") }} />}
           </div>
           {(findQ.trim() || findFmt) && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 6 }}>{shown.length}件／{lists.length}件</div>}
         </div>
@@ -2278,6 +2334,10 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   {l.name}
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
                   <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle", display: "inline-block", whiteSpace: "nowrap" }}>{formatOf(l.format).label}</span>
+                  {(() => {
+                    const r = deckRecord(l, matches);
+                    return r.n ? <span style={{ display: "block", fontSize: 12, color: T("#7a6f5d"), fontWeight: 400, marginTop: 2 }}>記録 {r.n}戦 {r.w}勝{r.l}敗{r.r != null && <b style={{ color: T("#2b2620") }}>　勝率{r.r}%</b>}</span> : null;
+                  })()}
                   {hitCards.length > 0 && (
                     <span style={{ display: "block", fontSize: 11, color: T("#b5432e"), fontWeight: 400 }}>
                       {hitCards.slice(0, 3).map((x) => `《${x.n}》${x.q}枚`).join("・")}
@@ -2329,6 +2389,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 </button>
                 </>)}
               </div>
+              {!pickMode && <DeckVers list={l} matches={matches} T={T} style={{ marginTop: 4 }} />}
               {!pickMode && moreFor === l.id && (
               <div style={{ marginTop: 6, borderTop: `1px solid ${T("#ece3cf")}` }}>
                 <button onClick={() => (setPinned(l.id, !isPinned(l.id)), setMoreFor(null), flash(isPinned(l.id) ? `「${l.name}」を上に固定しました` : `「${l.name}」の固定を外しました`))} style={deckMenuBtn()}>
@@ -3085,6 +3146,7 @@ function FilterPanel({ f, styles, onClose }) {
         const a = el && el.offsetParent;
         if (a) el.style.maxHeight = `${Math.round(Math.max(160, Math.min(rvh() * 0.62, rectIn(a.getBoundingClientRect()).top - 12)))}px`;
       }}
+      data-fp35="1"
       style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "calc(var(--vh, 1vh) * 62)", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
       <div style={{ position: "sticky", top: 0, zIndex: 1, background: P.card, display: "flex", borderBottom: `1px solid ${P.line}`, margin: "0 -14px 12px" }}>
         {[["cond", "条件"], ["kw", "タグ編集"]].map(([v, l]) => (
@@ -3523,8 +3585,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const roundBtn = (color) => ({ width: 30, height: 30, borderRadius: 15, border: "none", background: "#fff", color, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 });
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
-      <style>{"@keyframes dmlogFlash{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-18px}}"}</style>
+    <div className="dmEd35" style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+      <style>{EDIT_LAND_CSS + "@keyframes dmlogFlash{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-18px}}"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
@@ -3546,7 +3608,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       </div>
       {title && <div style={{ padding: "6px 12px", fontSize: 12, color: "#fff", background: P.accent }}>{title}</div>}
 
-      <div style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }} onClick={() => setSelected(null)}>
+      <div className="dmEd35b" style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }} onClick={() => setSelected(null)}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, margin: "0 0 4px" }} onClick={(e) => e.stopPropagation()}>
           <select value={fmtMode} onChange={(e) => setFmtMode(e.target.value)} aria-label="フォーマット" style={{ ...styles.input, width: "auto", padding: "5px 8px", fontSize: 12.5 }}>
             <option value="auto">自動（{formatOf(autoFmt).label}）</option>
@@ -3782,7 +3844,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         )}
       </div>
 
-      <div style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
+      <div className="dmEd35t" style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
         {panel && <FilterPanel f={f} styles={styles} onClose={() => setPanel(false)} />}
         {toast && (
           <div style={{ position: "absolute", left: 12, right: 12, bottom: "calc(100% + 8px)", padding: "8px 12px", borderRadius: 8, background: "rgba(0,0,0,.82)", color: "#fff", fontSize: 13, textAlign: "center", zIndex: 3, pointerEvents: "none" }}>
@@ -4035,6 +4097,7 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
                 <CardInfo card={detail} styles={styles} />
               </div>
             </div>
+            <SimilarCards card={detail} cards={db && db.list} styles={styles} onPick={setDetail} />
             {onAddToDeck && (
               <div style={{ display: "flex", gap: 6, marginTop: 10, alignItems: "center" }}>
                 <select value={targetDeck} onChange={(e) => setTargetDeck(e.target.value)} style={{ ...styles.input, padding: "8px 8px", fontSize: 13, flex: 1, minWidth: 0 }}>

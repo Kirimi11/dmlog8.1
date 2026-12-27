@@ -1,6 +1,7 @@
 // 人どうしの対戦を、画面2つ（縦と横）で始めから決着まで通す（12-25・公開の前に毎回）
 //   npx vite build のあと：node tools/pvp/run.mjs [--a レッドゾーン] [--b ジョーカーズ] [--seed 1] [--sec 240] [--shot フォルダ] [--dir 1：2人とも、端末の向きと違う配置に回して遊ぶ]
 //   ブラウザ：playwright と @sparticuz/chromium（入れた場所を PW=/tmp/pw のように渡す。リポジトリには入れない）
+//   --old /tmp/old/dist：B だけ前の版の画面にする（部屋のサーバーは今の版）
 //   --watch 1：3つ目の画面で観戦する（途中から入る・2人が許可・読み直して戻る・決着・もう一戦・止める）
 // 見る所：①合言葉で2人がつながる ②番が片方だけに回る ③お互いの盤面の枚数が、本人の画面・送った内容・相手の画面で同じ ④電波が3秒切れても続く ⑤勝ちと負けが1人ずつ ⑥エラー・止まりなし
 // 部屋はこの機械のメモリの中だけ（lib.mjs）。本番の部屋・サーバーには触らない
@@ -11,8 +12,8 @@ const seed = +arg("seed", 1), LIM = +arg("sec", 240) * 1000, SHOT = arg("shot", 
 const decks = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/headless/bench-decks.json"), "utf8")).decks, deck = (n) => decks.find((d) => d.name.includes(n)) || (() => { throw new Error("デッキがない：" + n); })();
 if (!fs.existsSync(path.join(ROOT, "dist/index.html"))) { console.log("先に npx vite build"); process.exit(2); }
 let ng = 0; const ok = (c, m) => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}`); };
-const S = await serve(), br = await browser(), t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0);
-const [A, B] = await Promise.all([person(br, S.url, { name: "A", deck: deck(arg("a", "レッドゾーン")), w: 440, h: 956, seed, dir: arg("dir", "") && "yoko" }), person(br, S.url, { name: "B", deck: deck(arg("b", "ジョーカーズ")), w: 956, h: 440, seed: seed + 1000, dir: arg("dir", "") && "tate" })]);
+const OLD = arg("old", ""), S = await serve(), S2 = OLD ? await serve({ dist: OLD }) : S, br = await browser(), t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0);
+const [A, B] = await Promise.all([person(br, S.url, { name: "A", deck: deck(arg("a", "レッドゾーン")), w: 440, h: 956, seed, dir: arg("dir", "") && "yoko" }), person(br, S2.url, { name: "B", deck: deck(arg("b", "ジョーカーズ")), w: 956, h: 440, seed: seed + 1000, dir: arg("dir", "") && "tate" })]);
 // 押せるボタンの一覧（番号と名前）
 const btns = (p) => p.g.evaluate(() => [...document.querySelectorAll("button")].map((b, i) => [i, (b.getAttribute("aria-label") || b.innerText).replace(/\s+/g, " ").trim().slice(0, 60), b]).filter(([, , b]) => b.offsetWidth && !b.disabled).map(([i, n]) => [i, n]));
 const press = (p, i) => p.g.evaluate((i) => { const b = document.querySelectorAll("button")[i]; if (b) b.click(); }, i);
@@ -34,10 +35,11 @@ const see = (p) => p.g.evaluate(() => {
   const T = document.body.innerText;
   return { me, opp, turn: (T.match(/(\d+)ターン目/) || [])[1] || "", mine: [...document.querySelectorAll("button")].some((b) => b.innerText.trim() === "ターン終了" && !b.disabled), end: ((r) => (!r ? "" : +r[1] ? "勝ち" : +r[2] ? "負け" : ""))(T.match(/この部屋の戦績\s*(\d+)勝(\d+)敗/)) };
 });
-const snapOf = (seat) => { for (const [k, v] of globalThis.__dmlogRooms) if (k.endsWith(":snap:" + seat)) { const s = JSON.parse(v), L = (x) => (Array.isArray(x) ? x.length : x); return { hand: L(s.hand), battle: L(s.battle), deck: L(s.deck), grave: L(s.grave), mana: L(s.mana), shield: L(s.shield) }; } return null; };
+const snaps = (seat) => [...globalThis.__dmlogRooms].flatMap(([k, v]) => (k.endsWith(":seats") ? Object.keys(v).filter((f) => f.startsWith("s:" + seat)).map((f) => JSON.parse(v[f])) : k.includes(":snap:" + seat) ? [JSON.parse(v)] : []));
+const snapOf = (seat) => { for (const s of snaps(seat)) { const L = (x) => (Array.isArray(x) ? x.length : x); return { hand: L(s.hand), battle: L(s.battle), deck: L(s.deck), grave: L(s.grave), mana: L(s.mana), shield: L(s.shield) }; } return null; };
 // 12-25：相手に知らせる「今していること」の印（zoneView.js の DOING の物だけか）と、相手の画面に出た字
 const doing = new Set(), doSaid = new Set();
-const seeDoing = async (ps) => { for (const [k, v] of globalThis.__dmlogRooms) if (k.includes(":snap:")) { const d = JSON.parse(v).ds; if (d) doing.add(d); } for (const p of ps) (await p.g.evaluate(() => (document.body.innerText.match(/考え中|シールドを選んでいます|ブレイクされたシールドを見ています|攻撃のしかたを選んでいます|攻撃を受けるか選んでいます|効果を処理しています/g) || []))).forEach((t) => doSaid.add(t)); };
+const seeDoing = async (ps) => { for (const s of snaps("")) if (s.ds) doing.add(s.ds); for (const p of ps) (await p.g.evaluate(() => (document.body.innerText.match(/考え中|シールドを選んでいます|ブレイクされたシールドを見ています|攻撃のしかたを選んでいます|攻撃を受けるか選んでいます|効果を処理しています/g) || []))).forEach((t) => doSaid.add(t)); };
 const drag = async (p, i, z) => {
   const e = p.g.locator('[data-zone="hand"] [data-cid]'), n = await e.count(); if (!n) return;
   const a = await e.nth(i % n).boundingBox(), b = await p.g.locator(`[data-zone="${z}"]`).last().boundingBox(); if (!a || !b) return;
@@ -76,6 +78,9 @@ const bot = async (p) => {
   if (atk && (p.atks = p.at0 === v.turn ? p.atks + 1 : 1) <= 6) { p.at0 = v.turn; await press(p, atk[0]); p.last = atk[1]; return; }
   await press(p, has(/^ターン終了$/)[0]); p.last = "ターン終了";
 };
+// 12-27：--think 6：人が考える時間のまね。押すたびに、平均6秒（1〜20秒くらい）待つ。1戦の通信の回数を測る時に使う
+const THINK = +arg("think", 0), rnd = ((x) => () => (x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff) / 0x80000000)(seed * 7919 + 1);
+const paced = async (p) => { if (!THINK) return bot(p); if (Date.now() < (p.next || 0)) return; const was = p.last; p.last = null; await bot(p); if (p.last || p.step !== p.st0) p.next = Date.now() + Math.min(THINK * 4000, 800 - Math.log(1 - rnd() * 0.98) * THINK * 1000); p.st0 = p.step; if (!p.last) p.last = was; };
 const read = new Map(); // 画面から読めた回数（結果や選ぶ画面に隠れて読めない時は比べない。一度も読めないのは NG）
 const same = (a, b, who, scr) => a && b && Object.keys(a).filter((k) => { if (scr[k] == null) return false; read.set(who + k, (read.get(who + k) || 0) + 1); return a[k] !== b[k]; });
 // ---- 観戦する人（C） ----
@@ -110,10 +115,10 @@ while (Date.now() - t0 < LIM) {
   if (va.turn) turns.add("A" + va.turn); if (vb.turn) turns.add("B" + vb.turn);
   if (va.mine && vb.mine) both++;
   if (va.end && vb.end) { why = "決着"; break; }
-  if (Date.now() - moved > 45000) { why = "止まり（45秒なにも変わらない）"; break; }
+  if (Date.now() - moved > 45000 + THINK * 5000) { why = "止まり（45秒なにも変わらない）"; break; }
   if (va.end || vb.end) { await A.g.waitForTimeout(500); continue; } // 片方が先に終わったら、もう片方を待つだけ
-  // 枚数の照らし合わせ：1.5秒以上なにも動いていない時だけ（電波を切った直後は、送り直しが届くまで見ない）
-  if (Date.now() - moved > 1500 && sig !== A.chk && Date.now() > S.net.down + 9000) {
+  // 枚数の照らし合わせ：3秒以上なにも動いていない時だけ（12-27：相手の画面に出るまで、長くて2秒ほど）（電波を切った直後は、送り直しが届くまで見ない）
+  if (Date.now() - moved > 3000 && sig !== A.chk && Date.now() > S.net.down + 9000) {
     A.chk = sig; checks++;
     for (const [n, me, seat, op] of [["A", va.me, "p1", vb.opp], ["B", vb.me, "p2", va.opp]]) {
       const x = same(me, snapOf(seat), n + "本人", me), y = same(snapOf(seat), op, n + "相手から", op);
@@ -126,7 +131,7 @@ while (Date.now() - t0 < LIM) {
   await watchTick(Math.max(+va.turn, +vb.turn));
   if ((!WT || W.step >= 2) && !cut && Math.max(+va.turn, +vb.turn) >= 2) { cut = 1; S.net.down = Date.now() + 3000; }
   const tk = `${va.turn}/${vb.turn}/${va.mine}/${vb.mine}`; // 番が替わったら、打つ前に1回、枚数を照らし合わせる
-  if (tk !== A.tk) { if (WT && W.step >= 2 && W.chk < 6 ? W.sig === sig || Date.now() - moved > 7000 : sig === A.chk || Date.now() - moved > 6000) A.tk = tk; } else await Promise.all([bot(A), bot(B)]);
+  if (tk !== A.tk) { if (WT && W.step >= 2 && W.chk < 6 ? W.sig === sig || Date.now() - moved > 7000 : sig === A.chk || Date.now() - moved > 6000) A.tk = tk; } else await Promise.all([A, B].map(paced));
   await seeDoing([A, B]);
   await A.g.waitForTimeout(300);
 }
@@ -139,7 +144,7 @@ if (WT && why === "決着") {
   await press1(A, "もう一戦"); await A.g.waitForTimeout(1500); await press1(B, "もう一戦"); await C.g.waitForTimeout(9000);
   const t2 = await C.g.innerText('[data-watch="now"]').catch(() => ""), w2 = await seeW(); ok(/ターン目/.test(t2) && !/勝ち/.test(t2) && w2.a.shield + w2.b.shield === 10, "観戦：「もう一戦」でもそのまま見られる：" + t2.replace(/\s+/g, " ").slice(0, 40));
   await A.g.locator('[data-watch="chip"]').first().click(); await A.g.waitForTimeout(400); if (SHOT) await A.g.screenshot({ path: path.join(SHOT, "w-list.png") }); await press1(A, "止める"); await C.g.waitForTimeout(7000);
-  ok(!(await onW()) && /断られたか、止められました/.test(await C.g.innerText("body")) && ![...globalThis.__dmlogRooms.keys()].some((k) => k.includes(":wv:")), "観戦：片方が止めると、すぐ見えなくなり、置いた手札も消える");
+  ok(!(await onW()) && /断られたか、止められました/.test(await C.g.innerText("body")) && !/"wv:/.test(JSON.stringify([...globalThis.__dmlogRooms])), "観戦：片方が止めると、すぐ見えなくなり、置いた手札も消える");
   ok(!/観戦 \d人/.test((await A.g.innerText("body")) + (await B.g.innerText("body"))), "観戦：止めたら「観戦 N人」も消える"); ok(!C.errs.length, "観戦：エラーなし " + C.errs.slice(0, 2).join(" | "));
 }
 // 終わった対戦のリプレイ：対戦ルームから開き、最後の手まで進む
@@ -158,6 +163,7 @@ const replay = async (p) => {
 };
 const rep = why === "決着" && !WT ? await Promise.all([replay(A), replay(B)]) : [];
 console.log(`${A.name}（縦）${arg("a", "レッドゾーン")} 対 ${B.name}（横）${arg("b", "ジョーカーズ")}・種${seed}・${sec()}秒・部屋の通信 ${S.net.calls}回`);
+{ const m = (Date.now() - t0) / 60000, n = S.net; console.log(`COUNT 分 ${m.toFixed(1)}・部屋の命令 ${n.cmds}（1時間 ${Math.round((n.cmds / m) * 60)}）・フレンドの命令 ${n.fr || 0}・返事 ${(n.out / 1024).toFixed(0)}KB・${JSON.stringify(n.by)}`); }
 ok(turns.has("A1") || turns.has("B1"), "合言葉で2人がつながって始まる");
 ok(why === "決着", `最後まで進む：${why}（A ${va.turn}ターン目・B ${vb.turn}ターン目）${why === "決着" ? "" : `\n   A：${A.last} ${A.key}\n   B：${B.last} ${B.key}`.slice(0, 1500)}`);
 ok(why !== "決着" || (va.end !== vb.end), `勝ちと負けが1人ずつ：A ${va.end}・B ${vb.end}`);

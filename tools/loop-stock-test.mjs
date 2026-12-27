@@ -101,11 +101,11 @@ const press_ = (A) => A.w.document.querySelectorAll("[data-bulkbar]").length > 0
   const bl = B.S().hist.entries.map((e) => e.label).filter((l) => /まとめて/.test(l)); ok(bl.length === 1 && /《天災 デドダム》に100回/.test(bl[0]), "相手の画面の記録に「《天災 デドダム》に100回」と出る", bl);
   console.log("  相手：", bl[0]); ok(T.sent.length < 200, `通信は少ない（${T.sent.length}）`);
   A.S().setF(null); A.S().onceRef.current = new Set(); B.set({ battle: ["龍素記号Rv ペニシリン"], deck: 20 }); await T.run(2);
-  await setup(T, A, [DD]); await T.run(3); await lap(T, A); await T.run(4); B.click(/^(引かない|しない|使わない|選ばない)/); await T.run(2); const w0 = waits(B), h0 = B.z().hand.length;
+  await setup(T, A, [DD]); await T.run(3); await lap(T, A); await T.run(4); B.click(/^(引かない|しない|使わない|選ばない)/); await T.run(2); const w0 = waits(B), h0 = B.z().hand.length, p0 = w0["龍素記号Rv ペニシリン"] || 0; // p0：前の1回ぶんの誘発が、まだ待っている数（通信の間しだいで残る）
   ok(A.click(/^行う$/), "宣言したあとは「このループを行う」からも", A.bs().slice(0, 300)); await T.run(0.5); ok(press(A, "[data-stockask]"), "ためる画面を開ける"); await T.run(0.5); inp(A, `[data-stockn="${idOf(A, DD)}"]`, 6); await T.run(0.2); press(A, "[data-stockgo]"); let n = 0;
   ok(await (async () => { await T.run(0.3); return T.run(120, () => { if (B.step() && B.step().k === "draw") { B.S().fxDo(); } return !press_(A); }); })(), "相手に誘発する能力があっても止まらずに終わる", [A.fx(), B.step()]);
   for (let i = 0; i < 20 && B.fx(); i++) { if (B.step()) B.S().fxDo(); else B.click(/^OK$/); await T.run(1); }
-  ok(waits(A)[DD] === 6 && B.z().hand.length - h0 === 6, "相手の《ペニシリン》が6回とも誘発する", [waits(A), B.z().hand.length - h0, w0]); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
+  ok(waits(A)[DD] === 6 && B.z().hand.length - h0 === 6 + p0, "相手の《ペニシリン》が6回とも誘発する", [waits(A), B.z().hand.length - h0, w0]); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);
