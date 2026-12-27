@@ -1,6 +1,6 @@
 // CSシミュレーター（src/csSim.js）：名前そろえ・分布の読み取り・スイス式と決勝トーナメント・相性の記録
 import fs from "node:fs";
-import { normArch, matchArch, parseDist, parseDistText, runCs, simulate, addCsGame, recOf, nextCsJob, coverage, defaultCut, swissRounds, csDecksProposal } from "../src/csSim.js";
+import { normArch, matchArch, parseDist, parseDistText, runCs, simulate, addCsGame, recOf, nextCsJob, coverage, defaultCut, swissRounds, csDecksProposal, meRow, withMe, pickList, pickOwn, meCoverage, meSummary } from "../src/csSim.js";
 let ng = 0;
 const ok = (c, m) => (console.log((c ? "OK " : "NG ") + m), c || ng++);
 const L = (name, cards, extra = {}) => ({ name, cards: cards.map(([n, q]) => ({ n, q })), ...extra });
@@ -62,5 +62,35 @@ ok(j && [j.a.h, j.b.h].sort().join() === "a,b", "人数の多い組から測る"
 ok(coverage(ts, b, 2).left === 6, "残りの試合数");
 const p = csDecksProposal([{ name: "A", list: L("A", [["x", 4]]) }, { name: "B", list: L("B", [["y", 4]]) }]);
 ok(p && p.kind === "csdecks" && p.data.decks.length === 2, "CPUへの提案（相手のデッキを読む）");
+// 自分のリストを持った1人（12-27）
+{
+  const C = (...ns) => ns.map((n) => ({ n, q: 4 }));
+  const base = ["あ1", "あ2", "あ3", "あ4", "あ5", "あ6", "あ7", "あ8", "あ9"];
+  const my = { id: "m", name: "テスト改", cards: C(...base, "自1") };
+  const D = (n, count, cards) => ({ name: n, count, list: cards ? { cards } : null });
+  const c1 = { players: 43, decks: [D("火水テスト改", 9), D("別の型", 34, C("い1"))] };
+  const a = withMe(c1, my);
+  ok(a.at === 0 && a.rows[0].count === 8 && a.players === 43 && a.rows[2].me && a.rows[2].count === 1 && c1.decks[0].count === 9, "同じ種類のデッキがあれば1人と入れ替え（参加人数はそのまま・元の分布は変えない）");
+  ok(withMe({ players: 34, decks: [c1.decks[1]] }, my).players === 35 && withMe({ players: 43, decks: [c1.decks[1]] }, my).players === 43, "同じ種類がなければ1人足す（読み落としがある時は参加人数のまま）");
+  ok(meRow([D("ちがう名前", 5, C(...base, "他1")), D("別の型", 9, C("い1"))], my) === 0, "名前がちがっても、リストが6割以上重なれば同じ種類");
+  ok(meRow([D("火水テスト改", 0)], my) === -1, "0人の行とは入れ替えない");
+  ok(withMe(c1, null).rows === c1.decks && withMe(c1, undefined).players === 43 && withMe(null, null).rows.length === 0, "外すと元のまま・自分の行がない前の保存でも動く");
+  const cd = [{ name: "テスト改", cards: my.cards, src: "mine", h: "me", pri: 1 }, { name: "テスト改", cards: C("あ1"), src: "tier", h: "t", pri: 0 }, { name: "テスト改", cards: C("あ2"), src: "mine", h: "m2", pri: 3 }];
+  ok(pickList("テスト改", cd, "me", true).cand.h === "t" && pickList("テスト改", cd, "me", false).cand.h === "m2", "自分と同じ種類の人には公開リストを先に当てる");
+  ok(pickList("テスト改", [cd[0]], "me", true) === null && pickList("テスト改", [cd[0]], "", false).cand.h === "me", "自分と同じリストはほかの人に当てない（自分の行がない時は今までどおり）");
+  ok(pickOwn("テスト改", cd, "me").cand.h === "m2" && pickOwn("テスト改", [cd[0]], "me").cand.h === "me" && pickOwn("テスト改", [], "me") === null, "公開リストがなければ自分のデッキから（同じリストは最後）");
+  const ty = [{ name: "A", h: "a", count: 20, cards: [1] }, { name: "B", h: "b", count: 9, cards: [1] }, { name: "C", h: "c", count: 0, cards: [1] }, { name: "N", h: "", count: 3 }, { name: "自分：x", h: "z", count: 1, cards: [1], me: true }];
+  let bn = { pairs: {} };
+  const seen = [];
+  for (let k = 0; k < 30; k++) { const w = nextCsJob(ty, bn, 1, null, 3); if (!w) break; seen.push([w.a.h, w.b.h].sort().join("")); bn = addCsGame(bn, w.a.h, w.b.h, w.a.h === "z" ? "a" : "b"); }
+  ok(seen.join() === "az,az,bz,az,bz,bz,ab", `自分の組を先に、人数の多い相手から（${seen.join()}）。0人の行は測らない`);
+  const mc = meCoverage(ty, bn, 3);
+  ok(mc.people === 32 && mc.done === 29 && mc.none === 3 && mc.games === 6 && mc.left === 0 && coverage(ty, bn, 1).games === 1, "自分の組の進み具合を、ほかと分けて数える");
+  ok(meCoverage(ty.map((x) => (x.me ? { ...x, h: "z2" } : x)), bn, 3).games === 0 && recOf(bn, "a", "b").w + recOf(bn, "a", "b").l === 1, "リストを変えたら自分の組だけ数え直し、ほかの組は残る");
+  const rw = simulate(ty, (x, y) => (x === 4 ? 0.9 : y === 4 ? 0.1 : 0.5), { runs: 300, cut: 8, rounds: 5, rnd });
+  const sm = meSummary(rw, mc, { runs: 300, players: 33, rounds: 5, cut: 8 });
+  ok(sm.champ > 20 && sm.top > 80 && sm.wins > 3.5 && sm.wins <= 5 && sm.good.length === 2 && sm.bad.length === 0 && sm.rest === 3 && sm.few, `自分の結果（優勝${sm.champ}%・決勝${sm.top}%・${sm.wins}勝）`);
+  ok(meSummary(simulate(types, () => 0.5, { runs: 5, rnd }), null, { runs: 5 }) === null && meCoverage(types, b) === null, "自分の行がなければ自分の欄も出さない");
+}
 console.log(ng ? `NG ${ng}` : "すべてOK");
 process.exit(ng ? 1 : 0);
