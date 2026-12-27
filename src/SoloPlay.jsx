@@ -12,6 +12,7 @@ import { oppTurnSum, cpuSecret } from "./oppTurnSum.js"; // 12-26：相手のタ
 import { CpuSkip } from "./ideas/CpuSkip.jsx"; // 案38
 import { takeWant, practising } from "./ideas/cpuPractice.js"; // 案40
 import { DeckPickList } from "./DeckPickList.jsx";
+import { CsClock, csPut, csTimeUp } from "./csMatch.jsx"; // 自分で参加するCS（scene.cs がある時だけ）
 import OppTurnSum, { OppTurnAll } from "./OppTurnSum.jsx";
 import { watchView } from "./watchView.js"; // 12-26：観戦
 import WatchBox, { WatchChip, watchStep, watchOn } from "./WatchBar.jsx";
@@ -4804,7 +4805,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!(await askBox(`${e.t ? `${e.t}ターン目` : "ゲーム開始"}のはじめまで巻き戻しますか？\nお互いの盤面が戻ります。`, { ok: "巻き戻す" })) || vsResultRef.current) return;
     const idx = e.t ? hist.entries.findIndex((x) => x.turn === e.t) : 0;
     if (idx < 0) return;
-    if (scene && idx === 0 && !hist.off) return void cpuRedo(!!scene.first); // 決めた盤面より前はないので、始めた盤面からやり直す
+    if (scene && !scene.cs && idx === 0 && !hist.off) return void cpuRedo(!!scene.first); // 決めた盤面より前はないので、始めた盤面からやり直す
     rewindApply(idx, e.t ? "me" : vs.first === vs.seat ? "me" : "opp");
     vsSend({ t: "rewind", turn: e.t, first: vs.first === vs.seat });
   };
@@ -12216,7 +12217,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsResult(null);
     vsResultRef.current = null; // 担当 a21：前の対戦の勝ち負けを消す（残っていると、同じ部屋の2戦目から効果を処理せず・とどめでも終わらなかった）
     setCoin({ first: first === seat, key: Date.now() });
-    if (scene) sceneIn();
+    if (scene && !scene.cs) sceneIn(); // cs：自分で参加するCSの試合。盤面はふつうの対戦と同じで、先攻と相手だけ決まっている
   };
   // 12-26：決めた盤面から始める。reset（デッキから並べる）のかわりに、場面の盤面をそのまま置く（change を通さないので「出た時」などは働かない）
   const sceneKick = useRef(false);
@@ -12342,13 +12343,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(win ? [80, 60, 80] : 200);
   };
   // 公式Q&A 42372（総合ルール 400.7）：お互いの山札が同時になくなったら、両方ともゲームに負ける（記録は引き分け）
-  const vsBoth = () => {
-    if (!vsResultRef.current) vsFinish(false, "bothdeck");
-    const r = { ...vsResultRef.current, win: false, draw: true, reason: "bothdeck" };
+  const vsBoth = (reason = "bothdeck") => {
+    if (!vsResultRef.current) vsFinish(false, reason);
+    const r = { ...vsResultRef.current, win: false, draw: true, reason };
     vsResultRef.current = r;
     setVsResult(r);
-    setRoomRec((l) => l.map((x, i) => (i === l.length - 1 ? { ...x, win: false, draw: true, reason: "bothdeck" } : x)));
+    setRoomRec((l) => l.map((x, i) => (i === l.length - 1 ? { ...x, win: false, draw: true, reason } : x)));
     setSplash({ win: false, draw: true, key: Date.now() });
+  };
+  // 自分で参加するCS：勝ち負けを大会の画面に渡す・制限時間が来た
+  useEffect(() => { if (scene && scene.cs && !cpuMode && vsResult) csPut(scene.cs, vsResult); }, [vsResult]);
+  const csTime = () => {
+    if (vsResultRef.current) return;
+    const a = live.current.z.shield.length, o = oppSnapRef.current, w = csTimeUp(scene.cs, a, o && Array.isArray(o.shield) ? o.shield.length : a);
+    vsSend({ t: "end", reason: "resign" }); // CPUの画面も終わらせる
+    if (w == null) vsBoth("time"); else vsFinish(w, "time");
   };
   // カードの効果で勝つ：相手に知らせて、相手が「負けない／勝てない」効果を使わなければ勝ち（返事がなければ8秒で勝ち）
   const vsWinPendRef = useRef(null);
@@ -12532,7 +12541,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const sceneGo = () => {
     const id = Math.random().toString(36).slice(2, 10);
     import("./cpuGuide.js").then((m) => m.learnGuide({ name: scene.cpuName, cards: scene.cpuCards }, { builtinOnly: true })).catch(() => {});
-    if (!lsSet("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: scene.cpuCards, prof: ALL_ME, deckName: `CPU：${scene.cpuName}`, scene: scene.job }), "CPUの準備")) return setVsErr("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）");
+    if (!lsSet("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: scene.cpuCards, prof: ALL_ME, deckName: `CPU：${scene.cpuName}`, scene: scene.job, ...(scene.cs ? { rand: 1 } : {}) }), "CPUの準備")) return setVsErr("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）");
     setCpuJob(id);
     vsEnter("cpu:" + id);
   };
@@ -30179,6 +30188,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </Sheet>
       )}
 
+      {scene && scene.cs && scene.cs.limit > 0 && !cpuMode && vs && vsPhase === "game" && !vsResult && <CsClock cs={scene.cs} onEnd={csTime} />}
       {/* 対戦：勝ち負けを大きく出す（このあと待合画面へ） */}
       {vs && splash && (
         <div key={splash.key} style={{ position: "fixed", inset: 0, zIndex: 58, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(20,16,12,.8)", pointerEvents: "none" }}>
@@ -30186,8 +30196,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <div style={{ textAlign: "center", color: "#fff", animation: "dmWin 2.4s ease forwards" }}>
             <div style={{ fontSize: splash.draw ? 44 : 56, fontWeight: 900, letterSpacing: ".2em", color: splash.win ? "#f0c35a" : "#c9ccd1" }}>{splash.draw ? "両方負け" : splash.win ? "勝ち" : "負け"}</div>
             {cpuKnown && cpuLast && cpuRoom() && cpuJobNow().rand && <div data-cpudeck="end" style={{ fontSize: 16, fontWeight: 700, marginTop: 8 }}>CPUのデッキ：{cpuLast.name}</div>}
-            <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>待合画面に戻ります</div>
-            {!cpuMode && (
+            <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>{scene && scene.cs ? "大会の画面に戻れます" : "待合画面に戻ります"}</div>
+            {!cpuMode && !(scene && scene.cs) && (
               <button data-rematch="1" onClick={rematch} style={{ pointerEvents: "auto", marginTop: 16, padding: "13px 34px", border: "none", borderRadius: 14, background: "#f0c35a", color: "#2a1c08", fontSize: 18, fontWeight: 900, letterSpacing: ".1em", fontFamily: "inherit", cursor: "pointer", boxShadow: "0 4px 14px rgba(0,0,0,.4)" }}>もう一戦</button>
             )}
             {frHuman && !isFrPass(vsPass) && <div><FriendBtn r={frR} onClick={() => setFrAsk(true)} style={{ pointerEvents: "auto", display: "inline-flex", alignItems: "center", marginTop: 14, minHeight: 44, padding: "8px 18px", borderRadius: 12, border: "1px solid rgba(255,255,255,.55)", background: "rgba(20,16,12,.6)", color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit" }} /></div>}
@@ -30241,14 +30251,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const last = vs && !vsReady ? roomRec[roomRec.length - 1] : null;
         return (
           <div data-scene={last ? "end" : "wait"} style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, color: P.text, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 24, boxSizing: "border-box", textAlign: "center" }}>
-            {last ? <b style={{ fontSize: 22 }}>{last.draw ? "両方負け" : last.win ? "勝ち" : "負け"}（{last.turn}ターン目）</b> : <b style={{ fontSize: 17 }}>{vsErr || "盤面を並べています…"}</b>}
+            {last ? <b style={{ fontSize: 22 }}>{last.draw ? "両方負け" : last.win ? "勝ち" : "負け"}（{last.turn}ターン目）</b> : <b style={{ fontSize: 17 }}>{vsErr || (scene.cs ? "対戦の準備をしています…" : "盤面を並べています…")}</b>}
             {scene.name && <div style={{ fontSize: 13.5, color: P.sub }}>{scene.name}</div>}
+            {scene.cs && last && last.cn && <div data-csopp="1" style={{ fontSize: 14 }}>相手のデッキ：<b>{last.cn}</b></div>}
             <div style={{ width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", gap: 10 }}>
-              {last && <button onClick={() => setVsReady(true)} style={sbtn(true, { minHeight: 50, fontSize: 16, justifyContent: "center" })}>同じ盤面からもう一度</button>}
+              {last && !scene.cs && <button onClick={() => setVsReady(true)} style={sbtn(true, { minHeight: 50, fontSize: 16, justifyContent: "center" })}>同じ盤面からもう一度</button>}
               {last && <ReplayBtn n={roomRec.length} />}
-              {onExit && <button onClick={() => { if (vs) vsLeave(); onExit(); }} style={sbtn(false, { minHeight: 46, justifyContent: "center" })}>{last ? "練習を終わる" : "やめる"}</button>}
+              {onExit && <button onClick={() => { if (vs) vsLeave(); onExit(); }} style={sbtn(!!(last && scene.cs), { minHeight: 46, justifyContent: "center" })}>{scene.cs ? "大会に戻る" : last ? "練習を終わる" : "やめる"}</button>}
             </div>
-            {last && <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>練習の対戦は、対戦の記録やCPUの学習に入りません。</div>}
+            {last && <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>{scene.cs ? "この大会の" : "練習の"}対戦は、対戦の記録やCPUの学習に入りません。</div>}
           </div>
         );
       })()}
@@ -31621,7 +31632,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const redo = (
               <MenuSec P={P} title={vs && !cpuRoom() ? "対戦をやめる" : "やり直し"} gap>
                 {/* 担当 cpureset：CPU対戦では、始め直すとCPUの盤面もデッキから作り直す。2人対戦では自分の盤面だけ戻ってずれるので出さない（投了して次の対戦へ） */}
-                {vs && !cpuRoom() ? (
+                {scene && scene.cs ? (
+                  <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6 }}>大会の試合は始め直せません。やめるときは「投了する」を使ってください。</div>
+                ) : vs && !cpuRoom() ? (
                   <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6 }}>2人対戦では始め直せません（相手の盤面とずれるため）。やめるときは「投了する」、少し前に戻すときはメニューの「ログ」にある「ここまで戻す」を使ってください。</div>
                 ) : (
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

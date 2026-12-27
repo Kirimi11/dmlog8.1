@@ -206,9 +206,10 @@ export function recOf(bench, ha, hb, extra = null) {
 // 勝つ見込み（試合が少ないうちは五分に寄せる）
 export const winProb = (r) => (r.w + 1) / (r.w + r.l + 2);
 
-// 次に測る組：人数の積が大きく、試合が少ない組から。types：[{ h（署名）, count, cards }]、per：1組の目標試合数
-export function nextCsJob(types, bench, per = 2, extra = null) {
-  const ts = (types || []).filter((t) => t && t.h && t.cards && t.cards.length);
+// 次に測る組：人数の積が大きく、試合が少ない組から。types：[{ h（署名）, count, cards, me（自分の1人） }]、per：1組の目標試合数。
+// 自分の1人が入る組は、ほかの組より先に、mePer 試合まで（1人の結果はこの組だけで決まるため）
+export function nextCsJob(types, bench, per = 2, extra = null, mePer = per) {
+  const ts = (types || []).filter((t) => t && t.h && t.cards && t.cards.length && t.count > 0);
   let best = null;
   for (let i = 0; i < ts.length; i++)
     for (let j = i + 1; j < ts.length; j++) {
@@ -216,16 +217,17 @@ export function nextCsJob(types, bench, per = 2, extra = null) {
       const r = recOf(bench, ts[i].h, ts[j].h, extra);
       if (r.n >= 3) continue; // 3回止まった組は回さない
       const g = r.w + r.l;
-      if (g >= per) continue;
-      const pri = (ts[i].count * ts[j].count) / (g + 1);
+      const me = ts[i].me || ts[j].me;
+      if (g >= (me ? mePer : per)) continue;
+      const pri = ((ts[i].count * ts[j].count) / (g + 1)) * (me ? 1e6 : 1);
       if (!best || pri > best.pri) best = { a: ts[i], b: ts[j], g, pri };
     }
   if (!best) return null;
   return best.g % 2 === 0 ? { a: best.a, b: best.b } : { a: best.b, b: best.a }; // 先後のかたよりを消す
 }
-// 測った組の数・全体（人数の重みつき）
+// 測った組の数・全体（人数の重みつき）。自分の1人が入る組は数えない（meCoverage で別に出す）
 export function coverage(types, bench, per = 2, extra = null) {
-  const ts = (types || []).filter((t) => t && t.h);
+  const ts = (types || []).filter((t) => t && t.h && t.count > 0 && !t.me);
   let done = 0;
   let all = 0;
   let games = 0;
@@ -244,6 +246,93 @@ export function coverage(types, bench, per = 2, extra = null) {
   return { pct: all ? Math.round((done / all) * 100) : 100, games, left };
 }
 
+// ---- 自分のリストを持った1人（12-27 ユーザー指示「1個だけ自分のリストを混ぜて」）----
+// cs.me：{ id, name, cards }。分布（cs.decks）は書きかえず、計算のたびに入れ替えるので、外せばそのまま元に戻る
+const qOf = (cards) => (cards || []).reduce((n, x) => n + (+x.q || 0), 0);
+// 2つのリストで重なる枚数の割合（0〜1）
+export function overlap(a, b) {
+  const m = new Map((a || []).map((x) => [x.n, +x.q || 0]));
+  const n = Math.max(qOf(a), qOf(b));
+  return n ? (b || []).reduce((s, x) => s + Math.min(m.get(x.n) || 0, +x.q || 0), 0) / n : 0;
+}
+// 分布の中で自分と同じ種類のデッキの番号（なければ -1）。名前か、リストが6割以上重なるもの
+export function meRow(decks, me) {
+  let best = -1;
+  let top = 0;
+  (decks || []).forEach((d, i) => {
+    if (!me || !(d.count > 0)) return;
+    const m = matchArch(d.name, [me]);
+    const o = d.list ? overlap(d.list.cards, me.cards) : 0;
+    if (!m && o < 0.6) return;
+    const s = Math.max(m ? m.score : 0, o >= 0.6 ? o : 0) + o * 0.1 + d.count * 1e-6;
+    if (s > top) (top = s), (best = i);
+  });
+  return best;
+}
+// 参加人数を total 人にそろえる（割合のまま。端数の大きい順に1人ずつ足す）
+export function scaleTo(rows, total) {
+  const sum = rows.reduce((n, d) => n + (+d.count || 0), 0);
+  if (!sum || total < 1) return rows;
+  const v = rows.map((d) => ((+d.count || 0) / sum) * total);
+  const c = v.map(Math.floor);
+  let left = total - c.reduce((a, b) => a + b, 0);
+  v.map((x, i) => [x - c[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, i]) => left > 0 && (c[i]++, left--));
+  return rows.map((d, i) => ({ ...d, count: c[i] }));
+}
+// 大会のルールで参加人数を決めた時（people）は、自分の1人をのぞいて割合のまま増減する。
+// 自分を1人入れた参加者。同じ種類のデッキがあればその1人と入れ替え、なければ1人足す。→ { rows, at（入れ替えた番号・-1）, players, before }
+export function withMe(cs, me, people = 0) {
+  const decks = (cs && cs.decks) || [];
+  const before = (cs && cs.players) || 0;
+  if (!me) return people ? { rows: scaleTo(decks, people), at: -1, players: people, before } : { rows: decks, at: -1, players: before, before };
+  const at = meRow(decks, me);
+  let rows = decks.map((d, i) => (i === at ? { ...d, count: d.count - 1 } : d));
+  if (people) rows = scaleTo(rows, people - 1);
+  const sum = rows.reduce((n, d) => n + (+d.count || 0), 1);
+  return { rows: [...rows, { name: `自分：${me.name}`, count: 1, list: { cards: me.cards }, me: true }], at, players: people || Math.max(before, sum), before, ...(people ? { scaled: true } : {}) };
+}
+// リストの候補から選ぶ。cands の h は署名。自分の1人と同じリストは、ほかの人に当てない。自分と同じ種類の行（same）は、自分のデッキをどれも使わず公開リストから
+export const pickList = (name, cands, meH, same) => matchArch(name, (cands || []).filter((c) => !meH || (c.h !== meH && !(same && c.src === "mine"))));
+// 公開リストが見つからなかった時だけ、自分のデッキから（自分の1人と同じリストは最後）
+export const pickOwn = (name, cands, meH) => {
+  const own = (cands || []).filter((c) => c.src === "mine");
+  return matchArch(name, own.filter((c) => c.h !== meH)) || matchArch(name, own);
+};
+// 自分の相性：相手のデッキごとの勝ち負けと、どこまで測ったか。people：測る必要のある相手の人数、done：1試合でも測った人数
+export function meCoverage(types, bench, mePer = 6, extra = null) {
+  const me = (types || []).find((t) => t && t.me);
+  if (!me) return null;
+  const out = { rows: [], people: 0, done: 0, games: 0, left: 0, none: 0 };
+  types.forEach((t) => {
+    if (t === me || !(t.count > 0) || (t.h && t.h === me.h)) return; // 同じリストどうしは五分が正しいので、測る物に数えない
+    out.people += t.count;
+    if (!t.h) return void (out.none += t.count);
+    const r = recOf(bench, me.h, t.h, extra);
+    const g = r.w + r.l;
+    if (g) (out.done += t.count), out.rows.push({ name: t.name, count: t.count, w: r.w, l: r.l });
+    out.games += g;
+    if (t.cards && r.n < 3) out.left += Math.max(0, mePer - g);
+  });
+  return out;
+}
+// 結果の「自分」の欄。rows：simulate の答え。→ { champ・top（%）, wins（予選の平均の勝ち数）, even：全員が五分だった時の同じ数, good・bad（相性）, few（目安）… }
+export function meSummary(rows, cov, { runs, players, rounds }) {
+  const r = (rows || []).find((x) => x.me);
+  if (!r || !cov) return null;
+  const pc = (v) => Math.round(v * 1000) / 10;
+  const by = cov.rows.map((x) => ({ ...x, p: winProb(x) })).sort((a, b) => b.p - a.p || b.count - a.count);
+  const rest = cov.people - cov.done;
+  const cut = rows.reduce((n, x) => n + x.top, 0) / runs; // 決勝に進んだ人数の平均（敗数で決める時は毎回変わる）
+  return {
+    champ: pc(r.champ / runs), top: pc(r.top / runs), wins: Math.round(r.wins * 10) / 10, rounds, cut, players,
+    even: { champ: pc(1 / players), top: pc(Math.min(1, cut / players)) },
+    good: by.filter((x) => x.p > 0.5).slice(0, 3),
+    bad: by.filter((x) => x.p < 0.5).reverse().slice(0, 3),
+    games: cov.games, people: cov.people, rest, none: cov.none,
+    few: rest > 0 || cov.rows.some((x) => x.w + x.l < 4),
+  };
+}
+
 // ---- CS を回す（計算だけ）----
 // 決勝トーナメントの人数がなければ、参加人数から（〜8人：なし（予選1位が優勝）・〜16：4・〜32：8・〜64：16・それ以上 32）
 export function defaultCut(n) {
@@ -251,63 +340,89 @@ export function defaultCut(n) {
 }
 export const swissRounds = (n) => Math.max(1, Math.ceil(Math.log2(Math.max(2, n))));
 
-// 1回の CS。players：[タイプの番号]、p(a, b)：a が b に勝つ見込み、rnd：0〜1 の乱数。→ { champ, top: [番号の並び（決勝進出）], wins }
-export function runCs(players, p, opt = {}) {
-  const rnd = opt.rnd || Math.random;
-  const n = players.length;
-  const rounds = opt.rounds || swissRounds(n);
-  const cut = Math.min(n, opt.cut || defaultCut(n));
-  const wins = new Array(n).fill(0);
-  const opps = players.map(() => []);
-  const play = (i, j) => (rnd() < p(players[i], players[j]) ? i : j);
-  for (let r = 0; r < rounds; r++) {
-    // 同じ勝ち数どうし（並びは毎回まぜる）。すでに当たった相手はなるべく避ける
-    const order = [...Array(n).keys()].map((i) => [i, rnd()]).sort((a, b) => wins[b[0]] - wins[a[0]] || a[1] - b[1]).map((x) => x[0]);
-    const left = [...order];
-    if (left.length % 2) {
-      // 不戦勝：勝ち数のいちばん少ない人から
-      const bye = left.pop();
-      wins[bye]++;
-    }
-    while (left.length) {
-      const i = left.shift();
-      let k = left.findIndex((j) => !opps[i].includes(j));
-      if (k < 0) k = 0;
-      const j = left.splice(k, 1)[0];
-      opps[i].push(j);
-      opps[j].push(i);
-      wins[play(i, j)]++;
-    }
+// 1試合の見込みから、2本先取で勝つ見込み
+export const matchP = (p, bo) => (bo === 3 ? p * p * (3 - 2 * p) : p);
+// 予選の1回戦の組み合わせ：同じ勝ち数どうし（並びは毎回まぜる）。すでに当たった相手はなるべく避ける。奇数なら、勝ち数のいちばん少ない1人が不戦勝。
+// S：{ wins, losses, opps }（番号ごと）、drop：この敗数になった人は抜ける。→ { pairs: [[i, j]], bye }
+export function swissPairs(S, rnd, drop = 0) {
+  const { wins, losses, opps } = S;
+  const left = [...wins.keys()].map((i) => [i, rnd()]).sort((a, b) => wins[b[0]] - wins[a[0]] || a[1] - b[1]).map((x) => x[0]).filter((i) => !drop || losses[i] < drop);
+  if (left.length < 2) return { pairs: [], bye: -1 };
+  const bye = left.length % 2 ? left.pop() : -1;
+  const pairs = [];
+  while (left.length) {
+    const i = left.shift();
+    let k = left.findIndex((j) => !opps[i].includes(j));
+    if (k < 0) k = 0;
+    pairs.push([i, left.splice(k, 1)[0]]);
   }
-  // 順位：勝ち数 → 当たった相手の勝ち数の合計 → 乱数
-  const tb = opps.map((os) => os.reduce((s, j) => s + wins[j], 0));
-  const rank = [...Array(n).keys()].map((i) => [i, rnd()]).sort((a, b) => wins[b[0]] - wins[a[0]] || tb[b[0]] - tb[a[0]] || a[1] - b[1]).map((x) => x[0]);
-  const top = rank.slice(0, cut);
-  if (cut <= 1) return { champ: top[0], top, wins };
-  // 決勝トーナメント：上の順位ほど不戦勝（2の累乗にそろえる）。1位と最下位、2位と下から2番目…
+  return { pairs, bye };
+}
+// 予選の順位：勝ち数 → 当たった相手の勝ち数の合計（tie が "random" なら見ない） → 乱数
+export function swissRank({ wins, opps }, rnd, tie = "opp") {
+  const tb = opps.map((os) => (tie === "random" ? 0 : os.reduce((s, j) => s + wins[j], 0)));
+  return [...wins.keys()].map((i) => [i, rnd()]).sort((a, b) => wins[b[0]] - wins[a[0]] || tb[b[0]] - tb[a[0]] || a[1] - b[1]).map((x) => x[0]);
+}
+// 決勝に進む人：上位 cut 人か、maxLoss 敗以下の全員（だれもいなければ1位だけ）
+export function advance(rank, losses, { cut, maxLoss = null }) {
+  if (maxLoss == null) return rank.slice(0, Math.max(1, cut));
+  const l = rank.filter((i) => losses[i] <= maxLoss);
+  return l.length ? l : rank.slice(0, 1);
+}
+// 決勝トーナメントの並び（-1＝不戦勝の席）：上の順位ほど不戦勝（2の累乗にそろえる）。1位と最下位、2位と下から2番目…。pair が "random" なら席をくじで決める
+export function seedBracket(top, rnd, pair = "rank") {
   let size = 1;
-  while (size < cut) size *= 2;
-  const seeds = [...top, ...new Array(size - cut).fill(-1)];
+  while (size < top.length) size *= 2;
+  const t = pair === "random" ? top.map((i) => [i, rnd()]).sort((a, b) => a[1] - b[1]).map((x) => x[0]) : top;
+  const seeds = [...t, ...new Array(size - t.length).fill(-1)];
   const bracket = (m) => {
     if (m === 1) return [0];
     const prev = bracket(m / 2);
     return prev.flatMap((s) => [s, m - 1 - s]);
   };
-  let alive = bracket(size).map((s) => seeds[s]);
+  return bracket(size).map((s) => seeds[s]);
+}
+
+// 1回の CS。players：[タイプの番号]、p(a, b)：a が b に1試合で勝つ見込み、rnd：0〜1 の乱数。
+// opt：大会のルール（csRules.js の ruleOf）。書いていない物は、予選は全部・1本勝負・時間制限なし。→ { champ, top: [番号の並び（決勝進出）], wins, losses, rank }
+export function runCs(players, p, opt = {}) {
+  const rnd = opt.rnd || Math.random;
+  const n = players.length;
+  const rounds = opt.rounds || swissRounds(n);
+  const cut = Math.min(n, opt.cut || defaultCut(n));
+  const S = { wins: new Array(n).fill(0), losses: new Array(n).fill(0), opps: players.map(() => []) };
+  const { wins, losses, opps } = S;
+  const play = (i, j, bo) => (rnd() < matchP(p(players[i], players[j]), bo) ? i : j);
+  for (let r = 0; r < rounds; r++) {
+    const { pairs, bye } = swissPairs(S, rnd, opt.drop);
+    if (!pairs.length) break;
+    if (bye >= 0) wins[bye]++;
+    for (const [i, j] of pairs) {
+      opps[i].push(j);
+      opps[j].push(i);
+      if (opt.dl && rnd() * 100 < opt.dl) { losses[i]++, losses[j]++; continue; } // 時間切れ：両者負け
+      const w = play(i, j, opt.boQ);
+      wins[w]++;
+      losses[w === i ? j : i]++;
+    }
+  }
+  const rank = swissRank(S, rnd, opt.tie);
+  const top = advance(rank, losses, { cut, maxLoss: opt.maxLoss });
+  let alive = seedBracket(top, rnd, opt.pair);
   while (alive.length > 1) {
     const nx = [];
     for (let i = 0; i < alive.length; i += 2) {
       const a = alive[i];
       const b = alive[i + 1];
-      nx.push(a < 0 ? b : b < 0 ? a : play(a, b));
+      nx.push(a < 0 ? b : b < 0 ? a : play(a, b, alive.length === 2 ? opt.boL : opt.boF));
     }
     alive = nx;
   }
-  return { champ: alive[0], top, wins };
+  return { champ: alive[0], top, wins, losses, rank };
 }
 
 // 何回も回してまとめる。types：[{ name, count }]、pm(a, b)：タイプ a が b に勝つ見込み
-// → [{ i, name, count, champ（優勝回数）, top（決勝進出の回数）, rate（1人あたりの優勝率 %） }]（優勝回数の多い順）
+// → [{ i, name, count, champ（優勝回数）, top（決勝進出の回数）, wins（1人あたりの予選の勝ち数）, rate（1人あたりの優勝率 %） }]（優勝回数の多い順）
 export function simulate(types, pm, opt = {}) {
   const runs = opt.runs || 1000;
   const players = [];
@@ -317,6 +432,7 @@ export function simulate(types, pm, opt = {}) {
   if (players.length < 2) return [];
   const champ = types.map(() => 0);
   const top = types.map(() => 0);
+  const win = types.map(() => 0);
   const memo = {};
   const p = (a, b) => {
     if (a === b) return 0.5;
@@ -328,9 +444,10 @@ export function simulate(types, pm, opt = {}) {
     const o = runCs(players, p, opt);
     champ[players[o.champ]]++;
     o.top.forEach((i) => top[players[i]]++);
+    o.wins.forEach((w, i) => (win[players[i]] += w));
   }
   return types
-    .map((t, i) => ({ i, name: t.name, count: t.count, champ: champ[i], top: top[i], rate: Math.round((champ[i] / runs / Math.max(1, t.count)) * 1000) / 10 }))
+    .map((t, i) => ({ i, name: t.name, count: t.count, champ: champ[i], top: top[i], wins: win[i] / runs / Math.max(1, t.count), ...(t.me ? { me: true } : {}), rate: Math.round((champ[i] / runs / Math.max(1, t.count)) * 1000) / 10 }))
     .sort((a, b) => b.champ - a.champ || b.top - a.top);
 }
 

@@ -2,6 +2,15 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## CSシミュの「大会のルール」と、自分でプレイして参加（12-27・枝 claude/cs-me）
+- ルールは cs.rule に、初めの設定とちがう所だけ（csRules.js の RULE0・cleanRule・ruleOf・ruleErr）。何も変えなければ前と同じ乱数で同じ結果。計算（runCs）と参加する大会は、組み合わせ・順位・決勝の並びの同じ関数（swissPairs・swissRank・advance・seedBracket）を使う。画面 CsRules.jsx
+- 参加：csPlay.js（進み方。端末の dmlog_cs_play に毎回残す）・CsPlay.jsx（試合の間のページ）・csMatch.jsx（SoloPlay との受け渡しと時計）。試合は、決めた盤面からの対戦（scene）の入れ物に scene.cs を付けた物で、盤面はふつうに並べる。結果は番号つきで置くので、勝った直後に閉じても残る。途中で閉じたら CpuResume が聞かずに続きから
+- CPUのデッキ名は job.rand で伏せる。記録・CPUの学習・相性には入らない（scene と同じ）。時間切れは予選＝両者負け、決勝＝シールド→予選の上位。テスト csplay・cssim
+
+## CSシミュに、自分のデッキを持った1人だけを混ぜる（12-27・枝 claude/cs-me）
+- 分布（cs.decks）は書きかえず、計算のたびに withMe で入れ替える（同じ種類がいれば1人と交代、いなければ1人足す）。外せばそのまま戻る。同じ種類の人には公開リストを先に当てる（pickList・pickOwn。前のリストは was に残す）
+- 自分の組を先に6試合まで測る（mePer）。結果は meCoverage・meSummary、画面は src/CsMe.jsx。テスト cssim
+
 ## 自己対戦の振り返りを、たくさん試せる形に作り直した（12-27・枝 claude/self-review-2・main de992e5c の上）
 - マナ・使う・攻撃の全部の判断を対象に（SoloPlay revPick）、3ターン先の形勢で比べ（realValue.js）、結果を何試合分もためて決める（cpuSelfReview.js の pool・views・syncFixes）。教えに逆らう向きは試さない。直しあり・なし 547勝529敗（50.8%±1.1）＝差なし。3つ試して止めた。1手の替えでは頭打ち、次は進め方（ループの導入のような）を測る。くわしくは共有の reports/self-review.md
 

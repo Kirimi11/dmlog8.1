@@ -49,8 +49,12 @@ export default function CpuResume(props) {
     }
     setBusy(false);
   };
+  // 自分で参加するCSの試合（csMatch.jsx）：同じ試合の途中が残っていれば、聞かずに続きから。なければ始める
+  const cs = props.scene && props.scene.cs, mineCs = cs && sv && same && sv.info.scene && sv.info.scene.cs && sv.info.scene.cs.id === cs.id;
+  useEffect(() => { if (mineCs && !on && !busy) resume(); }, [mineCs]); // eslint-disable-line react-hooks/exhaustive-deps
   // 続きから始めた対戦は、その時のデッキのまま（あとで直したデッキに入れかわらない）。待合画面でデッキを選び直したら、いつもどおり
-  if (props.scene) return <SoloPlay {...props} />; // 決めた盤面から始める（SceneHost.jsx）：途中の対戦は、始める前に聞いてある
+  if (cs && !on && (sv === undefined || mineCs)) return null;
+  if (props.scene && !on) return <SoloPlay {...props} />; // 決めた盤面から始める（SceneHost.jsx）：途中の対戦は、始める前に聞いてある
   let p = props;
   if (on && !on.off) {
     const back = () => (props.onTitle && props.onTitle(""), 0) || setOn((o) => (o ? { ...o, off: true } : o));
@@ -76,7 +80,7 @@ export default function CpuResume(props) {
             <div style={{ fontSize: 14, lineHeight: 1.7, textAlign: "center" }}>{note}</div>
           ) : (
             <>
-              <b style={{ fontSize: 18, textAlign: "center" }}>途中の{i.scene ? "練習" : "対戦"}があります</b>
+              <b style={{ fontSize: 18, textAlign: "center" }}>途中の{i.scene ? (i.scene.cs ? "CSの試合" : "練習") : "対戦"}があります</b>
               <div style={{ background: P.card, border: `1px solid ${P.line}`, borderRadius: 12, padding: "14px 16px", fontSize: 13.5, lineHeight: 1.8 }}>
                 <div>あなた：<b>{i.deckName || "デッキ"}</b></div>
                 {job && <div>CPU：<b>{job}</b></div>}
