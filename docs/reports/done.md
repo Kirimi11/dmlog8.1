@@ -2,9 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
-## CPUが使えるのに使っていなかった動き（12-28・枝 claude/cpu-all-moves＝claude/release-1228a e4b465e の上・まだ公開していない）
+## CPUが使えるのに使っていなかった動き（12-28・枝 claude/cpu-all-moves＝main 0a69700c の上・まだ公開していない）
 - 強化のスイッチ moves（提案 flag:moves。既定は切）。使いどころは src/cpuMoves.js（カードの名前は見ない）、操作は SoloPlay の cpuTick の「12-28」：相手の攻撃の時（defDcItems → defPick。宣言を見せてから ninja・逆転撃。逆転撃は次の番に払えるマナがある時だけ）／自分の攻撃の時（cpuDdd → cpuDcl で宣言、キリフダッシュは kiriGo）／keepStep（攻撃の時に使うマナを残して先に攻撃）／redsFor の「少なくしてもよい」（mvR）／zoneCan → zonePick（マナゾーン・墓地から。mub は manaUseStep のまま）／hyperFree（教えた時だけの hyperStep とは別）。1つだけ試す時は mvN・mvD・mvK・mvR・mvZ・mvH
-- 931組で 470→512勝（+42±23）。数字と例は reports/cpu-all-moves.md。場面 tools/qa/s-cpumoves（12件）
+- 931組で 470→516勝（+46±23）。数字と例は reports/cpu-all-moves.md。場面 tools/qa/s-cpumoves（12件）
 - みんなに効く直し：キリフダッシュの窓が次の攻撃・次の番に残っていた → 攻撃の終わりの処理（atkEndLater・atkEndSoonRef）が済むまで番を終えない。場面 s-kiri。44346《衒影鎧 ロストメモリ》：ターンの終わりに入った後に捨てられた物は出せない（知らせの印 en・endGrRef）
 
 ## まとめて公開 release-1228a（12-28 朝7時・戻す版 473449f2）
