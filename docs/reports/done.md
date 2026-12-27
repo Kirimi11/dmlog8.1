@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## マジシャン・ルピアの引く枚数と、クイーン・ルピアの余計な確認（12-27・枝 claude/lupia-fix＝main de992e5c の上・まだ公開していない）
+- 「捨てたカードが〜なら」で、手札0枚・捨てるかわりに出した時も満たしたことになっていた → 満たさない（SoloPlay の itPick・itNone）。同じ形：U・S・A・SHOGI、魔誕妖蟲エキサイト・ワーム、「それが〜なら」で選ぶ物がなかった時の全部
+- 自分の効果で自分の1体を選んで破壊した時、身代わりにできる物が全部はじめから選べた物なら聞かない（s4Same。続きが破壊した物を見る時は聞く）。聞く時は、続き（引く・メクレイド）より先に聞く（change の s4Pend の own）
+- 場面 tools/qa/s-lupia・s-lupia2。s-rep1 の 43296・46514 は、聞く順番が変わったので答えの並びだけ直した
+
 ## 自己対戦を、1戦ごとに振り返って直す形にした・相手は環境デッキ中心（12-27・枝 claude/self-review＝claude/cpu-same の上）
 - 1戦ごとに負けた側の迷った場面を打ち直し、差がはっきりした手を次の試合から使う（cpuSelfReview.js・cpuFix.js・cpuSelfDecks.js・cpuSelfBg.js）。勝ち越して、確かめでも勝ち越したら「改善の提案」へ。普段のCPUには自動で入れない
 - アプリを閉じている間（tools/selfplay/run.mjs）も時間の6割を同じ形に（tools/selfplay/review.mjs・環境デッキだけ）。しくみは cpu-core.md の最後、測った結果は reports/self-review.md
