@@ -105,7 +105,7 @@ export async function frOpen(fresh) {
 
 // ---- 見に行く（アプリを開いて見ている間だけ） ----
 const seen = new Set(); // 出し終わった「フレンドになりました」
-let timer = null, touch = 0, quick = 0, play = 0, endVs = false, last = 0, fails = 0, running = false;
+let timer = null, touch = 0, quick = 0, play = 0, endVs = false, last = 0, fails = 0, running = false, lit = null; // lit：オンラインの印を付けた時 { at, k }。70秒残るので、毎回は付け直さない（無料の枠のため）
 const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 const slow = () => Date.now() > quick && (play === 2 || !st.friends.length || Date.now() - touch > STILL);
 const next = (ms) => { clearTimeout(timer); if (st.on) timer = setTimeout(tick, ms); };
@@ -120,8 +120,9 @@ async function tick() {
       if (st.me) take(await api("list"));
     }
     if (st.me && !st.choose) {
-      const s = slow(), done = [...seen], had = st.ok.length;
-      take(await api("tick", { st: play === 2 ? 2 : 1, slow: s, ...(endVs ? { end: 1 } : {}), ...(done.length ? { seen: done } : {}) }));
+      const s = slow(), done = [...seen], had = st.ok.length, k = `${play === 2 ? 2 : 1}${s}${st.me.hide}`, on = s || endVs || !lit || lit.k !== k || Date.now() - lit.at > 35000;
+      take(await api("tick", { st: play === 2 ? 2 : 1, slow: s, ...(on ? {} : { on: 0 }), ...(endVs ? { end: 1 } : {}), ...(done.length ? { seen: done } : {}) }));
+      if (on) lit = { at: Date.now(), k };
       done.forEach((x) => seen.delete(x)); endVs = false;
       if (st.ok.length > had) { quick = 0; take(await api("list")); } // フレンドになった：一覧も新しくする
     }

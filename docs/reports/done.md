@@ -5,6 +5,9 @@
 ## 自己対戦を、1戦ごとに振り返って直す形にした・相手は環境デッキ中心（12-27・枝 claude/self-review＝claude/cpu-same の上）
 - 1戦ごとに負けた側の迷った場面を打ち直し、差がはっきりした手を次の試合から使う（cpuSelfReview.js・cpuFix.js・cpuSelfDecks.js・cpuSelfBg.js）。勝ち越して、確かめでも勝ち越したら「改善の提案」へ。普段のCPUには自動で入れない
 - アプリを閉じている間（tools/selfplay/run.mjs）も時間の6割を同じ形に（tools/selfplay/review.mjs・環境デッキだけ）。しくみは cpu-core.md の最後、測った結果は reports/self-review.md
+## 人との対戦の通信を減らした（12-27・枝 claude/less-poll＝claude/release-1227b d2ebfdbf の上・未公開）
+- 置き場の回数が約2.4分の1（25分の1戦で約7,000 → 約2,900回）。版だけを1回で見て、動きがない間は見に行く間を2秒まで延ばす（src/vsPace.js・api/room.js・versus.js）。フレンドと観戦も減らした。くわしくは reports/less-poll.md。テスト room-poll・vs-pace
+
 ## CPUのデッキも自分のデッキと同じ一覧で選ぶ（12-27・枝 claude/cpu-deck-pick・未公開）
 - カードの絵つきの一覧を src/DeckPickList.jsx 1つにして、自分とCPUの両方で使う。押したらすぐ変わり、部屋の戦績は消えない（cpuTake・cpuPrep）。待合画面のCPU欄にもカードの絵と「リストを編集」。テストは cpu-random-test に足した
 

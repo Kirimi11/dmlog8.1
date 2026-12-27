@@ -107,6 +107,7 @@ import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldV
 import { fitRows, rowWidth, zoneH as bzH, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
 import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
 import { playerId, roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, vsWatchAns, VS_ERR } from "./versus.js";
+import { vsPace, PACE, snapTrail, BURST_STILL } from "./vsPace.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
 import { bswapRule, bswapCondOk, bswapPick, bswapText, bswapOwnSteps } from "./fx/bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど）
@@ -1770,6 +1771,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 相手の返事を待つ時間：CPUとの対戦では、触っていない間・画面を閉じていた間を数えない（人が長く考えている間に、CPUが「返事が来ない」と思って先に進まないように）。人との対戦はふつうの時計
   // 担当 orderwait（12-25）：待っている相手が、いま画面を開いて選んでいるか（人との対戦だけ）。つながっている間は待つのをやめない。切れたら約20秒で「待たずに進める」を出す
   const oppLiveAtRef = useRef(0);
+  const vsActAtRef = useRef(0, NK); // 12-27：対戦で最後に動きがあった時刻（自分が送った・相手の物が届いた）
+  const vsBurstRef = useRef(0, NK); // 止まっていた後に、自分が動きはじめた時刻
+  const vsTrailRef = useRef(null, NK);
+  const vsActed = () => { const n = Date.now(); if (n - vsActAtRef.current >= BURST_STILL) vsBurstRef.current = n; vsActAtRef.current = n; }; // 自分が相手に何か送る時
+  const vsPaceRef = useRef(null, NK); // 次に見に行くまでの間（下で決める）
   const vsLiveFlags = useRef(null, NK); // 相手の様子を聞く・自分が選んでいることを知らせる印（下で決める）
   const oppLive = () => !cpuRoomAny() && Date.now() - oppLiveAtRef.current < 8000;
   const waitNow = () => Date.now() - (cpuRoomAny() ? cpuClock().off : 0);
@@ -2196,13 +2202,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let stop = false;
     let t = null;
     let fails = 0;
+    let asked = 0; // 最後に見に行った（返事が来た）時刻
+    const far = !String(vs.room).startsWith("cpu-"); // サーバーの部屋だけ、動きがない間は間を延ばす（src/vsPace.js）
+    if (far) vsActAtRef.current = Date.now();
+    let more = false; // 途中の盤面がまだある：0.25秒ずつ間をあけて見せる
     const tick = async () => {
       if (stop) return;
+      // 間を延ばしている時も0.45秒ごとに見直す：自分が何か送った・返事を待つ形になったら、すぐ0.9秒の間に戻る
+      if (far && asked && !fails && !more) { const left = asked + (vsPaceRef.current ? vsPaceRef.current() : PACE) - Date.now(); if (left > 20) return void (t = setTimeout(tick, Math.min(left, 450), ["-"])); }
       if (typeof document === "undefined" || document.visibilityState !== "hidden") {
         try {
           const r = await vsPoll(vs.room, vs.seat, vsSince.current, vsLiveFlags.current ? vsLiveFlags.current() : {}); // 担当 orderwait
           if (r.live) oppLiveAtRef.current = Date.now();
           if (stop) return;
+          asked = Date.now();
+          more = !!r.more;
+          if (r.items.length || (r.opp && r.opp.v !== oppVRef.current)) vsActAtRef.current = asked;
           vsSince.current = r.next;
           if (r.opp) {
             if (r.opp.v !== oppVRef.current) {
@@ -2369,13 +2384,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (fails > 2) setVsErr(VS_ERR[e.message] || "つながりにくくなっています（再接続中）");
         }
       }
-      t = setTimeout(tick, fails ? Math.min(8000, 1200 * 2 ** fails) : 900, ["-"]);
+      t = setTimeout(tick, fails ? Math.min(8000, 1200 * 2 ** fails) : more ? 250 : PACE, ["-"]);
     };
     tick();
     // 画面に戻ってきたら、待たずにすぐ最新を取りにいく
     const onVis = () => {
       if (document.visibilityState === "visible") {
         clearTimeout(t);
+        asked = 0;
+        vsActAtRef.current = Date.now();
         tick();
       }
     };
@@ -2432,7 +2449,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.bad = false;
       let wv = null;
       if (watched) try { wv = watchView(st, { dn: deckName, first: vs.first === vs.seat, me: vsTurn === "me", g: gameNo, ph: vsPhase, log: snap.log, eff: effOut, p: (snap.battle || []).map((b) => b && b.p), ds: doing.split("|")[0], fx: fxRef.current, more: pendRef.current.length + ((fxRef.current && fxRef.current.wait) || []).length, res: vsResult }); } catch (e) { console.error("watch", e); }
-      vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }, wv).catch(() => {
+      vsActed();
+      const out = { ...snap, v: Date.now() };
+      vsSendSnap(vs.room, vs.seat, String(vs.room).startsWith("cpu-") ? out : (vsTrailRef.current || (vsTrailRef.current = snapTrail()))(out, vsBurstRef.current, out.v), wv).catch(() => {
         r.last = "";
         r.bad = true;
         setSnapRetry((n) => n + 1); // 送れなかったら、少し待ってもう一度送る
@@ -8512,15 +8531,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (Object.values(sqPendRef.current).some((v) => v > 1)) sqPendRef.current = Object.fromEntries(Object.entries(sqPendRef.current).map(([k, v]) => [k, v > 1 ? now : v])); // 1：もう待たない印
     if (atkEndWaitRef.current.length) trigWaitAtRef.current = now;
   };
-  // 担当 orderwait：bz＝自分がいま選んでいる・処理している（3秒に1回知らせる）、w＝相手の処理を待っている。お互いに待ち合っている時は bz にしない
+  // 担当 orderwait：bz＝自分がいま選んでいる・処理している（5秒に1回知らせる。サーバーの印は12秒残る）、w＝相手の処理を待っている。お互いに待ち合っている時は bz にしない
   const bzAtRef = useRef(0);
-  vsLiveFlags.current = () => {
+  // 12-27：次に見に行くまでの間（src/vsPace.js）。calm＝自分の番で何も動いていなくて、相手も何もしていない
+  vsPaceRef.current = () => {
+    const at = vsActAtRef.current, now = Date.now();
+    if (vsPhase !== "game" || vsResultRef.current || !vsTurnRef.current) return vsPace({ still: now - Math.max(at, ownActRef.current), idle: true });
+    if (now - at < 5000) return PACE;
+    const f = vsLiveFlags.current(true), s = live.current, o = oppSnapRef.current;
+    const calm = !f.w && !f.bz && vsTurnRef.current === "me" && !s.ended && !vsWaitRef.current && !s.atk && !s.oppAtk && !s.z.look.length && !!o && o.ph === "game" && !o.ds;
+    return vsPace({ still: now - at, wait: !!(f.w || vsWaitRef.current), calm });
+  };
+  vsLiveFlags.current = (look) => {
     if (vsResultRef.current || !vsTurnRef.current) return {};
     const cur = fxRef.current, y = cur && cur.steps && cur.steps[cur.i], a = live.current.oppAtk;
     const waits = !!nioRef.current || (!!y && (["oppwait", "h2wait"].includes(y.k) || !!y.ordOk));
     const bz = !!nioQ || (!waits && !!(actLocalBusy() || vsReqs.length || osDoneRef.current || (a && !a.brkIds && a.blocked == null))) || rvHoldKey().startsWith("rvo:");
     const w = waits || turnRemoteBusy() || actOppBusy() || !!(a && (a.brkIds || a.blocked != null)) || !!brkPreRef.current;
-    const say = bz && Date.now() - bzAtRef.current > 2500;
+    if (look) return { bz, w };
+    const say = bz && Date.now() - bzAtRef.current > 4400;
     if (say) bzAtRef.current = Date.now();
     return { bz: say, w };
   };
@@ -8572,6 +8601,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       showMyTurn();
       return;
     }
+    vsActed();
     const send = (n) => vsSendMsg(vs.room, vs.seat, rkTag({ t: "turn" })).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
     send(4);
     passAtRef.current = Date.now();
@@ -12138,7 +12168,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const pwTag = (msg0) => { const msg = spTag(msg0); return msg && msg.t === "act" && vsTurnRef.current === "me" && fxRef.current && (fxRef.current.wait || []).some((w) => !w.cut) ? { ...msg, pw: 1 } : msg; };
   const oppSpNow = (by) => { const f = fxRef.current, sp = f && f.kind === "oppfx" ? f.oppSp : oppSpRef.current, c = by ? oppCard(by) : null; return sp != null ? !!sp : !!c && /呪文/.test(c.t || "") && !/クリーチャー/.test(c.t || ""); };
   const vsSend = (msg0) => vsSend0(pwTag(msg0));
-  const vsSend0 = (msg) => (eyeAfter(msg), msg && msg.t === "act" && oppSnapRef.current && (lastActRef.current = { t: Date.now(), v: oppSnapRef.current.v }), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  const vsSend0 = (msg) => (eyeAfter(msg), vsActed(), msg && msg.t === "act" && oppSnapRef.current && (lastActRef.current = { t: Date.now(), v: oppSnapRef.current.v }), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;

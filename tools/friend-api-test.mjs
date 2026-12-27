@@ -118,6 +118,7 @@ ok("フレンドの側も、1人にまとまる", (await B("list")).friends.filt
 const inv2 = await A2("inv", { id: (await A2("list")).friends.find((x) => x.n === "たろう").id }); ok("まとめた後も招待できる", (await B("tick", { st: 1 })).inv[0].iid === inv2.iid);
 ok("前の印を知らない人は、つなげない", (await X("link", { from: key("nobody") })).none && (await X("me")).none);
 // ---- 通信の回数 ----
-cnt = 0; await A2("tick", { st: 1 }); const t1 = cnt; cnt = 0; await A2("tick", { st: 2, slow: true }); const t2 = cnt; cnt = 0; await A2("list"); const t3 = cnt;
-ok(`置き場を使う回数：見に行く1回で3、一覧で${t3}（フレンドの人数で増えない）`, t1 === 3 && t2 === 3 && t3 <= 7, [t1, t2, t3]);
+cnt = 0; await A2("tick", { st: 1 }); const t1 = cnt; cnt = 0; await A2("tick", { st: 2, slow: true }); const t2 = cnt; cnt = 0; await A2("list"); const t3 = cnt; cnt = 0; await A2("tick", { st: 1, on: 0 }); const t4 = cnt;
+ok("見に行く回数：同じ端末の続きは2、オンラインの印がまだ残っていれば1", t2 === 2 && t4 === 1, [t2, t4]);
+ok(`置き場を使う回数：はじめに見に行く1回で3、一覧で${t3}（フレンドの人数で増えない）`, t1 === 3 && t3 <= 7, [t1, t2, t3]);
 console.log(ng ? `NG ${ng}` : "ALL OK"); process.exit(ng ? 1 : 0);
