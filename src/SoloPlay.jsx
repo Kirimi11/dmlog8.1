@@ -25,7 +25,7 @@ import ReplayBtn from "./CpuReplayBtn.jsx";
 import { buildSide } from "./startScene.js"; // 決めた盤面から始める（リプレイの途中・好きな盤面で練習）
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords, Bug, X, UserPlus } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
-import { CardImage, useLandscape, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, jaText, DeckEditorScreen, warmCardImages } from "./cards.jsx";
+import { CardImage, useLandscape, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, nickCards, jaText, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
 import { flyP1F, allMustAtkCrP1F } from "./fx/p1.js"; // 並列 F：飛行・レッツ・ハンティング・カイザー
@@ -19880,7 +19880,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const db = cardsNow() || {};
     if (m.k === "race") (db.races || []).forEach((t) => t && !have.has(t) && !m.not.includes(t) && nz(t).includes(w) && hit.add(t));
     else for (const c of db.list || []) for (const t of m.keep || !/／/.test(c.n) ? [c.n] : c.n.split("／")) if (t && !have.has(t) && !m.not.includes(t) && nz(t).includes(w)) hit.add(t);
-    return [...hit].filter((t) => !(m.keep && ignNameNg(m.src, t))).sort((a, b) => a.length - b.length).slice(0, 40).map((t) => ({ text: t, steps: [m.k === "race" ? { k: "fxa", op: "declRace", race: t, src: m.src } : { k: "fxa", op: "declName", name: t, src: m.src, ...(m.keep ? { keep: true } : {}) }] }));
+    const nick = m.k === "race" ? [] : nickCards(cardsNow(), q).flatMap((c) => (m.keep ? [c.n] : c.n.split("／"))).filter((t) => t && !have.has(t) && !m.not.includes(t)), ok = (t) => !(m.keep && ignNameNg(m.src, t)); // 12-27：呼び名（略称）のカードを先に
+    return [...new Set([...nick.filter(ok), ...[...hit].filter(ok).sort((a, b) => a.length - b.length).slice(0, 40)])].map((t) => ({ text: t, steps: [m.k === "race" ? { k: "fxa", op: "declRace", race: t, src: m.src } : { k: "fxa", op: "declName", name: t, src: m.src, ...(m.keep ? { keep: true } : {}) }] }));
   };
   const modeAdd = (o) => {
     const cur = fxRef.current, x = cur && cur.steps && cur.steps[cur.i];

@@ -1,6 +1,7 @@
 // デッキを1つ選ぶ下からの画面（リプレイの途中から・好きな盤面で練習）。fit：似ている順に並べる時の 0〜1 の数
 import React, { useMemo, useState } from "react";
 import { normCard, CardImage, findCard } from "./cards.jsx";
+import { nickNames } from "./cardNick.js"; // カードの呼び名（略称）
 import { allDecks } from "./sceneGo.js";
 
 export const Bottom = ({ P, title, onClose, children, tall, right }) => (
@@ -19,7 +20,7 @@ export const btn = (P, on, o) => ({ minHeight: 44, padding: "0 12px", borderRadi
 export default function DeckPick({ P, db, title, note, fit, onPick, onClose }) {
   const [q, setQ] = useState("");
   const list = useMemo(() => { const l = allDecks().map((d) => ({ ...d, f: fit ? fit(d.cards) : 0 })); return fit ? l.sort((a, b) => b.f - a.f) : l; }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const k = normCard(q.trim()), shown = k ? list.filter((d) => normCard(d.name).includes(k) || d.cards.some(([n]) => normCard(n).includes(k))) : list;
+  const k = normCard(q.trim()), nick = k ? nickNames(q).map(normCard) : [], shown = k ? list.filter((d) => normCard(d.name).includes(k) || d.cards.some(([n]) => normCard(n).includes(k) || nick.includes(normCard(n)))) : list;
   return (
     <Bottom P={P} title={title} onClose={onClose} tall>
       {note && <div style={{ fontSize: 12.5, color: P.sub, lineHeight: 1.6, marginBottom: 8 }}>{note}</div>}
