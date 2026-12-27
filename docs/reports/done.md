@@ -2,7 +2,12 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## プレイの用語とカードの俗称を、ネットの用語集から入れた（12-27・枝 claude/term-book＝main 473449f2 の上・公開前）
+- src/termBook.js（用語152語。意味だけで、手の決まりにしない）を talkPrompt などに1行で渡す。src/nickWeb.js（俗称146個）は cardNick.js が、本人の呼び名・手の表・いまのデッキの後ろで使う。Gemini の回数は同じ
+- 用語と同じ言葉は、デッキにそのカードがなければカードと読まない（ピーピング・プリンなど）。確かめ：tools/term-book-test.mjs。くわしくは docs/features/term-book.md
+
 ## 教えた言葉を、CPUの動きに正しくつなげる（12-27・枝 claude/teach-reach＝claude/joseki-2 の上）
+- 普段の言葉：知らない用語は「◯◯ってどういう意味？」と1つだけ聞き、答えを覚えて元の話を読み直す（cpuTalk.js の askWord・wordAsked、cpuReach.js の meaningOf・strangeWord、Gemini は同じ1回の中の unknown）。一覧は「覚えたこと」の「あなたの言葉」（CpuChat.jsx の Words）。用語集（term-book）もつないだ。Gemini の回数は同じ
 - 「なんで〜しなかったの？」・短い返事・損得の比べ・言葉の説明を、その場面の教えにする（src/cpuReach.js・cpuTalk.js）。教えた時の盤面も残す。前の教えの読みちがいは「改善の提案」へ（cpuRecheck.js の runReach）
 - 動きの側の穴：CPUはハイパー化を選べなかった → 教えた時だけする（SoloPlay の hyperStep）。「《カード》で攻撃する」の教えが攻撃の判断に効いていなかった → 名前を渡す（attackEdge）。詳しくは teach-reach.md
 

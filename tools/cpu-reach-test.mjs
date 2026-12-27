@@ -72,6 +72,35 @@ await say("そこは走ってほしかった", 4, { ai });
 ok(/走る＝攻撃する/.test(log[0]) && /直前の話の続き/.test(log[0]) && C.loadWords().length === 2, "覚えた言葉と、短い返事の読み方を渡す・新しい言葉も覚える");
 ok(les()[0].cond.length === 2 && les()[0].pos.t === 4, "場面のない「攻撃する」は、そのターンの前後だけにする");
 
+// ---- 知らない用語：1つだけ聞いて、答えを覚える ----
+reset();
+let r1 = await say("相手がモグモグしたら攻撃して", 4, { ai: noAi });
+ok(les().every((l) => l.unread), "聞いている間は、弱い決まりにもしない");
+ok(/^「モグモグ」ってどういう意味？$/.test(r1) && !C.loadWords().length, "知らない言葉は、1つだけ短く聞く（Gemini なし）");
+r1 = await say("手札を全部使うってこと", 4, { ai: noAi });
+ok(C.loadWords().map((x) => x.w + "=" + x.to).join() === "モグモグ=手札を全部使う" && /覚えたよ/.test(r1) && !/どういう意味/.test(r1), "答えを意味として覚え、元の話を読み直す（また聞かない）");
+reset();
+const log2 = [];
+const ai2 = { readKey: async () => "k", readUsage: async () => ({ count: 0 }), call: async (k, p) => (log2.push(p[0].text), JSON.stringify(log2.length === 1 ? { reply: "教えて。", lessons: [], unknown: "むにむに" } : { reply: "それなら攻撃するね。", lessons: [{ say: "", when: "", lean: [{ a: "atk", v: 2 }] }] })) };
+r1 = await say("ここはむにむにしてから殴る", 4, { ai: ai2 });
+ok(r1 === "「むにむに」ってどういう意味？" && log2.length === 1, "Gemini が知らない言葉も、同じ1回のお願いの中で聞く");
+r1 = await say("手札を整えるって意味だよ", 4, { ai: ai2 });
+ok(log2.length === 2 && /むにむに＝手札を整える/.test(log2[1]) && /ここはむにむにしてから殴る/.test(log2[1]) && les().filter((l) => !l.unread).length === 1 && !les().some((l) => l.unread), "答えのあと、意味をつけて元の話を読み直す（お願いは1回だけ）");
+reset();
+r1 = await say("ここは「ケア」が大事", 4, { ai: noAi });
+ok(!/どういう意味/.test(r1), "用語集にある言葉は聞かない");
+reset();
+C.saveChat([{ id: "q1", at: Date.now(), ans: Date.now(), kind: "teach", user: "x", a: "teach", reply: "「モグモグ」ってどういう意味？", askw: "モグモグ" }]);
+r1 = await say("やっぱりいいや", 4, { ai: noAi });
+ok(!C.loadWords().length && /ここまで/.test(r1), "答えたくない時は、覚えずに終わる");
+C.addWords([{ w: "走る", to: "攻撃する" }]); C.addWords([{ w: "走る", to: "ブロックする" }]);
+ok(C.loadWords().length === 1 && C.loadWords()[0].to === "ブロックする", "意味を直せる");
+C.dropWord("走る");
+ok(!C.loadWords().length, "消せる");
+C.addWords([{ w: "走る", to: "攻撃する" }]);
+const ex = C.exportCpuData(null); reset(); C.importCpuData(JSON.parse(JSON.stringify(ex)));
+ok(C.loadWords().length === 1, "書き出し・読み込みで残る");
+
 // ---- ④ 前の教えの読み直し ----
 reset();
 const P0 = await import("../src/cpuPropose.js");

@@ -9,6 +9,7 @@
 //          charge＝マナに置く・use＝使う（−は持っておく）・atk＝プレイヤーを攻撃・cr＝クリーチャーを攻撃・blk＝ブロック・hyper＝ハイパー化する
 //   pos＝教えた時の盤面（cpuReach.js の posOf）
 // 手を選ぶ時は、教えを絶対の決まりにせず「寄せる点」にして、先読みの勝率と足して比べる（TEACH_W）。
+import { termText } from "./termBook.js"; // プレイの用語（歩く・刻む など）の意味
 import { attrMatch, TAG_LABEL, condLabel } from "./cpuPolicy.js";
 
 // 教えた時の盤面を1行で（pos は cpuReach.js の posOf）
@@ -199,6 +200,7 @@ export function talkPrompt(text, S = {}) {
     (S.unread || []).length ? `前に教わったけれど、まだ意味を決められていない文（今ならわかるものは lessons に入れる）：\n${S.unread.slice(-3).map((x) => "・" + cut(x, 120)).join("\n")}` : "",
     (S.words || []).length ? `プレイヤーの言葉づかい：${S.words.slice(-20).map((x) => `${x.w}＝${x.to}`).join("、")}` : "",
     houseText(names),
+    termText(text, S.words),
     `プレイヤーの言葉：「${cut(text, 700)}」`,
     [
       "考え方：",
@@ -210,11 +212,12 @@ export function talkPrompt(text, S = {}) {
       "・「4ターン目ね」「ちがう」「やった方がいい」のような短い返事は、これまでの会話の直前の話の続き。何の話かを会話から読み取り、直前の話と合わせて1つの教えにする。「ちがう」なら、直前に覚えた id を replace に入れる。",
       "・「損より得が大きい」のような損得の比べは、why に入れ、どの動きをしてほしいのかを lean に書く。動きが書かれていなければ、直前に話していた動きのこと。",
       "・言葉の意味の説明（「走るは攻撃するという意味」）は、動きの教えではない。lessons に入れず、words に入れる。",
+      "・プレイヤーの言葉づかい・用語の意味・カード名のどれにもなく、あなたも意味に自信がない用語があって、その意味で受け取り方が変わる時だけ、その言葉を1つ unknown に入れ、lessons は空にする。知っている言葉・前後から読み取れる言葉は入れない。",
       "・意味が2通り以上に読めて、答えで動きが変わる時だけ、最後に短く1つ聞く（ask）。聞き返しばかりにしない。わかる分は先に答える。",
       "・返事（reply）は、友だちと話すような自然な日本語で2〜5文。決まり文句（「わかった！こうするね」「〜ということだね」など）で始めず、毎回ちがう言い方にする。箇条書き・記号の飾り・JSONやプログラムの言葉は使わない。カード名は《》で書く。確かめていないことは言い切らない。",
     ].join("\n"),
     FORM,
-    '答えは JSON だけ：{"reply":"返事","view":"agree|partly|disagree|ask","lessons":[教えの中身（0〜3個）],"replace":["やめる id"],"words":[{"w":"言葉","to":"その意味"}],"ask":"聞き返し（なければ空）"}。プレイヤーが教えたことではなく、あなたが思いついた手や、プレイヤーが「どう思う？」と聞いただけのことを lessons に入れる時は idea を true にする。動きに関係のない話なら lessons は空にする。',
+    '答えは JSON だけ：{"reply":"返事","view":"agree|partly|disagree|ask","lessons":[教えの中身（0〜3個）],"replace":["やめる id"],"words":[{"w":"言葉","to":"その意味"}],"ask":"聞き返し（なければ空）","unknown":"意味のわからない用語（なければ空）"}。プレイヤーが教えたことではなく、あなたが思いついた手や、プレイヤーが「どう思う？」と聞いただけのことを lessons に入れる時は idea を true にする。動きに関係のない話なら lessons は空にする。',
   ].filter(Boolean).join("\n\n");
 }
 // 作戦：デッキと教えから、次の対戦の考え方を1回だけ考える
@@ -324,6 +327,7 @@ export function parseTalk(text, o = {}) {
     lessons: (Array.isArray(j.lessons) ? j.lessons : []).map((x) => cleanLesson(x, o)).filter(Boolean).slice(0, 4),
     replace: (Array.isArray(j.replace) ? j.replace : []).map(String).filter((x) => (o.ids || []).includes(x)).slice(0, 8),
     ask: clean(j.ask, 120),
+    unknown: clean(j.unknown, 12).replace(/[「」『』《》]/g, ""),
     words: (Array.isArray(j.words) ? j.words : []).map((x) => x && { w: clean(x.w, 12), to: clean(x.to, 16) }).filter((x) => x && x.w && x.to && !/[《》]/.test(x.w + x.to)).slice(0, 3),
   };
 }

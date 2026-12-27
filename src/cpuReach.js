@@ -5,6 +5,7 @@
 import { dissect, readLocal } from "./cpuThink.js";
 import { condsIn } from "./cpuPolicy.js";
 import { findCardsIn } from "./cpuAnswer.js";
+import { termOf } from "./termBook.js"; // プレイの用語集
 
 const z = (s) => String(s || "").normalize("NFKC").trim();
 const HERE = /このターン|この場面|この場合|この時|このとき|今回|ここ(?:は|で|の)/;
@@ -36,9 +37,34 @@ export function useWords(text, words) {
       const [a, i, e, o, te] = GODAN[last];
       const dk = /[ぐむぶぬ]/.test(last) ? ["で", "だ"] : ["て", "た"];
       [[last, "する"], [te + dk[0], "して"], [te + dk[1], "した"], [a + "せ", "させ"], [a, "し"], [i, "し"], [e + "ば", "すれば"], [e, "しろ"], [o + "う", "しよう"]].forEach(([x, y]) => (t = t.replace(new RegExp(re(stem + x) + (x === a || x === i ? "(?=な|ま|た|、|。|$|に|つ|す)" : ""), "g"), suru + y)));
-    } else t = t.replace(new RegExp(re(w), "g"), to);
+    } else {
+      if (/[うくぐすつぬぶむる]$/.test(to)) t = t.replace(new RegExp(re(w) + "(?:したら|すれば|すると|した時|したとき)", "g"), to + "時"); // 「〜したら」に動詞の意味を入れても、文がくずれないように
+      t = t.replace(new RegExp(re(w), "g"), to);
+    }
   });
   return t;
+}
+
+// 「《言葉》ってどういう意味？」と聞いた時の答え → 意味（短く）・""（答えていない）・null（言葉の話をやめた）
+export function meaningOf(text, w = "") {
+  let t = z(text).replace(/[。！!]+$/, "");
+  if (!t || /[?？]$/.test(t)) return "";
+  if (/^(?:やっぱ(?:り)?いい|もういい|いいや|気にしないで|なんでもない|何でもない|忘れて)/.test(t)) return null;
+  const s = wordSay(t);
+  if (s) return s.to;
+  t = t.replace(/^(?:それは|それって|えっと|あー)[、]?/, "").replace(/(?:って|という|ていう)?(?:意味|こと|事|感じ)?(?:だよ|だね|です|だ|ね|よ|かな|のこと|の事)*$/, "").replace(/(?:って|という|ていう|の)$/, "").trim();
+  return t && t !== w && t.length >= 2 && t.length <= 30 && !/[《》]/.test(t) ? t : "";
+}
+// 文の中の、意味を知らない言葉（控えの読み方で、ほかに何も読めなかった時だけ使う）：「」で囲んだ短い言葉か、知らないカタカナの言葉が1つだけの時
+const COMMON = /^(?:マナ|シールド|ターン|ブロッカー|クリーチャー|トリガー|カード|デッキ|コスト|パワー|ゾーン|バトル|バトルゾーン|リソース|アタック|アタッカー|スピードアタッカー|ブロック|ブレイク|ブレイカー|チャージ|ドロー|サーチ|ループ|コンボ|タップ|アンタップ|プレイ|プレイヤー|プレイング|タイミング|リスク|メリット|デメリット|チャンス|ケース|テンポ|フィニッシュ|フィニッシャー|スタート|メイン|ステップ|エンド|ゲーム|シーン|パターン|ルート|プラン|ライン|ポイント|イメージ|スピード|コントロール|ビート|ビートダウン|チェンジ|メクレイド|ハイパー|ハイパーモード|ハイパー化|ツインパクト|タマシード|フィールド|オーラ|ドラゴン|ジョーカーズ|ダメ|ミス|ムダ|バウンス|ハンデス|ランプ|ブースト|キツい|ヤバい)$/;
+export function strangeWord(text, o = {}) {
+  const t = z(text).replace(/《[^《》]*》/g, " ");
+  const own = (o.words || []).map((x) => x.w);
+  const ok = (w) => w.length >= 2 && w.length <= 10 && !COMMON.test(w) && !own.includes(w) && !termOf(w) && !(o.cards || []).some((n) => String(n).includes(w));
+  const q = [...t.matchAll(/[「『]([^「」『』、。]{2,10})[」』]/g)].map((m) => m[1]).filter(ok);
+  const k = [...t.matchAll(/[ァ-ヴー]{2,}[ぁ-ん]?/g)].map((m) => (/(?:る|す|く|む|ぶ|ぐ)$/.test(m[0]) ? m[0] : m[0].replace(/[ぁ-ん]$/, ""))).filter(ok);
+  const l = [...new Set(q.length ? q : k)];
+  return l.length === 1 ? l[0] : "";
 }
 
 // ---- ③ 短い返事 ----

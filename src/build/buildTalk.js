@@ -2,6 +2,7 @@
 // ・1つの言葉に Gemini へのお願いは1回だけ。カードの略称は、対戦のチャットと同じ呼び名の表（cardNick.js）で正式名に直す
 // ・教えは buildTeach.js に残す（対戦の教えとは別）。CPUの思いつきは、本人が「覚えて」を押した時だけ残す
 import { askThink, nickGate } from "../cpuTalk.js";
+import { loadWords } from "../cpu.js"; // 本人が教えた言葉の意味
 import { looksAsk, looksUndo, looksTeach, loadTeach, addTeach, dropTeach, readTeach, teachPrompt, parseTeach, teachLabel, scopeLabel, effsLabel, fLabel, HARD, nameScope, aboutBuild } from "./buildTeach.js";
 import { sceneOf, applies, seenIn, deckLine, statText } from "./buildTeachUse.js";
 import { resolveName } from "./buildGen.js";
@@ -130,6 +131,7 @@ export async function talkBuild(raw, o) {
     deck: o.deck ? `${deckLine(o.deck.label, o.deck.cards, U)}\n${o.deck.cards.map((c) => `${short(c.n)}×${c.q}`).join(" ")}` : "",
     stats: statText(csDecks(o), U),
     chat: o.chat || [],
+    words: loadWords(),
     rules: old.filter((x) => !x.off).map((x) => ({ id: x.id, label: `${scopeLabel(x)}：${teachLabel(x)}` })),
     cards: names.slice(0, 6).map((n) => {
       const c = o.ctx.find(n);

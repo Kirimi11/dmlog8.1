@@ -962,6 +962,9 @@ export function loadLes(key, names = null, withUnread = false) {
 }
 // 言葉の意味（「走る」＝「攻撃する」）。どのCPUにも効くので「自分：すべての対戦」に1つだけ持つ
 export const loadWords = () => { const p = loadProfiles()[ALL_ME]; return ((p && p.notes && p.notes.words) || []).filter((x) => x && x.w && x.to); };
+export function dropWord(w) {
+  forgetTaught("w:" + w);
+}
 export function addWords(list) {
   const w = (list || []).filter((x) => x && x.w && x.to);
   if (!w.length) return;
@@ -1468,7 +1471,7 @@ export async function aiRecallChat(t, keys) {
     const { aiRecall } = await import("./cpuTeachAi.js");
     const ps = recallProfs(keys);
     const memo = ps.flatMap((p) => [...((p.notes && p.notes.memo) || []).map((m) => m.text), ...((p.notes && p.notes.free) || []).map((f) => f.a)]).filter(Boolean);
-    const ans = await aiRecall(t, { rules: rulesOf(ps), memo });
+    const ans = await aiRecall(t, { rules: rulesOf(ps), memo, words: loadWords() });
     if (!ans) return;
     const c = loadChat();
     const now = Date.now();
@@ -1976,7 +1979,7 @@ export async function aiFillChat(sents, keys) {
   try {
     const { aiTeach } = await import("./cpuTeachAi.js");
     for (const u of sents) {
-      const r = await aiTeach(u);
+      const r = await aiTeach(u, { words: loadWords() });
       if (!r) continue;
       const all = loadProfiles();
       const ps = keys.map((k) => prof(all, k, k.startsWith("自分："))).filter(Boolean);

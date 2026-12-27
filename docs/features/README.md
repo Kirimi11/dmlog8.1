@@ -13,3 +13,4 @@ CLAUDE.md の地図から移した（2026-12-20）。作業する機能のファ
 - reports.md：不具合の報告（送る・届いた報告・Claude が読む手順）
 - cpumatch.md：公開前の試し対戦（CPUどうし・ブラウザなし。tools/cpumatch）
 - loading.md：ファイルの分け方と読み込み（vite.config.js の chunkOf・起動で読むもの・使う時に読むもの）
+- term-book.md：プレイの用語集（src/termBook.js）とネットの俗称（src/nickWeb.js）。形・引く関数・出どころ・入れなかった物
