@@ -4,7 +4,7 @@
 //   相手の番号（uid）は、フレンドと、申請を受けた人にしか渡さない。uid だけでは何もできない
 //   POST { op: "me", key, make }                → { me } / { none }     make：なければ作る（フレンドコードを出す）
 //   POST { op: "list", key }                    → { me, friends:[{ id, n, s }], req, out }   s：0 オフライン・1 オンライン・2 対戦中
-//   POST { op: "tick", key, st, slow, end, seen } → { req, inv, ok }    アプリを開いている間だけ。st：1 開いている・2 人と対戦中
+//   POST { op: "tick", key, st, slow, end, seen, on } → { req, inv, ok }    アプリを開いている間だけ。st：1 開いている・2 人と対戦中
 //   POST { op: "add", key, code }               → { ok }                申請。断られている時も同じ返事
 //   POST { op: "undo", key, k }・{ op: "ans", key, id, ok, name }・{ op: "del", key, id }
 //   POST { op: "name", key, name }・{ op: "hide", key, on }・{ op: "code", key }
@@ -35,8 +35,9 @@ function memRun([cmd, k, ...a]) {
   if (isRoom(k)) {
     const v = rooms.get(k);
     if (cmd === "HGETALL") return v ? Object.entries(v).flat() : [];
+    if (cmd === "HMGET") return a.map((f) => (v && v[f] != null ? v[f] : null));
     if (cmd === "RPUSH") return rooms.set(k, [...(v || []), ...a]), 1;
-    if (cmd === "HSET") return rooms.set(k, { ...(v || {}), [a[0]]: a[1] }), 1;
+    if (cmd === "HSET") return rooms.set(k, { ...(v || {}), ...hash(a) }), 1;
     if (cmd === "EXPIRE") return 1;
     throw new Error("cmd " + cmd);
   }
@@ -173,17 +174,22 @@ async function ask(uid, me, to, how, t) {
 async function seatOf(b) {
   if (typeof b.room !== "string" || !/^[0-9a-f]{32,64}$/.test(b.room) || !["p1", "p2"].includes(b.seat) || !b.pid) throw bad(400, "bad");
   const base = `dmvs:${b.room}:`, other = b.seat === "p1" ? "p2" : "p1";
-  const [s, fr] = await redis([["HGETALL", base + "seats"], ["HGETALL", base + "fr"]]), h = hash(s);
+  const [[p1, p2], fr] = await redis([["HMGET", base + "seats", "p1", "p2"], ["HGETALL", base + "fr"]]), h = { p1, p2 };
   if (h[b.seat] !== String(b.pid)) throw bad(403, "seat");
   if (!h[other]) throw bad(409, "alone");
   return { base, other, fr: hash(fr) };
 }
 const endInv = (i, v) => [["HDEL", K.box(v.to), "i:" + i], ["DEL", K.ip(v.from, v.to)]];
 
+const uids = new Map(); // このサーバー関数が動いている間だけの覚え
 async function run(b, req) {
   const { op, key } = b;
   if (!okKey(key)) throw bad(400, "bad");
-  let [uid] = await redis([["GET", K.a(key)]]);
+  // tick（20秒ごと）だけは、印 → uid を5分まで覚えた物を使う（置き場の無料の枠のため）。ほかの操作は必ず置き場で確かめる
+  const memo = op === "tick" ? uids.get(K.a(key)) : null;
+  let uid = memo && memo.x > now() ? memo.uid : (await redis([["GET", K.a(key)]]))[0];
+  if (op === "tick" && uid && !(memo && memo.x > now())) { if (uids.size > 500) uids.clear(); uids.set(K.a(key), { uid, x: now() + 300000 }); }
+  if (op === "link") uids.clear();
 
   if (op === "me") {
     if (!uid) {
@@ -254,7 +260,8 @@ async function run(b, req) {
 
   if (op === "tick") {
     const seen = (Array.isArray(b.seen) ? b.seen : []).filter(okUid).slice(0, 20), box = hash((await redis([["HGETALL", K.box(uid)]]))[0]), cmds = [];
-    if (!box.h) cmds.push(b.st === 2 ? ["SET", K.vs(uid), "1", "EX", "140"] : ["SET", K.on(uid), "1", "EX", b.slow ? "140" : "50"]);
+    // on: 0：オンラインの印はまだ残っている（端末が、付けた時刻から決める）。付け直さない
+    if (!box.h && b.on !== 0) cmds.push(b.st === 2 ? ["SET", K.vs(uid), "1", "EX", "140"] : ["SET", K.on(uid), "1", "EX", b.slow ? "140" : "70"]);
     if (b.end) cmds.push(["DEL", K.vs(uid)]);
     const dead = Object.keys(box).filter((k) => (k.startsWith("i:") && (jp(box[k]) || {}).at < now() - INV * 1000) || (k.startsWith("r:") && (jp(box[k]) || {}).at < now() - REQ_TTL * 1000)), gone = [...seen.map((x) => "o:" + x).filter((x) => x in box), ...dead];
     if (gone.length) cmds.push(["HDEL", K.box(uid), ...gone]);
@@ -265,7 +272,7 @@ async function run(b, req) {
   const [uh, bx] = await redis([["HGETALL", K.u(uid)], ["HGETALL", K.box(uid)]]), u = hash(uh), box = hash(bx);
 
   if (op === "list") {
-    const [fa, oa] = await redis([["HGETALL", K.f(uid)], ["HGETALL", K.out(uid)], ...(box.h ? [] : [["SET", K.on(uid), "1", "EX", "50"]])]), f = hash(fa), ids = Object.keys(f), out = hash(oa);
+    const [fa, oa] = await redis([["HGETALL", K.f(uid)], ["HGETALL", K.out(uid)], ...(box.h ? [] : [["SET", K.on(uid), "1", "EX", "70"]])]), f = hash(fa), ids = Object.keys(f), out = hash(oa);
     const [st] = ids.length ? await redis([["MGET", ...ids.flatMap((x) => [K.on(x), K.vs(x)])]]) : [[]];
     return {
       me: pub(u, box), req: reqs(box),
@@ -338,7 +345,7 @@ async function run(b, req) {
       const o = r.fr["id:" + r.other], [f] = o ? await redis([["HGET", K.f(uid), o]]) : [];
       return { ok: true, ...(f ? { friend: true } : {}) };
     }
-    await redis([["HSET", r.base + "fr", b.seat, uid], ["EXPIRE", r.base + "fr", ROOM_TTL], ["RPUSH", r.base + "log", J({ t: "fr", to: r.other, from: "server", at: now() })], ["EXPIRE", r.base + "log", ROOM_TTL]]);
+    await redis([["HSET", r.base + "fr", b.seat, uid], ["EXPIRE", r.base + "fr", ROOM_TTL], ["RPUSH", r.base + "log", J({ t: "fr", to: r.other, from: "server", at: now() })], ["HSET", r.base + "seats", "m:" + r.other, randomBytes(5).toString("hex")] /* 届いた物の版（api/room.js） */, ["EXPIRE", r.base + "log", ROOM_TTL]]);
     return { ok: true };
   }
 

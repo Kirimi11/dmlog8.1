@@ -22,13 +22,13 @@ rec = true; await T.run(10); { const n = reqN; await T.run(10); ok("だれも見
 // 手札・シールド・山札に、ほかに出てこない名前を入れる
 const SEC = { a: { hand: ["凶戦士ブレイズ・クロー", "アクア・ハルカス"], shield: ["青銅の鎧", "デーモン・ハンド"], deck: ["ボルシャック・ドラゴン", "フェアリー・ライフ"] }, b: { hand: ["ホーリー・スパーク", "シビレアシダケ"], shield: ["スパイラル・ゲート", "ナチュラル・トラップ"], deck: ["地獄スクラッパー", "アクアン"] } };
 const watch = await call("watch", { pid: "p-w", name: "みるひと" });
-await T.run(3);
+await T.run(5); // 12-27：動きがない間は、見に行く間が延びる（src/vsPace.js。自分の番で何もしていない時は4秒まで）
 const ask = (s) => s.w.document.querySelectorAll("div").find((d) => d.getAttribute && d.getAttribute("data-watch") === "ask");
 ok("2人の画面に、名前つきで出る", !!ask(A) && !!ask(B) && /みるひと/.test(A.txt()) && /みるひと/.test(B.txt()));
 A.set({ ...SEC.a, battle: [KN], mana: 3 }); B.set({ ...SEC.b, battle: [KN], mana: 3 }); await T.run(3);
 const look = () => call("look", { wid: watch.wid, key: watch.key });
 A.click(/^許可する$/); await T.run(3);
-ok("1人だけの許可では見えず、手札もサーバーに置かれない", (await look()).st === "wait" && !T.room().some(([k]) => /:wv:/.test(k)) && /相手の許可待ち/.test(A.txt()), A.bs());
+ok("1人だけの許可では見えず、手札もサーバーに置かれない", (await look()).st === "wait" && !/"wv:/.test(JSON.stringify(T.room())) && /相手の許可待ち/.test(A.txt()), A.bs());
 ok("許可の前に、手札を送っていない", ![...posts.a, ...posts.b].some((b) => "wv" in b));
 B.click(/^許可する$/); await T.run(4);
 const v = await look();
@@ -38,7 +38,7 @@ ok("観戦する人にも、シールドと山札の中身は届かない", ![..
 ok("2人の画面に「観戦 1人」", /観戦 1人/.test(A.txt()) && /観戦 1人/.test(B.txt()));
 // 観戦がある間、いろいろ動かす
 A.click(/ターン終了/); await T.run(20, () => B.S().vsTurn === "me"); await T.run(6); B.click(/ターン終了/); await T.run(20, () => A.S().vsTurn === "me"); await T.run(6);
-{ const n = reqN; await T.run(10); ok(`観戦があっても、2人の通信の回数は同じ（10秒で${base}回と${reqN - n}回）`, Math.abs(reqN - n - base) <= 2); }
+{ const n = reqN; await T.run(10); ok(`観戦があっても、2人の通信の回数は同じ（10秒で${base}回と${reqN - n}回）`, Math.abs(reqN - n - base) <= 4); }
 { const w = await look(); ok("番と操作の文が届く", w.a.me === 1 && !w.b.me && w.a.log.some((x) => /ターン目/.test(x.l)), JSON.stringify(w.a.log).slice(0, 200)); }
 const all = { a: got.a.join(), b: got.b.join() }; ok(`届いた物を読んだ（${got.a.length}回・${got.b.length}回）`, got.a.length > 30 && got.b.length > 30 && /ターン目/.test(all.a));
 const drawn = (s) => [...s.z().mana, ...s.z().grave, ...s.z().battle].map((i) => s.st().cards[i].n);
@@ -46,12 +46,12 @@ ok("Aに届いた物に、Bの手札・シールド・山札の名前がない",
 ok("Bに届いた物に、Aの手札・シールド・山札の名前がない", ![...SEC.a.hand, ...SEC.a.shield, ...SEC.a.deck].filter((n) => !drawn(A).includes(n)).some((n) => all.b.includes(n)));
 ok("2人に届いた物に、観戦の札・端末の番号・観戦用の盤面がない", ![all.a, all.b].some((x) => x.includes(watch.key) || /"wv"|"pid"|p-a|p-b/.test(x)));
 // 投了 → もう一戦でも続く → 止める
-A.w.document.querySelectorAll("button").find((b) => /メニュー/.test(b.textContent + (b.getAttribute("aria-label") || ""))).click(); await T.run(1); A.click(/^投了/); await new Promise((r) => setTimeout(r, 30)); await T.run(1.5);
+A.w.document.querySelectorAll("button").find((b) => /メニュー/.test(b.textContent + (b.getAttribute("aria-label") || ""))).click(); await T.run(1); A.click(/^投了/); await new Promise((r) => setTimeout(r, 30)); await T.run(5);
 { const w = await look(); ok("決着が届く", w.a.r && w.a.r.win === 0 && w.b.r && w.b.r.win === 1, JSON.stringify([w.a.r, w.b.r])); }
 A.click(/^もう一戦$/); await T.run(1); B.click(/^もう一戦$/); await T.run(15, () => A.S().vsPhase === "game" && B.S().vsPhase === "game"); await T.run(4);
 { const w = await look(); ok("「もう一戦」でも、許可しなおさずに続く", w.st === "on" && w.a.g === 2 && w.b.g === 2 && w.a.ph === "game" && names(w.a, "hand").length >= 5); }
 A.w.document.querySelectorAll("button").find((b) => b.getAttribute("data-watch") === "chip").click(); await T.run(1); A.click(/^止める$/); await T.run(3);
-ok("止めるとすぐ見えなくなり、置いた手札も消える", (await look()).code === 410 && !T.room().some(([k]) => /:wv:/.test(k)) && !/観戦 \d人/.test(A.txt() + B.txt()));
+ok("止めるとすぐ見えなくなり、置いた手札も消える", (await look()).code === 410 && !/"wv:/.test(JSON.stringify(T.room())) && !/観戦 \d人/.test(A.txt() + B.txt()));
 { posts.a.length = posts.b.length = 0; A.click(/ターン終了/); B.click(/ターン終了/); await T.run(6); ok("止めた後は、手札を送らない", ![...posts.a, ...posts.b].some((b) => "wv" in b)); }
 // 見せない物の決まり（盤面だけ）
 { const c = (n, up, x) => ({ n, up, under: [], ...x }), st = { turn: 3, reveal: false, z: { deck: ["d"], hand: ["h"], battle: ["b", "f"], shield: ["s", "u"], mana: [], grave: ["g"], hyper: ["y"], gr: ["r"], look: ["l"], use: [], abyss: [] }, cards: { d: c("山札", false), h: c("手札", true), b: c("場", true, { under: ["e"] }), e: c("進化元", true), f: c("裏の場", false), s: c("裏シールド", false, { under: ["s2"] }), s2: c("下シールド", false), u: c("表シールド", true, { under: ["u2"] }), u2: c("表の下", false), g: c("墓地", true), y: c("超次元", true), r: c("超GR", false), l: c("見ている山札", true) } };

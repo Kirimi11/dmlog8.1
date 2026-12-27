@@ -114,10 +114,12 @@ export const vsSendSnap = (room, seat, snap, wv = null) => route({ op: "snap", r
 // 観戦（12-26）。CPUの部屋では使わない
 export const vsWatch = (room, name) => call({ op: "watch", room, pid: playerId(), name });
 export const vsWatchAns = (room, seat, wid, ok) => call({ op: "wans", room, seat, pid: playerId(), wid, ok: !!ok });
-export const vsLook = (room, wid, key) => call({ op: "look", room, wid, key });
+export const vsLook = (room, wid, key, v) => call({ op: "look", room, wid, key, ...(v ? { v } : {}) }); // v：前に見た版。同じなら { same:1 }
 export const vsWatchLeave = (room, wid, key) => call({ op: "wleave", room, wid, key });
 export const vsRestart = (room, seat, o = {}) => route({ op: "restart", room, seat, ...o }); // 担当 cpureset：o＝{ first, redo }（CPUの部屋だけ）
 // f：{ bz：自分がいま効果などを処理している（選んでいる）, w：相手の処理を待っている }。w の返事の live＝相手がいま処理している（担当 orderwait 12-25）
+// 12-27：前に受け取った版（m・v）を付けて聞く。変わっていなければ短い返事だけが来るので、覚えてある相手の盤面を返す（受け取る側から見ると、前と同じ形）
+const seenV = new Map(); // 部屋と席 → { m, v, opp, next, at, q }　q：まだ見せていない途中の盤面と、最後の返事
 export async function vsPoll(room, seat, since, f = {}) {
   if (isLocal(room)) {
     const r = lroom(room);
@@ -125,10 +127,27 @@ export async function vsPoll(room, seat, since, f = {}) {
     const opp = r.snap[seat === "p1" ? "p2" : "p1"];
     return { items, next: since + items.length, opp: opp ? clone(opp) : null };
   }
-  const r = await fetch(`/api/room?room=${room}&seat=${seat}&since=${since}${f.bz ? "&bz=1" : ""}${f.w ? "&w=1" : ""}`, { cache: "no-store" });
+  const id = room + seat, was = seenV.get(id), k = was && was.next === since ? was : null; // 読む所が違えば（続きから再開した時など）全部もらう
+  if (k && k.q && k.q.length) { // 途中の盤面を、前に見に行った時の返事と同じ形で1つずつ返す（通信はしない）。more：続きがすぐある
+    const x = k.q.shift(); k.opp = x.opp; k.next = x.next;
+    return { ...x, ...(k.q.length ? { more: 1 } : {}) };
+  }
+  const slow = k && Date.now() - k.at > 1100;
+  const r = await fetch(`/api/room?room=${room}&seat=${seat}&since=${since}&m=${k ? k.m : ""}&v=${k ? k.v : ""}${f.bz ? "&bz=1" : ""}${f.w ? "&w=1" : ""}`, { cache: "no-store" });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-  return j;
+  if (k) k.at = Date.now();
+  if (j.same && k) return { items: [], next: since, opp: k.opp, same: 1, ...(j.live ? { live: 1 } : {}) };
+  if (!Array.isArray(j.items)) throw new Error("bad");
+  if (j.m == null) return j; // 前のサーバー（公開を戻した時）
+  const { pv, ...now } = j.opp || {}, opp = j.opp ? now : k ? k.opp : null; // pv：動きはじめに続けて送られた、少し前の盤面（src/vsPace.js）
+  const cur = { m: j.m, v: j.v, opp, next: j.next, at: Date.now() }, last = { ...j, opp };
+  seenV.clear(); // 覚えておくのは、いまの部屋だけ
+  seenV.set(id, cur);
+  const mid = slow && k.opp && Array.isArray(pv) ? pv.filter((x) => x && x.g === now.g && x.v > k.opp.v && x.v < now.v) : [];
+  if (!mid.length) return last;
+  Object.assign(cur, { opp: mid[0], next: since, q: [...mid.slice(1).map((x) => ({ items: [], next: since, opp: x })), last] });
+  return { items: [], next: since, opp: mid[0], more: 1 };
 }
 
 export const VS_ERR = {
