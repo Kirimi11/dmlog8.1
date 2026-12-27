@@ -3,7 +3,7 @@
 // サーバーが返す署名つきの「券」を端末に置き、起動のたびに checkUnlocks() でサーバーに確かめる。
 // 券がない・正しくない端末は、端末の記録（下の LAB・DECK）を書きかえていても閉じる。
 // サーバーの準備（環境変数）がまだの機能だけは、前と同じ端末だけの判定（下の HASH）で開ける。
-import { derivedKeys, ownerKey } from "./unlockList.js";
+import { allOpen, derivedKeys, unlockKeys } from "./unlockList.js";
 const LAB = "dmlog_lab";
 const DECK = "dmlog_deck_on";
 // ほかの機能（CPUと構築する・自己対戦で鍛えるCPU・これから足すもの）は dmlog_<名前>_on。一覧は src/unlockList.js
@@ -71,8 +71,10 @@ function open(f, token) {
 }
 // 作ったパスワードの機能：実験機能も開いている端末だけ
 export const featureOn = (f) => labOn() && get(ON(f)) === "1";
-// 持ち主の端末か：いちばん新しいパスワード機能を開いている（届いた報告・パスワードを変える を出す条件。サーバーでも券を確かめる）
-export const ownerOn = () => featureOn(ownerKey());
+// 持ち主の端末か：全部の機能を開いていて、その券もある（届いた報告・パスワードを変える を出す条件。サーバーでも全部の券を確かめる）
+export const ownerOn = () => labOn() && deckOn() && derivedKeys().every(featureOn) && allOpen((f) => !!get(TOK(f)));
+// 持ち主の確かめに送る券（全部の機能の分）
+export const ownerTokens = () => Object.fromEntries(unlockKeys().map((f) => [f, get(TOK(f)) || ""]));
 const nowOn = () => ({ deck: deckOn(), lab: labOn(), ...Object.fromEntries(derivedKeys().map((f) => [f, featureOn(f)])) });
 // CPUと構築する：実験機能を開いた端末だけ
 export function buildOn() {
@@ -125,7 +127,7 @@ export async function finishBuildUnlock(rid, otp, f = "build") {
 async function passCall(body) {
   let r;
   try {
-    r = await call({ ...body, token: get(TOK(ownerKey())) });
+    r = await call({ ...body, tokens: ownerTokens() });
   } catch {
     return { error: "net" };
   }

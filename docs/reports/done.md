@@ -2,6 +2,12 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## パスワードを変える・届いた報告は、全部の機能を開いた端末だけ（12-27・枝 claude/pw-visible）
+- 前は「自己対戦で鍛えるCPU」だけで出ていた（「CPUと構築する」がまだでも出た）。条件を unlockList.js の allOpen 1つにし、画面 ownerOn・サーバー ownerOk(tokens) が全部の券を確かめる。開き方の16通りを owner-latest で確かめる
+- 開いたままの前の版の画面は、読み込み直すまでこの2つが断られる（送る券が1つだけのため）
+## 入力回数の制限を10分だけ外した（12-27・main 84cef9b6）
+- api/unlock.js の FREE_UNTIL（15:16 まで）。過ぎると自動で元の15分10回に戻る。戻す公開はいらない。テスト trywindow
+
 ## 自己対戦を、1戦ごとに振り返って直す形にした・相手は環境デッキ中心（12-27・枝 claude/self-review＝claude/cpu-same の上）
 - 1戦ごとに負けた側の迷った場面を打ち直し、差がはっきりした手を次の試合から使う（cpuSelfReview.js・cpuFix.js・cpuSelfDecks.js・cpuSelfBg.js）。勝ち越して、確かめでも勝ち越したら「改善の提案」へ。普段のCPUには自動で入れない
 - アプリを閉じている間（tools/selfplay/run.mjs）も時間の6割を同じ形に（tools/selfplay/review.mjs・環境デッキだけ）。しくみは cpu-core.md の最後、測った結果は reports/self-review.md

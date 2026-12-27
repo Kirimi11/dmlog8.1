@@ -14,7 +14,7 @@
 - 自動モードの安全チェックで push などが止められたら、理由と必要な許可を短く伝えてユーザーに判断してもらう。
 
 ## 持ち主だけの機能
-- 持ち主だけの画面は、いつも「いちばん新しく増えたパスワード機能」を開いた端末だけに出す（2026-12-24 ユーザーの決まり）。機能は src/unlockList.js の一番下に足し、条件は画面 `ownerOn()`・サーバー `ownerOk()` を使う（くわしくは docs/features/app-data.md）。
+- 持ち主だけの画面（パスワードを変える・届いた報告など）は、パスワード機能を「全部」開いた端末だけに出す（2026-12-27 ユーザーの決まり。新しい機能を足すと、それも条件に入る）。機能は src/unlockList.js の一番下に足し、条件は画面 `ownerOn()`・サーバー `ownerOk()` を使う（くわしくは docs/features/app-data.md）。
 
 ## 対戦エンジンを触る前に（必読）
 - **対戦・一人回し・CPU・効果の処理（src/SoloPlay.jsx・src/effects.js・src/fx・src/versus.js・src/cpu*.js）に触る前に、必ず docs/engine-spec/README.md を読む**。直したら `npm test`、読み取りを変えた時は `npm run parse:save`（変更前）／`npm run parse:diff`（変更後）。

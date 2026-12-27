@@ -2512,7 +2512,7 @@ export default function BattleRecord() {
   const [trainMsg, setTrainMsg] = useState("");
   const [trainOpen, setTrainOpen] = useState(false);
   const [passOpen, setPassOpen] = useState(false); // パスワードを変える（持ち主だけ）
-  const [ownerOk, setOwnerOk] = useState(() => ownerOn()); // 持ち主の端末（いちばん新しいパスワード機能を開いている。src/unlockList.js）
+  const [ownerOk, setOwnerOk] = useState(() => ownerOn()); // 持ち主の端末（全部の機能を開いている。src/unlockList.js）
   // 一覧（unlockList.js）にあとから足した機能の、開く欄（CPUと構築する・自己対戦で鍛えるCPU は前からの欄）
   const [, setMoreOn] = useState(0); // 開いた・確かめた時に数を増やして描き直す
   const [moreCode, setMoreCode] = useState({});
