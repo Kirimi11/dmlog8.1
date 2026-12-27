@@ -12,10 +12,10 @@ import { hashStr, mergePlans } from "./importMerge.js";
 export { mergePlans };
 
 export const PLAN_KEY = "dmlog_cpu_dplan";
-const KINDS = ["keep", "mana", "go", "wait", "after", "race", "hold", "stop", "first", "stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press"];
-const LISTS = ["until", "toss", "pull", "seek"]; // カードを何枚でも並べる部品
+const KINDS = ["keep", "mana", "go", "wait", "after", "race", "hold", "stop", "first", "stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip"];
+const LISTS = ["until", "toss", "pull", "seek", "strip"]; // カードを何枚でも並べる部品
 const NAMED = ["keep", "mana", "go", "wait", "after", "first", "stand", "spare", "grow", "feed", "pref", "cheap", "seek", "cover"];
-const NUMBERED = ["wait", "race", "hold", "stop", "stand", "spare", "grow", "meta", "pref", "press", "burst"];
+const NUMBERED = ["wait", "race", "hold", "stop", "stand", "spare", "grow", "meta", "pref", "press", "burst", "strip"];
 const okPart = (p) => !!p && KINDS.includes(p.k) && (!NAMED.includes(p.k) || !!p.n) && (!NUMBERED.includes(p.k) || p.t > 0) && (p.k !== "after" || !!p.m) && (!["pref", "press"].includes(p.k) || !!TRAITS[p.m]) && (p.k !== "cheap" || !!p.m) && (!LISTS.includes(p.k) || (Array.isArray(p.l) && p.l.length > 0));
 const okPlan = (p) => !!p && typeof p.id === "string" && Array.isArray(p.d) && p.d.length >= 5 && Array.isArray(p.c) && p.c.length > 0 && p.c.every(okPart) && (p.vs || []).every((v) => v && v.dn && Array.isArray(v.c) && v.c.length > 0 && v.c.every(okPart));
 
@@ -26,7 +26,7 @@ const lines = (t) => String(t || "").normalize("NFC").split(/\r?\n/).map((x) => 
 const mark = (l) => hashStr(l.join("\n")).slice(0, 6);
 export const isPlanText = (t) => String(t || "").includes(HEAD);
 export function planToText(p) {
-  const one = (x) => (LISTS.includes(x.k) ? [x.k, ...(x.k === "seek" ? [x.n] : []), ...x.l] : [x.k, x.n || "", x.m || "", x.t || ""]).join("|").replace(/\|+$/, "");
+  const one = (x) => (LISTS.includes(x.k) ? [x.k, ...(x.k === "seek" ? [x.n] : x.k === "strip" ? [x.t] : []), ...x.l] : [x.k, x.n || "", x.m || "", x.t || ""]).join("|").replace(/\|+$/, "");
   const l = lines([HEAD + p.dn, p.say || "", MOVE, ...p.c.map(one), ...(p.vs || []).flatMap((v) => [`${FOE}${v.dn}》`, ...v.c.map(one)]), DECK, ...p.d].join("\n"));
   return [...l, END + mark(l)].join("\n");
 }
@@ -41,6 +41,7 @@ export function readPlanText(t) {
   const part = (x) => {
     const [k, ...r] = x.split("|");
     if (k === "seek") return { k, n: r[0], l: r.slice(1).filter(Boolean) };
+    if (k === "strip") return { k, l: r.slice(1).filter(Boolean), t: +r[0] || 0 };
     if (LISTS.includes(k)) return { k, l: r.filter(Boolean) };
     return { k, ...(r[0] ? { n: r[0] } : {}), ...(r[1] ? { m: r[1] } : {}), ...(+r[2] ? { t: +r[2] } : {}) };
   };

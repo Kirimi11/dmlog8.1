@@ -76,7 +76,7 @@ import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上�
 import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
 import { classifyMeta } from "./cpuMeta.js";
 import { usePlans } from "./cpuDeckPlan.js"; // デッキの方針（全部の機能を開放した端末だけ）
-import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
+import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
 import { envDecks } from "./cpuSelfDecks.js";
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
@@ -22526,6 +22526,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const c = o && typeof o === "object" ? (o.n ? oppCard(o.n) : null) : o ? oppCard(o) : null;
           return { d, v: +d.dataset.opick || 0, n: c ? c.n : "", bad: !!c && ax.zone === "hand" && ax.to === "grave" && (h2IsMad(c) || hasSelfDisc(c, true)) };
         });
+        if (joPs && ax.zone === "hand" && ax.to === "grave") { const w = joStrip(joPs, items.filter((x) => !x.bad).map((x) => x.n)); if (w) items.forEach((x) => { if (x.n === w && !x.bad) x.v += 1e6; }); } // 方針：相手の手札から捨てさせる物
         if (plist.length && !cand.length && !selN && r.same < 6) return pause(200); // 12-24：手札は届いたが、選ぶ画面がまだ描かれていない（描かれる前に「選ばない」を押して、1枚も捨てさせずに終わることがあった）
         const nx = handesNext(items, lim, selN, !!(ax.upTo || ax.may));
         if (nx && r.same < 6) {

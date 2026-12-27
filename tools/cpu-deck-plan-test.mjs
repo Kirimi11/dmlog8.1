@@ -17,7 +17,7 @@ ok(/切れて/.test(P.readPlanText(text.slice(0, text.length * 0.7)).error || ""
 const L0 = text.split("\n");
 ok(L0.every((_, i) => i === 0 || !!P.readPlanText(L0.filter((_, j) => j !== i).join("\n")).error), "どの1行が抜けても、読まない");
 ok(!!P.readPlanText(text.replace("stand", "spare")).error && !!P.readPlanText("こんにちは").error, "変わった文・ちがう文は読まない");
-const p2 = { ...plan, dn: "相手つき", c: [{ k: "seek", n: names[0], l: [names[3], names[4]] }, { k: "toss", l: [names[5], names[6]] }, { k: "burst", t: 2 }, { k: "press", m: "thin", t: 5 }, { k: "cheap", n: names[1], m: names[2] }, { k: "cover", n: names[0] }], vs: [{ dn: "ほかのデッキ", c: [{ k: "until", l: [names[1]] }, { k: "go", n: names[2] }] }] };
+const p2 = { ...plan, dn: "相手つき", c: [{ k: "seek", n: names[0], l: [names[3], names[4]] }, { k: "toss", l: [names[5], names[6]] }, { k: "burst", t: 2 }, { k: "press", m: "thin", t: 5 }, { k: "cheap", n: names[1], m: names[2] }, { k: "cover", n: names[0] }, { k: "strip", l: [names[1], names[2]], t: 1 }, { k: "strip", l: [names[3]], t: 4 }], vs: [{ dn: "ほかのデッキ", c: [{ k: "until", l: [names[1]] }, { k: "go", n: names[2] }] }] };
 const g2 = P.readPlanText(P.planToText(p2)).plan;
 ok(g2 && JSON.stringify([g2.c, g2.vs]) === JSON.stringify([p2.c, p2.vs]) && P.planLines(g2).every((t) => t && !/undefined/.test(t)), "相手ごとの動きも、書いた通りに読む");
 ok(J.partsNow(g2, { dn: "ほかのデッキ改", names: new Set() })[0].k === "until" && J.partsNow(g2, { dn: "べつ", names: new Set() }) === g2.c && J.partsNow(g2, null) === g2.c, "見分けた相手の時だけ、その動きを先に使う");
@@ -84,6 +84,8 @@ ok(J.joUse(sk, ss, [names[1], names[2], names[4]], names[4]) === names[2] && J.j
 ok(J.joUse(sk, { ...ss, mana: [names[3]] }, [names[1], names[2], names[4]], names[4]) === names[4], "部品がそろえば、今の考えにもどる");
 ok(J.joAtk([{ k: "burst", t: 2 }], 5, false, [], null, 1) === -1 && J.joAtk([{ k: "burst", t: 2 }], 5, false, [], null, 2) === 1, "とどめ＋余分の打点がそろうまで待ち、そろったら攻撃する");
 ok(J.joPick([{ k: "toss", l: [names[5], names[6]] }], names[5], "toss") > J.joPick([{ k: "toss", l: [names[5], names[6]] }], names[6], "toss") && J.joPick([], names[5], "toss") === 0, "捨てる順");
+const sp = [{ k: "strip", l: [names[1], names[2]], t: 1 }, { k: "strip", l: [names[3]], t: 4 }];
+ok(J.joStrip(sp, [names[2], names[3]]) === names[2] && J.joStrip(sp, [names[1], names[2], names[3]]) === names[3] && J.joStrip(sp, [names[5]]) === "" && J.joStrip([], [names[1]]) === "", "相手の手札から捨てさせる物：少ない役から");
 const F = (await import(src("cpuMeta.js").href)).foeTraits, card = (e, k, t = "クリーチャー") => ({ n: e, q: 4, c: { e, k: String(k), t, p: "2000", c: ["火"] } });
 const fc = F([card("このクリーチャーの召喚コストを2少なくする。", 4), card("", 3)]), fr = F([card("スピードアタッカー", 3), card("", 2)]);
 ok(fc.cut > 0.5 && fc.rush < 0.3 && fr.rush > 0.5 && fr.cut === 0 && F([]).big === 0, "デッキの性質を、名前ではなくカードの文から読む");

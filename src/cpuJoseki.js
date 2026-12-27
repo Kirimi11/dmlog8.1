@@ -21,6 +21,7 @@
 //   { k:"cover", n }       n の下にカードがない間は、下に置けるカード（タマシードなど）を先に使い、下が少ない n へ置く（除去されにくい形で番を返す）
 //   { k:"toss", l }        効果で手札を捨てる時は、l の順に捨てる（墓地から使いたいカード）
 //   { k:"pull", l }        墓地から出す・手札に戻す時は、l の順に選ぶ
+//   { k:"strip", l, t }    相手の手札を見て捨てさせる時、l のカードが相手の手札に1〜t枚なら、それを l の順に捨てさせる（いくつもあれば、先に書いた物から）
 //   { k:"cheap", n, m }    相手の場にメタのカードがいて n も m も使えるなら、n（1体だけの除去）から使い、m は残す
 //   { k:"press", m, t }    相手のデッキの性質 m が強ければ、t ターン目からは相手プレイヤーを攻撃する
 //   { k:"burst", t }       とどめに足りる打点＋t がそろうまで、相手プレイヤーを攻撃しない。そろったら全員で攻撃
@@ -34,9 +35,9 @@ import { TRAITS } from "./cpuMeta.js";
 export const JO_KEY = "dmlog_cpu_joseki"; // 「改善の提案」で入れた定石 { list:[定石], at }
 export const KEEP_T = 6, MANA_T = 5;
 const n1 = (n) => String(n || "").split("／")[0];
-export const partKey = (p) => [p.k, p.n || "", p.m || "", p.t || ""].join("|");
+export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || ""].join("|");
 // 同じ所を決める部品どうし（keep・mana・go・wait・after は同じカード、race・hold は攻め方）
-const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press"].includes(p.k) ? p.k + ":" + (p.n || p.m || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
+const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip"].includes(p.k) ? p.k + ":" + (p.n || p.m || (p.k === "strip" && p.l[0]) || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
 const clash = (a, b) => slot(a) === slot(b) || (a.n && a.n === b.n && ((a.k === "mana" && (b.k === "keep" || b.k === "go")) || (b.k === "mana" && (a.k === "keep" || a.k === "go")) || (a.k === "go" && (b.k === "wait" || b.k === "after")) || (b.k === "go" && (a.k === "wait" || a.k === "after"))));
 // 先に書いた物を優先して、食いちがう部品を落とす
 export const tidy = (l) => l.reduce((o, p) => (o.some((q) => clash(p, q)) ? o : [...o, p]), []);
@@ -147,6 +148,15 @@ export function joPick(ps, n, way) {
   const p = ps.find((x) => x.k === (way === "toss" ? "toss" : "pull")), i = p ? p.l.indexOf(n) : -1;
   return i < 0 ? 0 : 30 - i;
 }
+// 相手の手札（見えているカードの名前）から捨てさせる1枚。方針で決めない時は ""
+export function joStrip(ps, names) {
+  for (const p of ps || []) {
+    if (p.k !== "strip") continue;
+    const hit = names.filter((n) => p.l.includes(n));
+    if (hit.length && hit.length <= p.t) return hit.sort((a, b) => p.l.indexOf(a) - p.l.indexOf(b))[0];
+  }
+  return "";
+}
 export function joUse(ps, st, names, cur, risk = false) {
   const ch = cur && st.foeMeta && ps.find((p) => p.k === "cheap" && p.m === cur && names.includes(p.n));
   if (ch) return ch.n;
@@ -222,6 +232,7 @@ export function partText(p) {
   if (p.k === "burst") return `とどめに足りる打点より${p.t}点多く攻撃できるようになったら、全員で攻撃する。それまでは相手プレイヤーを攻撃しない`;
   if (p.k === "cover") return `${n}の下にカードを入れて、除去されにくい形で番を返す`;
   if (p.k === "toss") return `効果で手札を捨てる時は、この順に捨てる：${ls(p.l)}`;
+  if (p.k === "strip") return `相手の手札を見て捨てさせる時、${p.l.map((x) => `《${n1(x)}》`).join("・")}が合わせて${p.t}枚までなら、この順に捨てさせる`;
   if (p.k === "pull") return `墓地から出す・戻す時は、この順に選ぶ：${ls(p.l)}`;
   if (p.k === "cheap") return `相手のメタのカードをどかす時は、${n}から使い、《${n1(p.m)}》は残す`;
   if (p.k === "press") return `相手が「${TRAITS[p.m] || p.m}」デッキなら、${p.t}ターン目からは相手プレイヤーを攻撃する`;
