@@ -1,6 +1,6 @@
-// 自己対戦のCPUの画面（見えない iframe）を、ほかの機能から切り離す（担当 cpureal。2026-12-24 ユーザー「そこを動かしても他の機能には影響ないようにして」）。
+// 裏の試合（自己対戦。12-27 からは CSシミュレーター・CPUと構築する・環境デッキどうし も）のCPUの画面（見えない iframe）を、ほかの機能から切り離す（担当 cpureal。2026-12-24 ユーザー「そこを動かしても他の機能には影響ないようにして」）。
 // この画面の中の localStorage への書きこみ（CPUの振り返り・学習・デッキの回し方・対戦のまとめ など）を、その画面のメモリだけに置く。読むのは今までどおり。
-// 普通の対戦・CSシミュレーター・CPUと構築する の画面では使わない（CpuHost.jsx が job.quiet の時だけ呼ぶ）
+// 普通の対戦の画面では使わない（CpuHost.jsx が job.quiet の時だけ呼ぶ）
 // pass：そのまま端末に残す名前（練習の対戦だけ）
 export function quietStorage(w = window, pass = []) {
   if (w.__dmlogQuiet) return w.__dmlogQuiet;

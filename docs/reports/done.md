@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 裏の試合のCPUを普段のCPUにそろえた（12-27・枝 claude/cpu-same＝claude/release-1227b の上）
+- 自己対戦・CSシミュ・CPUと構築する・環境デッキどうしにも、対戦の記録から覚えた動きのくせ（prof）を渡す。裏の試合は端末の保存に書かない。相性は BENCH_VER で数え直し（前の分は _old）。くわしくは cpu-core.md の最後と reports/cpu-same.md
+
 ## release-1227b：夜10時の分をまとめて公開（12-27。main 9c5c9efd の上）
 - 改善の案 41件（ideas-1227 aa30715a）、メモの取り込みと順位・ポイント（memo-import 8b08edf6）、もう聞かない・似た働きのカード・CPUの止め方（index-ideas-2 eba8e18e）、人との対戦で効果の自動を切れない・手で軽減は臨時だけ（move-limit-2 e4f9e25f）、よくある質問の残り（qa-sweep-9 3e4951cb）
 - 合わせた後の直し：「このターンは、もう聞かない」が、もう一戦の同じターンに残っていた（matchClear に nioOffRef・ocAskRef）。rematch-test に足した
