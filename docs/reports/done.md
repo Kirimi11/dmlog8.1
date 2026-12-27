@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## CPUのデッキも自分のデッキと同じ一覧で選ぶ（12-27・枝 claude/cpu-deck-pick・未公開）
+- カードの絵つきの一覧を src/DeckPickList.jsx 1つにして、自分とCPUの両方で使う。押したらすぐ変わり、部屋の戦績は消えない（cpuTake・cpuPrep）。待合画面のCPU欄にもカードの絵と「リストを編集」。テストは cpu-random-test に足した
+
 ## release-1227b：夜10時の分をまとめて公開（12-27。main 9c5c9efd の上）
 - 改善の案 41件（ideas-1227 aa30715a）、メモの取り込みと順位・ポイント（memo-import 8b08edf6）、もう聞かない・似た働きのカード・CPUの止め方（index-ideas-2 eba8e18e）、人との対戦で効果の自動を切れない・手で軽減は臨時だけ（move-limit-2 e4f9e25f）、よくある質問の残り（qa-sweep-9 3e4951cb）
 - 合わせた後の直し：「このターンは、もう聞かない」が、もう一戦の同じターンに残っていた（matchClear に nioOffRef・ocAskRef）。rematch-test に足した
