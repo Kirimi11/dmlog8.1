@@ -631,7 +631,7 @@ export function pickCharge(cands, p, turn, ctx = null) {
 // 使うカード：その人がそのターンあたりによく使ったカードほど先に、なければコストが大きいものから
 // 山札から必ず減る枚数（引くかどうか選べないドロー・山札の上からマナ／墓地／シールド／手札へ）。「〜てもよい」「〜まで」「相手の」は数えない。
 // when："use"（使った時・出た時）／"atk"（攻撃する時）。ツインパクトは面ごとの多いほう
-const DRAIN_RE = [/カードを(\d+)枚引/g, /カードを引く/g, /自分の山札の上から(\d+)枚を(?:タップして)?(?:マナゾーン|墓地|シールド化|手札)/g];
+const DRAIN_RE = [/カードを(\d+)枚引/g, /カードを引く/g, /自分の山札の上から(\d+)枚目?を(?:タップして)?(?:マナゾーン|墓地|シールド化|手札)/g];
 export function deckDrain(c, when = "use") {
   if (!c) return 0;
   return Math.max(0, ...[c, ...(c.b || [])].map((f) => {
@@ -648,6 +648,7 @@ export function deckDrain(c, when = "use") {
       else if (/残り[^。]*山札/.test(t)) n += Math.min(N, t.split(/[。、](?=残り)/).filter((x) => !/^残り|まで|てもよい/.test(x)).reduce((a, x) => a + [...x.matchAll(/(\d+)[枚体]/g)].reduce((c, y) => c + +y[1], 0), 0));
       else n += Math.max(0, N - num(/(\d+)枚を?[^。、]*山札/g));
     });
+    if (when === "use" && /(^|[ \n])EXライフ/.test(e)) n += 1; // 出た時に山札の上から1枚をシールドに置く（必ず）
     e.split(/[。\n]/).forEach((x) => {
       if (/てもよい|まで|相手の山札|かわりに|ターンのはじめ|ターンの終わり|破壊された時|離れた時|ブレイクされた時/.test(x)) return;
       const atk = /攻撃する時/.test(x);

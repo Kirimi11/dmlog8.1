@@ -22307,7 +22307,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (h2) return h2.click(), pause(300);
           if (press(/^(置かない|次へ)$/)) return pause(300);
         }
-        const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && (evoPowers(tc.c).length || (joPs && !kitOn() && gneo && hostOf(gneo) && !(hostOf(gneo).under || []).length && joPs.some((p) => p.k === "cover" && p.n === hostOf(gneo).n) && !joCore().has(tc.n) && !/各ターン|相手のターン中/.test(String(tc.c.e || "")))) /* 方針 cover：下が空なら、場に残す意味のないタマシードは下へ */ ? gneo : null;
+        const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && ((evoPowers(tc.c).length && !deckRisk(s0.z.deck.length, evoPowers(tc.c).reduce((a, x) => a + (+(String(x.text).match(/自分の山札の上から(\d+)枚をマナゾーンに/) || [])[1] || 0), 0))) /* 12-28：下に置くと山札が必ず減って、引けずに負けそうなら置かない */ || (joPs && !kitOn() && gneo && hostOf(gneo) && !(hostOf(gneo).under || []).length && joPs.some((p) => p.k === "cover" && p.n === hostOf(gneo).n) && !joCore().has(tc.n) && !/各ターン|相手のターン中/.test(String(tc.c.e || "")))) /* 方針 cover：下が空なら、場に残す意味のないタマシードは下へ */ ? gneo : null;
         if (h) return h.click(), pause(400);
         if (press(/^(置かない|次へ)$/)) return pause(300);
       }
@@ -23807,9 +23807,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const af = attackFirst(prof, ctx) || foeLock; // とどめが見えたらいつも先に攻撃、は測ると差がなかった（47勝49敗）ので、止められる時だけ
     if (af) plan.unshift(atkStep);
     else plan.push(atkStep);
+    // 12-28：相手の山札がもう0枚（「ゲームに負けない」効果で残っているだけ）なら、次の相手のターンのはじめに勝つ。自分の山札を減らさないよう、何もせずにターンを終える
+    // （《烈しき切札 ドギラゴン逆》の相手に創世竜ループで山札を引ききらせた後、自分のカードを使い続けて先に山札切れで負けていた）
+    if (vs && oppSnap && oppSnap.deck === 0) plan.length = 0;
     if (plan.some((f) => f())) return;
     // 召喚より先に攻撃したあとでも、出したクリーチャーなどで攻撃できるなら攻撃する
-    if (af && atkStep()) return;
+    if (af && plan.length && atkStep()) return;
     // 4. ターン終了
     // 測る用（tools/headless）：使えたのに使わなかった方法（手札以外のゾーン・代わりのコスト）
     if (cpuFast && window.__dmlogMiss) {
