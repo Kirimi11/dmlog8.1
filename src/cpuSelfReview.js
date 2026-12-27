@@ -3,7 +3,7 @@
 //   ③差がはっきりした手だけを「直し」（cpuFix.js）にする（judgeTry）④次の試合から、直すCPUの席が使う ⑤使った試合で負け越した直しは外す（afterGame）
 // 直しをためたCPUが、始める前のCPUに勝ち越したら（逐次検定）、直しを止めて数え直し（確かめ）、もう一度勝ち越したら「改善の提案」に出す。普段のCPUには自動で入れない。
 // 本人のデッキの直しは端末の中だけ。画面なしの方は環境デッキ（だれでも見られるリスト）だけ
-import { fixText, actText, sitText, fitDeck } from "./cpuFix.js";
+import { fixText, fixMini, fitDeck } from "./cpuFix.js";
 import { verdict } from "./cpuSelfReal.js";
 
 export const REV_KEY = "dmlog_cpu_selfrev";
@@ -79,9 +79,7 @@ export function addTry(st, h, now = Date.now()) {
   if (ks.length > 1500) ks.slice(0, 300).forEach((k) => delete st.done[k]);
   return { v, f, up, dn };
 }
-export const logLine = (h, r) => r.v === "good"
-  ? `直した：${h.deck}の${fixText(r.f)}（打ち直して${r.up}回良くなり、${r.dn}回悪くなった）`
-  : `${h.deck}の${sitText(h.s)}の場面で、${actText(h.k, h.over, h.who)}かわりに、${actText(h.k, h.to, h.who)}手を${h.ds.length}回ためした。${r.v ? "良くならないので、そのまま" : "まだ決められない（次に続き）"}`;
+export const logLine = (h, r) => r.v === "good" ? `直した【${h.deck}】${fixMini(h)}（${r.up}回良く、${r.dn}回悪く）` : `そのまま【${h.deck}】${fixMini(h)} は良くならない（${h.ds.length}回）`;
 // 1戦の勝ち負け。hits：この試合で使った直しの id。won：直すCPUが勝ったか（null＝決着なし）
 // → { drop:[外した直し], ev:"check"|"good"|"reset"|"" }
 export function afterGame(st, won, hits = []) {

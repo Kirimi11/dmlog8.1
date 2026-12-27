@@ -52,3 +52,6 @@ export const sitText = (s) => [`${s.t}${s.t === 5 ? "〜6" : ""}ターン目${s.
 // 直しを普通の言葉で
 export const fixText = (f) => `${sitText(f.s)}の場面で、${act(f.k, f.over, f.who)}より、${act(f.k, f.to, f.who)}`;
 export const actText = act;
+// 記録用の短い形（1〜2行）
+const mini = (k, t, who) => (t === "-" ? (k === "a" ? `《${n1(who)}》は攻撃しない` : "待つ") : k === "a" ? `《${n1(who)}》で${t === "pl" ? "シールドへ" : "クリーチャーへ"}` : `《${n1(t)}》`);
+export const fixMini = (f) => `${f.s.t}${f.s.t === 5 ? "〜6" : ""}ターン目${f.s.t === 7 ? "から" : ""}${f.k === "c" ? "のマナ" : f.k === "u" ? "に使う物" : "の攻撃"}：${mini(f.k, f.over, f.who)} → ${mini(f.k, f.to, f.who)}`;
