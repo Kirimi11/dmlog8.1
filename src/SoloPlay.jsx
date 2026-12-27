@@ -16486,7 +16486,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 盤面で決まる値を手順に書き込む（null ならこの手順は飛ばす）
   const modeAltOk = (cond, src, s0) => {
     const c = String(cond || "").normalize("NFKC");
-    const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].c);
+    const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].c && !sealedCr(s0.cards[id]) /* 12-27：封印されたクリーチャーは無視される */);
     let m = c.match(/^自分の(クリーチャー|タマシード|クリーチャーまたはタマシード)の中に(.+?)があれば$/);
     if (m) {
       const ty = m[1] === "クリーチャー" ? /クリーチャー/ : m[1] === "タマシード" ? /タマシード/ : /クリーチャー|タマシード/;
@@ -26501,7 +26501,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   ),
                 });
               } else if (x.k === "modes") {
-                const mMin = modesMin(x);
+                // 12-27：選べる数は lim まで（一人回しと「くわしく」の形だけ上限がなく、「1回選ぶ」の《ブレイン・スラッシュ》で条件なしに両方選べていた）
+                const mMin = modesMin(x), lim = x.rep ? x.n : Math.min(x.n || 1, x.options.length);
                 body = (
                   <>
                     {askHead(x.rep ? `使用する効果を${x.n}回選んでください` : (x.n || 1) > 1 ? `使用する効果を${x.n}つまで選んでください` : "使用する効果を選んでください")}
@@ -26511,7 +26512,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         const cnt = fx.sel.filter((y) => y === oi).length;
                         const on = cnt > 0;
                         // 「N回選ぶ」は同じものを何度でも選べる（押すたびに1回足す）。それ以外は押すたびにオン・オフ
-                        const tap = () => setFx({ ...fx, sel: x.rep ? (fx.sel.length >= x.n ? fx.sel : [...fx.sel, oi]) : on ? fx.sel.filter((y) => y !== oi) : [...fx.sel, oi] });
+                        const tap = () => setFx({ ...fx, sel: x.rep ? (fx.sel.length >= x.n ? fx.sel : [...fx.sel, oi]) : on ? fx.sel.filter((y) => y !== oi) : lim === 1 ? [oi] : fx.sel.length >= lim ? fx.sel : [...fx.sel, oi] });
                         return optPanel({
                           key: oi,
                           on,
