@@ -28,7 +28,8 @@ await enter(A); await enter(B);
 // 本人の画面の枚数と、相手側に見えている枚数
 const see = (p) => p.g.evaluate(() => {
   const q = (s) => document.querySelector(s), n = (z) => document.querySelectorAll(`[data-zone="${z}"] [data-cid]`).length, num = (e, re) => { const m = e && e.innerText.replace(/\s+/g, " ").match(re); return m ? +m[1] : null; };
-  const me = { hand: n("hand"), battle: n("battle"), deck: num(q('[data-zone="deck"]'), /山札 ?(\d+)/), grave: num(q('[data-zone="grave"]'), /墓地 ?(\d+)/), mana: num(q('[data-zone="mana"]'), /\d+ ?\/ ?(\d+)/), shield: num(q('[data-zone="shield"]'), /シールド ?(\d+)|(\d+)/) };
+  const bd = !!q('[data-zone="battle"]'); // 待合画面には盤面がない（12-28）ので、その間は比べない
+  const me = { hand: bd ? n("hand") : null, battle: bd ? n("battle") : null, deck: num(q('[data-zone="deck"]'), /山札 ?(\d+)/), grave: num(q('[data-zone="grave"]'), /墓地 ?(\d+)/), mana: num(q('[data-zone="mana"]'), /\d+ ?\/ ?(\d+)/), shield: num(q('[data-zone="shield"]'), /シールド ?(\d+)|(\d+)/) };
   const all = [...document.querySelectorAll("div,button,span")].filter((e) => e.offsetWidth && !e.closest('[data-zone]:not([data-zone="opp"])')).map((e) => ({ y: ((r, k) => (k === "1" ? -r.right : k === "-1" ? r.left : r.top))(e.getBoundingClientRect(), document.getElementById("root").dataset.rot), t: e.innerText ? e.innerText.replace(/\s+/g, " ").trim() : "" })).filter((x) => x.t.length < 40).sort((a, b) => a.y - b.y);
   const top = (re) => { for (const x of all) { const m = x.t.match(re); if (m) return +m[1]; } return null; };
   const opp = { hand: top(/^手札 ?(\d+)$/), battle: document.querySelectorAll('[data-zone="opp"] .dmCard[data-oppc], [data-zone="opp"] [data-oppc]').length, deck: top(/^山札 ?(\d+)$/), grave: top(/^墓地 ?(\d+)$/), mana: top(/^マナ ?\d+ ?\/ ?(\d+)/), shield: top(/^シールド ?(\d+)( \d+)?$/) };
