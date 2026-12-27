@@ -9,7 +9,7 @@ export default [
   { q: 33625, t: "自分の効果で離れても、相手の「攻撃する時」は誘発している（ゼオス・不筋男）", A: { battle: ["闇の破壊神ゼオス"] }, B: { battle: [HU], shield: 3 }, go: ["atk ゼオス"], a: ["ゼオス", "引く"], end: (a, b) => b.b.length === 0 && b.s.length === 3 && !b.oa },
   { q: 33522, t: "DANGER：手札がなくても1枚引ける", A: { battle: ["U・S・A・DANGER"] }, go: ["atk DANGER"], end: (a) => a.h.length === 1, v: 1 },
   { q: 33443, t: "攻撃中ではないブレイクでは、キリフダッシュは使えない", A: { battle: [J], hand: ["テキサス・ストーム", KS], mana: X(8, BR) }, B: { shield: 1 }, go: ["spell テキサス"], a: [J, "シールド0", "/召喚/"], end: (a) => no(a.b, KS), v: 1 },
-  { q: 33428, t: "攻撃が中止されても、能力でブレイクしていればキリフダッシュを使える", A: { battle: [KN], hand: [KS], mana: X(8, BR) }, B: { battle: ["バツトラの父"] }, go: ["atk ケントナーク"], a: ["効果 1", "シールド0", "=/^召喚（/"], b: [YES], end: (a) => has(a.b, KS), v: 1 },
+  { q: 33428, t: "攻撃が中止されても、能力でブレイクしていればキリフダッシュを使える", A: { battle: [KN], hand: [KS], mana: X(8, BR) }, B: { battle: ["バツトラの父"] }, go: ["atk ケントナーク"], a: ["効果 1", "=/^召喚（/"], b: [YES], end: (a) => has(a.b, KS), v: 1 },
   { q: 33415, t: "雷光の聖騎士：ブレイクを置き換える数だけ捨てる", A: { battle: [DR] }, B: { battle: ["「雷光の聖騎士」"], hand: [AG, AG] }, go: ["atk ドラゴン"], b: ["/捨てて防ぐ|手札を1枚捨てて/", AG, "/捨てて防ぐ|手札を1枚捨てて/", AG], end: (a, b) => b.s.length === 5 && b.h.length === 0, v: 1 },
   { q: 33337, t: "ターボ3で引いたキリフダッシュは使えない", A: { battle: [{ n: "超音速 ターボ3", under: [J] }], hand: [F], deck: X(5, KS), mana: X(8, BR) }, go: ["atk ターボ"], a: [YES, "=/^召喚（/"], end: (a) => no(a.b, KS) && a.h.length === 3 },
   { q: 33336, t: "ベアシガラ2体のキリフダッシュ", A: { battle: [J], hand: [KS, KS], mana: X(10, BR) }, go: ["atk ジェニー"], a: ["=/^召喚（/", "=/^召喚（/"], end: (a) => has(a.b, KS, 2), v: 1 },

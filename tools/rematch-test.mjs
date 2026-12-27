@@ -51,10 +51,12 @@ if (only !== "vs") {
   await P.play({ seed: 5, first: "a", a: d("生徒会"), b: d("レッドゾーン"), onStep: () => ((s1 = s1 || at(1)), false) });
   const t = P.C.now; while (P.C.now < t + 60000 && !(s2 = at(2)) && (await P.C.step()));
   ok("CPUとの対戦：2戦目がすぐ始まる", !!s2 && P.C.now - t < 8000, String(P.C.now - t));
-  // 残ってよい物：通し番号・通信の位置・この部屋の戦績・並べた盤面（毎回混ぜる）・相手が見せたデッキリスト
-  const KEEP = new Set("hist @live @keyRef snapRetry @oppPrevRef coin @demoRef gameNo roomRec @vsSendNRef @vsSince @vsMidRef @tpTagRef @oppActRef @oppVRef @chgSeqRef @sqNRef @tpSeqRef @blkSeqRef @oppDlRef @mainAckRef @atkAckRef @cpuRef @loopRef".split(" "));
+  // 残ってよい物：通し番号・通信の位置・この部屋の戦績・並べた盤面（毎回混ぜる）・相手が見せたデッキリスト・盤面を送りかけた時刻（vsSnapRef）
+  const KEEP = new Set("hist @live @keyRef snapRetry @oppPrevRef coin @demoRef gameNo roomRec @vsSendNRef @vsSince @vsMidRef @tpTagRef @oppActRef @oppVRef @chgSeqRef @sqNRef @tpSeqRef @blkSeqRef @oppDlRef @mainAckRef @atkAckRef @cpuRef @loopRef @vsSnapRef".split(" "));
   const left = s2 ? ["a", "b"].flatMap((k) => [...s2[k]].filter(([n, x]) => !KEEP.has(n) && x !== s1[k].get(n)).map(([n, x]) => `${k} ${n} ${String(x).slice(0, 80)}`)) : ["始まらない"];
   ok(`前の対戦の物が残っていない（${s2 ? s2.a.size : 0}個の状態を比べた）`, !left.length, left.join("\n  "));
+  // 自己対戦のように、同じ画面で続けて次の試合を打つ：前の試合の送りかけで、次の試合の知らせが止まらない（12-28）
+  for (const [i, f] of ["a", "b"].entries()) { const r = await P.play({ seed: 1001 + i, first: f, a: d("レッドゾーン"), b: d("バード") }); ok(`続けて打つ${i + 2}試合目も、決着まで進む`, r.why === "決着", JSON.stringify([r.why, r.turn])); }
   const C = (s, n) => JSON.parse(s.get(n));
   ok("CPUの考えの覚えも新しい", !!s2 && ["a", "b"].every((k) => C(s2[k], "@cpuRef").turn <= 1 && C(s2[k], "@cpuRef").tried.length <= 1));
 }

@@ -10,6 +10,7 @@ export function watchEarly(T, hit) {
   const open = (P) => {
     const S = P.S(), D = P.w.document, l = {}, s = P.st(); if (S.vsResultRef.current) return l;
     if (s.atk && (D.querySelectorAll("[data-shopen]").length || D.querySelectorAll("[data-shpick]").some((b) => !b.disabled))) l["シールドを選ぶ"] = `${s.turn}:${s.atkN}`;
+    if (S.shSh && S.shRdy === S.shSh.q && D.querySelectorAll("[data-shpick]").length) l["シールドを選ぶ"] = S.shSh.q; // ブロックなどの後に選ぶ形（12-28）
     if (S.vsTurn === "me" && !s.atk && S.actGateNow && s.turn > 0 && !s.ended) { try { if (S.actGateNow("atk").go) l["次の攻撃"] = `${s.turn}:${s.atkN}`; } catch { /* 描く前 */ } }
     if (s.oppAtk && !s.oppAtk.blocked) { for (const b of D.querySelectorAll("button")) if (!b.disabled && /^(攻撃を受ける|ブロックしない)/.test(b.textContent.trim())) l["受ける・ブロック"] = `${s.turn}:${s.oppAtk.an}`; }
     return l;
