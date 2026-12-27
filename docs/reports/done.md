@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 人との対戦の通信を減らした（12-27・枝 claude/less-poll＝claude/release-1227b d2ebfdbf の上・未公開）
+- 置き場の回数が約2.4分の1（25分の1戦で約7,000 → 約2,900回）。版だけを1回で見て、動きがない間は見に行く間を2秒まで延ばす（src/vsPace.js・api/room.js・versus.js）。フレンドと観戦も減らした。くわしくは reports/less-poll.md。テスト room-poll・vs-pace
+
 ## CPUのデッキも自分のデッキと同じ一覧で選ぶ（12-27・枝 claude/cpu-deck-pick・未公開）
 - カードの絵つきの一覧を src/DeckPickList.jsx 1つにして、自分とCPUの両方で使う。押したらすぐ変わり、部屋の戦績は消えない（cpuTake・cpuPrep）。待合画面のCPU欄にもカードの絵と「リストを編集」。テストは cpu-random-test に足した
 
