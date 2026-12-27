@@ -102,12 +102,15 @@ export function borrowVal(text, q, hits = null) {
 export const DENY_COST = { cip: 2.6, noon: 2.6, jk: 1.8, mb: 1.1 }; // 払う物の重さ（コスト5のクリーチャー1体・手札1枚・下のカード1枚）
 export function denyVal(text, q, cost = 4) {
   const t = kan(text).replace(/\([^()]*\)/g, "").replace(/相手の([^。]{0,20}?)(?:を|から)?(\d+)体選(?:ぶ|び)[。、](?:(?:この|その)ターン(?:の終わりまで)?、)?(?:その|それらの)クリーチャーの(?=パワーを-)/g, "相手の$1$2体の"); // 「1体選ぶ。そのクリーチャーのパワーを-N」は1つの文にする
+  if (!t.trim()) return cost >= 5 ? 3 : 0; // 文が読めない時は、コストだけで決める
   let v = (cost - 4) * 0.25; // 読み切れない効果もあるので、コストの重さも少し見る
   const used = new Set();
   for (const l of t.split(/\n|。/).map((x) => x.trim()).filter(Boolean)) {
     if (/^(?:S・トリガー|G・ストライク|[^、]{1,12}$)/.test(l) && !/破壊|引く|捨て|戻|出す/.test(l)) continue;
     if (/ゲームに勝つ|追加(?:の)?ターン|もう一度自分のターン/.test(l)) { v += 9; continue; }
     if (/^(?:その後、)?自分の(?:他の)?(?:クリーチャー|シールド|手札|マナ)[^。]*(?:破壊する|墓地に置く|捨てる|手札に戻す)$/.test(l) && !/相手/.test(l)) { v -= 1; continue; } // 自分だけが損をする文
+    if (/相手は[^。]*(?:出せない|召喚できない|唱えられない|使えない|しか(?:出|召喚|唱え|使)[^。]*ない)/.test(l)) { v += 2.6; continue; } // 相手（こちら）の動きを止める
+    if (/次の自分のターンのはじめまで[^。]*攻撃もブロックもできない/.test(l)) { v += q.foe && q.foe.length ? 1.6 : 0; continue; }
     if (/【?ヨビニオン】?/.test(l)) { v += 3; continue; }
     if (/シールドを[^。]*ブレイクする/.test(l)) { v += /すべて/.test(l) ? 4 : 1.2 * (num((l.match(/シールドを(\d+)/) || [])[1]) || 1); continue; }
     if (/相手の[^。]*シールド[^。]*クリーチャー\d*体?を選ぶ|残りの自身のクリーチャーをすべて/.test(l)) { v += 3; continue; }
