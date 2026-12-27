@@ -21858,7 +21858,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!jo) return null;
       if (!(jo.vs || []).length) return jo.c;
       const sn = seenOfSnap(oppSnap), k = new Set(sn).size;
-      if (!r.joF || r.joF.k !== k) { const f = readFoe(sn, (r.joK = r.joK || envDecks().map((d) => ({ dn: d.name, names: new Set(d.cards.map((c) => c.n)) })))); r.joF = { k, ps: partsNow(jo, f), f: f && f.dn }; if (f && r.joSay !== f.dn && (jo.vs || []).some((v) => fitDeck(v.d, [...f.names]))) (r.joSay = f.dn), change(`CPU：相手は「${f.dn}」と読んで、対処を足した`, () => {}); }
+      if (!r.joF || r.joF.k !== k) { const f = readFoe(sn, (r.joK = r.joK || envDecks().map((d) => ({ dn: d.name, names: new Set(d.cards.map((c) => c.n)) })))); r.joF = { k, ps: partsNow(jo, f, sn, r.joK), f: f && f.dn }; if (f && r.joSay !== f.dn && (jo.vs || []).some((v) => v.d && fitDeck(v.d, [...f.names]))) (r.joSay = f.dn), change(`CPU：相手は「${f.dn}」と読んで、対処を足した`, () => {}); }
       return r.joF.ps;
     })();
     if (jo && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));

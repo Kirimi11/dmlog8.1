@@ -51,8 +51,12 @@ export function readFoe(seen, decks) {
   return r[0].d;
 }
 // 今使う部品：ベース＋見分けた相手への対処。foe：readFoe の答え
-export function partsNow(jo, foe) {
-  const v = foe && (jo.vs || []).find((x) => (x.dn ? String(foe.dn).includes(x.dn) || [...foe.names].some((n) => n.includes(x.dn)) : fitDeck(x.d, [...foe.names]))); // 貼った方針は、相手のデッキの名前か、入っているカードの名前で書く
+// 貼った方針は、相手のデッキの名前か、入っているカードの名前で書く（dn）：見えたカードにその名前があるか、いちばん合うデッキ（同じだけ合う物が何種類かあれば、その全部）が当てはまる時
+export function partsNow(jo, foe, seen = [], decks = []) {
+  const S = [...new Set((seen || []).filter(Boolean))], h = (d) => S.filter((n) => d.names.has(n)).length;
+  const top = foe ? [foe] : S.length < 2 ? [] : ((m) => (m >= 2 && m / S.length >= 0.7 ? decks.filter((d) => h(d) === m) : []))(Math.max(0, ...decks.map(h)));
+  const is = (d, dn) => String(d.dn).includes(dn) || [...d.names].some((n) => n.includes(dn));
+  const v = (jo.vs || []).find((x) => (x.dn && !x.d ? S.some((n) => n.includes(x.dn)) || (top.length > 0 && top.every((d) => is(d, x.dn))) : foe && fitDeck(x.d, [...foe.names])));
   return v ? tidy([...v.c, ...jo.c]) : jo.c;
 }
 // 貼った方針（plan）は、毎週の入れ替えで少し変わったデッキにも合わせる：半分以上が同じで、方針の軸のカードが全部入っているか
