@@ -8885,7 +8885,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const matchClear = () => {
     const put = (v, ...r) => r.forEach((x) => (x.current = typeof v === "function" ? v() : v));
     put(() => new Set(), glPutRef, strigNextRef, onceRef, awlSeenRef, s4NoRef, s4PlacedRef, s7Seen, sumMissRef, justSumRef, noEnterRef, nonGodWinRef, winBlockRef, cutTookRef, castNgRef, noExecRef, grantRef, brkUpRef, mustDoneRef, demoTurnsRef);
-    put(() => ({}), mkUnderRef, rplOutRef, s1Mem, s5Mem, tapUntapOnce, tapUntapHist, lkiRef, declSeenRef, allyOnceRef, tpzD, loseFnRef, odPaidRef, viaRef, sstDeclRef, sstOkRef, sstAsRef, feRef, dblOnceRef, cOnceRef, unlinkRef, gsNRef, grantNoRef, nioDecRef, nioAnsRef, sqPendRef, dstDecRef, nioOffRef);
+    put(() => ({}), mkUnderRef, rplOutRef, s1Mem, s5Mem, tapUntapOnce, tapUntapHist, lkiRef, declSeenRef, allyOnceRef, tpzD, loseFnRef, odPaidRef, viaRef, sstDeclRef, sstOkRef, sstAsRef, feRef, dblOnceRef, cOnceRef, unlinkRef, gsNRef, strigFaceRef, nioDecRef, nioAnsRef, sqPendRef, dstDecRef, nioOffRef);
     put(() => [], sqGotRef, manaViaRef, invExRef, mugPendRef, pendRef, evoPendRef, h2HoldRef, oniNgRef, autoPendRef, nioLaterRef, afterAtkRef, oppPaidRef, preZRef, atkEndWaitRef);
     put(() => ({ k: "", n: 0 }), bwinNRef, oppGraveNRef, oppAtkNRef, oppDestNRef, oppSumNRef, oppLeftRef, oppCrEntD, oppDiscCntRef);
     put(null, bncRef, dstPrRef, wdRef, serRef, godHitRef, atkFlRef, bgAskRef, bgSubRef, killByRef, oppSpRef, preAllRef, oppSelPRef, oppAdPend, oppBkRef, oSelGRef, brkAtkRef, stuckRef, fxRef, lateGoRef, queueRef, preAtkRef, zAltRef, magHoldRef, magPaidRef, nhReplRef, vsWaitRef, oppAnRef, oniRef, oppByRef, h3WhoRef, oppDesRef, oppUtRef, oppEntRef, ignEntRef, zoroOrdRef, nioRef, nioProbeRef, atkShRef, discByRef, lsQRef, shPkRef, waitEndRef, kiriRef, grRef, batLRef, batFoeRef, blkDoneRef, brkLockRef, brkPreRef, sqNextRef, eyePendRef, eyeByRef, hkUsedRef, sumRef, dblArmRef, dblFCRef, faDblRef, lastCastRef, strigSplitRef, dkSavedRef, vsWinPendRef, ocAskRef);
@@ -17791,13 +17791,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 宣言したS・トリガー：聞かずに使う（担当 strig：呪文は唱え、クリーチャーなどはこの時に出す）。クリーチャーの「出た時」は、ほかのS・トリガーを使い終えるまで待機に入れる
         if (!x.decl || !live.current.z.hand.includes(x.src)) return [];
         // Q&A 41665：宣言したあと、使う時に使えなくなっていれば使えない（ホーリー・スパークでタップした《超神龍バイラス・カースド》など）。手札に残る
-        { const cB = live.current.cards[x.src].c; if (stBans(live.current).some((r) => !r.faceUp && (!r.spell || isSpell(cB)) && (!r.cre || isCreature(cB)) && (!r.civ || civsOf(cB).includes(r.civ)) && (!r.notCiv || !civsOf(cB).includes(r.notCiv)) && (!r.shMin || live.current.z.shield.length >= r.shMin))) { flash(`《${live.current.cards[x.src].n}》：いまは「S・トリガー」を使えないので、手札に残ります`, 3500); return []; } }
+        { const op = strigOpen(x.src, x.fc); if (op ? !op.some(Boolean) : stHit(stBans(live.current), live.current.cards[x.src].c)) { flash(`《${live.current.cards[x.src].n}》：いまは「S・トリガー」を使えないので、手札に残ります`, 3500); return []; } }
         {
           const c = live.current.cards[x.src];
           const sp = strigSpell(x.src);
           if (x.sst0 != null) sstDeclRef.current[x.src] = x.sst0; // 宣言した時のシールド
-          const st = useTrigger(x.src);
-          return strigEffsOf(x.src, st, sp ? "spell" : "creature", c.n, true); // 担当 tsweep
+          strigAsRef.current = null;
+          const st = useTrigger(x.src, undefined, undefined, undefined, x.fc);
+          return strigEffsOf(x.src, st, strigAsRef.current || (sp ? "spell" : "creature"), c.n, true); // 担当 tsweep
         }
       case "strigdecl": {
         // CPU：すべて使う
@@ -20310,6 +20311,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // Q&A 40163：選んだ呪文は1枚ずつ唱える。先の呪文で相手の《ジョギラゴン＆ジョニー 〜Jの旅路〜》などが離れれば、次も唱えられるので、いま止められている2枚目からは、順番が来た時に決める
         if (spPick && sd == null && x.from !== "look" && ids.indexOf(id) > 0 && blockedBy(faceOf(c1, "spell"), "spell", undefined, false)) return [{ k: "self", to: "cast", auto: true, byFx: true, spellSide: true, src: id, text: `《${c1.n}》を唱える` }];
         fxUseRef.current = { t: live.current.turn, ids: [...(fxUseRef.current.t === live.current.turn ? fxUseRef.current.ids : []), id] };
+        // Q&A 46518：「「S・トリガー」を持つカードを実行する」（真気楼など）は、S・トリガーを持つ面だけ（12-27）
+        if (spS == null && sd == null && x.f && x.f.kw === "S・トリガー") { const L = twFacesOf(c1), h = L ? L.map((f) => hasStrig(f)) : []; if (h.filter(Boolean).length === 1) (bothSpells(c1._sw || c1) ? (sd = h.indexOf(true)) : (spS = isSpell(L[h.indexOf(true)]))); }
         const r = useTrigger(id, spS, sd, true).map((y) => ({ ...y, src: id }));
         // 呪文は唱えた手順を、ツインパクトは面を選ぶ手順を、進化クリーチャーは進化元を選んで出す手順を残す（ほかのクリーチャーの「出た時」は下の effs で待機に入れる）
         return spS || isSpell(live.current.cards[id].c) || (r[0] && ((r[0].k === "modes" && r[0].face) || (r[0].k === "self" && (r[0].to === "battle" || r[0].nioIds)))) ? r : []; // 12-24：クリーチャーの「出た時」が「次のうちいずれか1つ」で始まる時（ド：スモンマー）は、ここで処理せず待機だけに入れる（2回誘発していた）
@@ -21001,9 +21004,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const strigNextRef = useRef(new Set()); // Q&A 36213：「次に自分の手札に加えるシールド」に与えた分（もう使った）
   const brkUpRef = useRef(new Set()); // 並列 G：相手の効果でブレイクされる前に表向きだった自分のシールド（聖板龍 ジークシュトルツ）
   const unlinkRef = useRef({}); // 続き19：中央G・リンクで外したまとまり（出たゴッドごと）
-  const strigGrant = (s0, id, brkN = 0) => {
-    const c = s0.cards[id];
+  // fc：ツインパクトの1つの面（strigFacesOf）。その面だけで条件を見る。「〜のシールドカード」と書かれた条件だけは、カード全体（W）で見る（Q&A 38015）
+  const strigGrant = (s0, id, brkN = 0, fc) => {
+    const c0 = s0.cards[id], c = c0 && fc ? { ...c0, c: fc } : c0;
     if (!c || hasStrig(c.c)) return false;
+    const W = c0.c, wOr = (tx) => (/シールド・?カード/.test(String(tx || "")) ? W : c.c);
     // 460：双魔左機 ミルク（リンクしている間、自分のシールドゾーンにあるゴッドすべてに「S・トリガー」）
     if (c.c && (c.c.r || []).some((r) => /ゴッド/.test(r)) && s0.z.battle.some((b) => { const w = s0.cards[b]; return w && w.up && w.c && !sIg(w) && isLinked(s0, b) && /(?:^|\n)\s*このクリーチャーがリンクしている間、自分のシールドゾーンにあるゴッドすべてに「S・トリガー」を与える/.test(String(w.c.e || "").normalize("NFKC")); })) return true;
     // 担当 e：自分にだけ「S・トリガー」を与える条件（宝魂剣と獄門盾の決断・理想と平和の決断）
@@ -21026,12 +21031,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const rm = String(c.c.e || "").normalize("NFKC").match(/龍マナ武装(\d+)\s*[:：]\s*自分のマナゾーンに(.*?)ドラゴン・クリーチャーが\d+体以上あれば、自分のシールドゾーンにあるこのクリーチャーに「S・トリガー」を与える/);
     if (rm) return s0.z.mana.filter((m) => matchFilter(parseFilter(`${rm[2]}ドラゴン・クリーチャー`), s0.cards[m].c, "mana")).length >= +rm[1];
     // 担当 c：効果で一時的に与えられた「手札に加えるシールドカードすべてに「S・トリガー」」（光のシールドカード・コスト8以下など）
-    if ((s0.tmp || []).some((t) => t.strigAll && (!t.sid || t.sid === id) && (!t.shs || t.shs.includes(id)) && (!t.next || !strigNextRef.current.has(t.next)) && (!t.w || matchCond(parseCond(t.w), c.c)))) return true;
+    if ((s0.tmp || []).some((t) => t.strigAll && (!t.sid || t.sid === id) && (!t.shs || t.shs.includes(id)) && (!t.next || !strigNextRef.current.has(t.next)) && (!t.w || matchCond(parseCond(t.w), wOr(t.text))))) return true;
     const up = !!c.up;
     // 中途半端の点検 3：言い方の違う「〜に「S・トリガー」を与える／得る」（ライオネル・ディエス・鬼セブン「勝」・ライジング・サン・ゴール・ド・レイユ・ムソウ・超感覚の聖狗・ティーツー）
     {
-      const gctx = (bc, b) => ({
-        fits: (w) => { try { return matchCond(parseCond(w), c.c) || matchFilter(parseFilter(w), c.c, "shield"); } catch { return false; } },
+      const gctx = (bc, b, cc) => ({
+        fits: (w) => { try { return matchCond(parseCond(w), cc) || matchFilter(parseFilter(w), cc, "shield"); } catch { return false; } },
         manaN: (cv) => s0.z.mana.filter((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(cv)).length,
         oppTurn: !!vs && vsTurnRef.current === "opp",
         multiCre: s0.z.battle.some((o) => s0.cards[o].up && s0.cards[o].c && civsOf(s0.cards[o].c).length > 1 && isCreature(s0.cards[o].c)),
@@ -21040,7 +21045,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         exl: s0.z.battle.some((o) => qa5ExlOf(s0, o).includes(id)), // 全カード点検 fc：「EXライフ」シールド
         up, fortHere: bc.fort === id, linked: isLinked(s0, b), // 中途半端の点検 28：起源神レプトン
       });
-      if (s0.z.battle.some((b) => { const bc = s0.cards[b]; if (!bc || !bc.up || !bc.c || !bc.c.e || sIg(bc)) return false; const cx = gctx(bc, b); return [bc.c, ...(bc.c.b || [])].some((f) => cleanText((f && f.e) || "").split("\n").some((l) => strigGiveP1(l.trim(), cx))); })) return true;
+      if (s0.z.battle.some((b) => { const bc = s0.cards[b]; if (!bc || !bc.up || !bc.c || !bc.c.e || sIg(bc)) return false; return [bc.c, ...(bc.c.b || [])].some((f) => cleanText((f && f.e) || "").split("\n").some((l) => /S・トリガー/.test(l) && strigGiveP1(l.trim(), gctx(bc, b, wOr(l))))); })) return true;
     }
     return s0.z.battle.some((b) => {
       const bc = s0.cards[b];
@@ -21065,23 +21070,34 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     });
   };
-  // Q&A 40662：「クリーチャーすべてに「S・トリガー」を与える」（「光速の星騎士」など）は、ツインパクトのクリーチャー側だけに与える（呪文も同じ）。種類を変えただけで条件から外れる側は使えない
-  const strigGrantFace = (s0, id, brkN, kind) => {
-    const c0 = s0.cards[id].c, fs = [c0, ...c0.b], sp = fs.find((f) => /呪文/.test(f.t || "")), cr = fs.find((f) => !/呪文/.test(f.t || "")), [me, ot] = kind === "spell" ? [sp, cr] : [cr, sp];
-    return [me, { ...ot, t: me.t }].some((f) => strigGrant({ ...s0, cards: { ...s0.cards, [id]: { ...s0.cards[id], c: { ...f, b: undefined } } } }, id, brkN));
+  // 12-27（ユーザー「トリガー付与がされていない場合は上面を出すの選択肢を与えないように」）：ツインパクトの面ごとに、S・トリガーを持つか（書かれている・与えられている）→ [上の面, 下の面]。ツインパクトでなければ null
+  // 与えられるのは条件に合う面だけ（Q&A 40662・33716・46251・47922）。タマシードと呪文・両面とも呪文も同じ
+  const twFacesOf = (c1) => {
+    const c = c1 && (c1._sw || c1), f = c && (c.b || [])[0];
+    if (!f || !(bothSpells(c) || (/クリーチャー|タマシード/.test(c.t || "") && /呪文/.test(f.t || "")) || (/呪文/.test(c.t || "") && /クリーチャー|タマシード/.test(f.t || "")))) return null;
+    return [{ ...c, b: undefined }, { ...f, c: f.c || c.c, r: f.r || [], b: undefined }];
   };
+  const strigFacesOf = (s0, id, brkN) => { const L = s0.cards[id] && twFacesOf(s0.cards[id].c); return L && L.map((f) => hasStrig(f) || strigGrant(s0, id, brkN, /このカードは「S・トリガー」を得る/.test(String(s0.cards[id].c.e || "")) ? { ...f, e: `${f.e || ""}\n${s0.cards[id].c.e}` } /* 《邪眼獣ヤミノオーダー》：「このカード」に与える */ : f)); };
+  // シールドを離れる前に調べた分（markGrant。このターンの分だけ）。なければいまの盤面で調べる。宣言した時に手順（fc）に写すので、使う前にほかのブレイクが起きても変わらない
+  const strigFaceRef = useRef({});
+  const strigFaces = (id) => { const r = strigFaceRef.current[id]; return r && r.t === live.current.turn ? r.f : strigFacesOf(live.current, id, 0); };
+  // S・トリガーを使えなくする効果（stBans）に当たるか。c：ツインパクトは使う面（もう片側の文明・種類は見ない：Q&A 49403）
+  const stHit = (sbn, c, up) => sbn.some((r) => (!r.faceUp || up) /* 並列 G：表向きだったシールドだけ（ジークシュトルツ） */ && (!r.spell || isSpell(c)) && (!r.cre || isCreature(c)) && (!r.civ || civsOf(c).includes(r.civ)) && (!r.notCiv || !civsOf(c).includes(r.notCiv)) /* 中途半端の点検 28：赤攻銀 アサラーム */ && (!r.shMin || live.current.z.shield.length >= r.shMin)); // 431：文明・クリーチャーだけ・シールドの数
+  // S・トリガーで使える面 [上, 下]（持っていて、止められていない）。分からない時（ツインパクトでない・どちらにもない）は null
+  const strigOpen = (id, f0, sbn = stBans(live.current), up = false) => { const f = f0 || strigFaces(id), L = f && f.some(Boolean) && twFacesOf(live.current.cards[id].c); return L ? L.map((x, i) => !!f[i] && !stHit(sbn, x, up)) : null; };
+  const strigAsRef = useRef(null); // 面を聞かずに使った時、どちらで使ったか（"spell" / "creature"）
   const gsNRef = useRef({}); // G・ストライクを使える回数（ツインパクトの両側に与えられた時は2回）
-  const grantNoRef = useRef({});
   const preZRef = useRef([]);
   const mkUnderRef = useRef({}); // シールドの束：上のカード → 下のカード（手札に加わる前に覚える）
   const markGrant = (ids0) => {
     const s1 = live.current;
     const ids = [...new Set(ids0.flatMap((id) => [id, ...((s1.cards[id] && s1.cards[id].under) || [])]))]; // Q&A 44100：束の下のカードも、いっしょに手札に加わる
     mkUnderRef.current = Object.fromEntries(ids0.map((id) => [id, ((s1.cards[id] && s1.cards[id].under) || []).slice()]));
-    grantNoRef.current = {};
     preZRef.current = s1.z.battle.filter((b) => s1.cards[b] && s1.cards[b].hp && !s1.cards[b].hy).map((b) => [b, s1.cards[b].c]); // Q&A 48477：宣言はシールドが離れる前なので、そのブレイクで解放されるハイパーモードは見ない
-    ids.forEach((id) => { const c = s1.cards[id] && s1.cards[id].c; if (c && (c.b || []).length && isCreature(c) && [c, ...c.b].some((f) => /呪文/.test(f.t || "")) && [c, ...c.b].some((f) => !/呪文/.test(f.t || "")) && strigGrant(s1, id, ids.length)) { const ng = ["creature", "spell"].filter((k) => !strigGrantFace(s1, id, ids.length, k)); if (ng.length === 1) grantNoRef.current[id] = ng[0]; } });
-    grantRef.current = new Set(ids.filter((id) => strigGrant(live.current, id, ids.length)));
+    const tw = {};
+    ids.forEach((id) => { const f = strigFacesOf(s1, id, ids.length); if (f) tw[id] = { t: s1.turn, f }; else delete strigFaceRef.current[id]; });
+    Object.assign(strigFaceRef.current, tw);
+    grantRef.current = new Set(ids.filter((id) => (tw[id] ? !hasStrig(s1.cards[id].c) && tw[id].f.some(Boolean) : strigGrant(s1, id, ids.length))));
     monOkRef.current = s1.z.shield.some((q) => [q, ...((s1.cards[q] && s1.cards[q].under) || [])].some((y) => s1.cards[y] && s1.cards[y].up && s1.cards[y].c && /裁きの紋章を唱えられなくする効果を無視する/.test(String(s1.cards[y].c.e || "")))); // Q&A 44100：宣言はシールドを離れる直前なので、《正義ノ裁キ》がまだ表向きで働く
     (live.current.tmp || []).forEach((t) => t.next && strigNextRef.current.add(t.next));
   };
@@ -21117,7 +21133,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const inHand = (id) => s0.z.hand.includes(id) && s0.cards[id];
     // 担当 常在2：「自分は「S・トリガー」能力を使えない」・相手の「相手はS能力を使えない」
     const sbn = stBans(s0); // 430：nst
-    const banOf = (c, id) => sbn.some((r) => (!r.faceUp || brkUpRef.current.has(id)) /* 並列 G：表向きだったシールドだけ（ジークシュトルツ） */ && (!r.spell || isSpell(c)) && (!r.cre || isCreature(c)) && (!r.civ || civsOf(c).includes(r.civ)) && (!r.notCiv || !civsOf(c).includes(r.notCiv)) /* 中途半端の点検 28：赤攻銀 アサラーム */ && (!r.shMin || s0.z.shield.length >= r.shMin)); // 431：文明・クリーチャーだけ・シールドの数
+    const banOf = (c, id) => { const up = brkUpRef.current.has(id), o = strigOpen(id, null, sbn, up); return o ? !o.some(Boolean) : stHit(sbn, c, up); };
     const stBanAtk = !!(brk && vs && oa && oa.by && oppCard(oa.by) && /(?:誰も|(?:^|\n)相手は)、?このクリーチャーがブレイクしたシールドの「S・トリガー」を使うこと[はが]できない/.test(String(oppCard(oa.by).e || "").normalize("NFKC"))); // 中途半端の点検 1：闘匠メサイヤ // 中途半端の点検 1：「このクリーチャーの攻撃中、相手は「G・ストライク」を使えない」（最終勝首領 カツマスター・轟速 ザ・リフル・覇帝なき侵略 レッドゾーンF） // 全カード点検 hc：st1 より前に置く（後ろにあって、シールドがブレイクされた時に止まっていた）
     const s0Z = preZRef.current.some(([b, c]) => s0.cards[b] && s0.cards[b].hy && s0.cards[b].c !== c) ? { ...s0, cards: { ...s0.cards, ...Object.fromEntries(preZRef.current.filter(([b]) => s0.cards[b] && s0.cards[b].hy).map(([b, c]) => [b, { ...s0.cards[b], c, hy: 0 }])) } } : s0;
     const lulu = !brk && gsOk && s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b]) && /自分は、光の呪文を唱えられなくする能力を無視する/.test(String(s0.cards[b].c.e || ""))); // Q&A 32029：ルルフーラがいれば、「S・トリガーは使えない」でも光の呪文は使える
@@ -21398,10 +21414,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const strigSpell = (id) => {
     const c = live.current.cards[id] && live.current.cards[id].c;
     if (!c) return false;
+    const f = strigFaces(id); // 使える面が1つだけなら、その面
+    if (f && f.filter(Boolean).length === 1) return isSpell(twFacesOf(c)[f.indexOf(true)]);
     return isSpell(c) || [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
   };
   // 宣言したS・トリガーを、待機中の効果にする（担当 strig：呪文もクリーチャーなども、宣言したものの中で使う順を選ぶ。declSpell は表示と CPU の順番用）
-  const declEffs = (ids) => ids.map((id) => ({ ...mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n, decl: true, sst0: live.current.z.shield.length === 0 }], "strig"), decl: true, declSpell: strigSpell(id) }));
+  const declEffs = (ids) => ids.map((id) => ({ ...mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n, decl: true, fc: strigFaces(id), sst0: live.current.z.shield.length === 0 }], "strig"), decl: true, declSpell: strigSpell(id) }));
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const isSpellIds = (ids) => ids.length > 0 && ids.every((id) => isSpell(live.current.cards[id].c));
   const strigSplitRef = useRef(null); // 担当 tsweep
@@ -21420,40 +21438,38 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (isCreature(live.current.cards[id].c)) sumRef.current = id;
     try { return effFor(id, "creature"); } finally { sumRef.current = sm0; }
   };
-  const useTrigger = (id, spellSide, side, byFx) => {
+  // fc：S・トリガーで使う時の、面ごとの持っているか（宣言した時に調べた分）
+  const useTrigger = (id, spellSide, side, byFx, fc) => {
     // 両面とも呪文のツインパクト：先にどちら側を唱えるか選ぶ
     {
       const c0 = live.current.cards[id].c;
       if (bothSpells(c0._sw || c0) && side == null) {
-        const [a, b] = faceNames(c0._sw || c0);
+        const [a, b] = faceNames(c0._sw || c0), op = byFx ? null : strigOpen(id, fc);
+        if (op && op.filter(Boolean).length === 1) { const r = useTrigger(id, spellSide, op.indexOf(true), byFx); strigAsRef.current = "spell"; return r; } // S・トリガーを持つ側だけ
         return [{ k: "modes", face: true /* 12-24：面を選ぶ（カードの「出た時」の選択ではない） */, n: 1, text: `《${live.current.cards[id].n}》のどちら側を唱えるか選んでください`, options: [0, 1].map((sd) => ({ text: `《${sd ? b : a}》を唱える`, steps: [{ k: "self", to: "cast", side: sd, spellSide, byFx, src: id }] })), src: id }];
       }
-      // クリーチャーと呪文のツインパクト：どちらの面で使うか選ぶ（S・トリガーが書かれた面を先に。もう一方は、効果でS・トリガーを与えられている時など）
+      // クリーチャーと呪文のツインパクト：どちらの面で使うか選ぶ（S・トリガーが書かれた面を先に）。S・トリガーで使う時は、いまS・トリガーを持つ面だけ。1つだけなら聞かずに使う（12-27）
       if (spellSide == null && side == null && !c0._sw && (c0.b || []).length) {
         const fs = [c0, ...(c0.b || [])];
-        const crF = fs.find((f) => /クリーチャー/.test(f.t || ""));
+        const crF = fs.find((f) => (byFx ? /クリーチャー/ : /クリーチャー|タマシード/).test(f.t || ""));
         const spF = fs.find((f) => /呪文/.test(f.t || ""));
         if (crF && spF) {
           const crS = !!(crF.e && parseFace(crF.e, "creature").strig);
           const spS = !!(spF.e && parseFace(spF.e, "spell").strig);
-          const note = (has) => (has || crS === spS || byFx ? "" : "（S・トリガーを与えられている時だけ）");
-          const oc = { text: `《${(crF === c0 ? faceNames(c0)[0] : crF.n) || faceNames(c0)[0]}》（クリーチャー）を出す${note(crS)}` /* 担当 twin：面の名前 */, steps: [{ k: "self", to: "cast", spellSide: false, side: -1, byFx, src: id, auto: true }] };
-          const os = { text: `《${spF.n || faceNames(c0)[1]}》（呪文）を唱える${note(spS)}`, steps: [{ k: "self", to: "cast", spellSide: true, side: -1, byFx, src: id, auto: true }] };
+          const oc = { text: `《${(crF === c0 ? faceNames(c0)[0] : crF.n) || faceNames(c0)[0]}》（${/クリーチャー/.test(crF.t || "") ? "クリーチャー" : "タマシード"}）を出す` /* 担当 twin：面の名前 */, steps: [{ k: "self", to: "cast", spellSide: false, side: -1, byFx, src: id, auto: true }] };
+          const os = { text: `《${spF.n || faceNames(c0)[1]}》（呪文）を唱える`, steps: [{ k: "self", to: "cast", spellSide: true, side: -1, byFx, src: id, auto: true }] };
           // 「呪文を唱えられない」「クリーチャーを出せない」などで使えない面は出さない（チャクラ・デル・フィンなど）
-          const gNo = !byFx && grantRef.current.has(id) ? grantNoRef.current[id] : "";
-          const blC = gNo === "creature" ? "S・トリガーを与えられていない面" : blockedBy(faceOf(c0, "creature"), "creature");
-          const blS = gNo === "spell" ? "S・トリガーを与えられていない面" : blockedBy(faceOf(c0, "spell"), "spell");
-          // S・トリガーを与えられていなければ、S・トリガーが書かれていない面はS・トリガーでは使えない
-          const granted = !!byFx || grantRef.current.has(id);
-          // （S・トリガーが書かれた面が使えない時に、もう一方の面をかわりに使うことはできない）
-          const sBlocked = (spS && blS) || (crS && blC);
-          const noS = (has) => sBlocked && !granted && crS !== spS && !has && "S・トリガーが書かれていない面";
-          const ops = (spS && !crS ? [[os, blS || noS(spS)], [oc, blC || noS(crS)]] : [[oc, blC || noS(crS)], [os, blS || noS(spS)]]).filter(([, b]) => !b).map(([o]) => o);
+          const op = byFx ? null : strigOpen(id, fc), has = (f) => !op || op[fs.indexOf(f)];
+          const blC = has(crF) && blockedBy(faceOf(c0, "creature"), "creature");
+          const blS = has(spF) && blockedBy(faceOf(c0, "spell"), "spell");
+          // （S・トリガーを持つ面が使えない時に、もう一方の面をかわりに使うことはできない）
+          const ops = (spS && !crS ? [[os, spF, blS], [oc, crF, blC]] : [[oc, crF, blC], [os, spF, blS]]).filter(([, f, bl]) => has(f) && !bl).map(([o]) => o);
           if (!ops.length) {
-            const why = blC || blS;
+            const why = blC || blS || "S・トリガーを使えません";
             return flash(`《${live.current.cards[id].n}》は使えません：${why}`, 4000), [];
           }
-          if (blC || blS) flash(`${blC ? "クリーチャー" : "呪文"}の面は使えません：${blC || blS}`, 3500);
+          if (blC || blS) flash(`${blC ? (/クリーチャー/.test(crF.t || "") ? "クリーチャー" : "タマシード") : "呪文"}の面は使えません：${blC || blS}`, 3500);
+          if (!byFx && ops.length === 1) { const sp = ops[0] === os, r = useTrigger(id, sp, -1, byFx); strigAsRef.current = sp ? "spell" : "creature"; return r; }
           return [{ k: "modes", face: true, n: 1, text: `《${live.current.cards[id].n}》をどちらの面で使うか選んでください`, options: ops, src: id }];
         }
       }
@@ -29966,9 +29982,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {hasStrig(selCard.c) && handOk() && (
                 <button
                   onClick={() => {
+                    strigAsRef.current = null;
                     const ins = useTrigger(sel);
                     setSel(null);
-                    if (ins.length) queue([mkEff(sel, selCard.n, ins, isSpell(selCard.c) ? "spell" : "creature")]);
+                    if (ins.length) queue([mkEff(sel, selCard.n, ins, strigAsRef.current || (isSpell(selCard.c) ? "spell" : "creature"))]);
                   }}
                   style={gridBtn(false)}
                 >
