@@ -148,6 +148,14 @@ export function joPick(ps, n, way) {
   const p = ps.find((x) => x.k === (way === "toss" ? "toss" : "pull")), i = p ? p.l.indexOf(n) : -1;
   return i < 0 ? 0 : 30 - i;
 }
+// 効果で山札・手札・マナなどから場に出すカードを選ぶ時の好み：0＝決めない。立てたいカード → すぐ使うカード → 相手に合うカード → そろえておくカード の順
+export function joPut(ps, st, n) {
+  const on = cnt(st.battle, n);
+  if (ps.some((p) => p.k === "stand" && p.n === n && on < (p.t || 1))) return 40;
+  if (st.t <= KEEP_T + 1 && ps.some((p) => p.k === "go" && p.n === n) && !done(st, n)) return 35;
+  if (!on && prefs(ps, st).some((p) => p.n === n)) return 30;
+  return ps.some((p) => p.k === "spare" && p.n === n && on < (p.t || 1)) ? 25 : 0;
+}
 // 相手の手札（見えているカードの名前）から捨てさせる1枚。方針で決めない時は ""
 export function joStrip(ps, names) {
   for (const p of ps || []) {

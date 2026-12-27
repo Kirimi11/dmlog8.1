@@ -84,6 +84,7 @@ ok(J.joUse(sk, ss, [names[1], names[2], names[4]], names[4]) === names[2] && J.j
 ok(J.joUse(sk, { ...ss, mana: [names[3]] }, [names[1], names[2], names[4]], names[4]) === names[4], "部品がそろえば、今の考えにもどる");
 ok(J.joAtk([{ k: "burst", t: 2 }], 5, false, [], null, 1) === -1 && J.joAtk([{ k: "burst", t: 2 }], 5, false, [], null, 2) === 1, "とどめ＋余分の打点がそろうまで待ち、そろったら攻撃する");
 ok(J.joPick([{ k: "toss", l: [names[5], names[6]] }], names[5], "toss") > J.joPick([{ k: "toss", l: [names[5], names[6]] }], names[6], "toss") && J.joPick([], names[5], "toss") === 0, "捨てる順");
+{ const st = { t: 3, hand: [], mana: [], battle: [names[1]], grave: [] }, ps = [{ k: "go", n: names[0] }, { k: "stand", n: names[1], t: 2 }, { k: "spare", n: names[2], t: 1 }]; ok(J.joPut(ps, st, names[1]) > J.joPut(ps, st, names[0]) && J.joPut(ps, st, names[0]) > J.joPut(ps, st, names[2]) && J.joPut(ps, st, names[5]) === 0 && J.joPut(ps, { ...st, battle: [names[0]] }, names[0]) === 0, "効果で場に出すカードの好み"); }
 const sp = [{ k: "strip", l: [names[1], names[2]], t: 1 }, { k: "strip", l: [names[3]], t: 4 }];
 ok(J.joStrip(sp, [names[2], names[3]]) === names[2] && J.joStrip(sp, [names[1], names[2], names[3]]) === names[3] && J.joStrip(sp, [names[5]]) === "" && J.joStrip([], [names[1]]) === "", "相手の手札から捨てさせる物：少ない役から");
 const F = (await import(src("cpuMeta.js").href)).foeTraits, card = (e, k, t = "クリーチャー") => ({ n: e, q: 4, c: { e, k: String(k), t, p: "2000", c: ["火"] } });

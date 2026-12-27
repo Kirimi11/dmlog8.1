@@ -76,7 +76,7 @@ import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上�
 import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
 import { classifyMeta } from "./cpuMeta.js";
 import { usePlans } from "./cpuDeckPlan.js"; // デッキの方針（全部の機能を開放した端末だけ）
-import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
+import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joPut, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
 import { envDecks } from "./cpuSelfDecks.js";
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
@@ -22488,6 +22488,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (joPs && x.from !== "battle" && to === "hand" && !kitOn()) { const w = joSeekPick(joPs, joSt(), cc.n); if (w) return w; } // 方針：足りないカードか、次に山札を見られるカードを戻す
         if (joPs && x.from !== "battle" && to === "hand") { const w = joWant(joPs, joSt(), cc.n); if (w) return 20 + w * 5; } // 定石：残したいカードを先に取り、手放さない
         if (joPs && !gain && x.from === "hand" && !(fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "borrow") && joHold(joPs, joSt(), cc.n, to)) return -40;
+        if (joPs && !kitOn() && to === "battle" && x.from !== "battle" && !r.gy) { const w = joPut(joPs, joSt(), cc.n); if (w) return w + v / 100; } // 方針：効果で場に出すカード
         if (joPs && ((!gain && x.from === "hand" && to === "grave") || (gain && x.from === "grave"))) { const w = joPick(joPs, cc.n, gain ? "pull" : "toss"); if (w) return w; } // 方針：捨てる・墓地から選ぶ順
         if (intro && !gain && x.from === "hand" && !(fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "borrow") && introHold(intro, introSt(), cc.n, to)) return -40;
         // 手札を捨てる・山札に戻すとき：このターンに使う予定（計画）でまだ使っていないカードは残す（《マジシャン・ルピア》で次に使うカードを捨てていた）
