@@ -21693,12 +21693,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     })();
     if (jo && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));
     const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { t: s0.turn, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]), boost: joPs.some((p) => p.k === "grow") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && cardTags(s0.cards[id].c).boost).map((id) => s0.cards[id].n)) : null, shieldUp: joPs.some((p) => p.k === "feed") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && /シールド化する|シールド化しても|（G城は/.test(String(s0.cards[id].c.e || ""))).map((id) => s0.cards[id].n)) : null, hit: (n) => { try { return ctx.meta.cards[n].hit || 0; } catch { return 0; } }, trait: (k) => { try { return ctx.meta.trait(k) || 0; } catch { return 0; } }, foeMeta: joPs.some((p) => p.k === "cheap") && ((oppSnap && oppSnap.battle) || []).some((y) => y && y.c && classifyMeta(y.c).length > 0), /* ctx がまだない所（はじめの選び）でも呼ばれる */ civ: (n) => { const c = Object.values(s0.cards).find((x) => x && x.n === n && x.c); return (c && c.c.c) || []; }, ...(joPs.some((p) => p.k === "seek" || p.k === "cover") ? joLookSt() : {}) }; };
+    // 下に入れてしまわないカード：ループの部品（スコーピオンなど）と、方針で探しているカード
+    const joCore = () => new Set([...(intro ? intro.parts.filter((p) => p.n && p.n !== intro.key).map((p) => p.n) : []), KIT2.spark, ...(joPs || []).filter((p) => p.k === "seek").flatMap((p) => p.l)]);
     // 方針の seek・cover（cpuJoseki.js）：カードが山札を何枚見られるか・今のコスト・下に置けるカードか
     const joLookSt = () => {
       const by = (n) => { const id = [...s0.z.hand, ...s0.z.mana, ...s0.z.deck].find((x) => s0.cards[x] && s0.cards[x].n === n && s0.cards[x].c); return id == null ? null : s0.cards[id].c; }, isT = (c) => /タマシード/.test(String(c.t || ""));
       const cut = s0.z.battle.reduce((a, id) => { const c = s0.cards[id].up === false ? null : s0.cards[id].c, m = c && /自分のタマシードを実行するコストを(\d+)少なくする/.exec(String(c.e || "").normalize("NFKC")); return a + (m ? +m[1] : 0); }, 0);
       const cost = (c) => Math.max(1, (costOf(c) || 0) - (isT(c) ? cut : 0)), inner = Math.max(0, ...s0.z.mana.map((id) => (s0.cards[id].c && isT(s0.cards[id].c) && costOf(s0.cards[id].c) <= 3 ? lookCount(s0.cards[id].c.e) : 0))), memo = {};
-      return { free: s0.z.mana.filter((id) => !s0.cards[id].tap).length, look: (n) => { if (!n) return null; if (!(n in memo)) { const c = by(n); memo[n] = c ? { see: lookCount(c.e, inner), cost: cost(c) } : null; } return memo[n]; }, bare: (n) => s0.z.battle.some((id) => s0.cards[id].n === n && s0.cards[id].up !== false && !(s0.cards[id].under || []).length), tuck: (n) => { const c = by(n); return !!c && isT(c); } };
+      return { free: s0.z.mana.filter((id) => !s0.cards[id].tap).length, look: (n) => { if (!n) return null; if (!(n in memo)) { const c = by(n); memo[n] = c ? { see: lookCount(c.e, inner), cost: cost(c) } : null; } return memo[n]; }, bare: (n) => s0.z.battle.some((id) => s0.cards[id].n === n && s0.cards[id].up !== false && !(s0.cards[id].under || []).length), tuck: (n) => { const c = by(n); return !!c && isT(c) && !joCore().has(n); } };
     };
     { const f = joPs ? joPs.filter((p) => p.k === "first").map((p) => p.n) : []; if (f.length || window.__dmlogJoFirst) window.__dmlogJoFirst = f.length ? f : undefined; }
     // 手順を探す対戦（cpuHunt.js）：この席の判断を全部、外から選ばせる。toks[0]＝ふつうの判断 → 選ぶ番号
@@ -22133,7 +22135,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (h2) return h2.click(), pause(300);
           if (press(/^(置かない|次へ)$/)) return pause(300);
         }
-        const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && (evoPowers(tc.c).length || (joPs && !kitOn() && gneo && hostOf(gneo) && !(hostOf(gneo).under || []).length && joPs.some((p) => p.k === "cover" && p.n === hostOf(gneo).n) && !/各ターン|相手のターン中/.test(String(tc.c.e || "")))) /* 方針 cover：下が空なら、場に残す意味のないタマシードは下へ */ ? gneo : null;
+        const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && (evoPowers(tc.c).length || (joPs && !kitOn() && gneo && hostOf(gneo) && !(hostOf(gneo).under || []).length && joPs.some((p) => p.k === "cover" && p.n === hostOf(gneo).n) && !joCore().has(tc.n) && !/各ターン|相手のターン中/.test(String(tc.c.e || "")))) /* 方針 cover：下が空なら、場に残す意味のないタマシードは下へ */ ? gneo : null;
         if (h) return h.click(), pause(400);
         if (press(/^(置かない|次へ)$/)) return pause(300);
       }

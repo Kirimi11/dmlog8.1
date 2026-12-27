@@ -68,7 +68,8 @@ const cnt = (l, n) => l.filter((x) => x === n).length;
 const planDef = (ps) => ps.filter((p) => p.k === "spare").map((p) => ({ n: p.n, need: p.t || 1, zone: ["battle", "hand"] }));
 const defOf = (ps, st) => ({ key: "", parts: st.t > KEEP_T ? planDef(ps) : [...planDef(ps), ...[...new Set(ps.filter((p) => p.k === "keep" || p.k === "go").map((p) => p.n))].filter((n) => !done(st, n)).map((n) => ({ n, need: 1, zone: ["hand"] }))] });
 export const joHold = (ps, st, n, to = "grave") => introHold(defOf(ps, st), st, n, to);
-export const joWant = (ps, st, n) => introWant(defOf(ps, st), st, n);
+// 同じくらい欲しい時は、先に書いた物から
+export const joWant = (ps, st, n) => { const w = introWant(defOf(ps, st), st, n); return w ? w - Math.max(0, ps.findIndex((p) => p.n === n)) * 0.05 : 0; };
 // 文明：n を出すのに要る文明のうち、今のマナ（1枚から1つずつ）でそろう数。civ(名前)＝文明の配列
 export function civFit(civ, n, mana) {
   const want = civ(n) || [], of = mana.map((m) => civ(m) || []), at = [];
