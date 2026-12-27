@@ -30899,7 +30899,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         {/* 質問モード（チャット上部のスイッチと同じ設定） */}
                         <AskModeSwitch style={{ marginTop: 10, padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}` }} />
                         {/* 担当 cpurl：CPUのAI（強化学習）。モデル・学習する・リセット・Gemini */}
-                        <CpuAiPanel style={{ marginTop: 10 }} flash={flash} />
+                        <CpuAiPanel style={{ marginTop: 10 }} flash={flash} onRestore={() => setCpuRev((n) => n + 1)} />
                         {cur && (
                           <details style={{ marginTop: 8 }}>
                             <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 700, color: P.accent }}>
