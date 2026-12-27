@@ -1,9 +1,9 @@
 // 不具合の報告（Vercel のサーバー関数）。送れるのはデッキ機能か、それより上（実験機能など）を開いた端末だけ。読めるのは持ち主の端末と、非公開リポジトリの自動処理（→ Claude）だけ。
 // 置き場は対戦の部屋と同じ Upstash Redis。新しい鍵はいらない。くわしくは docs/features/reports.md。
 //   POST { op: "send", r, tokens }               → { ok, id, same }  / 403 locked（解放の券がない。券は残さない）  / 400 bad / 413 big / 429 limit / 507 full / 503 off
-//   POST { op: "list", token }                   → { items }         持ち主（いちばん新しいパスワード機能の券。src/unlockList.js）
-//   POST { op: "get", token, id, k }             → { d }             盤面つきの中身
-//   POST { op: "set", token, id, st }            → { ok }            st は new か skip
+//   POST { op: "list", tokens }                   → { items }         持ち主（全部の機能の券。src/unlockList.js）
+//   POST { op: "get", tokens, id, k }             → { d }             盤面つきの中身
+//   POST { op: "set", tokens, id, st }            → { ok }            st は new か skip
 //   POST { op: "pull" } ＋ Authorization         → { items }         GitHub Actions の身分証（api/_oidc.js）
 //   POST { op: "board", id, k } ＋ Authorization → { d }
 //   POST { op: "push", set: [{ id, st, note }] } ＋ Authorization → { ok, n }
@@ -218,7 +218,7 @@ export default async function handler(req, res) {
     const op = body.op;
     if (op === "send") return await send(req, res, body.r, body.tokens);
     if (["list", "get", "set"].includes(op)) {
-      if (!ownerOk(body.token)) return res.status(403).json({ error: "owner" });
+      if (!ownerOk(body.tokens)) return res.status(403).json({ error: "owner" });
       if (op === "list") return res.status(200).json({ items: await all() });
       if (op === "get") return await detail(res, body);
       if (!okId(body.id) || !["new", "skip"].includes(body.st)) return res.status(400).json({ error: "bad" });

@@ -26,6 +26,7 @@ let ng = 0;
 const t = async (n, f) => { try { await f(); console.log("OK", n); } catch (e) { ng++; console.log("NG", n, String(e.stack || e).split("\n").slice(0, 4).join(" / ")); } };
 const mem = globalThis.__dmlogReports;
 let ipN = 0;
+const OWN = () => Object.fromEntries(["deck", "lab", "build", "train"].map((k) => [k, makeToken(k)])); // 持ち主＝全部の機能の券
 const call = async (body0, { ip = `10.0.${ipN >> 8}.${ipN++ & 255}`, auth } = {}) => {
   const body = body0.op === "send" && !("tokens" in body0) ? { ...body0, tokens: [makeToken("deck")] } : body0; // ふつうはデッキ機能を開いた端末
   const r = { code: 0, body: null, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
@@ -75,11 +76,11 @@ await t("だれでも送れて、同じ報告は1つにまとまる・知らせ�
   assert.equal(b.body.same, true);
   assert.equal(sent.length, 1);
   assert.match(sent[0], /テスト・ドラゴン/);
-  const l = await call({ op: "list", token: makeToken("train") });
+  const l = await call({ op: "list", tokens: OWN() });
   assert.equal(l.body.items.length, 1);
   assert.equal(l.body.items[0].n, 2);
   assert.equal(l.body.items[0].texts.length, 2);
-  const g = await call({ op: "get", token: makeToken("train"), id: a.body.id, k: 1 });
+  const g = await call({ op: "get", tokens: OWN(), id: a.body.id, k: 1 });
   assert.equal(g.body.d.text, "カードが引けない");
 });
 await t("送れるのは、デッキ機能か、それより上を開いた端末だけ・券は残らない", async () => {
@@ -103,8 +104,8 @@ await t("送れるのは、デッキ機能か、それより上を開いた端�
   for (const id of Object.keys(mem.get("dmrp:idx"))) if (/券/.test(mem.get("dmrp:idx")[id])) { const h = { ...mem.get("dmrp:idx") }; delete h[id]; mem.set("dmrp:idx", h); }
 });
 await t("持ち主の券がないと読めない（デッキ機能・実験機能の券でもだめ）", async () => {
-  for (const token of ["", makeToken("deck"), makeToken("lab"), makeToken("build")]) for (const op of ["list", "get", "set"]) assert.equal((await call({ op, token, id: "0".repeat(16), st: "skip" })).code, 403);
-  for (const op of ["pull", "board", "push"]) assert.equal((await call({ op, token: makeToken("train") })).code, 403);
+  for (const tokens of [undefined, {}, { train: makeToken("train") }, { ...OWN(), build: "" }, { ...OWN(), lab: "" }, { ...OWN(), train: makeToken("build") }]) for (const op of ["list", "get", "set"]) assert.equal((await call({ op, tokens, id: "0".repeat(16), st: "skip" })).code, 403);
+  for (const op of ["pull", "board", "push"]) assert.equal((await call({ op, tokens: OWN() })).code, 403);
 });
 const jwt = (c = {}, h = {}, key = privateKey) => {
   const e = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -121,18 +122,18 @@ await t("Claude の側：読む・状態とまとめを書きもどす", async (
   const it = p.body.items[0];
   assert.equal((await call({ op: "board", id: it.id, k: 0 }, { auth: jwt() })).body.d.card, "テスト・ドラゴン");
   assert.equal((await call({ op: "push", set: [{ id: it.id, st: "live", note: "引けるようにした" }, { id: "zz", st: "live" }, { id: it.id, st: "evil" }] }, { auth: jwt() })).body.n, 1);
-  const l = await call({ op: "list", token: makeToken("train") });
+  const l = await call({ op: "list", tokens: OWN() });
   assert.equal(l.body.items[0].st, "live");
   assert.equal(l.body.items[0].note, "引けるようにした");
   assert.notEqual((await call({ op: "send", r: build() })).body.id, it.id, "反映したあとにまた届いたら、新しい報告");
 });
 await t("対応しない にした報告と同じものは、静かに数だけ増える", async () => {
-  const it = (await call({ op: "list", token: makeToken("train") })).body.items.find((x) => x.st === "new");
-  await call({ op: "set", token: makeToken("train"), id: it.id, st: "skip" });
-  assert.equal((await call({ op: "set", token: makeToken("train"), id: it.id, st: "live" })).code, 400);
+  const it = (await call({ op: "list", tokens: OWN() })).body.items.find((x) => x.st === "new");
+  await call({ op: "set", tokens: OWN(), id: it.id, st: "skip" });
+  assert.equal((await call({ op: "set", tokens: OWN(), id: it.id, st: "live" })).code, 400);
   const r = await call({ op: "send", r: build() });
   assert.equal(r.body.id, it.id);
-  assert.equal((await call({ op: "list", token: makeToken("train") })).body.items.find((x) => x.id === it.id).st, "skip");
+  assert.equal((await call({ op: "list", tokens: OWN() })).body.items.find((x) => x.id === it.id).st, "skip");
 });
 await t("決めた項目のほかは捨てる・おかしな形は断る", async () => {
   const c = cleanIn({ ...build(), name: "山田", extra: 1, size: "<b>", ver: "<x>" });

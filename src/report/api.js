@@ -1,5 +1,6 @@
 // 不具合の報告：サーバー（api/report.js）とのやりとり
-import { ownerKey, unlockKeys } from "../unlockList.js";
+import { unlockKeys } from "../unlockList.js";
+import { ownerTokens } from "../cpuLock.js";
 
 async function call(body) {
   try {
@@ -16,7 +17,7 @@ async function call(body) {
     return { error: "net" };
   }
 }
-// 端末の券（持ち主の券は、いちばん新しいパスワード機能のもの）
+// 端末の券（読む・印を付けるのは持ち主だけ：全部の機能の券を送る）
 const read = (k) => {
   try {
     return localStorage.getItem(k) || "";
@@ -24,9 +25,8 @@ const read = (k) => {
     return "";
   }
 };
-const ownerToken = () => read(`dmlog_unlock_${ownerKey()}`);
 // 送れるのは、デッキ機能か、それより上を開いた端末だけ。券は確かめるためだけに送る（報告には残らない）
 export const sendReport = (r) => call({ op: "send", r, tokens: unlockKeys().map((f) => read(`dmlog_unlock_${f}`)).filter(Boolean) });
-export const listReports = () => call({ op: "list", token: ownerToken() });
-export const getReport = (id, k) => call({ op: "get", token: ownerToken(), id, k });
-export const setReport = (id, st) => call({ op: "set", token: ownerToken(), id, st });
+export const listReports = () => call({ op: "list", tokens: ownerTokens() });
+export const getReport = (id, k) => call({ op: "get", tokens: ownerTokens(), id, k });
+export const setReport = (id, st) => call({ op: "set", tokens: ownerTokens(), id, st });
