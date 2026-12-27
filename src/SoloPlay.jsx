@@ -81,7 +81,7 @@ import { OppHand, EffTags, EffDetail, EFF_CSS } from "./EffTags.jsx"; // 12-26�
 import { plEffects, plMore } from "./plEff.js";
 import { nearStep } from "./loopNear.js"; // 12-26：ループしそうな場面の間だけ、ボタンを出す
 import ZoneView from "./ZoneView.jsx";
-import { handFree, handStep, moveStop, MOVE_WAY } from "./moveRule.js"; // 12-27：対戦中は手で直接動かせない
+import { handFree, handStep, moveStop, redByHand, MOVE_WAY } from "./moveRule.js"; // 12-27：対戦中は手で直接動かせない
 import { chargeCount, chargeMax, chargeStop, addCharge } from "./manaCharge.js"; // 12-26：マナチャージは1ターンに1回
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
 import KwText from "./KwText.jsx";
@@ -1349,7 +1349,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [pay, setPay] = useState(null); // { id, to, chosen: [] } マナを選んで使う
   const [showHist, setShowHist] = useState(false, NK);
   const [showSet, setShowSet] = useState(false, NK);
-  const [opt, setOpt] = useState(() => {
+  const [optIn, setOptIn] = useState(() => {
     try {
       if (cpu) return { payMana: true, overlap: false, auto: true, fxDetail: false, simple: true, mat: "none", matVeil: 45 };
       return { payMana: false, overlap: false, auto: true, fxDetail: true, simple: true, mat: "none", matVeil: 45, matOpp: true, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
@@ -1555,6 +1555,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [fxSig]);
   // ---- 対戦（同じ合言葉の2人をつなぐ） ----
   const [vs, setVs] = useState(null); // { room, seat, first } 部屋に入っている
+  // 12-27（ユーザーが選んだ案54）：人との対戦の間は「効果を自動で処理」をいつも入れる。端末の設定（optIn）は変えないので、対戦を抜ければ元に戻る
+  const autoLock = !!vs && !cpu && !String(vs.room).startsWith("cpu-");
+  const opt = useMemo(() => (autoLock && !optIn.auto ? { ...optIn, auto: true } : optIn), [autoLock, optIn]);
   // 担当 loop2：「このループを行う」を出すか（宣言したターンの間、ループの1周のどこかの盤面にいる）・対戦で保存したループを出すか（始めの盤面のカードがそろっている）
   const loopNowZ = useMemo(() => (loopDone ? boardZones(st) : null), [st, loopDone]);
   const loopReady = !!(loopDone && loopNowZ && st.turn === loopDone.turn && loopDone.sigs.includes(JSON.stringify([st.turn, loopNowZ])));
@@ -1663,6 +1666,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nioFnsRef = useRef({}, NK); // 答えのあとに続きを進める関数（最新）
   const nioDrawRef = useRef(false); // 答えが来てから、まだ画面を描き直していない
   nioDrawRef.current = false;
+  const nioNulRef = useRef({}, NK); // 使えるカードがない問い合わせ（オラマッハ・ザ・ジョニー）に、もう返事をするところか
   const nioAnsRef = useRef({}); // 自分が最後に答えたもの（同じ問い合わせがもう一度来たら、同じ答えを返す）
   const [nioW, setNioW] = useState(null); // 待っている表示 { by, names }
   const [nioQ, setNioQ] = useState(null); // 相手からの問い合わせ { k, by, names }
@@ -2661,8 +2665,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
   if (main < 10 && !vs) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
 
-  const saveOpt = (o) => {
-    setOpt(o);
+  const AUTO_WHY = "人との対戦では切れません。切ると、相手の画面と処理がずれるためです。";
+  const saveOpt = (o0) => {
+    const o = autoLock ? { ...o0, auto: optIn.auto } : o0; // 対戦の間だけ入れた分は、保存しない
+    setOptIn(o);
     if (cpuMode) return;
     try {
       localStorage.setItem("dmlog_solo_opt", JSON.stringify(o));
@@ -6271,31 +6277,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const m = t.match(/(?:^|\n|。)[<＜]?鬼タイム[>＞]?相手がクリーチャーを選ぶ時、自分と相手のシールドの数が合計(\d+)つ以下なら、相手のかわりに自分が選ぶ/);
     return !!m && s0.z.shield.length + (((oppSnapRef.current || {}).shield || []).length) <= +m[1];
   });
-  const s7GuardOf = (myId, kwG) => {
+  // own：自分のクリーチャーどうしのバトルの時の、もう一方（「相手のクリーチャーと」と書いてある物は使えず、もう一方がかわりになる事もない）
+  const PKW_RE = [/このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい/, /このクリーチャーがバトルする時、かわりに自分の([^、。]{1,12}?)クリーチャーにバトルさせてもよい/]; // 囚われのパコネコ・ムーンベル シアン
+  const pkwOf = (c) => { const t = String((c && c.e) || "").normalize("NFKC"); return PKW_RE[0].test(t) ? "ドリームメイト" : (t.match(PKW_RE[1]) || [])[1]; };
+  const s7GuardOf = (myId, kwG, own = null, sec = false) => {
     const s0 = live.current;
     const gPow = (id) => { const b = boardStats(s0)[id]; return b ? b.power : 0; };
     const vc = s0.cards[myId] && s0.cards[myId].c;
     if (!vc) return { id: myId };
+    const ownS = own != null && s0.cards[own] ? `\n（${sec ? "もう1体の側。" : ""}自分の《${s0.cards[own].n}》・パワー${gPow(own)}とのバトル）` : "";
     for (const g of s0.z.battle) {
-      if (g === myId || !s7Live(s0.cards[g])) continue;
-      const r = s7Rules(s0.cards[g].c).find((x) => x.k === "guard" && !x.lbl && s7Fits(x.x, vc)) || (kwG && hasKwLine(s0.cards[g].c, "スーパーガードマン") ? { may: true, tap: true } : null); // 効果のバトルでの「スーパーガードマン」（攻撃されたクリーチャーのバトルは、守る画面のボタン）
+      if (g === myId || g === own || !s7Live(s0.cards[g])) continue;
+      const r = s7Rules(s0.cards[g].c).find((x) => x.k === "guard" && !x.lbl && !(own != null && x.opp) && s7Fits(x.x, vc)) || (kwG && hasKwLine(s0.cards[g].c, "スーパーガードマン") ? { may: true, tap: true } : null); // 効果のバトルでの「スーパーガードマン」（攻撃されたクリーチャーのバトルは、守る画面のボタン）
       if (!r || s0.cards[g].c && !isCreature(s0.cards[g].c)) continue;
       if (!r.may) return { id: g, by: g };
       // 続き6：「〜させてもよい」は本人に聞く（CPU はかわりのほうがパワーが大きい時に使う。安土の超人はアンタップしている時だけ、タップしてから）
       if (r.tap && s0.cards[g].tap) continue;
-      if (cpuMode ? gPow(g) > gPow(myId) : batYes(`《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》${r.tap ? "をタップして" : "に"}バトルさせますか？\n《${s0.cards[myId].n}》はパワー${gPow(myId)}、《${s0.cards[g].n}》はパワー${gPow(g)}です。`, g)) return { id: g, by: g, tap: r.tap }; // 「〜してもよい」は本人が選ぶ（CPU はパワーが大きい時）
+      if (cpuMode ? gPow(g) > gPow(myId) : batYes(`《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》${r.tap ? "をタップして" : "に"}バトルさせますか？\n《${s0.cards[myId].n}》はパワー${gPow(myId)}、《${s0.cards[g].n}》はパワー${gPow(g)}です。${ownS}`, g)) return { id: g, by: g, tap: r.tap }; // 「〜してもよい」は本人が選ぶ（CPU はパワーが大きい時）
     }
     // 続き6：《囚われのパコネコ》「このクリーチャーがバトルを始める時、自分の他のドリームメイトをかわりにバトルさせてもよい」（パワーが一番大きいドリームメイトが、これより大きい時に使う）
-    const pkw = s7Live(s0.cards[myId]) && (String(vc.e || "").normalize("NFKC").match(/このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい/) ? "ドリームメイト" : (String(vc.e || "").normalize("NFKC").match(/このクリーチャーがバトルする時、かわりに自分の([^、。]{1,12}?)クリーチャーにバトルさせてもよい/) || [])[1]); // 続き14：ムーンベル シアン（超化獣）
+    const pkw = s7Live(s0.cards[myId]) && pkwOf(vc); // 続き14：ムーンベル シアン（超化獣）
     if (pkw) {
-      const altC = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: pkw }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x)); // パワーのいちばん大きいもの
+      const altC = s0.z.battle.filter((b) => b !== myId && b !== own && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: pkw }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x)); // パワーのいちばん大きいもの
       const alt = altC[0];
       if (alt && !cpuMode && altC.length > 1) { // 12-27：かわりにバトルさせる物が2体以上いれば、本人が選ぶ（前は、パワーのいちばん大きい物に決めていた）
         const o = [{ t: `かわりにしない（《${s0.cards[myId].n}》・パワー${gPow(myId)}）`, no: true }, ...altC.map((b) => ({ t: `${s0.cards[b].n}（パワー${gPow(b)}）`, c: s0.cards[b].c, n: s0.cards[b].n, art: s0.cards[b].art }))];
-        const k = batPick(`《${s0.cards[myId].n}》のかわりにバトルさせるクリーチャーを選んでください`, o, myId);
+        const k = batPick(`《${s0.cards[myId].n}》のかわりにバトルさせるクリーチャーを選んでください${ownS}`, o, myId);
         return k > 0 ? { id: altC[k - 1], by: myId } : { id: myId };
       }
-      if (alt && (cpuMode ? gPow(alt) > gPow(myId) : batYes(`《${s0.cards[myId].n}》のかわりに《${s0.cards[alt].n}》にバトルさせますか？\n《${s0.cards[myId].n}》はパワー${gPow(myId)}、《${s0.cards[alt].n}》はパワー${gPow(alt)}です。`, myId))) return { id: alt, by: myId, alt: altC };
+      if (alt && (cpuMode ? gPow(alt) > gPow(myId) : batYes(`《${s0.cards[myId].n}》のかわりに《${s0.cards[alt].n}》にバトルさせますか？\n《${s0.cards[myId].n}》はパワー${gPow(myId)}、《${s0.cards[alt].n}》はパワー${gPow(alt)}です。${ownS}`, myId))) return { id: alt, by: myId, alt: altC };
     }
     return { id: myId };
   };
@@ -6307,6 +6317,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (s0.z.battle.some((g) => { const gc = s0.cards[g]; if (g === myId || !s7Live(gc) || !isCreature(gc.c)) return false; const r = s7Rules(gc.c).find((x) => x.k === "guard" && !x.lbl && s7Fits(x.x, vc)) || (hasKwLine(gc.c, "スーパーガードマン") ? { tap: true } : null); return !!r && !(r.tap && gc.tap); })) return true;
     return s0.z.battle.length > 1 && /このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい|このクリーチャーがバトルする時、かわりに自分の[^、。]{1,12}?クリーチャーにバトルさせてもよい/.test(tx);
   };
+  const gdRef = useRef(0, NK); // 効果のバトルで、かわりのバトルをもう聞いたか（guardGate）
   const bgAskRef = useRef(null); // 相手（攻撃した側）の返事を待っているバトル { q, go }
   const bgSubRef = useRef(null); // 自分の攻撃で、かわりにバトルするクリーチャー
   const bgAsk = (a, myId, go) => {
@@ -6319,9 +6330,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return undefined;
   };
   const s7Guard = (myId, a, kwG) => {
-    const s0 = live.current;
     s7Note("battle", a, myId);
-    const g = s7GuardOf(myId, kwG);
+    return guardUse(myId, s7GuardOf(myId, kwG));
+  };
+  const guardUse = (myId, g) => {
+    const s0 = live.current;
     if (g.id === myId) return myId;
     if (g.tap) change(`《${s0.cards[g.id].n}》をタップして、《${s0.cards[myId].n}》のかわりにバトルさせる`, (s) => void (s.cards[g.id] = { ...s.cards[g.id], tap: true }));
     setTimeout(() => flash(`《${s0.cards[g.by].n}》の効果で、${g.by === myId ? "" : `《${s0.cards[myId].n}》の`}かわりに《${s0.cards[g.id].n}》がバトルします`, 4000), 60);
@@ -6399,12 +6412,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out.map((x) => ({ ...x, wn: s.cards[x.w].n, e: { may: true, text: "", cost: x.orMana ? "手札に戻すかマナゾーンに置く" : x.dest.to === "under" ? `《${s.cards[x.w].n}》の下に置く` : `${ZN[x.dest.to] || x.dest.to}${x.dest.bottom ? "の下" : ""}に置く` }, key: `rp:${x.w}`, steps: [], price: 0 }));
   };
   // 相手の答えを待ってから動かす（いっしょに離れる物は、1枚ずつ選んで、まとめて動かす）
-  const rpLeave = (L, yes = []) => {
+  const rpLeave = (L, yes = [], part = {}) => {
+    // 43453・43452：下にカードがあれば、一番上のカードと下のカードから、置く物を1枚ずつ選べる（残りは元の行き先へ）
+    const px = yes.find((x) => !part[x.id] && live.current.z.battle.includes(x.id) && (live.current.cards[x.id].under || []).length && (x.dest || {}).to === "mana" && (x.to === "grave" || x.to === "hand"));
+    if (px) {
+      const cs = [px.id, ...live.current.cards[px.id].under], nmC = (c) => `《${live.current.cards[c].n}》${c === px.id ? "（一番上）" : "（下のカード）"}`, tz = ZN[px.to] || px.to;
+      const ask = (sel) => {
+        const left = cs.filter((c) => !sel.includes(c)), all = !sel.length;
+        if (!left.length) return rpLeave(L, yes, { ...part, [px.id]: sel });
+        rpAsk({ by: px.by, names: [...(all ? ["すべてのカード"] : []), ...left.map(nmC)], x: { t: all ? `《${live.current.cards[px.id].n}》は重なっています。マナゾーンに置くカードを選んでください（残りは${tz}へ）` : `マナゾーン：${sel.map(nmC).join("")}。ほかにもマナゾーンに置きますか？（残りは${tz}へ）`, b: "マナゾーンに置く", raw: all ? 1 : 2 } }, (pick) => {
+          if (all && pick <= 0) return rpLeave(L, yes, { ...part, [px.id]: cs });
+          const c = left[all ? pick - 1 : pick];
+          return c == null ? rpLeave(L, yes, { ...part, [px.id]: sel }) : ask([...sel, c]);
+        });
+      };
+      return ask([]);
+    }
     const rest = L.filter((x) => !yes.includes(x) && live.current.z.battle.includes(x.id));
-    const go = () => { const G = L.filter((x) => live.current.z.battle.includes(x.id)); if (G.length) change(yes.length ? `相手の《${L[0].by}》の効果：${yes.map((x) => `《${live.current.cards[x.id].n}》`).join("")}` : `相手は《${L[0].by}》の効果を使わない`, (s) => G.forEach((x) => place(s, x.id, x.to, { ...x.o, rpUse: { ...(x.o.rpUse || {}), no: 1, oq: yes.includes(x) ? "y" : "n" } }))); };
+    const go = () => { const G = L.filter((x) => live.current.z.battle.includes(x.id)); if (G.length) change(yes.length ? `相手の《${L[0].by}》の効果：${yes.map((x) => `《${live.current.cards[x.id].n}》`).join("")}` : `相手は《${L[0].by}》の効果を使わない`, (s) => G.forEach((x) => {
+      const pt = part[x.id], un = s.cards[x.id].under || [];
+      let y = yes.includes(x);
+      if (y && pt && pt.length < un.length + 1) { // 一部だけマナゾーンへ：一番上のカードと行き先がちがう下のカードを、先に外して動かす
+        const top = pt.includes(x.id), mv = un.filter((u) => pt.includes(u) !== top);
+        s.cards[x.id] = { ...s.cards[x.id], under: un.filter((u) => !mv.includes(u)) };
+        mv.forEach((u) => { s.cards[u] = { ...s.cards[u], up: true, tap: false }; s.z[top ? x.to : "mana"].push(u); });
+        y = top;
+      }
+      place(s, x.id, x.to, { ...x.o, rpUse: { ...(x.o.rpUse || {}), no: 1, oq: y ? "y" : "n" } });
+    })); };
     if (!rest.length) return go();
     const nm = rest.map((x) => live.current.cards[x.id].n), d = rest[0].dest, z = `${ZN[d.to] || d.to}${d.bottom ? "の下" : ""}`;
-    rpAsk({ by: rest[0].by, names: nm, x: { t: `相手の${nm.map((n) => `《${n}》`).join("")}が離れます（${ZN[rest[0].to] || rest[0].to}へ）。《${rest[0].by}》の効果で、かわりに持ち主の${z}に置きますか？`, b: `${z}に置く`, ...(rest[0].to === "deck" ? { no: 1 } : {}) } }, (pick) => (rest[pick] ? rpLeave(L, [...yes, rest[pick]]) : go()));
+    rpAsk({ by: rest[0].by, names: nm, x: { t: `相手の${nm.map((n) => `《${n}》`).join("")}が離れます（${ZN[rest[0].to] || rest[0].to}へ）。《${rest[0].by}》の効果で、かわりに持ち主の${z}に置きますか？`, b: `${z}に置く`, ...(rest[0].to === "deck" ? { no: 1 } : {}) } }, (pick) => (rest[pick] ? rpLeave(L, [...yes, rest[pick]], part) : go()));
   };
   // 出るクリーチャーを数えない、いまのマナゾーンの枚数。マナ進化などで下に重ねるマナのカードも、出る時にはもうマナゾーンにない（公式Q&A 49082・40595）
   const manaNow = (s, id, from) => s.z.mana.length - (from === "mana" ? 1 : 0) - (s.evoMn && s.evoMn.id === id ? s.evoMn.n : 0);
@@ -7713,7 +7751,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nioAsk = () => {
     const q = nioRef.current, names = q.names || q.need.map((x) => live.current.cards[x].n);
     q.k = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-    setNioW({ by: q.by, names });
+    setNioW({ by: q.by, names, say: q.say });
     const x = q.x ? { x: q.x } : {};
     vsSend({ t: "nioq", k: q.k, by: q.by, names, ...x });
     const k = q.k, again = () => { if (nioRef.current && nioRef.current.k === k) vsSend({ t: "nioq", k, by: q.by, names, ...x }), setTimeout(again, 15000); }; // 届いていない時のために聞き直す（相手は同じ答えを返す）
@@ -7995,6 +8033,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const draw = (n = 1) => macOp(() => ({ k: "hand" }), () => draw_(n)); // 12-25：1周の手順として覚える（loopMacro.js）
   // 12-27：いま手で自由に動かしてよいか（一人回し・臨時・手で処理する効果の間など）。だめなら handNo で理由を出して true
   const handOk = () => { const f = fxRef.current; return handFree({ vs: !!vs, game: vsPhase === "game", over: !!vsResultRef.current, cpu: cpuMode, tmp: tmpMvRef.current, auto: !!opt.auto, step: f && f.steps && f.steps[f.i], reqs: vsReqs.length }); };
+  // 12-27（ユーザーが選んだ案55）：「手で軽減」も同じ決まり。《松本大大大先生》（イラストレーターの名前で決まる軽減。カードのデータにない）が場にいる間だけは、対戦中も使える
+  const redHandOk = () => handOk() || live.current.z.battle.some((b) => { const c = live.current.cards[b]; return c && c.up !== false && c.c && !sIg(c) && redByHand(c.c); });
   const handNo = (t) => !handOk() && (flash(`${t}${MOVE_WAY}`, 4500), true);
   const draw_ = (n = 1) => {
     if (actHold("draw")) return; // 担当 turnwait：ドローのボタン（効果の処理中・相手の処理中は押せない。手で処理の依頼のときは押せる）
@@ -8537,6 +8577,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 「このクリーチャーは、可能なら毎ターン攻撃する」（ヒッピ＝コッピなど）：攻撃できるのに攻撃していなければ、ターン終了の前に知らせる（もう一度押すと終了）
   const mustAtkRef = useRef("");
+  const atkTriedRef = useRef({}); // 攻撃しようとしたクリーチャー（id → ターンと攻撃の回数）
   const gaialOf = (s0, id) => { const c = s0.cards[id], from = c && c.stF && c.stF.t === s0.turn ? c.stF.ids : []; return afterAtkRef.current.filter((a) => a.to === "graveT" && a.t === s0.turn && (a.id === id || (from.includes(a.id) && !s0.z.battle.includes(a.id)))); };
   // 担当 s2：可能なら攻撃するクリーチャーか（自分の「可能であれば毎ターン攻撃する」・どちらかの場の「すべてのクリーチャーは、可能なら攻撃する」）→ "self" / "selfCr" / null
   const mustOf = (id) => {
@@ -8545,7 +8586,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const m = mustAtkS2(c.c);
     if (m === "self" || m === "selfCr") return m;
     if ((st.tmp || []).some((t) => t.id === id && /^可能ならクリーチャーを攻撃する（/.test(t.text || ""))) return "selfCr"; // 320：“不愛闘”倶楽部
-    if (gaialOf(st, id).length) return "self"; // Q&A 39934・39935：我我我ガイアール・ブランド
+    if (gaialOf(st, id).some((a) => !a.nm)) return "self"; // Q&A 39934・39935：我我我ガイアール・ブランド
     if ((st.tmp || []).some((t) => t.id === id && /^可能なら攻撃する（/.test(t.text || ""))) return "self"; // 担当 相手に頼む2：相手の効果で「可能なら攻撃する」（src/fx/oall2.js の型20）
     if (st.z.battle.some((b) => b !== id && st.cards[b].up && st.cards[b].c && !sIg(st.cards[b]) && mustAtkS2(st.cards[b].c) === "teamCr")) return "selfCr"; // 常在2：チョモランマッチョ（自分の他のクリーチャーは可能なら毎ターン、クリーチャーを攻撃する）
     if (vs && oppSnap && oppSnap.mcp && ((boardStats()[id] || {}).power || 0) <= oppSnap.mcp) return "selfCr"; // Q&A 36930：死にたがりの ゼロヨン（表向きのシールド）
@@ -8558,10 +8599,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (st.turn > 0 && !st.ended) bcNote("end"); // 担当 cpurl：攻撃しなかったクリーチャーも覚えて、ためたプレーで学ぶ
     // 担当 turnwait：対戦で、ターンのはじめの効果（相手の処理も）が終わってドローするまでは、ターンを終えない（ボタンを隠す前に押されたとき・CPUの操作）
     if (vs && startWaiting() && live.current.turn > 0 && !live.current.ended) return flash("ターンのはじめの効果の処理が終わって、ドローしてからターンを終了してください", 3500);
-    const must = st.z.battle.filter((id) => canAttack(id) && (lureIdx(id, "creature").length > 0 /* Q&A 41635：「可能ならこのクリーチャーを攻撃する」も、攻撃できる間は何度でも */ || ((m) => m && (crTgts(id).length > 0 || (m !== "selfCr" && (!vs || plTgt(id)))))(mustOf(id)))); // 「可能ならクリーチャーを攻撃する」は、攻撃できるクリーチャーがいる時だけ
+    const must = st.z.battle.filter((id) => canAttack(id) && (lureIdx(id, "creature").some((i) => lureForce(id, i)) /* Q&A 41635：「可能ならこのクリーチャーを攻撃する」も、攻撃できる間は何度でも */ || ((m) => m && (crTgts(id).length > 0 || (m !== "selfCr" && (!vs || plTgt(id)))))(mustOf(id)))); // 「可能ならクリーチャーを攻撃する」は、攻撃できるクリーチャーがいる時だけ
     const mk = `${st.turn}|${must.join(",")}`;
-    if (must.length && mustAtkRef.current !== mk) {
+    // 対戦では、攻撃できる間はターンを終われない（39396・39934・41635・48471）。攻撃しようとして止められたクリーチャーだけは、もう一度押せば終われる（終われなくなるのを防ぐ）
+    const firm = vs && !cpuMode && must.some((id) => atkTriedRef.current[id] !== `${st.turn}|${st.atkN || 0}`);
+    if (must.length && (firm || mustAtkRef.current !== mk)) {
       mustAtkRef.current = mk;
+      if (firm) return flash(`${must.map((id) => `《${st.cards[id].n}》`).join("")}は可能なら攻撃しなければならないので、攻撃するまでターンを終了できません`, 4000);
       return flash(`${must.map((id) => `《${st.cards[id].n}》`).join("")}は可能なら毎ターン攻撃します。攻撃してから終了してください（攻撃しないなら、もう一度「ターン終了」）`, 4000);
     }
     mustAtkRef.current = "";
@@ -8688,6 +8732,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     put(() => [], sqGotRef, manaViaRef, invExRef, mugPendRef, pendRef, evoPendRef, h2HoldRef, oniNgRef, autoPendRef, nioLaterRef, afterAtkRef, oppPaidRef, preZRef, atkEndWaitRef);
     put(() => ({ k: "", n: 0 }), bwinNRef, oppGraveNRef, oppAtkNRef, oppDestNRef, oppSumNRef, oppLeftRef, oppCrEntD, oppDiscCntRef);
     put(null, bncRef, dstPrRef, wdRef, serRef, godHitRef, atkFlRef, bgAskRef, bgSubRef, killByRef, oppSpRef, preAllRef, oppSelPRef, oppAdPend, oppBkRef, oSelGRef, brkAtkRef, stuckRef, fxRef, lateGoRef, queueRef, preAtkRef, zAltRef, magHoldRef, magPaidRef, nhReplRef, vsWaitRef, oppAnRef, oniRef, oppByRef, h3WhoRef, oppDesRef, oppUtRef, oppEntRef, ignEntRef, zoroOrdRef, nioRef, nioProbeRef, atkShRef, discByRef, lsQRef, shPkRef, waitEndRef, kiriRef, grRef, batLRef, batFoeRef, blkDoneRef, brkLockRef, brkPreRef, sqNextRef, eyePendRef, eyeByRef, hkUsedRef, sumRef, dblArmRef, dblFCRef, faDblRef, lastCastRef, strigSplitRef, dkSavedRef, vsWinPendRef);
+    put({}, atkTriedRef);
     put("", rowLast, oppDestRef, myBwinRef, tiFirstRef, mustAtkRef, kiriEndK, chanceAtkRef, akzD, nergalRef, atkBxRef, fbDoneRef, jkOnceRef, fgraceRef, brFirstD, btFirstRef, twinNoteRef, lastCastAtRef, spfNoteRef, allGoRef);
     put(false, nbRef, skipClrRef, busyRef, oppFxRef, nioDrawRef, dk0Ref, nchRef, skipRestRef, osWaitRef, osDoneRef, zabiSkipRef, useAtkWaitRef);
     put(0, oppAdRef, choiceRef, passAtRef, trigWaitAtRef, actWaitAtRef, bzAtRef, lateRef, batNRef);
@@ -8825,13 +8870,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const n = spec.civs ? new Set(hit.flatMap((x) => (x.zone === "battle" ? bzCivs : civsOf)(x.c))).size /* 担当 twin：ツインパクトは両方の面の文明 */ : spec.distinct ? new Set(hit.map((x) => costOf(x.c))).size : hit.length;
     return { n, unknown };
   };
-  const sympathyCost = (id, a) => {
+  const sympathyCost = (id, a, c = st.cards[id].c) => { // c：ツインパクトの呪文側など、使う面
     if (a.more && a.more.length) { // 重ねて持つシンパシー：下限が大きい物から順に引く
-      const k = costOf(st.cards[id].c) || 0, l = [a, ...a.more].map((x) => { const y = { ...x, more: null, min: -99 }; return { x, r: sympathyCost(id, y) }; }).sort((p, q) => q.x.min - p.x.min);
+      const k = costOf(c) || 0, l = [a, ...a.more].map((x) => { const y = { ...x, more: null, min: -99 }; return { x, r: sympathyCost(id, y, c) }; }).sort((p, q) => q.x.min - p.x.min);
       const cost = l.reduce((c1, { x, r }) => Math.max(Math.min(x.min, c1), c1 - (k - r.cost)), k);
       return { ...l.find(({ x }) => x === a).r, cost };
     }
-    const c = st.cards[id].c;
     if (/^自分の封印$/.test(a.cond)) { const n = st.z.battle.reduce((q, b) => q + ((st.cards[b].seal || []).length || 0), 0); return { cost: Math.max(Math.min(a.min, costOf(c) || 0), (costOf(c) || 0) - n * a.red), n, zone: "seal" }; } // 全カード点検 gb：禁断の邪眼 ドキンダムR（前は数えなかった）
     if (a.spec) {
       const { n, unknown } = countFor(a.spec, live.current, id); // 担当 zonepay2：使うカード自身は数えない
@@ -9184,11 +9228,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         out.push({ key: "mbad", title: `マスターB・A・D（コスト${cost}）`, note: "ターンの終わりに自分のクリーチャーを1体破壊する", free: false, run: () => useCard(id, "battle", "creature", { label: "マスターB・A・D", cost, taizai: true }) });
       }
       // 中途半端の点検 29：《我我我ガイアール・ブランド》《オプティマスプライマル》「コストを3少なくし、さらに、このターン自分の他の火のクリーチャーを召喚していれば、追加で3少なくして召喚してもよい。そうしたら、このターン可能なら攻撃し、その攻撃の後で破壊する」
-      { const gm = zNow === "hand" && !redStop && ce.match(/(?:^|\n)このクリーチャーを、コストを(\d+)少なくし、さらに、このターン自分の他の火のクリーチャーを召喚していれば、追加で(\d+)少なくして召喚してもよい。そうしたら、このターンこのクリーチャーは可能なら攻撃し、その攻撃の後でこのクリーチャーを破壊する/);
+      { const gm = zNow === "hand" && !redStop && ce.match(/(?:^|\n)このクリーチャーを、コストを(\d+)少なくし、さらに、このターン自分の他の火のクリーチャーを召喚していれば、追加で(\d+)少なくして召喚してもよい。そうしたら、このターンこのクリーチャー(は可能なら攻撃し|が攻撃する時)、その攻撃の後でこのクリーチャーを破壊する/); // 12-27：《ブランド ＜ガイアール・ゼロ.Star＞》は「攻撃する時」（攻撃しなくてもよい）
         if (gm) {
           const fired = usedOf(st, turnK(st), id).some((u) => u.as === "クリーチャー" && civsOf(st.cards[u.id].c).includes("火")); // 12-25：効果で召喚した分も数え、呪文側で使った分は数えない
           const cost = Math.max(0, baseK - +gm[1] - (fired ? +gm[2] : 0));
-          out.push({ key: "gaial", title: `コストを${+gm[1] + (fired ? +gm[2] : 0)}少なくして召喚（コスト${cost}）`, note: "このターン可能なら攻撃し、その攻撃の後で破壊する", free: false, run: () => { afterAtkRef.current = [...afterAtkRef.current, { id, to: "graveT", t: st.turn }]; useCard(id, "battle", "creature", { label: "コストを少なくして召喚", cost }); } });
+          out.push({ key: "gaial", title: `コストを${+gm[1] + (fired ? +gm[2] : 0)}少なくして召喚（コスト${cost}）`, note: /^は/.test(gm[3]) ? "このターン可能なら攻撃し、その攻撃の後で破壊する" : "このターン攻撃したら、その攻撃の後で破壊する", free: false, run: () => { afterAtkRef.current = [...afterAtkRef.current, { id, to: "graveT", t: st.turn, ...(/^は/.test(gm[3]) ? {} : { nm: true }) }]; useCard(id, "battle", "creature", { label: "コストを少なくして召喚", cost }); } });
         }
       }
       // マスターG・O・D・S：手札を1枚捨てて唱えてもよい。そうしたら、このターンに捨てた手札1枚につきコストを2少なく（0以下にならない）
@@ -9211,7 +9255,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const setFace = (to) => change(`《${st.cards[id].n}》を《${to.n}》側にする`, (s) => (s.cards[id] = { ...s.cards[id], n: to.n, c: to }));
       if (fu && !(fu.not && st.z.battle.some((b) => st.cards[b].up && st.cards[b].c && new RegExp(fu.not).test(st.cards[b].c.t || "")))) {
         const fc2 = faceCardFC(c);
-        out.push({ key: "face2", title: `《${fu.n}》として${isCreature(fc2) ? "召喚" : "展開"}（コスト${costFor(fc2, "creature")}）`, note: "もう1つの面で使う", free: false, run: () => { setFace(fc2); setTimeout(() => useCard(id, "battle", "creature"), 0); } });
+        out.push({ key: "face2", title: `《${fu.n}》として${isCreature(fc2) ? "召喚" : "展開"}（コスト${costFor(fc2, "creature") - handSymp(id, "creature", fc2).reduce((q, x) => q + x.red, 0)}）`, note: "もう1つの面で使う", free: false, run: () => { setFace(fc2); setTimeout(() => useCard(id, "battle", "creature"), 0); } });
       }
       // Q&A 43953・40946：キング・セル《新世界王の創造》《新世界王の破壊》が手札（1枚はマナゾーンでもよい）に揃えば、合体させて《新世界秩序》を唱えられる（手札のセルは墓地へ、マナゾーンのセルはそのまま）
       const cellSp = /と合体後⇒《([^》]+)》/.exec(String(c.e || "")), cellC = cellSp && cardDb ? findCard(cardDb, cellSp[1]) : null;
@@ -10133,6 +10177,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (b.lu.fs && (st.atkN || 0) > 0) return false; // 担当 qa2：「各ターン、相手のクリーチャーがはじめて攻撃するなら」は、そのターンの1回目の攻撃だけ（公式Q&A 2023.10.11）
     return !b.lu.cr || target === "creature";
   };
+  // 「相手のクリーチャーは可能ならこのクリーチャーを攻撃する」（極限龍神ヘヴィ）だけが攻撃を強いる。「相手のクリーチャーが攻撃する時、可能ならこのクリーチャーを攻撃する」は、攻撃しなくてもよい
+  const lureForce = (id, i) => {
+    const b = oppSnap && oppSnap.battle && oppSnap.battle[i], oc = b && b.n && oppLv(b);
+    return (st.tmp || []).some((t) => t.id === id && /^可能なら相手の進化クリーチャーを攻撃する（/.test(t.text || "")) || (!!oc && /相手の(?:パワー\d+以上の)?クリーチャーは、?可能(?:なら|であれば)このクリーチャーを攻撃する/.test(String(oc.e || "").normalize("NFKC").replace(/\s+/g, "")));
+  };
   const lureIdx = (id, target) => (vs && oppSnap && Array.isArray(oppSnap.battle) ? oppSnap.battle.map((b, i) => (lureOk(id, b, target) ? i : -1)).filter((i) => i >= 0) : []);
   // 12-26：ハイパー化のコスト（ほかのクリーチャーをタップ）
   const hyCands = (id) => st.z.battle.filter((x) => x !== id && st.cards[x].up && !st.cards[x].tap && isCreature(st.cards[x].c));
@@ -10923,6 +10972,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const attack_ = (id, target, tidx, mzOk) => {
     if (actHold("atk")) return; // 担当 turnwait：前の攻撃の相手のS・トリガーなど、効果の処理が終わるまで次の攻撃をしない
     const c = st.cards[id];
+    atkTriedRef.current = { ...atkTriedRef.current, [id]: `${st.turn}|${st.atkN || 0}` };
     if (powAtkBan(id)) return flash(`《${c.n}》は、それよりパワーが大きいクリーチャーの効果で攻撃できません`, 3500); // 担当 常在2：光器ノーブル・アデル・恐・古代王 サウザールピオ
     if (target === "player" && auraNoPl(st, id)) return flash(`《${c.n}》は付いているオーラの効果で相手プレイヤーを攻撃できません`, 3500); // 担当 常在2：零星シェダス
     if (auraNoAtk(st, id)) return flash(`《${c.n}》は付いているオーラの効果で攻撃できません`, 3500); // 担当 常在2：楼罪 ビルデ漸ング
@@ -11314,6 +11364,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const resolveAtkRef = useRef(null);
   const resolveAtk0Ref = useRef(null); // 12-25
   const payUseRef = useRef(null); // 全カード点検 hd：効果の後に使う（いちばん新しい useCard）
+  const ocAskRef = useRef(null); // 44324：相手の「かわりに自分が選ぶ」で、自分のクリーチャーを相手に選んでもらう手順
   const mustAutoRef = useRef(null); // 担当 atkorder：選ぶ余地のない決まった選択（候補が選ぶ数以下）
   const mustDoneRef = useRef(new Set());
   const atkBxRef = useRef(""); // ブレイクの前の能力（ドラゴン・ブレイカーなど）を入れた攻撃
@@ -12576,7 +12627,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       eyeByRef.current = m.target === "player" ? m.by : null;
       eyeTrigRef.current = null;
       eyePendRef.current = m.target === "player" && eyeKillOn() ? m.by : null; // 464：目玉坊ちゃんズ（ブロックされた時は、まだ破壊しない）
-      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (markAtkdHC(s, m.target), s.oppAtk = { vs: true, ...(dcOn() ? { decl: 1 } : {}), by: m.by, ...(atkTgtGone(s, m) ? { tgone: 1 } : {}), ...(m.ubq ? { ubq: 1 } : {}), ...(m.sl2 ? { sl2: 1 } : {}), ...(m.bg ? { bg: 1 } : {}), ...(m.ai != null ? { ai: m.ai } : {}), ...(m.an ? { an: m.an } : {}), target: m.target, tname: m.tname, ...(Array.isArray(m.tc) ? { tc: m.tc.slice(0, 60) } : {}), breaks: m.breaks, ...(Number.isFinite(+m.pb) && m.pb != null ? { pb: +m.pb } : {}), ...(m.mz ? { mz: 1 } : {}), nw: !!m.nw, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ...(m.dr ? { dr: 1 } : {}), ...(m.sw ? { sw: m.sw } : {}), ...(m.p0 != null ? { p0: +m.p0 } : {}), ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, pre: !!m.pre /* 担当 breakcast */, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null, loseTo: ["mana", "deckbottom", "tap", "mek8", "handmay"].includes(m.loseTo) || /^mill:\d{1,2}$/.test(String(m.loseTo || "")) ? m.loseTo : null /* 担当 常在2・529：アジャリ */, mill: m.mill > 0 && m.mill < 99 ? +m.mill : 0, nobrk: m.nobrk ? 1 : 0, mrs: m.mrs ? 1 : 0, ...(m.bsl ? { bsl: 1 } : {}), ...(m.nbbo ? { nbbo: 1 } : {}) /* 12-26：この3つは送られていたのに、受け取る側で捨てていた（ミラクルスター・ブラック・スレイヤー・アムシオン） */, sto: !!m.sto, nbat: m.nbat || 0 /* 525 */, nrd: m.nrd ? 1 : 0 /* 557 */, ...(m.bsm ? { bsm: 1 } : {}), ...(Number.isFinite(+m.bmax) && m.bmax != null ? { bmax: +m.bmax } : {}), ...(Number.isInteger(m.fb) && m.fb >= 0 ? { fb: m.fb } : {}) /* 577 */, ...(m.nstb ? { nstb: 1 } : {}) /* 571：送られていたのに受け取っていなかった（ブロックの制限・S・トリガー禁止） */ }));
+      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (markAtkdHC(s, m.target), s.oppAtk = { vs: true, ...(dcOn() ? { decl: 1 } : {}), by: m.by, ...(atkTgtGone(s, m) ? { tgone: 1 } : {}), ...(m.ubq ? { ubq: 1 } : {}), ...(m.sl2 ? { sl2: 1 } : {}), ...(m.bg ? { bg: 1 } : {}), ...(m.ai != null ? { ai: m.ai } : {}), ...(m.an ? { an: m.an } : {}), target: m.target, tname: m.tname, ...(Array.isArray(m.tc) ? { tc: m.tc.slice(0, 60) } : {}), breaks: m.breaks, ...(Number.isFinite(+m.pb) && m.pb != null ? { pb: +m.pb } : {}), ...(m.mz ? { mz: 1 } : {}), nw: !!m.nw, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ...(m.dr ? { dr: 1 } : {}), ...(m.sw ? { sw: m.sw } : {}), ...(m.p0 != null ? { p0: +m.p0 } : {}), ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, pre: !!m.pre /* 担当 breakcast */, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null, loseTo: ["mana", "deckbottom", "tap", "mek8", "mek8h", "handmay"].includes(m.loseTo) || /^mill:\d{1,2}$/.test(String(m.loseTo || "")) ? m.loseTo : null /* 担当 常在2・529：アジャリ */, mill: m.mill > 0 && m.mill < 99 ? +m.mill : 0, nobrk: m.nobrk ? 1 : 0, mrs: m.mrs ? 1 : 0, ...(m.bsl ? { bsl: 1 } : {}), ...(m.nbbo ? { nbbo: 1 } : {}) /* 12-26：この3つは送られていたのに、受け取る側で捨てていた（ミラクルスター・ブラック・スレイヤー・アムシオン） */, sto: !!m.sto, nbat: m.nbat || 0 /* 525 */, nrd: m.nrd ? 1 : 0 /* 557 */, ...(m.bsm ? { bsm: 1 } : {}), ...(Number.isFinite(+m.bmax) && m.bmax != null ? { bmax: +m.bmax } : {}), ...(Number.isInteger(m.fb) && m.fb >= 0 ? { fb: m.fb } : {}) /* 577 */, ...(m.nstb ? { nstb: 1 } : {}) /* 571：送られていたのに受け取っていなかった（ブロックの制限・S・トリガー禁止） */ }));
       oppAtkTrig();
       if (fgraceRef.current && fgraceRef.current === `${live.current.turn}:${whoseT() || "me"}`) { // 続き6：邪竜 フレイム＝グレイス
         const st0 = parseBody("自分のアンタップしているクリーチャーを1体選んで破壊する。");
@@ -12679,7 +12730,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.q) (batFoeRef.current = { q: m.q, i: m.mi, n: m.mine, gone: m.mi < 0 }), fightMark(wid, m.q); // 12-25
         const keptSl = !!(m.atkDies && m.atkSl && wid && oppStayOf(live.current, wid));
         if (keptSl) change(`バトル：相手の《${m.mine}》のスレイヤー：《${live.current.cards[wid].n}》は相手のカードの効果では離れないので、破壊されない`, () => {});
-        else if (m.atkDies && wid && m.atkTo === "mek8" && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊されるかわりにとどまる（相手の《${m.mine}》がジャイアント・メクレイド8）`, () => {}); // 続き17：振舞の超人
+        else if (m.atkDies && wid && /^mek8/.test(m.atkTo || "") && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は、相手が《${m.mine}》の「かわりに」を使うか選ぶまでとどまる`, () => {}); // 続き17：振舞の超人
         else if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}${m.atkSl ? "・スレイヤー" : ""}）`, (s) => (/^mill:/.test(String(m.atkTo || "")) ? s.z.deck.slice(0, +String(m.atkTo).slice(5)).forEach((d) => place(s, d, "grave")) /* 529：アジャリ */ : m.atkTo === "handmay" ? place(s, wid, handMayGo(s.cards[wid].c) ? "hand" : "grave", handMayGo(s.cards[wid].c) ? {} : { bl: true }) /* 続き6：パラディーンS */ : m.atkTo === "tap" ? (s.cards[wid] = { ...s.cards[wid], tap: true }) : m.atkTo ? place(s, wid, m.atkTo === "mana" ? "mana" : "deck", { bottom: m.atkTo === "deckbottom", force: true }) : place(s, wid, "grave", m.atkSl ? { oppEff: true } : { bl: true }))); // 担当 常在2：atkTo＝相手の「破壊されるかわりに〜」
         // Q&A 49035：相打ちで同時に離れたら、「相手の墓地に置かれた時」はどちらも誘発しない（相手の盤面が先に届いて、もう待機に入っていることがある）
         if (m.atkDies && wid && !live.current.z.battle.includes(wid)) {
@@ -12689,7 +12740,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (f && bad(f) && !f.i) nextWait((f.wait || []).filter((e) => !bad(e)));
           else if (f && (f.wait || []).some(bad)) setF({ ...f, wait: f.wait.filter((e) => !bad(e)) });
         }
-        if (m.mek8 && wid != null && live.current.z.battle.includes(wid)) setTimeout(() => queueRef.current && queueRef.current([mkEff(wid, live.current.cards[wid].n, [{ src: wid, k: "look", n: 3 }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { max: 8, word: "ジャイアント", face: true }, cond: "コスト8以下のジャイアント", rpl: 1 }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }].map((y) => ({ ...y, src: wid })), "battle")]), 50); // 続き17：振舞の超人（攻撃して勝った：相手のクリーチャーは破壊されず、ジャイアント・メクレイド8）
+        if (m.mek8 && wid != null && live.current.z.battle.includes(wid)) setTimeout(() => queueRef.current && queueRef.current([mkEff(wid, live.current.cards[wid].n, mek8St(wid, m.mine, m.mi), "battle")]), 50); // 続き17：振舞の超人（攻撃して勝った：相手のクリーチャーは破壊されず、ジャイアント・メクレイド8）
         if (!m.atkDies && m.foeT > 0 && wid && live.current.z.battle.includes(wid)) change(`《${live.current.cards[wid].n}》のパワーはこのターン-${m.foeT}（相手の《${m.mine}》）`, (s) => (s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(wid, +m.foeT, `相手の《${m.mine}》`, "turn")])); // 担当 qa6：ジャリ
         // マスター・マッハファイター：出たターンにバトルに勝った時、アンタップし、相手のシールドを1つブレイクする
         const won = m.aw != null ? !!m.aw : !!(m.myDies && (!m.atkDies || m.atkSl)); // 12-25：勝ち負けはパワーで決まる。相手が破壊されずに残っても勝ち（39134）
@@ -12832,6 +12883,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "nioq") {
       // 12-25：相手がクリーチャーを出すところ。自分の《ア：ニーオ：マクア》を使うか（CPU は、いちばんコストの大きいものに使う）
       if (nioAnsRef.current.k === m.k) vsSend({ t: "nioa", k: m.k, pick: nioAnsRef.current.pick });
+      else if (m.x && m.x.nul) nioNulRef.current.k !== m.k && ((nioNulRef.current = { k: m.k }), setTimeout(() => nioAnswer(m, -1), 1200 + Math.floor(Math.random() * 2300))); // 使えるカードがない：窓は出さず、考えているくらいの間をおいて返す（聞き直しには1回だけ）
       else if (cpuMode && m.x) nioAnswer(m, m.x.cp != null ? m.x.cp : m.x.no ? -1 : 0); // 12-26：「かわりに〜してもよい」
       else if (cpuMode) nioAnswer(m, nioCpuPick((m.names || []).map((n) => costOf(oppCard(n) || {}) || 0)));
       else setNioQ({ k: m.k, by: m.by, names: m.names || [], x: m.x });
@@ -13169,7 +13221,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (m.who === "opp") {
       // 自分（効果を受ける側）が選ぶ
       if (m.rq && m.zone === "hand" && !s0.z.hand.length) vsSend({ t: "discres", rq: m.rq, grave: [] }); // 全カード点検 ga
-      return queue([mkEff(null, m.by || "相手のカード", [{ k: "pick", ...(m.rq ? { rq: m.rq } : {}), from: m.zone, n: m.n, upTo: !!m.upTo, may: !!m.may, to: m.to === "tap" || m.to === "untap" ? m.to : m.to, bottom: !!m.bottom, f: m.f || {}, tapf: m.tapf, cond: m.cond || "", forOpp: true, brk: m.brk, ...(m.zone === "battle" && /選/.test(m.text || "") ? { chsn: 1 } : {}) }], "oppfx")].map((e) => (m.bsp != null ? { ...e, oppSp: m.bsp } : e)));
+      return queue([mkEff(null, m.by || "相手のカード", [{ k: "pick", ...(m.rq ? { rq: m.rq } : {}), from: m.zone, n: m.n, upTo: !!m.upTo, may: !!m.may, to: m.to === "tap" || m.to === "untap" ? m.to : m.to, bottom: !!m.bottom, f: m.f || {}, tapf: m.tapf, cond: m.cond || "", forOpp: true, brk: m.brk, ...(m.ocN && (m.sumMax != null || m.sumPow) ? { ocMax: { v: m.sumPow || m.sumMax, pw: m.sumPow ? 1 : 0 } } : {}), ...(m.zone === "battle" && /選/.test(m.text || "") ? { chsn: 1 } : {}) }], "oppfx")].map((e) => (m.bsp != null ? { ...e, oppSp: m.bsp } : e)));
     }
     if (m.special === "swapmh") {
       change(`${by}の効果：マナゾーンのカードと手札を入れ替える${m.tap ? "（マナはすべてタップ）" : ""}`, (s) => {
@@ -13191,7 +13243,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     godHitRef.current = m.who === "me" && m.zone === "battle" && ids.length === 1 && linkGrp(s0, ids[0]).size > 1 ? { t: s0.turn, ids: [...linkGrp(s0, ids[0])] } : null;
     if (m.who === "me" && Array.isArray(m.und)) ids = [...ids, ...qa6UndIds(s0, m.und)]; // 担当 qa6：クリーチャーの下のカード（堕呪 エアヴォ）
-    else if (m.who === "all") { ids = pextKeep(s0, m.idxAll && m.idxAll.n === zone.length ? zone.filter((id, i) => m.idxAll.i.includes(i) && s0.cards[id].c && isCreature(s0.cards[id].c) && matchFilter({ ...m.f, pmax: undefined, pmin: undefined }, s0.cards[id].c, m.zone)) : zone.filter(fits), m.f); if (m.cl) ids = allUps(s0, ids, (u) => matchFilter(m.f || {}, s0.cards[u].c, "battle") && (!m.nameIn || m.nameIn.includes(s0.cards[u].n)) && (!m.nameNot || !m.nameNot.includes(s0.cards[u].n)), m.nameIn ? null : m.f || {}); } // 12-25：「カードをすべて」は下のカードも
+    else if (m.who === "all") { ids = pextKeep(s0, m.idxAll && m.idxAll.n === zone.length ? zone.filter((id, i) => m.idxAll.i.includes(i) && s0.cards[id].c && isCreature(s0.cards[id].c) && matchFilter({ ...m.f, pmax: undefined, pmin: undefined }, s0.cards[id].c, m.zone)) : zone.filter(fits), m.f); if (m.cl) ids = allUps(s0, ids, (u) => !(m.unNo || []).includes(s0.cards[u].n) /* 45546 */ && matchFilter(m.f || {}, s0.cards[u].c, "battle") && (!m.nameIn || m.nameIn.includes(s0.cards[u].n)) && (!m.nameNot || !m.nameNot.includes(s0.cards[u].n)), m.nameIn ? null : m.f || {}); } // 12-25：「カードをすべて」は下のカードも
     else if (m.who === "rand") ids = shuffle(m.zone === "battle" ? zone.filter(fits) : zone.slice()).slice(0, m.n || 1); // 担当 常在2：バトルゾーンは当てはまるもの（クリーチャー）から
     // keep：選ばれたカード以外が対象（「それ以外のシールドをすべてブレイク」「残りのクリーチャーをマナゾーンへ」）
     if (m.keep) ids = zone.filter((id) => !ids.includes(id) && (m.zone !== "battle" || s0.cards[id].up !== false) && fits(id));
@@ -13858,7 +13910,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (gashi) return place(s, myId, "mana", { force: true }), void (s.oppAtk = false); // 常在2：剛勇傀儡ガシガシ
       const lt = myDies && myLoss && a.loseTo; // 担当 常在2：攻撃してきた相手のクリーチャー（はさ目姉など）の「破壊されるかわりに〜」
       if (myDies && s.z.battle.includes(myId) && /^mill:/.test(String(lt || ""))) s.z.deck.slice(0, +String(lt).slice(5)).forEach((d) => place(s, d, "grave")); // 529：アジャリ（破壊されず、かわりに山札の上から墓地へ）
-      else if (myDies && s.z.battle.includes(myId) && lt === "mek8") s.exlMsg = [...(s.exlMsg || []), `《${s.cards[myId].n}》は破壊されるかわりにとどまる（相手の《${a.by}》がジャイアント・メクレイド8）`]; // 続き17：振舞の超人
+      else if (myDies && s.z.battle.includes(myId) && /^mek8/.test(lt || "")) s.exlMsg = [...(s.exlMsg || []), `《${s.cards[myId].n}》は、相手が《${a.by}》の「かわりに」を使うか選ぶまでとどまる`]; // 続き17：振舞の超人
       else if (myDies && s.z.battle.includes(myId) && lt === "handmay") place(s, myId, handMayGo(s.cards[myId].c) ? "hand" : "grave", handMayGo(s.cards[myId].c) ? {} : { bl: true }); // 続き6：相手の《無敵巨兵パラディーンS》
       else if (myDies && s.z.battle.includes(myId)) lt === "tap" ? (s.cards[myId] = { ...s.cards[myId], tap: true }) : lt ? place(s, myId, lt === "mana" ? "mana" : "deck", { bottom: lt === "deckbottom", force: true }) : place(s, myId, "grave", myLoss ? { bl: true } : {});
       s.tmp = (s.tmp || []).filter((t) => !t.btEnd); // 続き16：「バトルの終わりまで」（ワンダーチューン・MOTORS）
@@ -13881,8 +13933,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const atkTo0 = atkDies && atkLoss && !sIg(s0.cards[myId]) ? battleLoseTo(s0.cards[myId].c) : null; // 担当 常在2：はさ目姉など（負けた相手のクリーチャーの行き先）
     const atkTo = gashi ? "mana" : atkTo0;
     if (gashi) atkDies = true;
-    if (atkTo === "mek8" && s0.z.battle.includes(myId)) setTimeout(() => queueRef.current && queueRef.current([mkEff(myId, s0.cards[myId].n, [{ k: "look", n: 3 }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { max: 8, word: "ジャイアント", face: true }, cond: "コスト8以下のジャイアント", rpl: 1 }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }].map((y) => ({ ...y, src: myId })), "battle")]), 50); // 続き17：振舞の超人（バトルに勝った：ジャイアント・メクレイド8）
-    return { myDies, atkDies, ...(milled ? {} : { aw: fr.b.win ? 1 : 0, al: fr.b.lost ? 1 : 0, dw: fr.a.win ? 1 : 0 }), ...(milled ? { aw: 0, al: 0, dw: 0 } : {}), ...(fr.b.end && !fr.b.sl ? { atkEnd: 1 } : {}), ...(opt.auto && (myEnd || mySlay) ? { dsl: 1 } : {}), q: bq, mi: live.current.z.battle.indexOf(myId), ...(myDies && myLoss && a.loseTo === "mek8" ? { mek8: 1 } : {}), ...(atkSl ? { atkSl: 1 } : {}), ...(slayTwo(myId, s0) ? { sl2: 1 } : {}), ...(atkLoss && !am.keep && slaysBy(mine, atkCard, bzCivs, godC) ? { asl2: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), bd: Number.isFinite(apX - mpX) ? apX - mpX : apX > mpX ? 1e9 : null, /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
+    if (/^mek8/.test(atkTo || "") && s0.z.battle.includes(myId)) setTimeout(() => queueRef.current && queueRef.current([mkEff(myId, s0.cards[myId].n, mek8St(myId, a.by, a.ai), "battle")]), 50); // 続き17：振舞の超人（バトルに勝った：ジャイアント・メクレイド8）
+    return { myDies, atkDies, ...(milled ? {} : { aw: fr.b.win ? 1 : 0, al: fr.b.lost ? 1 : 0, dw: fr.a.win ? 1 : 0 }), ...(milled ? { aw: 0, al: 0, dw: 0 } : {}), ...(fr.b.end && !fr.b.sl ? { atkEnd: 1 } : {}), ...(opt.auto && (myEnd || mySlay) ? { dsl: 1 } : {}), q: bq, mi: live.current.z.battle.indexOf(myId), ...(myDies && myLoss && /^mek8/.test(a.loseTo || "") ? { mek8: 1 } : {}), ...(atkSl ? { atkSl: 1 } : {}), ...(slayTwo(myId, s0) ? { sl2: 1 } : {}), ...(atkLoss && !am.keep && slaysBy(mine, atkCard, bzCivs, godC) ? { asl2: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), bd: Number.isFinite(apX - mpX) ? apX - mpX : apX > mpX ? 1e9 : null, /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
   vsBattleRef.current = vsBattle; // 担当 turnwait
   // ---------- 12-25：効果によるバトル（701.13e。公式Q&A 36442・49150・49151：ふつうのバトルと同じく、勝った時・負けた時・スレイヤーなどが働く） ----------
@@ -13922,13 +13974,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const batLoseGo = (s, id, lt, by) => {
     if (!s.z.battle.includes(id)) return;
     if (/^mill:/.test(String(lt || ""))) s.z.deck.slice(0, +String(lt).slice(5)).forEach((d) => place(s, d, "grave"));
-    else if (lt === "mek8") s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は破壊されるかわりにとどまる（《${by}》のジャイアント・メクレイド8）`];
+    else if (/^mek8/.test(lt || "")) s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は、《${by}》の「かわりに」を使うか選ぶまでとどまる`];
     else if (lt === "handmay") place(s, id, handMayGo(s.cards[id].c) ? "hand" : "grave", handMayGo(s.cards[id].c) ? {} : { bl: true });
     else if (lt === "tap") s.cards[id] = { ...s.cards[id], tap: true };
     else if (lt) place(s, id, lt === "mana" ? "mana" : "deck", { bottom: lt === "deckbottom", force: true });
     else place(s, id, "grave", { bl: true });
   };
-  const mek8Fx = (id) => queueRef.current && queueRef.current([mkEff(id, live.current.cards[id].n, [{ k: "look", n: 3 }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { max: 8, word: "ジャイアント", face: true }, cond: "コスト8以下のジャイアント", rpl: 1 }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }].map((y) => ({ ...y, src: id })), "battle")]);
+  // 振舞の超人「破壊される時、かわりに…してもよい」：対戦では、メクレイドをするか、そのまま破壊するかを聞く（ln・li：負けた相手のクリーチャー）
+  const mek8St = (id, ln, li) => {
+    const l = [{ k: "look", n: 3 }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { max: 8, word: "ジャイアント", face: true }, cond: "コスト8以下のジャイアント", rpl: 1 }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }].map((y) => ({ ...y, src: id }));
+    const no = (to, t) => ({ text: t, steps: [{ k: "fxa", op: "mek8no", src: id, name: ln, i: li, ...(to ? { to } : {}), text: `バトルに負けた《${ln}》を${to ? "手札に戻す" : "破壊する"}` }] });
+    if (battleLoseTo(live.current.cards[id].c) === "mek8h") return vs && ln ? [{ k: "modes", src: id, n: 1, must: true, text: `バトルに勝ちました。《${ln}》を墓地に置くかわりに、持ち主の手札に戻しますか？`, options: [no("", `戻さない（《${ln}》を破壊する）`), no("hand", "手札に戻す")] }] : [];
+    return vs && ln ? [{ k: "modes", src: id, n: 1, must: true, text: `バトルに勝ちました。《${ln}》を破壊するかわりに、ジャイアント・メクレイド8をしますか？`, options: [{ text: "ジャイアント・メクレイド8をする", steps: l }, no("", `《${ln}》をそのまま破壊する`)] }] : l;
+  };
+  const mek8Fx = (id, ln, li) => queueRef.current && queueRef.current([mkEff(id, live.current.cards[id].n, mek8St(id, ln, li), "battle")]);
   // 効果によるバトルのあと、自分のクリーチャー id の誘発。r：{ win, lost, sl（バトルの後に破壊）, end }、fn・fc：相手のカード、own：自分のクリーチャーどうし
   const batAfter = (id, r, fn, fc, d, o = {}) => {
     const s0 = live.current;
@@ -13949,7 +14008,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return true;
   };
   // 自分のクリーチャー me と、相手のバトルゾーンの oi 番目。x：もとの手順（tapAlso＝どちらもタップしてから）
-  const effBattle = (me, oi, by, x = {}) => {
+  const effBattle = (me, oi, by, x0 = {}) => {
+    const x = gdRef.current === 2 && !x0.noG ? { ...x0, noG: 1 } : x0; // かわりのバトルは1回のバトルに1度だけ（Q&A 48918・39132）：もう聞いた・相手が使った
     const snap = oppSnapRef.current, o = snap && snap.battle && snap.battle[oi], oc = o && o.n ? oppLv(o) : null, on = (o && o.n) || "クリーチャー";
     if (o && !live.current.z.battle.includes(me)) { const h = upHost(live.current, me); if (h != null && isCreature(live.current.cards[h].c || {})) me = h; } // 33523：バトルする前に進化していれば、進化したクリーチャーがバトルする
     if (!o || !live.current.z.battle.includes(me)) return null;
@@ -13966,7 +14026,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     btFirstRef.current = `${s0.turn}:${whoseT() || "me"}`;
     if (kris) (A.p = krisCostP1(c0.c)), (B.p = krisCostP1(oc));
     const r = fightCalc(A, B, { zero: !!(A.m.foe || qa5CardMinus(oc)) }), pt = (S) => (S.m.inf ? "∞" : S.p), d = A.p - B.p;
-    const myTo = r.a.dies && oc && !o.ig ? battleLoseTo(oc) : null, opTo = r.b.dies && !sIg(c0) ? battleLoseTo(c0.c) : null, milled = /^mill:/.test(`${myTo || opTo || ""}`), oDie = r.b.dies && opTo !== "mek8" && opTo !== "tap" && !milled;
+    const myTo = r.a.dies && oc && !o.ig ? battleLoseTo(oc) : null, opTo = r.b.dies && !sIg(c0) ? battleLoseTo(c0.c) : null, milled = /^mill:/.test(`${myTo || opTo || ""}`), oDie = r.b.dies && !/^mek8/.test(opTo || "") && opTo !== "tap" && !milled;
     const q = fightMark(me), had = batPause(), b0 = sqKeys(fxRef.current, pendRef.current), needW = vs && opt.auto && (had || r.a.sl || r.a.end);
     if (needW) sqNextRef.current = q;
     batFoeRef.current = { q, i: oi, n: o.n, gone: oDie };
@@ -13974,7 +14034,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (r.a.dies) batLoseGo(s, me, myTo, on);
       s.tmp = (s.tmp || []).filter((t) => !t.btEnd);
     });
-    const ef = [{ i: oi, n: o.n, q, r: r.b, fn: myN, d: -d, ...(milled ? { ml: 1 } : {}), ...(myTo === "mek8" ? { mk: 1 } : {}), ...(r.a.win && !r.a.dies && !milled ? { fw: 1 } : {}) }];
+    const ef = [{ i: oi, n: o.n, q, r: r.b, fn: myN, d: -d, ...(milled ? { ml: 1 } : {}), ...(/^mek8/.test(myTo || "") ? { mk: 1 } : {}), ...(r.a.win && !r.a.dies && !milled ? { fw: 1 } : {}) }];
     const { tapAlso, fighter, noG, ...x1 } = x; // eslint-disable-line no-unused-vars
     if (r.b.dies && !/^(mill|mek8)/.test(opTo || "")) vsOact({ ...x1, k: "oact", who: "me", zone: "battle", n: 1, to: opTo === "tap" ? "tap" : opTo === "mana" ? "mana" : opTo === "deckbottom" ? "deck" : opTo === "handmay" && handMayGo(oc || {}) ? "hand" : "grave", ...(opTo === "deckbottom" ? { bottom: true } : {}), ...(opTo ? {} : { bl: true }), ef, text: `バトルに負けた《${on}》を${opTo === "tap" ? "タップ" : opTo === "mana" ? "マナゾーンへ" : opTo === "deckbottom" ? "山札の下へ" : opTo === "handmay" && handMayGo(oc || {}) ? "手札へ" : "破壊"}` }, by, [oi]);
     else vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "tmp", special: "efight", ef, text: `《${on}》とバトル` }, by, [oi]);
@@ -13985,13 +14045,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     late(() => {
       if (needW) queue([batWait(me, q)]);
       batAfter(me, r.a, o.n, oc, d, { milled });
-      if (opTo === "mek8") mek8Fx(me);
+      if (/^mek8/.test(opTo || "")) mek8Fx(me, on, oi);
       if (r.b.win && !r.b.dies && !milled) vespD(o.n);
     });
     return { me, win: r.a.win, meLose: r.a.lost, oppLose: r.b.lost };
   };
   // 自分のクリーチャーどうし
   const ownBattle = (a, b, tapAlso) => {
+    // 12-27：自分のクリーチャーどうしのバトルでも「かわりにバトルさせてもよい」を聞く（1回のバトルに1度だけなので、片方で使えば、もう一方では聞かない）
+    if (!cpuMode && opt.auto) {
+      let g = null, side = null;
+      batDry.current = true;
+      try {
+        for (const [p, f] of [[a, b], [b, a]]) { const h = s7GuardOf(p, true, f, p === b); if (h.id !== p) { g = h; side = p; break; } }
+      } finally { batDry.current = false; }
+      if (g) { const n = guardUse(side, g); if (side === a) a = n; else b = n; }
+    }
     { const bs = boardStats(live.current), pw = (id) => (bs[id] || {}).power || 0; batQs(a, pw(b), false); batQs(b, pw(a), false); }
     if (tapAlso) change("バトルさせるクリーチャーをタップ", (s) => [a, b].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true })));
     let s0 = live.current;
@@ -14863,6 +14932,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return [];
     }
   };
+  // 12-27：「シンパシー」のボタンを使わずに、手札からふつうに使う時も、強制の軽減として支払いに入れる。ボタンが出ない「もう1つの面」（ブレイズ・インパクト、破獄の殲滅者ディアボロス Z）もここで入る
+  const handSymp = (id, mode, c) => {
+    const f = mode === "spell" && !isSpell(c) ? spellFaceOf(c) : c;
+    if (!f || (mode === "spell") !== isSpell(f) || (s3CostInfo(id, mode) || {}).stop) return [];
+    return altAbilities({ ...f, b: undefined }).filter((a) => a.k === "sympathy").map((a, i) => { const k = costOf(f) || 0, v = sympathyCost(id, a, f), red = Math.max(0, k - v.cost); return { key: `symh${i}`, type: "toggle", red, floor: Math.min(a.min, k), label: `シンパシー：コストを${red}少なく`, note: `強制・${a.cond}が${v.n}${v.zone === "battle" ? "体" : "枚"}`, on: red > 0 }; }).filter((x) => x.red > 0);
+  };
   // 担当 zonepay：手札以外から使うときの、強制の軽減（はじめから on の行）を入れたコスト。ボタン・印・マナが足りるかの見積もりに使う（支払いの画面と同じ payInfo で計算）
   const zonePayCost = (id, mode, base) => {
     if (!(base > 0)) return base;
@@ -14882,7 +14957,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = st.cards[pay.id];
     const base = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costFor(c.c, pay.mode)) || 0;
     const reds = pay.reds || [];
-    let red = pay.manual || 0;
+    let red = pay.manual && redHandOk() ? pay.manual : 0;
     let inc = 0; // 担当 s3：増えるコスト（red が負の行）
     for (const r of reds) {
       if (r.type === "toggle" && pay.on[r.key]) r.red < 0 ? (inc -= r.red) : (red += r.red);
@@ -14945,7 +15020,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const zp = !fromHand && !!(alt && alt.zp);
     const redsK = (l) => { const kv = l.filter((r) => /^s3kv/.test(r.key || "")); return alt && alt.fix ? [] /* Q&A 42517：レディゴ・カリゾミダーマの[光(2)]は、コストの増減を受けない */ : kv.length ? kv /* Q&A 43362：Kl'avia Tune の「かわりに8になる」も増減を受けない */ : l; };
     const rz0 = cost === 0 && fromHand && mode === "creature" && !(alt && alt.cost != null) ? redsFor(id, mode) : null, red0 = !!rz0 && zeroUp(rz0, Object.fromEntries(rz0.map((r) => [r.key, r.on]))); // 40378
-    const reds0 = redsK((fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0 || red0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)).filter((r) => !(r.free && alt && alt.buzz) && !(alt && alt.galaxy) /* Q&A 33400：ギャラクシールドは召喚ではないので、召喚コストを少なくする能力は使えない */) /* Q&A 43954：コストを支払わずに唱える時は、追加のコスト（バズレンダ）を支払えない */ : fromGrave && cost > 0 ? graveReds(id, mode) : []);
+    const reds00 = redsK((fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0 || red0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)).filter((r) => !(r.free && alt && alt.buzz) && !(alt && alt.galaxy) /* Q&A 33400：ギャラクシールドは召喚ではないので、召喚コストを少なくする能力は使えない */) /* Q&A 43954：コストを支払わずに唱える時は、追加のコスト（バズレンダ）を支払えない */ : fromGrave && cost > 0 ? graveReds(id, mode) : []);
+    const reds0 = fromHand && cost > 0 && reds00.every((r) => !r.free) && !(alt && (alt.cost != null || alt.fix || alt.galaxy || alt.side || alt.buzz)) ? [...reds00, ...handSymp(id, mode, cardC)] : reds00;
     // 続き6：《勝熱龍主 モモキング》このターン、次に使うキリフダッシュのコストを最大N少なく（使ったら消える）
     const kdNow = !!alt && (alt.label === "キリフダッシュ" || alt.mark === "kfT");
     const kdR = live.current.kdRed && live.current.kdRed.k === `${live.current.turn}:${whoseT() || "me"}` ? live.current.kdRed : null;
@@ -15120,6 +15196,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (i >= 0) return { w: "mb", n: os.battle[i].n, i, k, t: "下のカードを1枚墓地に置いて、唱えるかわりに墓地に置かせますか？", b: "墓地に置かせる" };
     if (vsTurnRef.current !== "opp" && (i = at(/相手のターン中、相手の呪文の効果が実行される時、「?ノーン!!」?と叫びながらこのクリーチャーを山札の下に置いてもよい/)) >= 0) return { w: "noon", n: os.battle[i].n, i, k, t: "このクリーチャーを山札の下に置いて、呪文の効果を無視しますか？（ノーン!!）", b: "ノーン!!（無視する）" };
     if (Array.isArray(os.jkc) && os.jkc.includes(k) && (i = at(/相手が呪文を唱えた時、その呪文とコストが同じジョーカーズ・カードを1枚、自分の手札から捨ててもよい/)) >= 0) return { w: "jk", n: os.battle[i].n, i, k, t: `手札からコスト${k}のジョーカーズを1枚捨てて、呪文の効果を失わせますか？`, b: "捨てる（失わせる）" };
+    // 12-27：《オラマッハ・ザ・ジョニー》は、捨てられるカードがなくても同じように相手に聞く形にする（聞いている間の窓で、手札に同じコストのジョーカーズがあると分からないように）。nul：相手の画面は出さずに、少しおいて「使わない」と返す
+    if (!cpuMode && Array.isArray(os.jkc) && !os.jkc.includes(k) && (os.hand > 0 || (Array.isArray(os.hand) && os.hand.length > 0)) && (i = at(/相手が呪文を唱えた時、その呪文とコストが同じジョーカーズ・カードを1枚、自分の手札から捨ててもよい/)) >= 0) return { w: "jk", nul: 1, n: os.battle[i].n, i, k, t: "", b: "" };
     return null;
   };
   const hkRepl = (id, mana, alt, probe) => {
@@ -15275,7 +15353,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 12-27：呪文の効果を失わせる相手の「〜してもよい」（超神星マーキュリー・ギガブリザード、王来文具ケシキング、オラマッハ・ザ・ジョニー）も、使うかを相手に聞く（前は、使えるなら必ず使っていた）
     if (mode === "spell" && vs && opt.auto && rpA.ig === undefined) {
       const g = oppNoSpell(id);
-      if (g && !(g.w === "mb" && alt && alt.noCounter)) return void rpAsk({ by: g.n, names: [live.current.cards[id].n], x: { t: `相手が《${live.current.cards[id].n}》を唱えます。《${g.n}》の効果で、${g.t}`, b: g.b, ...(g.w !== "jk" && g.k < 5 ? { no: 1 } : {}) } }, (pick) => {
+      if (g && !(g.w === "mb" && alt && alt.noCounter)) return void rpAsk({ by: g.n, names: [live.current.cards[id].n], x: { t: `相手が《${live.current.cards[id].n}》を唱えます。《${g.n}》の効果で、${g.t}`, b: g.b, ...(g.nul ? { nul: 1 } : {}), ...(g.w !== "jk" && g.k < 5 ? { no: 1 } : {}) } }, (pick) => {
         if (pick < 0 && g.w !== "jk" /* 手札に使えるカードがあったことになるので、書かない */) change(`相手は《${g.n}》の効果を使わない`, () => {});
         doUse(id, to, mode, mana, { ...(alt || {}), rpA: { ...rpA, ig: pick >= 0 } });
       });
@@ -19339,10 +19417,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         steps[i] = { ...x, who: "me" };
         continue;
       }
+      // 45546：クリーチャーの下のツインパクトは、片方の面だけが条件に合えば、効果を使う側が、それも動かすかを決める（テック団の波壊Go！）
+      if (x.k === "oact" && x.who === "all" && x.zone === "battle" && x.f && !x.unQ && cardLv(x) && vs && !cpuMode && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) {
+        const mix = [...new Set(oppSnapRef.current.battle.flatMap((o) => (o && !o.sl && Array.isArray(o.un) ? o.un : [])).filter((n) => { const c = n && oppCard(n), b = c && (c.b || []).filter((q) => isSpell(q)); return !!b && b.length > 0 && (matchFilter(x.f, { ...c, b: [] }, "battle") !== b.some((q) => matchFilter(x.f, q, "battle"))); }))];
+        if (mix.length) {
+          const mk = (l, no) => (l.length ? [{ k: "modes", n: 1, must: true, src: x.src, text: `クリーチャーの下にある《${l[0]}》は、片方の面だけが「${x.cond || "条件"}」に合います。いっしょに動かしますか？`, options: [{ text: "いっしょに動かす", steps: mk(l.slice(1), no) }, { text: "動かさない", steps: mk(l.slice(1), [...no, l[0]]) }] }] : [{ ...x, unQ: 1, unNo: no }]);
+          steps.splice(i, 1, ...mk(mix, []));
+          continue;
+        }
+      }
+      // 選んだのが自分のか相手のかは、その前の手順で分かるので聞かない（転生プログラム・斬隠オロチ・母なる大地。12-27）
+      if (x.k === "modes" && x.whoSel && !x.skipped && i > 0 && vs) {
+        const pv = steps.slice(0, i).reverse().find((y) => y && (y.k === "oact" || y.k === "pick")), op = pv && (pv.k === "oact" ? (pv.zone === "battle" && !pv.special ? 1 : null) : pv.from === "battle" ? 0 : null);
+        if (op != null && x.options[op]) { steps.splice(i, 1, ...x.options[op].steps.map((y) => ({ src: x.src, ...y }))); continue; }
+      }
       if (x.k === "oact" && x.who === "me" && x.zone === "battle" && vs && oppSnapRef.current && oppSnapRef.current.oc && !x.look && !x.fighter && !x.keep && x.to !== "battle" && !x.special && x.to !== "none") {
         // Q&A 44324〜44326：「N体まで」「好きな数」は、先に効果を使うプレイヤーが数を決め、相手はその数だけ選ぶ
         if (x.upTo && x.n > 1 && !x.ocN) {
-          const mx = Math.min(x.n, oppLegalC(x, oppSnapRef.current, oppCard, isCreature, matchFilter));
+          let mx = Math.min(x.n, oppLegalC(x, oppSnapRef.current, oppCard, isCreature, matchFilter));
+          if (x.sumMax != null || x.sumPow) { // 44325：合計の上限があれば、その数を選べる組がある数だけ
+            const ob = oppSnapRef.current.battle.filter((o) => o && typeof o === "object");
+            const w = ob.filter((o) => oppLegalC(x, { ...oppSnapRef.current, battle: [o] }, oppCard, isCreature, matchFilter) > 0).map((o) => (x.sumPow ? Math.max(0, +o.p || 0) : costOf(oppCard(o.n) || {}) || 0)).sort((a, b) => a - b);
+            let sum = 0, c = 0;
+            for (const v of w) { if (sum + v > (x.sumPow || x.sumMax)) break; sum += v; c++; }
+            mx = Math.min(mx, c);
+          }
           steps.splice(i, 1, { k: "modes", n: 1, must: true, src: x.src, text: `${x.cond || x.text || "相手のカード"}：選ぶ数を決める（どれを選ぶかは、相手が決める）`, options: Array.from({ length: mx + 1 }, (_, j) => mx - j).map((j) => ({ text: j ? `${j}体` : "選ばない", steps: j ? [{ ...x, n: j, upTo: false, may: false, ocN: 1 }] : [] })) });
           continue;
         }
@@ -19686,6 +19785,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (fx && fx.faces && fx.faces[id]) return fx.faces[id];
     return !hyperFaceFits(x, id, "front", s0) && hyperFaceFits(x, id, "back", s0) ? "back" : "front";
   };
+  // 44324・43336：自分の効果で自分のクリーチャー（どちらのでもよい物も）を「選ぶ」時、相手に「相手が…選ぶ時、かわりに自分が選ぶ」があれば、数だけを決めて、相手に選んでもらう
+  const ocOwnTxt = (x, f) => {
+    if (!(vs && !cpuMode && oppSnap && oppSnap.oc) || !x || x.k !== "pick" || x.from !== "battle" || x.from2 || x.ocDone || x.forOpp || x.h3 || !f || f.kind === "oppfx" || x.n < 1) return false;
+    const c = f.src != null && st.cards[f.src] && st.cards[f.src].c, t = String((c && c.e) || "").normalize("NFKC").replace(/[ \t]+/g, "");
+    return x.either ? /(?:^|[\n。、:▶►])(?:バトルゾーンにある)?[^。、\n相自]*(?:クリーチャー|エレメント|カード)を[^。、]*選(?:び|ぶ|んで)/.test(t) : /自分の[^。相]*?(?:クリーチャー|エレメント|カード|タマシード)を[^。]*?選(?:び|ぶ|んで)/.test(t);
+  };
+  useEffect(() => {
+    const m = ocAskRef.current, f = fxRef.current;
+    ocAskRef.current = null;
+    if (!m || !f || `${f.key || f.name}:${f.i}` !== m.key || !f.steps[f.i] || f.steps[f.i].k !== "pick") return;
+    const x = f.steps[f.i], op = (n) => ({ k: "fxc7", op: "faOc", src: x.src != null ? x.src : f.src, ids: m.ids, w: m.w, n, base: x, either: m.either, text: `${x.cond || "クリーチャー"}を${n}体選ぶ` });
+    const steps = f.steps.slice(), free = x.may || x.upTo;
+    steps[f.i] = { k: "modes", n: 1, must: true, src: x.src, text: `${x.cond || "クリーチャー"}：${m.ns.length > 1 ? "選ぶ数を決める" : "選ぶ"}（どれを選ぶかは、相手の効果で相手が決める）`, options: [...m.ns.map((n) => ({ text: `${n}体`, steps: [op(n)] })), ...(free ? [{ text: "選ばない", steps: [{ ...x, only: [], may: true, ocDone: 1 }] /* 「そうしたら」が働かないように、選ばなかった選択として残す */ }] : [])] };
+    setFx({ ...f, steps, sel: [] });
+  });
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
   // 担当 atkorder：決まった選択で候補が選ぶ数以下なら、全部を自動で選んで進める（画面を描いたあとで）
   useEffect(() => {
@@ -19747,39 +19861,62 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { atkTargetOk, canHitCr, atkBlk: canBlock, modeFind, modeAdd, mCivs, mustOf, lureIdx, stuckTel, stuckTell, nioQ, nioAnswer, ownSel, setLoopAsk, setLoopDone, hyperGo, setHyPick, altPick, vsResultRef, redsFor, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, altOptions, setupOf: (r) => setup(r, true), sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, boardStats, handMove, tmpMv, setTmpMv, flash, oppLog, setSel, setFx, look, shuffleZone };
+    const o = { atkTargetOk, canHitCr, atkBlk: canBlock, modeFind, modeAdd, mCivs, mustOf, lureIdx, stuckTel, stuckTell, nioQ, nioW, nioAnswer, ownSel, setLoopAsk, setLoopDone, hyperGo, setHyPick, altPick, vsResultRef, redsFor, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, altOptions, setupOf: (r) => setup(r, true), sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, boardStats, handMove, tmpMv, setTmpMv, flash, oppLog, setSel, setFx, look, shuffleZone };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
-  const fxDo = (ids, cnt, f0) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0), "fx")); // 12-25：1周の手順として覚える（loopMacro.js）
+  const fxDo = (ids, cnt, f0, gd) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0, gd), "fx")); // 12-25：1周の手順として覚える（loopMacro.js）
   // 効果のバトルに選ばれた相手のクリーチャーのかわりに、相手のほかのクリーチャーがバトルできるか（《KENJI-番練羅999》《安土の超人》「スーパーガードマン」など）
-  const oppGuards = (oi) => {
+  // foe：相手のクリーチャーどうしのバトルの時の、もう一方の位置
+  const oppGuards = (oi, foe = null) => {
     const B = (oppSnapRef.current && oppSnapRef.current.battle) || [], o = B[oi], vc = o && o.n ? oppLv(o) || oppCard(o.n) : null;
     if (!vc || !vs || !opt.auto) return [];
+    const pkw = !o.sl && !o.ig ? pkwOf(oppLv(o)) : null; // このクリーチャー自身の「かわりに自分の〜にバトルさせてもよい」
     return B.flatMap((g, i) => {
-      const gc = i !== oi && g && g.n && !g.sl && !g.ig ? oppLv(g) : null;
+      const gc = i !== oi && i !== foe && g && g.n && !g.sl && !g.ig ? oppLv(g) : null;
       if (!gc || !isCreature(gc)) return [];
-      const r = s7Rules(gc).find((y) => y.k === "guard" && !y.lbl && s7Fits(y.x, vc)) || (hasKwLine(gc, "スーパーガードマン") ? { may: true, tap: true } : null);
-      return r && !(r.tap && g.tap) ? [{ i, n: g.n, p: g.p || 0, may: r.may, tap: r.tap }] : [];
+      const r = s7Rules(gc).find((y) => y.k === "guard" && !y.lbl && !(foe != null && y.opp) && s7Fits(y.x, vc)) || (hasKwLine(gc, "スーパーガードマン") ? { may: true, tap: true } : null) || (pkw && matchFilter({ word: pkw }, gc, "battle") ? { may: true } : null);
+      return r && !(r.tap && g.tap) ? [{ i, of: oi, n: g.n, p: g.p || 0, may: r.may, tap: r.tap }] : [];
     });
   };
-  const gdDoneRef = useRef(false, NK);
   // かわりにバトルさせるかを相手に聞いてから、選んだクリーチャーで続ける。聞いている間は true
+  // fxDo の gd：1＝もう聞いた、2＝自分の側もこれ以上かわりを使えない、{ oi }＝相手のもう一方のかわり
   const guardGate = (x, ids, cnt, f0) => {
     if (nioRef.current && nioRef.current.gd) return true; // 返事を待っている間の二度押し
-    if (gdDoneRef.current || !x || x.k !== "oact" || x.to !== "battle" || x.fighter === "none" || !Array.isArray(ids) || ids.length !== 1) return false;
-    const L = oppGuards(ids[0]);
+    if (!x || x.k !== "oact" || x.to !== "battle" || !Array.isArray(ids) || !ids.length || !oppSnapRef.current) return false;
+    const B = oppSnapRef.current.battle, F = f0 || fxRef.current || {}, by = F.name || "";
+    // 12-27：相手のクリーチャーどうしのバトルでも聞く（どちらの側でも、かわりは1体だけ）
+    const oi = x.opFight ? B.findIndex((o, i) => o && o.n === x.opFight && !ids.includes(i)) : -1;
+    const pr = x.fighter === "none" ? (ids.length > 1 ? [ids[0], ids[1]] : null) : x.opFight ? (oi >= 0 ? [oi, ids[0]] : null) : ids.length === 1 ? [ids[0]] : null;
+    if (!pr) return false;
+    const L = pr.length > 1 ? [...oppGuards(pr[0], pr[1]), ...oppGuards(pr[1], pr[0])] : oppGuards(pr[0]);
     if (!L.length) return false;
-    const o = oppSnapRef.current.battle[ids[0]], by = (f0 || fxRef.current || {}).name || "";
+    let no = 1;
+    if (pr.length === 1 && vsTurnRef.current !== "opp") { // 自分がターン・プレイヤーなら、自分のかわりのバトルを先に決める。使えば、相手は使えない（Q&A 48918・39132）
+      const s0 = live.current, src = x.src != null && x.atk ? x.src : F.src, mv = (fxRef.current && fxRef.current.moved) || F.moved;
+      let me = x.fighter ? (mv || (x.that != null ? [x.that] : [])).find((id) => s0.z.battle.includes(id) && isCreature(s0.cards[id].c || {})) : x.host ? (s0.cards[src] || {}).cross : src;
+      if (me != null && !s0.z.battle.includes(me)) me = upHost(s0, me);
+      if (me != null && s0.cards[me]) {
+        batDry.current = true;
+        try { if (s7GuardOf(me, true).id !== me) return false; } finally { batDry.current = false; }
+      }
+      no = 2;
+    }
     const go = (g) => {
+      const o = g && B[g.of];
       if (g) change(`相手の《${g.n}》の効果：《${o.n}》のかわりに《${g.n}》がバトルする`, () => {});
       if (g && g.tap) vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "tap", text: `《${g.n}》をタップして、かわりにバトルさせる` }, g.n, [g.i]);
-      gdDoneRef.current = true;
-      try { fxDo(g ? [g.i] : ids, cnt, f0); } finally { gdDoneRef.current = false; }
+      if (x.opFight) fxDo(g && g.of === pr[1] ? [g.i] : ids, cnt, f0, { oi: g && g.of === pr[0] ? g.i : pr[0] });
+      else fxDo(g ? ids.map((i) => (i === g.of ? g.i : i)) : ids, cnt, f0, g ? 2 : no);
     };
     const must = L.find((g) => !g.may);
     if (must) return go(must), true;
-    const best = L.reduce((m, g, i) => (g.p > L[m].p ? i : m), 0);
-    rpAsk({ gd: 1, by: L[0].n, names: L.map((g) => g.n), x: { t: `相手の《${by}》の効果で、《${o.n}》（パワー${o.p || 0}）がバトルします。かわりに${L.map((g) => `《${g.n}》（パワー${g.p}${g.tap ? "・タップする" : ""}）`).join("か")}にバトルさせますか？`, b: "かわりにバトルさせる", cp: L[best].p > (o.p || 0) ? best : -1 } }, (pick) => go(L[pick]));
+    const nm = (i) => `《${B[i].n}》（パワー${B[i].p || 0}）`, lb = (g) => `《${g.n}》（パワー${g.p}${g.tap ? "・タップする" : ""}）`;
+    if (pr.length > 1) {
+      rpAsk({ gd: 1, by: L[0].n, names: L.map((g) => g.n), x: { t: `相手の《${by}》の効果で、${nm(pr[0])}と${nm(pr[1])}がバトルします。かわりにほかのクリーチャーにバトルさせますか？`, b: "かわりにバトルさせる", nb: 1, bs: L.map((g) => `${pr.indexOf(g.of) ? "後" : "前"}の《${B[g.of].n}》のかわりに${lb(g)}`), cp: -1 } }, (pick) => go(L[pick]));
+      return true;
+    }
+    const o = B[pr[0]], best = L.reduce((m, g, i) => (g.p > L[m].p ? i : m), 0);
+    rpAsk({ gd: 1, by: L[0].n, names: L.map((g) => g.n), x: { t: `相手の《${by}》の効果で、${nm(pr[0])}がバトルします。かわりに${L.map(lb).join("か")}にバトルさせますか？`, b: "かわりにバトルさせる", cp: L[best].p > (o.p || 0) ? best : -1 } }, (pick) => go(L[pick]));
     return true;
   };
   // 34923・36193：「このクリーチャーは相手のシールドをブレイクする」は、もうバトルゾーンを離れていたらできない
@@ -19787,10 +19924,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const id = x.src != null ? x.src : f.src, c = live.current.cards[id];
     return x.k === "oact" && !!x.brk && !!c && !!c.c && (!!x.selfIn || (/^相手のシールドを\d+(?:つ|枚)ブレイク/.test(x.text || "") && /このクリーチャーは、?相手のシールドを\d+(?:つ|枚)ブレイク/.test(String(c.c.e || "").normalize("NFKC")))) && zoneOf(live.current, id) !== "battle";
   };
-  const fxDo_ = (ids, cnt, f0) => {
+  const fxDo_ = (ids, cnt, f0, gd) => {
     let fx = f0 || fxRef.current; // 担当 常在2：let（装備先とのバトルで src を変える）
     let x = fx.steps[fx.i];
-    if (guardGate(x, ids, cnt, f0)) return;
+    gdRef.current = gd || 0;
+    if (!gd && guardGate(x, ids, cnt, f0)) return;
     if (!f0) recAns(fx, "do", { ids, cnt, dest: fx.dest }); // 12-25
     if (x && brkSrcGone(x, fx)) return fxNext([], true);
     if (Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, movedN: ids.length }; // 「選ばれたカードの枚数以下のコスト」で使う
@@ -19836,7 +19974,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (!live.current.z.battle.includes(fx.src) && upHost(live.current, fx.src) != null) fx = { ...fx, src: upHost(live.current, fx.src) }; // 33523：バトルする前に進化していれば、進化したクリーチャーがバトルする
       if (x.opFight) { // Q&A 39777：《The邪悪 寄成ギョウ》でかわりに使った相手の「このクリーチャーとバトルさせる」：バトルするのはその相手のクリーチャー
-        const oi = ((oppSnapRef.current && oppSnapRef.current.battle) || []).findIndex((o, i) => o && o.n === x.opFight && !ids.includes(i));
+        const oi = gd && gd.oi != null ? gd.oi : ((oppSnapRef.current && oppSnapRef.current.battle) || []).findIndex((o, i) => o && o.n === x.opFight && !ids.includes(i));
         if (oi >= 0) { const { opFight, ...x2 } = x; oppPairBattle(oi, ids[0], fx.name || "", { ...x2, n: 1, upTo: false, may: false }); } // eslint-disable-line no-unused-vars
         return fxNext();
       }
@@ -25963,7 +26101,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const zoneIds = (x.k === "pick" && x.from === "battle" && x.to === "tap" ? (l) => l.filter((id) => !noTapKind(st.cards[id])) : (l) => l)(x.up1 ? (x.only || []).filter((id) => st.cards[id] && (zoneOf(st, id) === "battle" || upHost(st, id) != null)) /* 12-25：クリーチャーのすぐ後に、その下のカードを並べる */ : x.from === "under" ? undAll(st, fx.src) : [x.from, x.from2, x.from3, x.from4].filter(Boolean).flatMap(bzU)).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.to === "cast" && (id === fx.src || id === x.src))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(x.to === "battle" && hyperFaceOf(x, fx, id, st) === "back" ? hyperBack(st.cards[id].c) : st.cards[id].c) || 0), 0); // 42396：裏の面で出す時は裏の面のコスト
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
-                const difHit = (id) => (!!x.difRace && !fx.sel.includes(id) && !raceSetOkHD([...fx.sel, id].map((y) => st.cards[y].c))) /* 全カード点検 hd：種族選別 */ || (!!x.kickCiv && !fx.sel.includes(id) && fx.sel.length === x.n - 1 && ![...fx.sel, id].some((y) => st.cards[y] && mCivs(st, y).includes(x.kickCiv))) /* 全カード点検 hc：ウルザの激怒（キッカーの[火(9)]は火のマナを1枚以上） */ || (/^異なるカードタイプを持つカード$/.test(x.cond || "") && !fx.sel.includes(id) && !!st.cards[id] && !difTypeOkPJ([...fx.sel, id].filter((y) => st.cards[y]).map((y) => st.cards[y].c))) /* 12-24 環境J：龍V王 Q.E.D.（カードタイプが重ならないものだけ） */ || (!!(x.f && x.f.difCost) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && costOf(st.cards[y].c) === costOf(st.cards[id].c))) /* 309：コストが異なる */ || (!!(x.difName || (x.f && x.f.difName)) && !fx.sel.includes(id) && !difNameOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difNames(st.cards[y].c, x.f)))) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
+                const difHit = (id) => (!!x.difCost && !fx.sel.includes(id) && fx.sel.some((y) => (costOf(st.cards[y].c) || 0) === (costOf(st.cards[id].c) || 0))) || (!!x.difRace && !fx.sel.includes(id) && !raceSetOkHD([...fx.sel, id].map((y) => st.cards[y].c))) /* 全カード点検 hd：種族選別 */ || (!!x.kickCiv && !fx.sel.includes(id) && fx.sel.length === x.n - 1 && ![...fx.sel, id].some((y) => st.cards[y] && mCivs(st, y).includes(x.kickCiv))) /* 全カード点検 hc：ウルザの激怒（キッカーの[火(9)]は火のマナを1枚以上） */ || (/^異なるカードタイプを持つカード$/.test(x.cond || "") && !fx.sel.includes(id) && !!st.cards[id] && !difTypeOkPJ([...fx.sel, id].filter((y) => st.cards[y]).map((y) => st.cards[y].c))) /* 12-24 環境J：龍V王 Q.E.D.（カードタイプが重ならないものだけ） */ || (!!(x.f && x.f.difCost) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && costOf(st.cards[y].c) === costOf(st.cards[id].c))) /* 309：コストが異なる */ || (!!(x.difName || (x.f && x.f.difName)) && !fx.sel.includes(id) && !difNameOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difNames(st.cards[y].c, x.f)))) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
+                // 44325：数が決まっていて合計の上限がある（相手の効果で、かわりに自分が選ぶ）：残りを選べなくなるカードは選べない
+                const ocW = (id) => (x.ocMax.pw ? Math.max(0, (boardStats(st)[id] || {}).power || 0) : costOf(st.cards[id].c) || 0);
+                const ocNg = (id) => {
+                  if (!x.ocMax || fx.sel.includes(id)) return false;
+                  const sl = [...fx.sel, id], rest = (cands || []).filter((y) => !sl.includes(y)).map(ocW).sort((a, b) => a - b).slice(0, Math.max(0, x.n - sl.length));
+                  return [...sl.map(ocW), ...rest].reduce((a, b) => a + b, 0) > x.ocMax.v;
+                };
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
@@ -25977,12 +26122,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const castHeld = (id) => st.z.grave.includes(id) && fx.steps.some((y, j) => j > fx.i && (y.k === "castend" || y.k === "finish") && y.src === id); // Q&A 44204：墓地から唱えている呪文は保留中なので、その効果では選べない
                 const eiNg = (id) => { const m = eiSrc != null && zoneOf(st, id) === "battle" && st.cards[id].up !== false && !sIg(st.cards[id]) && String(st.cards[id].c.e || "").normalize("NFKC").match(/すべてのプレイヤーは、コスト(\d+)以下のカードの効果によって、このクリーチャーを選べない/); return !!m && eiSrc <= +m[1]; };
                 const cands = fx.all ? zoneIds : eiPr ? [] : x.either ? ok.filter((id) => !eiNg(id)) : ok.some((id) => castHeld(id)) ? ok.filter((id) => !castHeld(id)) : ok;
-                const lim = x.n >= 99 ? cands.length : x.n;
+                const lim = x.difCost ? new Set(cands.map((id) => costOf(st.cards[id].c) || 0)).size : x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, x.difName ? new Set(cands.flatMap((id) => difNames(st.cards[id].c, x.f))).size : cands.length, cands.length);
                 // 担当 mand：強制の効果（「〜してもよい」「〜まで」がない）は、選べるカードがある限り、決まった数まで選ぶ。まだ選べるのに断る・減らすことはできない
-                const moreSel = cands.some((id) => !fx.sel.includes(id) && (x.sumMax == null || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id));
+                const moreSel = cands.some((id) => !fx.sel.includes(id) && (x.sumMax == null || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id) && !ocNg(id));
                 const mand = cands.length > 0 && (!x.exact || cands.length >= lim) && (fx.sel.length > 0 || moreSel) && isMand(x, { zones: cands.map((id) => zoneOf(st, id)), reveal: !!st.reveal });
-                const canGo = mand ? fx.sel.length > 0 && (fx.sel.length === lim || !moreSel) : (x.exact ? fx.sel.length === 0 || fx.sel.length === lim /* 担当 jagaist：ちょうどN枚か、捨てないか */ : x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin) && (!x.sumExact || selCost === x.sumMax) /* 全カード点検 hb */;
+                const canGo = mand ? fx.sel.length > 0 && (fx.sel.length === lim || !moreSel) : (x.exact || x.difCost ? fx.sel.length === 0 || fx.sel.length === lim /* 担当 jagaist：ちょうどN枚か、捨てないか */ : x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin) && (!x.sumExact || selCost === x.sumMax) /* 全カード点検 hb */;
                 // 担当 atkorder：相手の効果で「（相手は）自身の手札を2枚選び、捨てる」など、選ぶのが決まっている（してもよい・まで ではない）ときは「選ばない」を出さない。
                 // 候補が選ぶ数以下なら、選ぶ余地がないので全部を自動で選ぶ
                 const oppLegalN = x.either ? oppLegalC(x, oppSnap, oppCard, isCreature, matchFilter) + (qa5UnderOk(x) && oppSnap ? qa6UndCands({ ...x, k: "oact", who: "me", zone: "battle", und: true }, oppSnap.battle, oppCard, (c) => !x.f || x.f.loose || matchFilter(x.f, c, "battle")).length : 0) /* Q&A 37188：「カード」なら下のカードも選べる */ : 0;
@@ -25993,6 +26138,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   if (zs.every((z) => ["battle", "grave", "mana", "hyper", "gr", "under", "abyss"].includes(z) || (["hand", "shield"].includes(z) && (!hum || !(st.z[z] || []).length || (z === "shield" && (x.upOnly || st.z.shield.every((id) => st.cards[id].up))))))) emptyRef.current = { key: `${fx.key}:${fx.i}`, ...(zs.includes("under") ? { wait: 60 } : {}) /* 下のカード：持ち主が離れた・上に進化した時の片づけ（メテオバーン）を先にする */, go: () => fxNext([], true) };
                 }
                 const noSkip = mustPick || mand; // 担当 mand（自動で全部を選ぶのは、前と同じ mustPick の時だけ）
+                if ((cands.length > 0 || oppLegalN > 0) && !fx.sel.length && ocOwnTxt(x, fx)) {
+                  const w = cands.map((id) => costOf(st.cards[id].c) || 0), top = (n, d) => w.slice().sort((a, b) => (d ? b - a : a - b)).slice(0, n).reduce((a, b) => a + b, 0);
+                  const mx = Math.min(x.n, cands.length + oppLegalN), ns = (x.upTo || x.may ? Array.from({ length: mx }, (_, j) => mx - j) : [mx]).filter((n) => (!x.sumMin || top(n, 1) >= x.sumMin) && (x.sumMax == null || top(n, 0) <= x.sumMax));
+                  if (ns.length && !(x.either && mx > 1)) ocAskRef.current = { key: `${fx.key || fx.name}:${fx.i}`, ids: cands.slice(), w, ns: x.upTo ? ns : ns.slice(0, 1), either: !!x.either && oppLegalN > 0 };
+                }
                 // 担当 leftover-c：どちらでもよい効果は、相手にも選べるものがあれば自分のを自動では選ばない（相手のを選べるように）
                 if (mustPick && !fx.all && cands.length > 0 && cands.length <= lim && !(x.either && oppLegalN > 0)) mustAutoRef.current = { key: `${fx.key || fx.name}:${fx.i}:${cands.join(",")}`, ids: cands.slice() };
                 const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up || (!!st.cards[id].peekd && zoneOf(st, id) === "shield"); // 担当 shieldview：自分が効果で見たシールドは表を見せる
@@ -26005,7 +26155,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const fi = fx.i;
                   pickHi = {
                     from: new Set([x.from, x.from2, x.from3, x.from4].filter(Boolean)),
-                    cands: new Set(cands.filter((id) => fx.sel.includes(id) || ((x.sumMax == null || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id)))),
+                    cands: new Set(cands.filter((id) => fx.sel.includes(id) || ((x.sumMax == null || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id) && !ocNg(id)))),
                     sel: new Set(fx.sel),
                     at: (candRef.current = { at: `${fk}:${fi}`, ids: cands, lim }).at, // 12-25：いま選べるカード（まとめて使う時に、同じ選び方ができるか確かめる）
                     lim, title: `${isDisc ? "捨てる" : ""}${x.n >= 99 ? "カードを好きな数" : `カードを${x.n}枚${x.upTo ? "まで" : ""}`}選んでください`, why: isDisc && /^(?:捨てるカード|カード)?(?:（|$)/.test(x.cond || "") ? "" : `${ZN[x.from] || ""}${x.cond ? `の「${x.cond}」` : ""}`,
@@ -26074,7 +26224,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div data-pk="list" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, ...(fxBig ? {} : { maxHeight: 260, overflowY: "auto" }) }}>
                       {zoneIds.map((id) => {
                         const on = fx.sel.includes(id);
-                        const can = cands.includes(id) && (on || ((x.sumMax == null || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id)));
+                        const can = cands.includes(id) && (on || ((x.sumMax == null || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id) && !ocNg(id)));
                         const tz = tapIds.includes(id); // 担当 tapview：マナ・バトルのカードはタップの向きを見せる
                         const inSh = shIds.includes(id); // 担当 shieldview
                         const shEx = inSh ? exo.own[id] : null;
@@ -29634,7 +29784,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const act = reds.find((r) => r.type === "act");
           const payTap = (m) => setPay({ ...pay, chosen: pay.chosen.includes(m) ? pay.chosen.filter((x) => x !== m) : [...pay.chosen, m] });
           const payNg = [short > 0 ? `マナがあと${short}枚足りません` : "", need.length > 0 ? `${need.join("・")}のカードが入っていません` : ""].filter(Boolean).join("　");
-          const payOn = { ...pay.on }, payWhy = [...whyOf(reds, payOn), ...(pay.manual ? [{ n: "手で軽減", d: -pay.manual, k: 1 }] : [])]; // 何で増減したか
+          const payOn = { ...pay.on }, payWhy = [...whyOf(reds, payOn), ...(pay.manual && redHandOk() ? [{ n: "手で軽減", d: -pay.manual, k: 1 }] : [])]; // 何で増減したか
           const payCost = <>コスト {red ? costArrow({ base, cost, why: payWhy }) : cost}{crys ? `（水晶ソウル${crys}：裏向きのマナは${crys}）` : ""}{payWhy.length > 0 && <span style={{ marginLeft: 8 }}>{costChips(payWhy, duel && !pay.noMana)}</span>}</>;
           const payTurn = turnLines(pay.id, null, (n) => n.why !== "red"); // 軽減の分は、下の軽減の一覧に出ている
           const redPick = reds.filter((r) => r.type === "toggle" && (!redForced(r) || !r.red)); // 選べる軽減だけ並べる。必ず効く分は、コストの横に「何で・いくつ」で出す
@@ -29684,7 +29834,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     })()}
                 </div>
               );
-          const payStep = (
+          const payStep = redHandOk() && (
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
                 <span style={{ color: duel && !pay.noMana ? "#b9c6ea" : P.sub, whiteSpace: "nowrap" }}>手で軽減</span>
                 <button onClick={() => setPay({ ...pay, manual: Math.max(0, (pay.manual || 0) - 1) })} style={{ ...mini, minWidth: 40, minHeight: 34, fontSize: 16 }} aria-label="軽減を減らす">
@@ -30613,12 +30763,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
               {nioQ.names.map((n, i) => (
                 <button key={i} onClick={() => nioAnswer(nioQ, i)} style={sbtn(true, { minHeight: 44 })}>
-                  {nioQ.x && nioQ.x.bs ? nioQ.x.bs[i] : nioQ.names.length > 1 ? `《${n}》を${(nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}` : (nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}
+                  {nioQ.x && nioQ.x.bs ? nioQ.x.bs[i] : nioQ.x && nioQ.x.raw ? n : nioQ.names.length > 1 ? `《${n}》を${(nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}` : (nioQ.x && nioQ.x.b) || "マナゾーンに置かせる"}
                 </button>
               ))}
-              {!(nioQ.x && nioQ.x.bs) && (
+              {!(nioQ.x && ((nioQ.x.bs && !nioQ.x.nb) || nioQ.x.raw === 1)) && (
                 <button onClick={() => nioAnswer(nioQ, -1)} style={sbtn(false, { minHeight: 44 })}>
-                  使わない
+                  {(nioQ.x || {}).raw ? "これで決める" : "使わない"}
                 </button>
               )}
             </div>
@@ -30627,7 +30777,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
       {nioW && !nioQ && !cpuMode && (
         <div data-niow style={{ position: "fixed", inset: 0, zIndex: 59, background: "rgba(0,0,0,.2)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div style={{ background: P.card || "#fff", border: `1px solid ${P.accent}`, borderRadius: 12, padding: "12px 16px", fontSize: 14, margin: 16 }}>相手が《{nioW.by}》の効果を使うか選んでいます…</div>
+          <div style={{ background: P.card || "#fff", border: `1px solid ${P.accent}`, borderRadius: 12, padding: "12px 16px", fontSize: 14, margin: 16 }}>{nioW.say || `相手が《${nioW.by}》の効果を使うか選んでいます…`}</div>
         </div>
       )}
       {/* 担当 qa5：ゾロ・ア・スタートで相手の超次元ゾーンに置いたクリーチャーを出す順番（公式Q&A 2026.6.12：持ち主ではなく、ゾロ・ア・スタートの持ち主が決める） */}
@@ -30917,7 +31067,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const list = [...zOrd(okIds), ...zOrd(pool.filter((x) => !okIds.includes(x)))];
           const pk = (x) => ({ z: zoneOf(st, x), c: st.cards[x].c, under: (st.cards[x].under || []).length }); // 担当 evozone2：Ω（ゾーンごとに1体）・コストの合計・文明が揃う・進化元の枚数
           const picks = chosen.map(pk);
-          const enough = evoEnough(info, chosen.length, picks) && (evo.must == null || chosen.includes(evo.must)); // 担当 evozone：「3体まで」は1体から
+          const enough = !evo.ocW /* 相手が選んでいる間は進めない */ && evoEnough(info, chosen.length, picks) && (evo.must == null || chosen.includes(evo.must)); // 担当 evozone：「3体まで」は1体から
+          // 43336・43451：相手の「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」（ヨミノ晴明R など）がある時、進化GV・Ω／超無限進化・Ω の進化元のうち、バトルゾーンのクリーチャーは相手が選ぶ。
+          // 何体を場から使うかと、どのゾーンから先に選ぶかは自分が決める（場のクリーチャーを押すと、相手が1体選ぶ）。墓地・マナゾーンの物は自分が選ぶ
+          const ocl = evo.ocl || [], oc = !cpuMode && !!vs && !!oppSnap && !!oppSnap.oc && /・Ω$/.test(info.name || "") && (info.froms || []).includes("battle");
+          const ocBz = oc ? okIds.filter((x) => st.z.battle.includes(x) && !chosen.includes(x) && evoCanAdd(info, picks, pk(x))) : [];
+          const ocAsk = () => {
+            const add = (x) => setEvo((e) => (e && e.id === id && !e.chosen.includes(x) ? { ...e, ocW: false, chosen: [...e.chosen, x], ocl: [...(e.ocl || []), x] } : e));
+            if (!ocBz.length || nioRef.current || evo.ocW) return;
+            if (ocBz.length === 1) return add(ocBz[0]); // 1体しかなければ、相手が選んでも同じ
+            setEvo({ ...evo, ocW: true });
+            const ks = ocBz.map((x) => costOf(st.cards[x].c) || 0);
+            rpAsk({ by: st.cards[id].n, say: "相手が、進化元にするクリーチャーを選んでいます…", names: ocBz.map((x) => st.cards[x].n), x: { t: `相手の《${st.cards[id].n}》の進化元にする、相手のバトルゾーンのクリーチャーを1体選んでください（あなたのカードの効果で、あなたが選びます）`, raw: 1, cp: ks.indexOf(Math.max(...ks)) } }, (pick) => { const x = ocBz[Math.max(0, pick)]; flash(`相手が《${st.cards[x].n}》を進化元に選びました`, 3500); add(x); });
+          };
+          const ocHit = (x) => oc && st.z.battle.includes(x) && evo.must !== x && (chosen.includes(x) ? ocl.includes(x) : true); // 自分では選べない・外せないカード
           const go = (ids) => {
             const e = evo;
             setEvo(null);
@@ -30936,11 +31099,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <ChooseTray
                 key={`evo${id}`}
                 items={list.map((x) => { const on = chosen.includes(x), z = zoneOf(st, x), b = z === "battle"; return { k: x, sec: zs1 ? ZN[z] || z : null, c: st.cards[x].c, n: st.cards[x].n, img: st.cards[x].art, face: st.cards[x].up !== false || b, can: okIds.includes(x), on, tap: b && !!st.cards[x].tap, ord: chosen.length > 1 ? chosen.indexOf(x) + 1 : 0, tags: b ? (atkInfo(x).length ? atkInfo(x) : [st.cards[x].tap ? "タップ中" : "アンタップ"]) : [ZN[z] || z] }; })}
-                top={<>《{st.cards[id].n}》：{info.name}<span style={{ display: "block", fontSize: 11.5, fontWeight: 400, color: "#dfe6fb" }}>{evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{need}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}{evoRuleText(info) ? `　決まり：${evoRuleText(info)}` : ""}{info.alts.some((f) => f.loose) ? "　条件を一部読み取れないので、手で確認してください" : ""}</span>{inBz && tapIn && <span style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#ffb199" }}>横向き（タップ中）のカードに重ねると、タップして出ます</span>}</>}
+                top={<>《{st.cards[id].n}》：{info.name}<span style={{ display: "block", fontSize: 11.5, fontWeight: 400, color: "#dfe6fb" }}>{evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{need}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}{evoRuleText(info) ? `　決まり：${evoRuleText(info)}` : ""}{info.alts.some((f) => f.loose) ? "　条件を一部読み取れないので、手で確認してください" : ""}</span>{oc && ocBz.length > 0 && <span style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#ffd98a" }}>場のクリーチャーは、相手の効果で相手が選びます（場のクリーチャーを押すと、相手が1体選びます）</span>}{inBz && tapIn && <span style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#ffb199" }}>横向き（タップ中）のカードに重ねると、タップして出ます</span>}</>}
                 none={`${evoZoneLabel(info, ZN)}に進化元にできるカードがありません`}
-                bar={{ count: `${chosen.length}/${info.many ? "" : info.n || 1}`.replace(/\/$/, "体"), btns: [{ l: "進化して出す", main: true, off: !enough, go: () => go(chosen) }, ...(info.opt || evo.kind === "move" /* 進化元なしは、手で動かして盤面を直す時だけ（総合ルール 801.1） */ ? [{ l: info.opt ? "重ねずに出す" : "進化元なしで出す", go: () => go([]) }] : []), { l: "盤面を見る", go: () => setPayPeek(`evo${id}`) }, zoneBtn, { l: "キャンセル", go: () => setEvo(null) }] }}
+                bar={{ count: `${chosen.length}/${info.many ? "" : info.n || 1}`.replace(/\/$/, "体"), btns: [{ l: "進化して出す", main: true, off: !enough, go: () => go(chosen) }, ...(info.opt || evo.kind === "move" /* 進化元なしは、手で動かして盤面を直す時だけ（総合ルール 801.1） */ ? [{ l: info.opt ? "重ねずに出す" : "進化元なしで出す", go: () => go([]) }] : []), { l: "盤面を見る", go: () => setPayPeek(`evo${id}`) }, zoneBtn, ...(ocl.length || evo.ocW ? [] /* 相手が選んだ後は、やめて選び直せない */ : [{ l: "キャンセル", go: () => setEvo(null) }])] }}
                 glow={GLOW} back={(w) => <CardBack w={w} />}
-                bind={(x) => tapHold(() => { if (!x.can && !x.on) return; const one = !info.many && !info.upTo && (info.n || 1) === 1; if (x.on) setEvo({ ...evo, chosen: chosen.filter((y) => y !== x.k) }); else if (one || evoCanAdd(info, picks, pk(x.k))) setEvo({ ...evo, chosen: one ? [x.k] : [...chosen, x.k] }); }, x.c ? () => onZoom({ c: x.c, n: x.n, img: x.img }) : null)}
+                bind={(x) => tapHold(() => { if (!x.can && !x.on) return; if (evo.ocW) return; if (ocHit(x.k)) return x.on ? undefined : ocAsk(); const one = !info.many && !info.upTo && (info.n || 1) === 1; if (x.on) setEvo({ ...evo, chosen: chosen.filter((y) => y !== x.k) }); else if (one || evoCanAdd(info, picks, pk(x.k))) setEvo({ ...evo, chosen: one ? [x.k] : [...chosen, x.k] }); }, x.c ? () => onZoom({ c: x.c, n: x.n, img: x.img }) : null)}
                 style={{ position: "fixed", left: 0, right: 0, zIndex: 40, color: "#fff", padding: "0 max(6px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) max(6px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", paddingTop: "max(6px, var(--sa-top, env(safe-area-inset-top, 0px)), var(--dmST, 0px))", boxSizing: "border-box" }}
               />
             );
@@ -30953,6 +31116,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <div style={{ fontSize: 12, marginTop: 2 }}>
                 {info.hidden ? "超GRの上から何枚重ねるかを選んで出す（カードは裏向きのまま、見ないで置く）" : <>{evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{info.many ? `${info.n || 1}体以上` : info.upTo ? `${info.n}体まで` : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}</>}
               </div>
+              {oc && ocBz.length > 0 && <div style={{ fontSize: 11.5, marginTop: 2, fontWeight: 700 }}>場のクリーチャーは、相手の効果で相手が選びます（場のクリーチャーを押すと、相手が1体選びます）</div>}
               {evoRuleText(info) && <div style={{ fontSize: 11.5, marginTop: 2 }}>決まり：{evoRuleText(info)}</div>}
               {evoLineA14(st.cards[id].c) && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 2 }}>カードの書き方：{evoLineA14(st.cards[id].c)}</div>}
               <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>条件に合うカードを先に、合わないカードは暗く表示しています。{info.alts.some((f) => f.loose) ? "条件を一部読み取れないので、手で確認してください。" : ""}</div>
@@ -30968,7 +31132,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   ); } // 超無限GR進化：見ないで上から何枚かを選ぶ（押した所までの枚数）
                   return (
-                    <div key={x} data-evocand={ok && !on && !full ? 1 : 0} data-evoid={x} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
+                    <div key={x} data-evocand={ok && !on && !full ? 1 : 0} data-evoid={x} onClick={() => evo.ocW ? undefined : ocHit(x) ? !on && ok && ocAsk() : !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
                       {ownPic(x, 60)}
                       {zs1 && <span style={{ position: "absolute", bottom: 2, left: 2, background: "rgba(8,11,22,.88)", color: "#fff", fontSize: 9.5, borderRadius: 6, padding: "0 4px" }}>{zoneOf(st, x) === "battle" ? "場" : ZN[zoneOf(st, x)]}</span>}
                       {on && <span style={{ position: "absolute", top: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{chosen.indexOf(x) + 1}</span>}
@@ -30986,7 +31150,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {info.opt ? "重ねずに出す（NEOクリーチャーとして）" : "進化元なしで出す"}
                   </button>
                 )}
-                <button onClick={() => setEvo(null)} style={sbtn(false)}>
+                <button onClick={() => !ocl.length && !evo.ocW && setEvo(null)} disabled={!!ocl.length || !!evo.ocW} style={sbtn(false, ocl.length || evo.ocW ? { opacity: 0.45 } : {})}>
                   キャンセル
                 </button>
               </div>
@@ -31343,7 +31507,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <>
                 <MenuSec P={P} title="処理">
                   <MenuList P={P}>
-                    <SetRow {...row("auto", "効果を自動で処理（試験中）", "出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理します（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）。", true)} {...sw("auto")} />
+                    <SetRow {...row("auto", "効果を自動で処理（試験中）", "出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理します（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）。", true)} {...sw("auto")} {...(autoLock ? { help: `${AUTO_WHY}${optIn.auto ? "" : "対戦が終わると、元の「切」に戻ります。"}`, onToggle: () => setSetHelp("auto") } : {})} />
                     <SetRow {...row("pay", "タップするマナを選ぶ", "手札のカードを使う時に、タップするマナを自分で選びます。足りないマナや文明も知らせます。")} {...sw("payMana")} />
                   </MenuList>
                 </MenuSec>
