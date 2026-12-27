@@ -1,7 +1,7 @@
 // パスワードを変える（持ち主だけ。サーバーがパスワードを作った機能が対象）：変えたいほうだけ新しいパスワードを2回 → 届いた6桁のコード（1通で両方）→ 変わる。前のパスワードは聞かない
 import React, { useState } from "react";
 import { palette } from "./cards.jsx";
-import { UNLOCKS, ownerKey, unlockOf } from "./unlockList.js";
+import { UNLOCKS } from "./unlockList.js";
 import { startPassChange, finishPassChange } from "./cpuLock.js";
 
 const NAMES = UNLOCKS.filter((x) => x.derived).map((x) => [x.key, x.name]); // 一覧に足した機能は自動で入る
@@ -9,7 +9,7 @@ const EMPTY = () => Object.fromEntries(NAMES.map(([k]) => [k, ["", ""]]));
 const ERR = {
   short: "6文字以上にしてください。",
   long: "100文字までにしてください。",
-  need: `この端末では変えられません。「${unlockOf(ownerKey()).name}」を開いた端末で変えてください。`,
+  need: "この端末では変えられません。全部の機能を開いた端末で変えてください。",
   limit: "試す回数が多すぎます。しばらくしてからやり直してください。",
   line: "コードを送れませんでした。しばらくしてからやり直してください。",
   otp: "コードが違います。",

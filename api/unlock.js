@@ -12,11 +12,11 @@
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
 //   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
-//   POST { op: "passstart", set: { build, train }, token } → { rid, via }（変える分だけ入れる。token は持ち主の券：いちばん新しい機能のもの）/ 400 short / 403 need … パスワードを変える：6桁のコードを1通送る
-//   POST { op: "passset", rid, otp, token }         → { ok } / 401 otp / 410 expired / 429 limit … コードが合えば、入れた分が全部変わる
+//   POST { op: "passstart", set: { build, train }, tokens } → { rid, via }（変える分だけ入れる。tokens は全部の機能の券）/ 400 short / 403 need … パスワードを変える：6桁のコードを1通送る
+//   POST { op: "passset", rid, otp, tokens }        → { ok } / 401 otp / 410 expired / 429 limit … コードが合えば、入れた分が全部変わる
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { WORDS } from "./_words.js";
-import { UNLOCKS, derivedKeys, ownerKey, unlockKeys } from "../src/unlockList.js";
+import { UNLOCKS, allOpen, derivedKeys, ownerKey, unlockKeys } from "../src/unlockList.js";
 import { codeOk, notifyOwner } from "./_notify.js";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -28,6 +28,9 @@ const FEATURES = Object.fromEntries(UNLOCKS.map((x) => [x.key, x]));
 const OTP_TTL = 300; // コードの有効期限（秒）
 const OTP_TRIES = 5; // 1つのコードで外してよい回数
 const IP_LIMIT = 10; // 1つの接続元から15分に試せる回数（パスワード・コードの合計）
+// 持ち主の頼みで、IP_LIMIT だけを短い間外す時の終わりの時刻（2026-12-27 の1回だけ）。過ぎたら自動で元の制限に戻る。
+// 外している間も、パスワードとコードの確かめ・コード1つで外せる回数（OTP_TRIES）・送る回数（SEND_LIMIT）はそのまま
+export const FREE_UNTIL = Date.parse("2026-12-27T15:16:00+09:00");
 const SEND_LIMIT = 6; // 1時間に LINE へ送る回数の上限（全体）
 const TOKEN_DAYS = 400;
 
@@ -173,8 +176,8 @@ export function tokenOk(t, f, now = Date.now()) {
   }
 }
 
-// 持ち主の券か：一覧のいちばん新しい機能の券だけ（古い段階の券は通らない）
-export const ownerOk = (t) => tokenOk(t, ownerKey());
+// 持ち主か：一覧の全部の機能の券が正しいこと（1つでも足りなければ通らない。2026-12-27 のユーザー指示）
+export const ownerOk = (tokens) => !!tokens && typeof tokens === "object" && allOpen((f) => tokenOk(tokens[f], f));
 const readyAll = () => Object.fromEntries(unlockKeys().map((f) => [f, ready(f)]));
 
 function ipOf(req) {
@@ -249,13 +252,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ deck, lab, ...more, on });
     }
     const ip = sha("ip:" + ipOf(req)).slice(0, 24);
-    const tooMany = () => over(`dmun:ip:${ip}`, IP_LIMIT, 900);
-    // パスワードを変える（自分で決められる2つだけ）。前のパスワードは聞かない（忘れても決め直せる）かわりに、持ち主の端末（いちばん新しい機能の券）と、毎回6桁のコードを確かめる。
+    const tooMany = async () => Date.now() >= FREE_UNTIL && over(`dmun:ip:${ip}`, IP_LIMIT, 900);
+    // パスワードを変える（自分で決められる2つだけ）。前のパスワードは聞かない（忘れても決め直せる）かわりに、持ち主の端末（全部の機能の券）と、毎回6桁のコードを確かめる。
     // 1通のコードで、いっしょに入れた分（1つか2つ）を全部変える
     if (op === "passstart" || op === "passset") {
       if (!ready(ownerKey())) return res.status(503).json({ error: "off" });
       if (await tooMany()) return res.status(429).json({ error: "limit" });
-      if (!ownerOk(body.token)) return res.status(403).json({ error: "need" });
+      if (!ownerOk(body.tokens)) return res.status(403).json({ error: "need" });
       if (op === "passstart") {
         const set = body.set && typeof body.set === "object" && !Array.isArray(body.set) ? Object.entries(body.set) : [];
         if (!set.length || set.some(([f]) => !Object.hasOwn(FEATURES, f) || !FEATURES[f].derived)) return res.status(400).json({ error: "bad" });

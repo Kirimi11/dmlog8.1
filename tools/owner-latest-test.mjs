@@ -1,4 +1,4 @@
-// 持ち主の条件＝いちばん新しいパスワード機能（src/unlockList.js）：一覧に1つ足すと条件が移ること（node tools/owner-latest-test.mjs）
+// 持ち主の条件＝パスワード機能を全部開いていること（src/unlockList.js）：一覧に1つ足すと、それも条件に入ること（node tools/owner-latest-test.mjs）
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 for (const k of Object.keys(process.env)) if (/^(KV_|UPSTASH_|LINE_|UNLOCK_|REPORT_|DISCORD_|VERCEL)/.test(k)) delete process.env[k];
@@ -31,27 +31,34 @@ const newest = L.ownerKey();
 const older = L.unlockKeys().filter((k) => k !== newest);
 const tag = added ? "1つ足した時：" : "いま：";
 if (!added) {
-  await t("いまは「自己対戦で鍛えるCPU」が条件", () => assert.equal(nowOwner, "train"));
+  await t("いちばん新しいのは「自己対戦で鍛えるCPU」", () => assert.equal(nowOwner, "train"));
   await t("一覧に足していないうちは、前からの順のまま", () => assert.deepEqual(oldNames, ["deck", "lab", "build", "train"]));
-} else await t("足した機能が条件になる", () => assert.equal(newest, "zz1"));
-await t(tag + "いちばん新しい機能まで開いた端末は、画面も出てサーバーも通る", async () => {
+} else await t("足した機能がいちばん新しい", () => assert.equal(newest, "zz1"));
+await t(tag + "全部開いた端末は、画面も出てサーバーも通る", async () => {
   device(L.unlockKeys());
   assert.equal(C.ownerOn(), true);
   assert.ok((await A.listReports()).items);
   assert.ok((await C.startPassChange({ [newest]: "test-word-1" })).rid);
 });
-await t(tag + "古い段階だけの端末は、画面に出ず、サーバーも断る", async () => {
-  for (let n = 0; n <= older.length; n++) {
-    device(older.slice(0, n));
-    assert.equal(C.ownerOn(), false);
-    assert.equal((await A.listReports()).error, "owner");
-    assert.equal((await C.startPassChange({ build: "test-word-1" })).error, "need");
+await t(tag + "1つでも開いていない端末は、画面に出ず、サーバーも断る", async () => {
+  const keys = L.unlockKeys();
+  // 開いた機能の組み合わせを全部ためす（全部そろった時と、実験機能の券がデッキ機能を兼ねる時だけ通る）
+  for (let m = 0; m < 2 ** keys.length; m++) {
+    const on = keys.filter((_, i) => m & (2 ** i));
+    device(on);
+    const all = keys.every((k) => on.includes(k) || (k === "deck" && on.includes("lab")));
+    const tokens = Object.fromEntries(on.map((k) => [k, makeToken(k)]));
+    assert.equal(C.ownerOn(), all, on.join());
+    const codes = async (h, ops, more) => { for (const op of ops) { globalThis.__dmlogUnlock.clear(); assert.equal((await run(h, { op, tokens, ...more })).code === 403, !all, `${op} ${on}`); } };
+    await codes(report, ["list", "get", "set"], { id: "0".repeat(16), st: "skip" });
+    await codes(unlock, ["passstart", "passset"], { set: { build: "test-word-1" }, rid: "0".repeat(32), otp: "123456" });
+    if (!all) {
+      assert.equal((await A.listReports()).error, "owner");
+      assert.equal((await C.startPassChange({ build: "test-word-1" })).error, "need");
+    }
   }
-  for (const k of [...older, "nothing"]) {
-    const token = makeToken(k);
-    for (const op of ["list", "get", "set"]) assert.equal((await run(report, { op, token, id: "0".repeat(16), st: "skip" })).code, 403, k);
-    for (const op of ["passstart", "passset"]) assert.equal((await run(unlock, { op, token, set: { build: "test-word-1" }, rid: "0".repeat(32), otp: "123456" })).code, 403, k);
-  }
+  // 券のない前の記録だけの端末には出さない
+  for (const k of keys.filter((x) => x !== "deck")) { device(keys); store.delete(`dmlog_unlock_${k}`); assert.equal(C.ownerOn(), false, k); }
 });
 await t(tag + "端末の記録だけ書きかえても、起動時の確かめで閉じる", async () => {
   device(older);
