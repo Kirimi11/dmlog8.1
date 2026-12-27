@@ -2,6 +2,15 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 電池の減りを少なくした（12-27・枝 claude/battery＝main a5a31ed8 の上）
+- 光の点滅（選べるカード・使える物・マナ）は5〜8秒で止め、光ったままにする（SoloPlay の GLOW。infinite に戻さない：tools/battery-test.mjs が見る）。考え中の点は src/Dots.jsx（0.4秒に1回）
+- 見えないCPUの画面：動きを全部止め、飛ぶ演出の場所・手札の高さも測らない（お手本で前に出す時だけ動く）
+- 何も動いていない時の盤面の描き直しを、約1秒に1回 → 10秒に1回（vsStillRef・vsBeatRef）。前は setOppLog が毎回新しい並びを入れて、両方の盤面を丸ごと描き直し、続きからの保存も毎回していた。何か待っている間は前のまま（描き直しで続きを始める useEffect があるため。印の一覧は vsStillRef。印を足したらここにも足す）
+- 続きからの保存（cpuKeep.js）：0.1秒おきの見張りは、まだ覚えていない変化がある間だけ（控えの poke で起こす）
+- 画面を点けたまま（wake.js）：CPU対戦・一人回しは10分触らなければ離す。人との対戦は離さない
+- 自己対戦（cpuSelfBg.js）：スマホでは1試合ごとに同じ長さ（5〜60秒）休み、30分で自動で止まって印に出す。パソコンは前のまま
+- 測る道具 tools/perf/battery.mjs（画面ごと・--prof・--eval）。数字は reports/battery.md。CPUの考え方は変えていない
+
 ## CSシミュの「大会のルール」と、自分でプレイして参加（12-27・枝 claude/cs-me）
 - ルールは cs.rule に、初めの設定とちがう所だけ（csRules.js の RULE0・cleanRule・ruleOf・ruleErr）。何も変えなければ前と同じ乱数で同じ結果。計算（runCs）と参加する大会は、組み合わせ・順位・決勝の並びの同じ関数（swissPairs・swissRank・advance・seedBracket）を使う。画面 CsRules.jsx
 - 参加：csPlay.js（進み方。端末の dmlog_cs_play に毎回残す）・CsPlay.jsx（試合の間のページ）・csMatch.jsx（SoloPlay との受け渡しと時計）。試合は、決めた盤面からの対戦（scene）の入れ物に scene.cs を付けた物で、盤面はふつうに並べる。結果は番号つきで置くので、勝った直後に閉じても残る。途中で閉じたら CpuResume が聞かずに続きから

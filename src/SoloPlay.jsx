@@ -99,7 +99,8 @@ import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク
 import { pickLabel, pickOf, pickTell, pickSel, pickSay, PICK_TITLE } from "./pickTell.js";
 import { PickShow } from "./BattleFx.jsx";
 import { askBox, askTap } from "./askBox.jsx";
-import { useWake } from "./wake.js";
+import { useWake, STILL_MS } from "./wake.js";
+import Dots from "./Dots.jsx"; // 考え中の点
 import { NumIn, NumDeclare, RacePick } from "./NumPad.jsx";
 import { usePlaymats, MATS, matLoad } from "./playmat.js"; // 選ぶ所は「デッキ」のタブ（src/MatSettings.jsx）
 import { TgtStrip, QuickAsk } from "./QuickAsk.jsx"; // 12-26：どのカードの分か・1回で決まる「使う／使わない」
@@ -777,13 +778,14 @@ const kwAbbr = (k) => KW_ABBR[k] || (/ブレイカー$/.test(k) ? null : k.repla
 // 12-27：「手札を1枚捨て、カードを1枚引く。こうして捨てたカードが〜なら」の「それ」を選んだ手順。間の「引く」と、捨てる時の置き換えの手順（h2〜）は飛ばして探す
 const itPick = (steps, i) => { let j = i - 1; while (j >= 0 && steps[j] && (/^(?:draw|if|modes|h2ask|h2go|h2mv|h2keep)$/.test(steps[j].k) || steps[j].h2rep)) j--; const p = steps[j]; return p && p.k === "pick" && p.from !== "look" ? p : null; };
 const EMPTY_SAY = "選べるカードがないので、次へ進む"; // 12-26
+// 12-27：光の点滅は何秒かで止め、あとは光ったままにする（ずっと動かすと、触っていない間も画面を描き続けて電池を使う）
 const GLOW = {
-  cand: { boxShadow: "0 0 0 2px #ffd34d, 0 0 12px 3px rgba(255,200,60,.85)", animation: "dmGlow 1.2s ease-in-out infinite" },
+  cand: { boxShadow: "0 0 0 2px #ffd34d, 0 0 12px 3px rgba(255,200,60,.85)", animation: "dmGlow 1.2s ease-in-out 6" },
   on: { boxShadow: "0 0 0 3px #ff6a3d, 0 0 14px 4px rgba(255,106,61,.9)" },
   tgt: { boxShadow: "0 0 0 3px #ffd34d, 0 0 18px 6px rgba(255,211,77,.9)" }, // 12-26：いま処理している効果は、このカードの分
   atk: { boxShadow: "0 0 0 2px rgba(224,83,61,.9), 0 0 10px 2px rgba(224,83,61,.55)" },
   can: { boxShadow: "inset 0 0 0 2px #35d07f, 0 0 0 1.5px #35d07f, 0 0 8px 1px rgba(53,208,127,.7)" }, // 12-24：いまのマナで使えそうな手札
-  zone: { boxShadow: "0 0 0 2px #2fd3a0, 0 0 10px 3px rgba(47,211,160,.85)", animation: "dmGlow 1.4s ease-in-out infinite" }, // 担当 zonemark：手札以外のゾーンからいま使えるカード
+  zone: { boxShadow: "0 0 0 2px #2fd3a0, 0 0 10px 3px rgba(47,211,160,.85)", animation: "dmGlow 1.4s ease-in-out 5" }, // 担当 zonemark：手札以外のゾーンからいま使えるカード
 };
 // 担当 zonemark：ゾーンの束（マナ・墓地）を光らせる枠（中の字が薄くならないように、枠だけ点滅させる）
 const ZmRing = ({ r = 8 }) => <span style={{ position: "absolute", inset: -1, zIndex: 1, borderRadius: r, pointerEvents: "none", ...GLOW.zone }} />;
@@ -1780,6 +1782,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const vsTrailRef = useRef(null, NK);
   const vsActed = () => { const n = Date.now(); if (n - vsActAtRef.current >= BURST_STILL) vsBurstRef.current = n; vsActAtRef.current = n; }; // 自分が相手に何か送る時
   const vsPaceRef = useRef(null, NK); // 次に見に行くまでの間（下で決める）
+  const vsStillRef = useRef(null, NK); // 何も動いていないか（下で決める）
+  const vsBeatRef = useRef(0, NK); // 何も変わらなくても描き直した時刻
   const vsLiveFlags = useRef(null, NK); // 相手の様子を聞く・自分が選んでいることを知らせる印（下で決める）
   const oppLive = () => !cpuRoomAny() && Date.now() - oppLiveAtRef.current < 8000;
   const waitNow = () => Date.now() - (cpuRoomAny() ? cpuClock().off : 0);
@@ -1942,7 +1946,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 12-25：画面の向きのボタンが効くのは対戦中だけ。勝ち負けが決まったら（投了・切断も）端末の向きに戻す
   const inGame = !cpuMode && shown && (vs ? vsPhase === "game" && !vsResult : !cpuStart && st.turn > 0 && !st.win);
   useLayoutEffect(() => { setRotOn(inGame); }, [inGame]);
-  useWake(inGame); // 12-26：対戦中と一人回しの間は、画面を点けたままにする
+  useWake(inGame, vs && !cpuRoomAny() ? 0 : STILL_MS); // 12-26：対戦中と一人回しの間は、画面を点けたままにする。12-27：CPU対戦と一人回しは、10分触らなければ離す（人との対戦は離さない）
   useLayoutEffect(() => () => setRotOn(false), []);
   const tShort = tate && vp.h < 760, tPad = tShort ? 22 : 26; // 低い縦画面は、場の上下の余白とシールドを詰める
   const duel = (yoko && !cpuMode) || tate; // 12-24：デュエプレ風の見せ方（矢印・箱・暗い画面で選ぶ）。12-25：縦画面でも使う。CPUが裏で動かす画面では使わない
@@ -2362,8 +2366,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 if (dl) recordOppDeck(ok.k, dl, false, r.opp.dn);
               } else lgK.forEach((x) => ok.buf.set(x.k + "\u0001" + x.l, x));
             }
+            // 12-27：前は、ログが同じでも見に行くたび（約1秒）に、自分とCPUの盤面を丸ごと描き直していた（電池）。何も動いていない間だけ、10秒に1回にする。
+            // 何か動いている・待っている間は前のまま（描き直しで次へ進む所があるため）
+            const rest = vsStillRef.current && vsStillRef.current() && Date.now() - vsBeatRef.current < 10000;
+            if (!rest) vsBeatRef.current = Date.now();
             if (lg.length)
               setOppLog((prev) => {
+                if (rest && prev.length === lg.length && prev.every((x, i) => x.i === lg[i].i && x.l === lg[i].l)) return prev;
                 const lo = lg[0].i;
                 const hi = lg[lg.length - 1].i;
                 const known = new Set(prev.map((x) => x.i + "\u0001" + x.l));
@@ -8562,6 +8571,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const f = vsLiveFlags.current(true), s = live.current, o = oppSnapRef.current;
     const calm = !f.w && !f.bz && vsTurnRef.current === "me" && !s.ended && !vsWaitRef.current && !s.atk && !s.oppAtk && !s.z.look.length && !!o && o.ph === "game" && !o.ds;
     return vsPace({ still: now - at, wait: !!(f.w || vsWaitRef.current), calm });
+  };
+  vsStillRef.current = () => {
+    if (vsPhase !== "game" || vsResultRef.current || !vsTurnRef.current || Date.now() - vsActAtRef.current < 5000 || (cpuMode && vsTurnRef.current === "me")) return false;
+    const f = vsLiveFlags.current(true), s = live.current;
+    return !f.w && !f.bz && !s.ended && !s.atk && !s.oppAtk && !s.z.look.length && !vsWaitRef.current && !turnHoldRef.current && !atkHoldRef.current
+      && !autoRef.current && !drawRef.current && !passAfterRef.current && !skipRestRef.current && !osWaitRef.current && !osDoneRef.current && !oniRef.current && !lateRef.current; // この下の並びは、描き直した時に useEffect が続きを始める印
   };
   vsLiveFlags.current = (look) => {
     if (vsResultRef.current || !vsTurnRef.current) return {};
@@ -24746,7 +24761,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         {thinking && !yoko && !o.tm && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10.5, padding: "0 7px", borderRadius: 8, background: `rgb(${OPP_TINT})`, color: "#fff", fontWeight: 700, whiteSpace: "nowrap" }}>
             {duel ? oppDoing || DOING.think : `相手のターン${o.turn ? `（${o.turn}）` : ""}`}
-            <span className="dmDots" aria-hidden="true" />
+            {!cpuMode && <Dots />}
           </span>
         )}
         {(vsWait || oppBusyUI) && (
@@ -24929,7 +24944,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: ".06em", color: col, whiteSpace: "nowrap", ...(matOn ? { ...lb, boxShadow: `0 0 0 2px ${lbC}`, color: P.text } : {}) }}>
           <span style={{ width: 7, height: 7, borderRadius: 4, background: col, transform: opp ? "translateY(-3px)" : "translateY(3px)", transition: "transform .3s" }} />
           {t}
-          {yoko && opp && <>：{oppSnap && oppSnap.ds === "fx" && oppSnap.dt ? oppSnap.dt : DOING[oppSnap && oppSnap.ds] || DOING.think}<span className="dmDots" aria-hidden="true" /></>}
+          {yoko && opp && <>：{oppSnap && oppSnap.ds === "fx" && oppSnap.dt ? oppSnap.dt : DOING[oppSnap && oppSnap.ds] || DOING.think}{!cpuMode && <Dots />}</>}
         </span>
         {LINE}
       </div>
@@ -25070,7 +25085,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </>}
         <CivBand map={manaCivs} size={yoko || tate ? 21 : 16} fit={yoko ? landL - 10 : tate ? (vp.w < 400 ? 96 : 112) : 70} />
         {duel && <ZonePulse k={puls.m} col="#ff9a3d" r={14} />}
-        {duel && !zoneMarkOf("mana") && canCharge({ my: !vs || vsTurn === "me", turn: st.turn, ended: st.ended, hand: st.z.hand.length, done: chargeCount(st) >= chargeMax(st, sIg), busy: !!fx || !!pay || !!trigAsk, atkN: st.atkN || st.atk }) && <span data-canmana="1" style={{ position: "absolute", inset: -1, borderRadius: yoko ? 10 : 8, pointerEvents: "none", boxShadow: `0 0 0 2px ${markBg("mch")}, 0 0 12px 3px ${markBg("mch")}bb`, animation: "dmGlow 1.6s ease-in-out infinite" }} />}
+        {duel && !zoneMarkOf("mana") && canCharge({ my: !vs || vsTurn === "me", turn: st.turn, ended: st.ended, hand: st.z.hand.length, done: chargeCount(st) >= chargeMax(st, sIg), busy: !!fx || !!pay || !!trigAsk, atkN: st.atkN || st.atk }) && <span data-canmana="1" style={{ position: "absolute", inset: -1, borderRadius: yoko ? 10 : 8, pointerEvents: "none", boxShadow: `0 0 0 2px ${markBg("mch")}, 0 0 12px 3px ${markBg("mch")}bb`, animation: "dmGlow 1.6s ease-in-out 4" }} />}
         {zoneMarkOf("mana") && <ZmRing r={8} />}
         {zoneMarkOf("mana") && <ZmBadge label={zoneMarkOf("mana")} /> /* 担当 zonemark */}
       </div>
@@ -25126,7 +25141,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fan = handUp && tate, scroll = !fan && n > 1 && w + (n - 1) * (minVis + 4) > avail; // fan：重ねずに2段以上に並べる
     const step = n > 1 ? (scroll ? minVis : Math.min(w + 4, Math.max(minVis, (avail - w) / (n - 1) - 4))) : 0;
     return (
-      <div ref={(el) => { if (el && !handUp) handH.current = el.offsetHeight; }} data-zone="hand" data-big={handUp ? 1 : undefined} onClick={handCanBig && !handBig ? (e) => !e.target.closest("button, [data-cid]") && setHandBig(true) : undefined} style={{ position: "relative", borderRadius: 8, padding: yoko ? "0 4px 0 2px" : "2px 4px 0", ...(yoko ? { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 2, boxSizing: "border-box" } : {}), background: `rgba(${ME_TINT},.05)`, ...(handUp ? { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 7, background: P.bg, border: `1px solid ${P.line}`, borderBottom: "none", borderRadius: "12px 12px 0 0", boxShadow: "0 -8px 22px rgba(0,0,0,.45)" } : {}), transition: "box-shadow .15s", ...zoneGlow("hand") }}>
+      <div ref={(el) => { if (el && !handUp && !(cpuMode && !demoShow)) handH.current = el.offsetHeight; }} data-zone="hand" data-big={handUp ? 1 : undefined} onClick={handCanBig && !handBig ? (e) => !e.target.closest("button, [data-cid]") && setHandBig(true) : undefined} style={{ position: "relative", borderRadius: 8, padding: yoko ? "0 4px 0 2px" : "2px 4px 0", ...(yoko ? { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 2, boxSizing: "border-box" } : {}), background: `rgba(${ME_TINT},.05)`, ...(handUp ? { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 7, background: P.bg, border: `1px solid ${P.line}`, borderBottom: "none", borderRadius: "12px 12px 0 0", boxShadow: "0 -8px 22px rgba(0,0,0,.45)" } : {}), transition: "box-shadow .15s", ...zoneGlow("hand") }}>
         <div style={{ display: "flex", alignItems: "center", fontSize: 10.5, color: P.sub, padding: "0 4px", ...(yoko ? { flexDirection: "column", gap: 3, width: 32, padding: 0, flexShrink: 0 } : {}) }}>
           {matOn ? <span style={{ color: P.text, ...lb, ...(yoko ? { display: "flex", flexDirection: "column", alignItems: "center", gap: 3 } : {}) }}>手札 {yoko ? <b style={{ fontSize: 14, lineHeight: 1 }}>{n}</b> : n}</span> : <>手札 {yoko ? <b style={{ fontSize: 14, color: P.text, lineHeight: 1 }}>{n}</b> : n}</>}
           {scroll && !yoko && !quiet && <span style={{ marginLeft: 6, fontSize: 9.5, opacity: 0.85 }}>← 横にスクロール →</span>}
@@ -25355,7 +25370,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       </div>
     );
   // 盤面の動き（出てくる・光る・考え中の点など）
-  const boardCss =
+  const boardCss = (cpuMode && !demoShow ? "*,*::before,*::after{animation:none!important;transition:none!important}" : "") + // 12-27：見えないCPUの画面は動かさない（電池）
     "@keyframes dmIn{from{opacity:0;scale:.86}to{opacity:1;scale:1}}.dmCard{animation:dmIn .22s ease-out}" +
     // カードを指で動かしているあいだ・盤面の置き場では、文字が選ばれて青くならないようにする（入力欄・チャットはそのまま）
     "[data-zone],[data-zone] *:not(input):not(textarea):not(select):not([contenteditable]),.dmNoSel *:not(input):not(textarea):not(select):not([contenteditable]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}" +
@@ -25365,14 +25380,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     "[data-landtop] button{min-height:36px;justify-content:center}" + (vp.w >= 640 ? "[data-landtop] button{min-width:36px}" : "") + (vp.w >= 900 && vp.h >= 400 ? "[data-landtop] button{min-width:44px;min-height:44px!important}" : "") + ".dmHit{position:relative}[data-land] .dmHit::after{content:'';position:absolute;inset:-12px -6px}[data-land] .dmHitS::after{content:'';position:absolute;inset:-9px}" +
     // 横画面の右の列：ターン終了は大きく、小さい操作は2つずつ
     ".dmTurn>button{width:100%;min-height:52px!important;justify-content:center;flex-wrap:wrap;padding:6px 4px!important;font-size:13px!important;white-space:normal!important;line-height:1.25}.dmOps{display:grid;grid-template-columns:1fr 1fr;gap:4px;flex:0 1 auto;min-height:0;grid-auto-rows:minmax(32px,44px)}.dmOps>button{min-height:32px!important;padding:3px 2px!important;font-size:10.5px!important;justify-content:center;line-height:1.15}" +
-    "@keyframes dmDot{0%,20%{content:'・'}40%{content:'・・'}60%,100%{content:'・・・'}}.dmDots::after{content:'・';display:inline-block;width:2.6em;text-align:left;animation:dmDot 1.2s steps(1) infinite}" +
-    "@keyframes dmPulseK{0%,100%{opacity:1}50%{opacity:.45}}.dmPulse{animation:dmPulseK 1.1s ease-in-out infinite}" +
-    "@keyframes dmSpinK{to{transform:rotate(360deg)}}.dmSpin{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:dmSpinK .8s linear infinite;flex-shrink:0}" +
+    ".dmDots{display:inline-block;width:2.6em;text-align:left}" +
+    "@keyframes dmPulseK{0%,100%{opacity:1}50%{opacity:.45}}.dmPulse{animation:dmPulseK 1.1s ease-in-out 7}" +
+    "@keyframes dmSpinK{to{transform:rotate(360deg)}}.dmSpin{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:dmSpinK 1s steps(8) infinite;flex-shrink:0}" +
     "@keyframes dmBandK{0%{opacity:0;transform:scaleY(.1)}9%{opacity:1;transform:scaleY(1.06)}14%{transform:scaleY(1)}84%{opacity:1;transform:scaleY(1)}100%{opacity:0;transform:scaleY(.7)}}" +
     "@keyframes dmSlideK{0%{opacity:0;transform:translateX(60px)}12%{opacity:1;transform:translateX(0)}84%{opacity:1;transform:translateX(-6px)}100%{opacity:0;transform:translateX(-50px)}}" +
     "@keyframes dmCardInK{0%{opacity:0;transform:translateX(-50px) rotate(-8deg) scale(.8)}14%{opacity:1;transform:translateX(0) rotate(-4deg) scale(1)}100%{opacity:1;transform:rotate(-4deg)}}" +
     "@keyframes dmShineK{0%{transform:translateX(-120%)}40%,100%{transform:translateX(320%)}}" +
-    "@keyframes dmBigK{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.04)}20%{transform:scale(1)}78%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}@keyframes dmZpK{0%{opacity:0}15%{opacity:1}55%{opacity:.85}100%{opacity:0}}.dmZp{opacity:0;animation:dmZpK .95s ease-out 1 both}@keyframes dmRunK{from{stroke-dashoffset:0}to{stroke-dashoffset:-150}}@keyframes dmFlowK{to{stroke-dashoffset:-32}}.dmFlow{animation:dmFlowK .7s linear infinite}" +
+    "@keyframes dmBigK{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.04)}20%{transform:scale(1)}78%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}@keyframes dmZpK{0%{opacity:0}15%{opacity:1}55%{opacity:.85}100%{opacity:0}}.dmZp{opacity:0;animation:dmZpK .95s ease-out 1 both}@keyframes dmRunK{from{stroke-dashoffset:0}to{stroke-dashoffset:-150}}@keyframes dmFlowK{to{stroke-dashoffset:-32}}.dmFlow{animation:dmFlowK .7s linear 10}" +
     BAR_CSS + EFF_CSS + ".dmTagT::after{content:'';position:absolute;inset:-3px -1px}" +
     "@keyframes dmFadeK{from{opacity:0}to{opacity:1}}[data-dockbig]>div>:not([data-fxbox]):not([data-zone=\"look\"]){display:none!important}[data-dockbig=\"only\"]>div>[data-zone=\"look\"],[data-dockbig]>div:not([data-fxmore]) .dmFxStd{display:none!important}[data-dockbig] [data-fxbody] [data-pk=\"list\"]{zoom:var(--fz,1);justify-content:center}[data-dockbig] [data-fxbody]>div{justify-content:center}[data-dockbig] [data-fxbody] div:has(>[data-pk=\"ok\"]){position:sticky;bottom:-12px;padding-bottom:4px;background:#17213f;z-index:2}[data-dockbig] [data-fxbody]>div:first-child{font-size:15.5px!important;font-weight:700;line-height:1.5;text-align:center}[data-dockbig] [data-fxbody] button:not([data-pk=\"list\"] *):not(.dmFxStd *){min-height:46px!important;min-width:96px;padding:7px 16px!important;font-size:14.5px!important;justify-content:center}" + // 12-25：中央に大きく出した処理パネル
     "@keyframes dmBumpK{0%{transform:none}35%{transform:scale(1.75);color:#ffd34d;text-shadow:0 0 10px #ff9a3d}100%{transform:none}}.dmBump{animation:dmBumpK .45s ease-out}" + // 12-25：使えるマナの数が変わった時
@@ -25380,6 +25395,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // カードの移動の演出：前の位置から新しい位置へ弧を描いて飛び、行き先の色で光り、着いたところに波紋が広がる。
   // 表裏が変わるとき（シールド・山札へ／から）は途中で裏返る。元に戻す・まとめて大量に動くときは出さない
   useLayoutEffect(() => {
+    if (cpuMode) return; // 見えないCPUの画面では飛ばさないので、場所も測らない
     const F = flyRef.current;
     // 傾いたカード（手札の扇）は、外枠ではなく本当の大きさと傾きを使う（外枠の中心＝カードの中心）
     const rectOfEl = (el) => {
