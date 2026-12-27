@@ -9,7 +9,8 @@ for (const k of ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL
 // o.cpu：B の画面をCPUが動かす（CPU対戦）
 export async function two(tag = "two", o = {}) {
   const { default: room } = await import(`file://${path.join(ROOT, "api/room.js")}`);
-  const P = await newPair(tag, { look: false }), C = P.C, sent = [], cut = { a: false, b: false };
+  const P = await newPair(tag, { look: process.env.LOOK ? undefined : false, ...(process.env.SLOWCPU ? { slow: "b" } : {}) }), C = P.C, sent = [], cut = { a: false, b: false };
+  if (+process.env.JIT) { const add = C.add, r = rng(+process.env.JITSEED || 5); C.add = (f, ms, every, args) => add(f, every || !(+ms > 1) ? ms : (+ms || 0) + Math.floor(r() * r() * +process.env.JIT), every, args); }
   const seatOf = {};
   const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
   globalThis.__dmlogRoomNow = () => C.now; // api/room.js の期限（EX）を仮の時計で数える
@@ -61,7 +62,7 @@ export async function two(tag = "two", o = {}) {
   const T = { P, C, sent, cut, room: () => [...globalThis.__dmlogRooms.entries()] };
   T.run = async (sec, until = () => false) => { const t = C.now + sec * 1000; while (C.now < t) { if (until()) return true; if (!(await C.step())) break; } return !!until(); };
   T.mount = async (k) => {
-    const s = P.S[k]; s.w.__dmlogSweepOn = true; s.w.__dmlogSweepBy = {}; s.w.confirm = () => true; s.w.__dmAsk = () => true; s.w.localStorage.setItem("dmlog_vs_pid", "p-" + k); if (o.opt) s.w.localStorage.setItem("dmlog_solo_opt", JSON.stringify(o.opt)); // o.opt：画面の設定（マナを払う、など）
+    const s = P.S[k]; s.w.__dmlogSweepOn = true; s.w.__dmlogSweepBy = {}; s.w.confirm = () => true; s.w.__dmAsk = () => true; s.w.localStorage.setItem("dmlog_vs_pid", "p-" + k); if (o.opt) s.w.localStorage.setItem("dmlog_solo_opt", JSON.stringify(o.opt)); if (process.env.CPU_FLAGS) s.w.localStorage.setItem("dmlog_cpu_flags", process.env.CPU_FLAGS); // o.opt：画面の設定（マナを払う、など）
     const { default: Solo } = await import(`file://${ROOT}/src/SoloPlay.jsx?s=${tag}${k}`);
     s.w.document.body.kids = [];
     s.root = s.e.createRoot(s.w.document.body);
