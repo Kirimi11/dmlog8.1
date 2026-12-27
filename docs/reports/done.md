@@ -8,6 +8,10 @@
 ## プレイの用語とカードの俗称を、ネットの用語集から入れた（12-27・枝 claude/term-book＝main 473449f2 の上・公開前）
 - src/termBook.js（用語152語。意味だけで、手の決まりにしない）を talkPrompt などに1行で渡す。src/nickWeb.js（俗称146個）は cardNick.js が、本人の呼び名・手の表・いまのデッキの後ろで使う。Gemini の回数は同じ
 - 用語と同じ言葉は、デッキにそのカードがなければカードと読まない（ピーピング・プリンなど）。確かめ：tools/term-book-test.mjs。くわしくは docs/features/term-book.md
+## 「学習をリセット」を元に戻せる・学習のバックアップ（12-27・枝 claude/learn-backup＝473449f2 の上・未公開）
+- 「学習をリセット」で消えるのは強化学習のモデルだけだった（教えたこと・呼び名などは前から消えない。画面にも書いた）。リセットの前に自動でバックアップ→同じ所に「元に戻す」（30日出す。その後も一覧から戻せる）。「バックアップを取る」は学習を全部しまい、戻す時は先に今の状態もしまう。保存できない時はリセットも復元もしない
+- 学習の置き場の一覧は src/learnKeys.js の1か所。新しいキーは必ずここへ（漏れは tools/learn-backup-test.mjs が NG にする）。本体は src/learnBackup.js、画面は CpuAi.jsx
+- 見つけて直した：練習中にリセットすると、止まる直前の練習の保存が後から届いて学習が戻っていた／リセットした学習が、ほかの端末や古い書き出しとまとめた時に「対戦の多いほう」で戻っていた（モデルに ep＝リセット・復元の時刻を付け、新しいほうを先に）
 
 ## まとめて公開 release-1227d（12-27 夜10時・戻す版 a5a31ed8）
 - 入れた物：chain-stop・gyakuten-mana・self-review-2・cs-me・battery・lupia-swap・final-stay・old-windows・nick-search（下の各項目）

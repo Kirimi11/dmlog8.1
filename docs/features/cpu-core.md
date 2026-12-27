@@ -27,6 +27,8 @@ CPU対戦（実験・自分だけ用）の土台。関係するファイル：sr
   cpuTrain.js の makeLearner）③あなたとの対戦の判断（cpuCtx の rl・rlRec）と勝ち負けで vsFinish が rlLearnGame（方策勾配）。
   ログはAIがふつうと違う手を選んだ時だけ「CPU（AI）：…（自信 N%）」。迷った時（自信 GEM_CONF 未満）は「迷ったときは Gemini に聞く」がオンでキーがあれば、マナ・使うカードを Gemini に聞く（src/cpuGemini.js。
   1回の対戦で3回まで・無料枠を5回残す・6秒で AI の判断に戻る）。テストは tools/cpu-rl-test.mjs。
+- 学習のバックアップと復元（12-27。src/learnBackup.js・画面は CpuAi.jsx）：「学習をリセット」が消すのは強化学習のモデル（dmlog_cpu_rl）だけ。先に自動でしまい、入らなければリセットしない。「バックアップを取る」は学習を全部。置き場は IndexedDB「dmlog-learn-backup」（この端末だけ・自動5・手動5）。
+  【学習を覚えるキーを足したら src/learnKeys.js の LEARN（学習でなければ NOT_LEARN）へ】漏れると tools/learn-backup-test.mjs が NG。モデルの ep＝リセット・復元の時刻で、端末どうしのまとめは ep の新しいほうが先（importMerge.js）。saveRL は ep の古いモデルを捨てる（止めた練習が後から書くのを防ぐ）。
 - CPUのAI（つづき）：①先に攻撃するクリーチャー（rlRank "ord"）・除去の相手（"tgt"）もAIが選ぶ。
   ②あなたのプレーをまねる（src/cpuImitate.js）：一人回し・対戦・CPU対戦で、あなたのマナ・使ったカード・攻撃した/しなかった・狙い・ブロックを同じ特徴で記録し、ターンの終わりに小さな学習率（BC_LR）で寄せる（SoloPlay の bcNote・bcBlock。
   回数はモデルの bc）。③「学習する」は Web Worker（src/cpuTrainWorker.js・cpuLearnBg.js）で、ほかの画面でも続く（アプリが見えないあいだは休む。

@@ -446,7 +446,9 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
       const b = jp(inc, null);
       if (!isObj(b) || !isObj(b.w)) return cur;
       if (!isObj(a) || !isObj(a.w)) return inc;
-      return (+b.games || 0) > (+a.games || 0) || ((+b.games || 0) === (+a.games || 0) && (+b.at || 0) > (+a.at || 0)) ? inc : cur;
+      // リセット・復元の時刻 ep が新しいほうが先（12-27：リセットした学習が、ほかの端末・古いファイルから戻らない／戻した学習が、古いリセットでまた消えない）
+      const d = (f) => (+b[f] || 0) - (+a[f] || 0);
+      return (d("ep") || d("games") || d("at")) > 0 ? inc : cur;
     }
     case "dmlog_build_learn": // CPUと構築する：直しの記録（セッションは両方、点の調整は大きいほう）
       return J(mergeBuildLearn(jp(cur, null), jp(inc, null)));
