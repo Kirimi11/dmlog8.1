@@ -108,7 +108,7 @@ import { whoOf, serNext, serView, isSer, rowKeyer, declineAt, onlyDecline, NO_BT
 import { DuelArrow, EffStack, ChooseTop, ChooseBar, ChooseTray, OptTray, ShieldView, AtkMark, CivBand, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
 import { fitRows, rowWidth, zoneH as bzH, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
 import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
-import { playerId, roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, vsWatchAns, VS_ERR } from "./versus.js";
+import { playerId, roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, vsLocalSee, vsWatchAns, VS_ERR } from "./versus.js";
 import { vsPace, PACE, snapTrail, BURST_STILL } from "./vsPace.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
@@ -8210,7 +8210,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     fxNext([], false, [cip, ...follow].filter(Boolean));
   };
   // Q&A 40863：手札で待っていた「ターンのはじめに」（《砕界の左手 スミス》など）に、いまの手札の番号を付ける（下の hz）
-  const hzTag = (effs) => effs.map((e) => { const y0 = (e.steps || [])[0], id = e.src != null ? e.src : y0 && y0.src; return id != null && y0 && live.current.cards[id] && zoneOf(live.current, id) === "hand" ? { ...e, steps: e.steps.map((y, j) => (j ? y : { ...y, src: id, hz: live.current.cards[id].hk || 0 })) } : e; });
+  const hzTag = (effs) => effs.filter(Boolean /* 12-27：手札・墓地の「ターンのはじめに〜あれば」で、条件を満たさない物は null。そのまま見て、ターンのはじめで止まっていた */).map((e) => { const y0 = (e.steps || [])[0], id = e.src != null ? e.src : y0 && y0.src; return id != null && y0 && live.current.cards[id] && zoneOf(live.current, id) === "hand" ? { ...e, steps: e.steps.map((y, j) => (j ? y : { ...y, src: id, hz: live.current.cards[id].hk || 0 })) } : e; });
   const turnTriggers = (kind) => {
     if (!opt.auto) return;
     queue([...(kind === "start" ? hzTag(trigEffs(kind)) : trigEffs(kind)), ...dlyEffs(kind)]);
@@ -8524,6 +8524,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 rvwait（ユーザーの依頼 12-21）：対戦で見せたカードの「確認した」を処理中として扱う。"rvo:番号"＝相手が見せたカードを自分が確認する、"rvm:番号"＝自分が見せたカードを相手が確認する（src/fx/rvwait.js）
   const rvHoldKey = () => (vs ? rvHoldOf({ mine: live.current.rv, opp: oppSnapRef.current, seen: rvSeenRef.current, now: waitNow(), maxMs: oppLive() ? Infinity : TURN_ACK_MAX }) : "");
   const actLocalBusy = () => !!(nioRef.current || fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current || ordBotBusy() || rvHoldKey().startsWith("rvo:"));
+  // 12-27：支払い・進化元を選ぶ画面を出しているだけで、相手の処理を待っている時は、その画面は終わるまで進められない。「処理中」と数えると、相手も「こちらの処理が終わるまで」待ち、お互いに待ったまま止まる
+  const payBusy = () => busyRef.current && !(!!vs && !fxRef.current && !pendRef.current.length && !trigAskRef.current && !gyakuPay && actOppBusy());
   const actOppBusy = () => {
     if (!vs) return false;
     const now = waitNow();
@@ -8597,6 +8599,45 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (say) bzAtRef.current = Date.now();
     return { bz: say, w };
   };
+  // 12-27：CPU対戦の見張り。自分が相手を待っているのに、相手（CPU・人）は何も選んでいない・処理していない時は、返事が失われている。
+  // 盤面も知らせも動かないまま15回（約15秒）続いたら、待つのをやめて先へ進む（CPU対戦には「待たずに進める」のボタンがなく、止まったままになる）
+  const vsFreeRef = useRef(null, NK);
+  vsFreeRef.current = () => {
+    const cur = fxRef.current, y = cur && cur.steps && cur.steps[cur.i], a = live.current.oppAtk;
+    const say = () => change("返事が来ないので、待つのをやめて先へ進めた", () => {});
+    if (nioRef.current) return say(), nioReply(nioRef.current.k, -1);
+    if (y && y.k === "oppwait") return say(), (sqPendRef.current = { ...sqPendRef.current, [y.sq]: 1 }), fxNext();
+    if (y && y.k === "h2wait" && cur.h2pend) return say(), h2Resume(cur.h2pend, null);
+    if (actLocalBusy()) return; // 自分の処理が残っている：それは自分の画面で進む
+    say();
+    if (brkPreRef.current) return brkPreGo(false);
+    if (a && (a.brkIds || a.blocked != null)) return change("相手の攻撃は終わった", (s) => void (s.oppAtk = false));
+    osWaitRef.current = false;
+    turnAckRef.current.pend = {};
+    turnHoldStop();
+    actSkipWait();
+    if (drawRef.current) turnDraw();
+  };
+  const seeOn = cpuRoomAny();
+  useEffect(() => {
+    if (!seeOn) return;
+    let n = 0, was = null, d = 0;
+    const t = setInterval(() => {
+      if (vsPhase !== "game" || vsResultRef.current || !vsTurnRef.current) return void (n = d = 0);
+      const f = vsLiveFlags.current(true), o = vsLocalSee(vs.room, vs.seat, f), s = live.current;
+      const still = was && was[2] === (o && o.len) && was[3] === oppVRef.current, same = still && was[0] === s && was[1] === fxRef.current;
+      was = [s, fxRef.current, o && o.len, oppVRef.current];
+      // ターンのはじめのドローが残っているのに、だれも何もしていない（ドローの見張りが動いていない）
+      d = drawRef.current && same && !f.bz && !f.w && !drawWatchRef.current && !turnHoldRef.current && !osWaitRef.current ? d + 1 : 0;
+      if (d >= 5) return (d = 0), turnDraw();
+      n = still && f.w && !nioQ && !rvHoldKey().startsWith("rvo:") && o && !o.bz && Date.now() - o.at < 3500 ? n + 1 : 0;
+      if (n < 15) return;
+      n = 0;
+      if (vsFreeRef.current) vsFreeRef.current();
+    }, 1000, ["-"]);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seeOn, vsPhase, !!nioQ]);
   // 相手の処理を待っているかを見張る（画面の帯とボタンのため。refs だけを見る）
   const vsOn = !!vs;
   useEffect(() => {
@@ -11480,7 +11521,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let n = 0;
     const t = setInterval(() => {
       n++;
-      const busy = fxRef.current || trigAskRef.current || pendRef.current.length || busyRef.current || ordBotBusy(); // ordBotBusy：戻す順番をこれから選ぶ（担当 orderwait）
+      const busy = fxRef.current || trigAskRef.current || pendRef.current.length || payBusy() || ordBotBusy(); // ordBotBusy：戻す順番をこれから選ぶ（担当 orderwait）
       calm = busy ? 0 : calm + 1;
       if (calm >= 3 || n > (cpuRoomAny() ? 1e9 : 7200) || vsResultRef.current) {
         clearInterval(t);
@@ -12136,7 +12177,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let n = 0;
     const t = setInterval(() => {
       n++;
-      calm = trigAskRef.current || sqBusy(fxRef.current, pendRef.current, base) || (all && batBusy(fxRef.current, pendRef.current, base)) || busyRef.current ? 0 : calm + 1; // trigAsk：S・トリガーなどを宣言するか選んでいる
+      calm = trigAskRef.current || sqBusy(fxRef.current, pendRef.current, base) || (all && batBusy(fxRef.current, pendRef.current, base)) || payBusy() ? 0 : calm + 1; // trigAsk：S・トリガーなどを宣言するか選んでいる
       if (calm >= 3 || n > (cpuRoomAny() ? 1e9 : 7200) || vsResultRef.current) {
         clearInterval(t);
         if (!vsResultRef.current && calm >= 3) vsSend({ t: "sqack", sq });
@@ -13208,7 +13249,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let n = 0;
     const t = setInterval(() => {
       n++;
-      const busy = fxRef.current || trigAskRef.current || pendRef.current.length || busyRef.current;
+      const busy = fxRef.current || trigAskRef.current || pendRef.current.length || payBusy();
       calm = busy ? 0 : calm + 1;
       if (calm >= 3 || n > (cpuRoomAny() ? 1e9 : 2400) || vsResultRef.current) {
         clearInterval(t);
@@ -15208,6 +15249,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c && c.c && c.c._cell) change(`《${c.c._sw.n}》を元に戻す`, (s) => (s.cards[pay.id] = { ...s.cards[pay.id], n: c.c._sw.n, c: c.c._sw }));
     setPay(null);
   };
+  // 12-27：支払いの画面を出している間に、そのカードが元の場所からなくなったら（相手の効果で捨てた・移された）、支払いをやめる。画面だけが残ると「処理中」のままになり、何も進められなかった
+  const payAtRef = useRef(null, NK);
+  useEffect(() => {
+    if (!pay) return void (payAtRef.current = null);
+    const z = st.cards[pay.id] ? zoneOf(st, pay.id) : null, k = `${pay.id}:${pay.mode}`;
+    if (!payAtRef.current || payAtRef.current.k !== k) return void (payAtRef.current = { k, z });
+    if (payAtRef.current.z === z) return;
+    setPay(null);
+    flash("使おうとしていたカードがなくなったので、支払いをやめました", 3500);
+  }, [pay, st]); // eslint-disable-line react-hooks/exhaustive-deps
   const payExec = (withMana) => macOp(() => ({ k: "pay", withMana, on: pay.on || {}, sel: (pay.sel || []).map(macRf), refs: (pay.chosen || []).map(macRf), manual: pay.manual || 0 }), () => payExec_(withMana)); // 12-25：1周の手順として覚える（loopMacro.js）
   const payExec_ = (withMana) => {
     const { id, to, mode, chosen, alt, reds = [], on = {}, sel = [] } = pay;
@@ -19811,8 +19862,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const fxResolve = (key) => macOp(() => ({ k: "res", ...macWait(key) }), () => fxResolve_(key)); // 12-25：1周の手順として覚える（loopMacro.js）
   const fxResolve_ = (key) => {
     const cur = fxRef.current;
-    const e = cur.wait.find((w) => w.key === key);
-    if (e) rowLast.current = stockKey(e);
+    const e = cur && cur.wait.find((w) => w.key === key);
+    if (!e) return; // 12-27：画面を描き直す前に、もう始まっていた効果を押した（重い端末）：何もしない
+    rowLast.current = stockKey(e);
     if (learnMe() && e && cur.wait.length > 1) recordFxOrder(myKey(), e.name, cur.wait.filter((w) => w !== e).map((w) => w.name));
     const [one0, rest] = takeW(cur.wait, e, ++keyRef.current), one = svSort(one0, cur.wait); // 担当 loop2
     advance({ ...one, i: 0, wait: rest });
@@ -21777,6 +21829,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return pause(400);
       }
     }
+    // 12-27：逆転撃を支払えない時の画面は、ドローの前に出る。下の「ドローを待っている間は何もしない」より前に押す（後にあったので、CPUが止まっていた）
+    if (gyakuPay) { const b = [...document.querySelectorAll("button")].find((x) => x.offsetParent !== null && /^払えない/.test((x.innerText || "").trim())); if (b) b.click(); return pause(500); }
     // 担当 turnwait：ターンのはじめ・終わりの効果を相手（人）が処理しているのを待っている間は何もしない（ドローの前に動く・待たずに次のターンを始めるのを防ぐ）。止まりの見張りも数えない
     // 担当 turnwait：ターンのはじめのドローを待っている（自分の効果が残っていない）・相手の処理（S・トリガー・送った効果）を待っている間も何もしない
     const myIdle = !fx && !pendRef.current.length && !trigAskRef.current && !vsReqs.length;
@@ -21876,7 +21930,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!vsReady) press(/^(対戦開始|次の対戦をはじめる|もう一戦)$/);
       return;
     }
-    if (gyakuPay) return void (press(/^払えない/) && pause(500)); // 逆転撃を支払えない
     // 支払い：足りる文明・枚数のマナを選んで払う
     if (pay) {
       const c = s0.cards[pay.id];
@@ -22271,6 +22324,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const k = `${s0.turn}:${whoseT()}:${ax.text}`;
         if (!r.replN || r.replN.t !== s0.turn) r.replN = { t: s0.turn };
         if ((r.replN[k] = (r.replN[k] || 0) + 1) > 3) return setFx({ ...fx, sel: [ax.options.length - 1] }), pause(300);
+      }
+      // 12-27：《にやにYAH》2体のように「Jビッグ1（出た時の能力を使う）」でお互いの能力を使い続けると、いつまでも終わらない。1つの効果で5回目からは、能力を使わないほうを選ぶ
+      if (ax && ax.k === "modes" && !(fx.sel || []).length && (ax.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].k === "borrow")) {
+        if (!r.borN || r.borN.k !== fx.key) r.borN = { k: fx.key, i: -1, n: 0 };
+        if (r.borN.i !== fx.i) (r.borN.i = fx.i), r.borN.n++;
+        const j = r.borN.n > 4 ? ax.options.findIndex((o) => !(o.steps && o.steps[0] && o.steps[0].k === "borrow")) : -1;
+        if (j >= 0) return setFx({ ...fx, sel: [j] }), pause(300);
       }
       if (cpuFlags().decl && ax && ax.k === "modes" && (ax.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].op === "declName") && !(fx.sel || []).length && r.modeK !== `${fx.key}:${fx.i}`) {
         r.modeK = `${fx.key}:${fx.i}`;
@@ -23736,11 +23796,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [repVsOn, vs && vs.room, gameNo]);
   useEffect(() => {
     if (!cpuMode) return;
+    let bad = 0;
     const t = setInterval(() => {
       try {
         if (cpuTickRef.current) cpuTickRef.current();
+        bad = 0;
       } catch (e) {
         console.error("cpu", e);
+        // 12-27：同じ所で例外が続くと、CPUが何もしないまま止まる。10回続いたら、いまの効果・支払いをやめて先へ進む
+        if (++bad >= 10) { bad = 0; try { setPay(null); setEvo(null); if (fxRef.current) fxStop(); } catch { /* 次の回でもう1度 */ } }
       }
     }, cpuFast ? 90 : 700);
     return () => clearInterval(t);
