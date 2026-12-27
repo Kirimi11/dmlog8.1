@@ -2,6 +2,7 @@
 // 「相手の嫌がることをして」「テンポを大事に」のような抽象的な言い方も、攻め・守り・手札・盤面などの方針と条件にして効かせる。
 // どう読んだかは返事に出し（「Gemini でこう読んだよ」）、デッキの「CPUへの動き方」・チャットの方針の一覧で消せる。
 // 答えは決まった形だけを受け取る（条件・行動の種類と値を決まりの中からだけ。ほかは捨てる）。端末の Gemini キーがあるときだけ・無料枠を AI_KEEP 回残す。
+import { termText } from "./termBook.js"; // プレイの用語の意味
 import { readGeminiKey, callGemini, readGeminiUsage, GEMINI_DAILY_LIMIT } from "./gemini.js";
 
 export const AI_KEEP = 4;
@@ -87,6 +88,8 @@ export function parseAi(text) {
   });
   return { items: items.slice(0, 4), note: String((j && j.note) || "").replace(/\s+/g, " ").slice(0, 40) };
 }
+// 本人が教えた言葉の意味（1行）
+const wordLine = (l) => ((l || []).length ? `プレイヤーの言葉づかい：${l.slice(-20).map((x) => `${x.w}＝${x.to}`).join("、")}` : "");
 // 聞く：{ items, note } か null（キーなし・回数切れ・失敗）
 export async function aiTeach(text, opt = {}) {
   try {
@@ -94,7 +97,7 @@ export async function aiTeach(text, opt = {}) {
     if (!key) return null;
     const u = await (opt.readUsage || readGeminiUsage)();
     if (u.exhausted || GEMINI_DAILY_LIMIT - (u.count || 0) <= AI_KEEP) return null;
-    const ans = await (opt.call || callGemini)(key, [{ text: aiPrompt(text) }], 600, { temperature: 0.2 });
+    const ans = await (opt.call || callGemini)(key, [{ text: [aiPrompt(text), wordLine(opt.words), termText(text, opt.words)].filter(Boolean).join("\n\n") }], 600, { temperature: 0.2 });
     const r = parseAi(ans);
     return r.items.length ? r : null;
   } catch {
@@ -114,6 +117,8 @@ export function understandPrompt(text, ctx = {}) {
     aiPrompt(text).split("\n").slice(2, 5).join("\n"),
     chat.length ? `直近の会話：\n${chat.join("\n")}` : "",
     rules.length ? `いまCPUが覚えている決まり（id：内容）：\n${rules.join("\n")}` : "",
+    wordLine(ctx.words),
+    termText(text, ctx.words),
     `新しい教え：「${String(text).slice(0, 300)}」`,
     "読み方の決まり：",
     "・「2ターン目など」「例えば」は例であって条件ではない。「〜だから」「〜すると相手の手札が増えるから」は理由であって条件ではない。",
@@ -170,6 +175,7 @@ export function recallPrompt(q, ctx = {}) {
   return [
     "デュエル・マスターズの対戦をするCPUが、プレイヤーに「覚えていること」を聞かれました。下の記録だけを使って、CPUとしてやさしい話し言葉で2〜4文で答えてください。記録にないことは「まだ教えてもらっていない」と言い、作らないでください。",
     `質問：「${String(q).slice(0, 200)}」`,
+    ...[wordLine(ctx.words), termText(q, ctx.words)].filter(Boolean),
     `覚えている決まり：\n${rules.join("\n") || "（なし）"}`,
     `教えてもらったメモ：\n${memo.join("\n") || "（なし）"}`,
     "答えの文だけを書いてください。",

@@ -425,6 +425,8 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
   switch (k) {
     case "dmlog_cpu_games":
       return J(mergeGames(jp(cur, []), jp(inc, [])));
+    case "dmlog_cpu_dplan": // デッキの方針（cpuDeckPlan.js）：方針ごとに新しいほう
+      return J(mergePlans(jp(cur, null), jp(inc, null)));
     case "dmlog_cpu_nick": // カードの呼び名：呼び名ごとに新しいほう
     case "dmlog_cpu_princ":
       return J(mergePrinc(jp(cur, {}), jp(inc, {})));
@@ -446,7 +448,9 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
       const b = jp(inc, null);
       if (!isObj(b) || !isObj(b.w)) return cur;
       if (!isObj(a) || !isObj(a.w)) return inc;
-      return (+b.games || 0) > (+a.games || 0) || ((+b.games || 0) === (+a.games || 0) && (+b.at || 0) > (+a.at || 0)) ? inc : cur;
+      // リセット・復元の時刻 ep が新しいほうが先（12-27：リセットした学習が、ほかの端末・古いファイルから戻らない／戻した学習が、古いリセットでまた消えない）
+      const d = (f) => (+b[f] || 0) - (+a[f] || 0);
+      return (d("ep") || d("games") || d("at")) > 0 ? inc : cur;
     }
     case "dmlog_build_learn": // CPUと構築する：直しの記録（セッションは両方、点の調整は大きいほう）
       return J(mergeBuildLearn(jp(cur, null), jp(inc, null)));
@@ -471,4 +475,14 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
     default:
       return cur; // 設定（一人回しの設定・テーマ・CPU用のデッキ・鍵など）はいまの端末のまま
   }
+}
+
+// デッキの方針（cpuDeckPlan.js）を、2つの端末・書き出しでまとめる：方針ごとに新しいほう
+export function mergePlans(a, b) {
+  const m = new Map();
+  [...((a && a.list) || []), ...((b && b.list) || [])].forEach((p) => {
+    const o = p && m.get(p.id);
+    if (p && p.id && (!o || (+p.at || 0) > (+o.at || 0))) m.set(p.id, p);
+  });
+  return { list: [...m.values()] };
 }

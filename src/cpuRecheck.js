@@ -2,11 +2,12 @@
 // ・端末に残っている過去の教え・答え・メモ・振り返りのアドバイス・決まりを1回だけ集め、新しいAIが何件かずつまとめて読み直す（途中で止まっても続きから）
 // ・自分でわかったものは聞かない（強さが変わるので「改善の提案」に出す）。同じ意味のものは1つに。残ったものだけ、1件ずつ聞く
 // ・答えたもの・「もういらない」は二度と聞かない。元の教えは、答えが出る（提案を入れる）まで消さない
-import { loadChat, loadProfiles, saveProfilesOf, loadLes, forgetTaught, ALL_ME } from "./cpu.js";
+import { loadChat, loadProfiles, saveProfilesOf, loadLes, forgetTaught, loadWords, ALL_ME } from "./cpu.js";
 import { policyLabel } from "./cpuPolicy.js";
 import { fixWords } from "./cpuVague.js";
 import { recheckPrompt, parseRecheck, lessonLabel } from "./cpuThink.js";
-import { askThink, talkCpu } from "./cpuTalk.js";
+import { askThink, talkCpu, nickGate } from "./cpuTalk.js";
+import { wordSay, shortSay, readReach, isHere } from "./cpuReach.js";
 import { findCardsIn } from "./cpuAnswer.js";
 
 export const RECHECK_KEY = "dmlog_cpu_recheck";
@@ -166,4 +167,104 @@ export async function recheckAnswer(id, text, o = {}) {
   // 答えから新しい教えができた時だけ、元のメモ・決まりを片づける
   if (loadLes(x.keys[0], null).some((l) => !had.has(l.id))) (x.rm || []).forEach((r) => forgetTaught(r));
   return reply;
+}
+
+// ---- 動きに届いていない教え・読みちがえた教え（2026-12-27。ユーザー「教えた言葉が動きに正しくつながるように」） ----
+// 前の受け取り方は勝手に変えない：直した読み方を「改善の提案」に出し、入れた時だけ置きかえる。
+// 対象：①まだ動きに結びついていない教え ②言葉の説明が「いつも」の決まりになった物 ③「このターンは〜」の話が「いつも」の決まりになった物
+export const REACH_KEY = "dmlog_cpu_reach"; // Gemini に読み直してもらった回数 { 教えの id: 回数 }
+const names = (t) => [...String(t || "").matchAll(/《([^《》]{2,60})》/g)].map((m) => m[1]);
+// チャットの言葉に、どの場面の話だったか（振り返りの記録の文）をつける。古い順
+function saidList() {
+  let info = "";
+  return loadChat().flatMap((x) => {
+    if (x.kind === "info") return (info = /^info:review/.test(x.qk || "") ? String(x.q || "") : info), [];
+    if (x.kind !== "teach" || !x.user) return [];
+    const r = { text: x.ft || x.user, raw: x.user, at: x.at || 0, ans: x.ans || x.at || 0, info, turn: (x.pos && x.pos.t) || +(/(\d+)ターン目/.exec(info) || [])[1] || 0 };
+    info = "";
+    return [r];
+  });
+}
+// o：{ cards, db } → { fixes:[{ ids, keys, lessons, words, title, why, was, src }], left:[Gemini に回す教え] }
+export function findReach(o = {}) {
+  const all = loadProfiles();
+  const said = saidList();
+  const les = [...new Map(Object.entries(all).flatMap(([key, p]) => ((p && p.notes && p.notes.les) || []).filter((l) => l && l.id && l.src && !l.from).map((l) => [l.id, { ...l, key }]))).values()].sort((a, b) => (a.at || 0) - (b.at || 0));
+  const near = (l) => said.filter((s) => s.text === l.src || s.raw === l.src).sort((a, b) => Math.abs(a.ans - (l.at || 0)) - Math.abs(b.ans - (l.at || 0)))[0] || null;
+  const full = (t, info) => { try { return nickGate(t, { cards: o.cards || [], db: o.db, noAsk: true, extra: names(info) }).text || t; } catch { return t; } };
+  const found = les.map((l) => ({ l, w: wordSay(l.src) })).filter((x) => x.w);
+  const words = [...loadWords(), ...found.map((x) => x.w)];
+  const fixes = [];
+  const left = [];
+  const keysOf = (l) => [l.key === ALL_ME || !l.key ? ALL_ME : l.key];
+  les.forEach((l) => {
+    const lean = (l.lean || []).length > 0;
+    const w = found.find((x) => x.l.id === l.id);
+    const was = lean ? lessonLabel({ ...l, say: "" }) : "動きに結びついていない";
+    if (w) return void fixes.push({ ids: [l.id], keys: keysOf(l), lessons: [], words: [w.w], title: `「${w.w.w}」は「${w.w.to}」の意味の言葉として覚える${lean ? `（「${was}」の決まりはやめる）` : ""}`, why: "言葉の説明で、どう動くかの教えではないから", was, src: l.src });
+    if (!l.unread && !(lean && !(l.cond || []).length && !(l.not || []).length && !l.say && isHere(l.src))) return;
+    const s = near(l);
+    const turn = (l.pos && l.pos.t) || (s && s.turn) || 0;
+    const info = (s && s.info) || "";
+    const before = s ? said.filter((x) => x.at < s.at && s.at - x.at < 3600000).reverse().slice(0, 6) : [];
+    const sh = shortSay(l.src);
+    if (sh && sh.k === "turn" && before[0]) {
+      // 場面の言い直し：同じ事をその場面で言い直してくれていれば、前の場面の受け取り方だけやめる
+      const p = before[0];
+      const again = said.some((x) => x.at > s.at && x.text === p.text && x.turn === sh.v);
+      const old = les.filter((x) => x.src === p.text && (x.at || 0) <= p.ans + 5000 && (x.at || 0) >= p.at - 1000 && (x.lean || []).length);
+      const r = again ? { lessons: [] } : readReach(full(p.text, p.info), { cards: [...(o.cards || []), ...names(p.info)], turn: sh.v, words, prev: [] });
+      if (r && (old.length || r.lessons.length)) return void fixes.push({ ids: [l.id, ...old.map((x) => x.id)], keys: keysOf(l), lessons: r.lessons, words: [], title: r.lessons.length ? r.lessons.map(lessonLabel).join("／") : `「${old.map(lessonLabel).join("／")}」をやめて、${sh.v}ターン目に言い直してくれた教えだけを使う`, why: `「${p.text.slice(0, 40)}」は${p.turn || "ほかの"}ターン目ではなく${sh.v}ターン目の話、と言い直してくれたから`, was: `${p.turn || "?"}ターン目の話として受け取っていた`, src: l.src });
+    } else if (turn) {
+      const cards = [...new Set([...(o.cards || []), ...names(info)])];
+      const r = readReach(full(l.src, info), { cards, turn, words, prev: before.map((x) => ({ text: full(x.text, x.info), turn: x.turn })) });
+      if (r && r.lessons.length) return void fixes.push({ ids: [l.id], keys: keysOf(l), lessons: r.lessons.map((x) => ({ ...x, src: l.src, ...(l.pos ? { pos: l.pos } : {}) })), words: words.filter((x) => l.src.includes(x.w.slice(0, -1) || x.w) && found.some((y) => y.w === x)), title: r.lessons.map(lessonLabel).join("／"), why: r.lessons[0].why || "その場面の話として読み直したから", was, src: l.src });
+    }
+    if (l.unread) left.push({ ...l, ctx: [info, ...before.slice(0, 2).map((x) => `その前の言葉「${x.text.slice(0, 80)}」`)].filter(Boolean).join("／"), text: full(l.src, info) });
+  });
+  // 同じ動きに行き着いた物は1つにまとめる（理由はくわしいほう）
+  const out = [];
+  fixes.forEach((f) => {
+    const k = f.lessons.length ? JSON.stringify(f.lessons.map((x) => [x.lean, x.cond])) : "";
+    const y = k && out.find((x) => x.k === k);
+    if (!y) return void out.push({ ...f, k });
+    y.ids.push(...f.ids);
+    y.src += `」「${f.src}`;
+    y.words = [...y.words, ...f.words.filter((x) => !y.words.includes(x))];
+    if (f.lessons[0].why) (y.lessons = f.lessons), (y.why = f.why);
+  });
+  return { fixes: out, left };
+}
+// 見つけた物を「改善の提案」に出す。控えの読み方で読めない物だけ、Gemini に1回でまとめて読んでもらう（1件2回まで）。→ 出した数
+let reaching = false;
+export async function runReach(o = {}) {
+  if (reaching || !o.propose) return 0;
+  reaching = true;
+  let n = 0;
+  const put = (f) => o.propose({ key: "reach:" + f.ids.slice().sort().join(), kind: "think", title: f.title, why: f.why, ev: `前に教えてくれた「${f.src.slice(0, 120)}」を読み直した。前の受け取り方：${f.was}`, data: { keys: f.keys, lessons: f.lessons, words: f.words, drop: f.ids } }) && n++;
+  try {
+    const { fixes, left } = findReach(o);
+    fixes.forEach(put);
+    let tries = {};
+    try { tries = JSON.parse(localStorage.getItem(REACH_KEY) || "{}") || {}; } catch { /* はじめから */ }
+    const todo = left.filter((l) => (tries[l.id] || 0) < 2).slice(0, BATCH);
+    if (todo.length) {
+      const ns = [...new Set(todo.flatMap((l) => [...findCardsIn(l.text, o.cards || []), ...names(l.ctx)]))].slice(0, 30);
+      const raw = await askThink(recheckPrompt(todo.map((l) => ({ id: l.id, text: l.text, ctx: l.ctx, now: [] })), { cards: Object.fromEntries(ns.map((x) => [x, o.card ? o.card(x) : null])) }), o.ai, 8000);
+      if (raw) {
+        const r = parseRecheck(raw, { ids: todo.map((l) => l.id), known: [...new Set([...ns, ...(o.cards || [])])] }) || {};
+        todo.forEach((l) => {
+          tries[l.id] = (tries[l.id] || 0) + 1;
+          const a = r[l.id];
+          if (a && a.st === "fix") put({ ids: [l.id], keys: [l.key || ALL_ME], lessons: [{ ...a.lesson, src: l.src, ...(l.pos ? { pos: l.pos } : {}) }], words: [], title: lessonLabel(a.lesson), why: a.lesson.why || a.lesson.goal || a.mean || "読み直したから", was: "動きに結びついていない", src: l.src });
+        });
+        localStorage.setItem(REACH_KEY, JSON.stringify(tries));
+      }
+    }
+  } catch {
+    // 読めなければ、次に開いた時にもう一度
+  } finally {
+    reaching = false;
+  }
+  return n;
 }

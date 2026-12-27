@@ -91,6 +91,7 @@ export function cleanModel(m) {
   if (m.bc) e.bc = Math.max(0, n0(m.bc)); // あなたのプレーをまねして学んだ判断の数（cpuImitate.js）
   if (m.base) e.base = String(m.base);
   if (m.ev) e.ev = m.ev;
+  if (n0(m.ep) > 0) e.ep = n0(m.ep); // リセットした・バックアップから戻した時刻（まとめる時は、これが新しいほうが勝つ）
   return e;
 }
 // 勝ち負けの履歴：自分との対戦（s なし）と練習（s: 1）を、それぞれ最近30回まで
@@ -193,7 +194,10 @@ export function loadRL() {
   }
 }
 export function saveRL(m) {
-  cache = cleanModel(m);
+  const x = cleanModel(m), now = loadRL();
+  // リセット・復元より前から動いていた学習（練習の Worker・CPUの画面）が、後から古いモデルを書くのは捨てる
+  if (now && (now.ep || 0) > (x.ep || 0)) return now;
+  cache = x;
   try {
     cacheRaw = JSON.stringify(cache);
     lsSet(RL_KEY, cacheRaw, "CPUのAI");
@@ -203,15 +207,11 @@ export function saveRL(m) {
   }
   return cache;
 }
-export function resetRL(shipped) {
-  cache = null;
-  cacheRaw = null;
-  try {
-    localStorage.removeItem(RL_KEY);
-  } catch {
-    // ignore
-  }
-  return shipped ? saveRL({ ...cleanModel(shipped), games: 0, real: 0, sim: 0, hist: [], base: shipped.ver }) : null;
+// アプリに入っている最初の状態に（画面からは learnBackup.js の resetLearn を通す：先にバックアップを取る）
+export function resetRL(shipped, now = Date.now()) {
+  if (!shipped) return null;
+  const old = loadRL();
+  return saveRL({ ...cleanModel(shipped), games: 0, real: 0, sim: 0, hist: [], base: shipped.ver, ep: Math.max(now, ((old && old.ep) || 0) + 1) });
 }
 let shipP = null;
 export function loadShipped() {
@@ -232,7 +232,7 @@ export async function ensureRL() {
   shippedChecked = true;
   const s = await loadShipped();
   if (m && (!s || s.ver === m.base)) return m;
-  return s ? saveRL({ ...s, games: 0, real: 0, sim: 0, hist: [], base: s.ver }) : null;
+  return s ? saveRL({ ...s, games: 0, real: 0, sim: 0, hist: [], base: s.ver, ...(m && m.ep ? { ep: m.ep } : {}) }) : null;
 }
 export function rlOpt() {
   try {
@@ -252,12 +252,13 @@ export function setRlOpt(p) {
   }
   return o;
 }
-// 書き出しの読み込み：学習した対戦が多いほうを残す
+// 書き出しの読み込み・ほかの端末とのまとめ：リセット・復元（ep）が新しいほう。同じなら学習した対戦が多いほう、それも同じなら新しいほう
+export const newerRL = (y, x) => (+y.ep || 0) - (+x.ep || 0) || (+y.games || 0) - (+x.games || 0) || (+y.at || 0) - (+x.at || 0);
 export function mergeRL(a, b) {
   const x = a ? cleanModel(typeof a === "string" ? JSON.parse(a) : a) : null;
   const y = b ? cleanModel(typeof b === "string" ? JSON.parse(b) : b) : null;
   if (!x) return y;
   if (!y) return x;
-  return y.games > x.games || (y.games === x.games && y.at > x.at) ? y : x;
+  return newerRL(y, x) > 0 ? y : x;
 }
 export const _resetCache = () => ((cache = null), (cacheRaw = null));
