@@ -2,6 +2,7 @@
 // 「相手の嫌がることをして」「テンポを大事に」のような抽象的な言い方も、攻め・守り・手札・盤面などの方針と条件にして効かせる。
 // どう読んだかは返事に出し（「Gemini でこう読んだよ」）、デッキの「CPUへの動き方」・チャットの方針の一覧で消せる。
 // 答えは決まった形だけを受け取る（条件・行動の種類と値を決まりの中からだけ。ほかは捨てる）。端末の Gemini キーがあるときだけ・無料枠を AI_KEEP 回残す。
+import { termText } from "./termBook.js"; // プレイの用語の意味
 import { readGeminiKey, callGemini, readGeminiUsage, GEMINI_DAILY_LIMIT } from "./gemini.js";
 
 export const AI_KEEP = 4;
@@ -114,6 +115,7 @@ export function understandPrompt(text, ctx = {}) {
     aiPrompt(text).split("\n").slice(2, 5).join("\n"),
     chat.length ? `直近の会話：\n${chat.join("\n")}` : "",
     rules.length ? `いまCPUが覚えている決まり（id：内容）：\n${rules.join("\n")}` : "",
+    termText(text, ctx.words),
     `新しい教え：「${String(text).slice(0, 300)}」`,
     "読み方の決まり：",
     "・「2ターン目など」「例えば」は例であって条件ではない。「〜だから」「〜すると相手の手札が増えるから」は理由であって条件ではない。",
@@ -170,6 +172,7 @@ export function recallPrompt(q, ctx = {}) {
   return [
     "デュエル・マスターズの対戦をするCPUが、プレイヤーに「覚えていること」を聞かれました。下の記録だけを使って、CPUとしてやさしい話し言葉で2〜4文で答えてください。記録にないことは「まだ教えてもらっていない」と言い、作らないでください。",
     `質問：「${String(q).slice(0, 200)}」`,
+    ...[termText(q, ctx.words)].filter(Boolean),
     `覚えている決まり：\n${rules.join("\n") || "（なし）"}`,
     `教えてもらったメモ：\n${memo.join("\n") || "（なし）"}`,
     "答えの文だけを書いてください。",

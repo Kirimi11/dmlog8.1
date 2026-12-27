@@ -5,6 +5,9 @@
 // ・ふつうの言葉（旅路・決断 など）は、カードを扱う言い方（「旅路を出す」「手札の旅路」）の時だけカードとして読む
 // ・全カードから見つけた物は、はっきりした名前の時だけ。候補が2〜6枚なら聞き返す（ask）。わからない言葉はそのまま残す
 
+import { TERMS } from "./termBook.js"; // プレイの用語（カードの名前と読まない）
+import { WEB_NICKS } from "./nickWeb.js"; // ネットの用語集にある俗称（12-27）
+
 // ---- 呼び名の表：[呼び名, 正式名] ----
 // 本人が使った呼び方と、上位の人の動画のまとめ（toptier）で意味を確かめた物だけ。確かめられない物は入れない（正式名は tools/card-nick-test.mjs がカードデータと合わせる）
 export const NICKS = [
@@ -87,6 +90,9 @@ const isPlain = (raw) => {
   if (!ks.has("J")) return true; // ひらがなだけ
   return ks.has("H") ? f.length <= 4 : f.length <= 2;
 };
+
+// プレイの用語（「プリンで止める」「スーサイドで動く」）：同じ言葉がいまのデッキのカードの名前にある時だけカード
+const TERM_SET = new Set(TERMS.flatMap((t) => [t[0], ...t[1].split(" ")]).map(fold).filter((x) => x.length >= 2));
 
 // ---- カードを扱う言い方か ----
 const ACT = "出(?:す|し|せ|さ|た|て|る|ろ|そ|番)|だ(?:す|し|せ|さ)|使|撃|打(?!点)|うつ|唱え|置|おく|おい|埋め|引(?!き分)|召喚|チェンジ|マナ|手札|墓地|山札|盤面|残|キープ|サーチ|握|着地|除去|倒|破壊|効果|能力|コスト|回収|進化|殴|攻撃|止め|とめ|抜い|抜く|踏|めく|捨て|戻|投げ|採用|積|入れ|抱え|温存|役割|役わり|対面|対策|持って(?:く|こ|き|い|お|る)|切って|切る|立て|立っ|通し|通す|通る|見え|来(?:た|る|な|れ)|つな[がげ]|つなぎ|探|重い|軽い|強い|弱い|強く|弱く|[0-9０-９一二三四1-4]?枚|体目|どう(?:使|動|し|思)|って何|って(?:強|弱|どう|いつ|なに)|いれば|いない|いる(?:時|とき|なら|から|と)|のほう|の方";
@@ -218,6 +224,12 @@ export function dropNick(src) {
 // 覚えた呼び名があればそれだけ（「カードの話じゃない」と覚えた言葉は空）、なければ表。覚え直し・消したあともすぐ効くように、毎回いまの中身と比べる
 const TAB = new Map();
 NICKS.forEach(([s, n]) => TAB.set(fold(s), [...new Set([...(TAB.get(fold(s)) || []), n])]));
+// ネットの俗称：手で確かめた表に同じ呼び名があれば、表のほう
+const WEB = new Map();
+WEB_NICKS.forEach(([s, n, w]) => {
+  const k = fold(s);
+  if (!TAB.has(k)) WEB.set(k, { n: [...new Set([...((WEB.get(k) || {}).n || []), n])], w: !!w });
+});
 export const nickBook = () => {
   try {
     return localStorage.getItem(NICK_KEY) || "";
@@ -232,7 +244,7 @@ export function nickNames(raw) {
   const r = nickBook();
   if (!BOOK || BOOK.r !== r) BOOK = { r, o: loadNick() };
   const x = Object.hasOwn(BOOK.o, k) ? BOOK.o[k] : null;
-  return x ? (Array.isArray(x.n) ? x.n : []) : TAB.get(k) || [];
+  return x ? (Array.isArray(x.n) ? x.n : []) : TAB.get(k) || (WEB.get(k) || {}).n || [];
 }
 export const listNick = () => Object.values(loadNick()).filter((x) => x && x.s).sort((a, b) => (b.at || 0) - (a.at || 0));
 
@@ -333,6 +345,16 @@ export function resolveNick(raw, ctx = {}) {
   };
   const loosely = (q, x, K, min = 1) => best(x.faces.map((f) => [f, fuzzy(q, f, K)]).filter((y) => y[1] >= min));
 
+  // ネットの俗称 → 候補の面。いまのデッキにその中のカードがあれば、それだけ。デッキのほかのカードの名前に同じ言葉があれば使わない（そちらの話）
+  const webFaces = (q) => {
+    const x = WEB.get(q);
+    if (!x) return null;
+    const fs = x.n.map((n) => faceOf(n) || (F && F.card.has(n) ? { n, c: n, f: fold(n) } : null)).filter(Boolean); // ツインパクトは両面の名前のまま（5枚ある《バラギアラ》を区別する）
+    const inDeck = fs.filter((f) => near[0].faces.some((y) => y.c === f.c));
+    if (inDeck.length) return inDeck;
+    return fs.length && !(near[0].by.get(q) || []).length && !loosely(q, near[0], false).length ? fs : null;
+  };
+
   // ① 《》で書いた所：カードの話と決まっている
   for (const m of text.matchAll(/《([^《》]{1,60})》/g)) {
     const a = m.index + 1;
@@ -351,7 +373,8 @@ export function resolveNick(raw, ctx = {}) {
       continue;
     }
     const T = table.has(q) && faceOf(table.get(q));
-    const p = T ? { g: [T] } : pick((x) => best(x.by.get(q) || [])) || (F && F.by.has(q) ? { g: best(F.by.get(q)) } : null) || pick((x) => loosely(q, x, true)) || (F && q.length >= 3 ? { g: loosely(q, F, true, 2) } : null);
+    const W = !T && webFaces(q);
+    const p = T ? { g: [T] } : W ? { g: W } : pick((x) => best(x.by.get(q) || [])) || (F && F.by.has(q) ? { g: best(F.by.get(q)) } : null) || pick((x) => loosely(q, x, true)) || (F && q.length >= 3 ? { g: loosely(q, F, true, 2) } : null);
     if (p && p.g.length === 1) put(p.g);
     else if (p && p.g.length > 1 && p.g.length <= 6) ask(i, j, m[1], p.g);
     else skip(i, j);
@@ -383,17 +406,17 @@ export function resolveNick(raw, ctx = {}) {
   const likeKana = (src, q) => {
     if (!/[ぁ-ゖ]/.test(src) || !/[ァ-ヺ]/.test(src)) return true;
     const hs = src.match(/[ぁ-ゖ]+/g);
-    return [...near, F].filter(Boolean).some((x) => (x.by.get(q) || []).some(([f]) => hs.every((h) => f.n.includes(h) || (f.y || "").includes(h)))) || table.has(q);
+    return [...near, F].filter(Boolean).some((x) => (x.by.get(q) || []).some(([f]) => hs.every((h) => f.n.includes(h) || (f.y || "").includes(h)))) || table.has(q) || WEB.has(q);
   };
 
   // ② 長い呼び名から順に、文に当てる
   const spans = [];
-  const top = Math.max(1, ...near.map((x) => x.max), F ? F.max : 0, ...Object.keys(learned).map((k) => k.length), ...NICKS.map((x) => fold(x[0]).length));
+  const top = Math.max(1, ...near.map((x) => x.max), F ? F.max : 0, ...Object.keys(learned).map((k) => k.length), ...NICKS.map((x) => fold(x[0]).length), ...[...WEB.keys()].map((k) => k.length));
   for (let i = 0; i < N; i++) {
     if (used[i]) continue;
     for (let j = Math.min(N, i + top); j - i >= 2; j--) {
       const q = s.slice(i, j);
-      if (learned[q] || table.has(q) || near.some((x) => x.by.has(q)) || (F && F.by.has(q))) spans.push([i, j, q]);
+      if (learned[q] || table.has(q) || WEB.has(q) || near.some((x) => x.by.has(q)) || (F && F.by.has(q))) spans.push([i, j, q]);
     }
   }
   spans.sort((x, y) => y[1] - y[0] - (x[1] - x[0]));
@@ -413,6 +436,13 @@ export function resolveNick(raw, ctx = {}) {
     const full = [...near, F].filter(Boolean).flatMap((x) => (x.by.get(q) || []).filter((y) => y[1] === 3).map((y) => y[0]));
     if (cross(i, j) && !full.length) return;
     if (stop(q) || !likeKana(src, q)) return;
+    if (TERM_SET.has(q) && !table.has(q) && !full.length && !(near[0].by.get(q) || []).length && !loosely(q, near[0], true).length) return skip(i, j);
+    // ネットの俗称：正式名と同じ言葉なら正式名。ふつうの言葉でもある物は「〜を出す」のように助詞つきでカードを扱う言い方の時だけ
+    const W = !table.has(q) && !full.length && webFaces(q);
+    if (W) {
+      if ((plain || WEB.get(q).w) && !(strong(text, a, e) && PARTICLE.test(text.slice(e).replace(/^[」』）)\s]+/, "")))) return;
+      return W.length === 1 ? take(i, j, W, src) : ask(i, j, src, W);
+    }
     if (/^[\x20-\x7e]+$/.test(src) && !table.has(q) && !full.length && (q.length < 4 || !near[0].by.has(q))) return; // memo・MAX などの英語は、いまのデッキの長い言葉だけ
     if (plain && !strong(text, a, e)) return;
     const onlyHira = [...src].every((c) => ["H", "S"].includes(kind(c)));
@@ -464,6 +494,7 @@ export function resolveNick(raw, ctx = {}) {
     const e = rawEnd(j);
     const src = text.slice(a, e);
     const plain = isPlain(src);
+    if (TERM_SET.has(q) && !loosely(q, near[0], true).length) continue;
     if (k === "L" && (q.length < 3 || !loosely(q, near[0], false).length)) continue; // 英語・数字の言葉は、いまのデッキの中だけ
     if (q.length < 2 || stop(q) || (k === "L" && /^\d+$/.test(q)) || (k !== "J" && q.length < 3) || (PLAIN_SET.has(q) && !near[0].faces.length)) continue;
     const st = strong(text, a, e);

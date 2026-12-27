@@ -12,6 +12,7 @@
 //          { a:"kinds", op, v } カードの種類の数 ／ { a:"four", v:1 } なるべく4枚ずつ
 //   f      { names, role, cmin, cmax, civ, multi, race, type:"creature|spell", vs（刺さる相手のデッキ。"env"＝環境全体） }
 // 置き場：localStorage dmlog_build_teach（書き出し・引き継ぎコードに入る。まとめ方は mergeBuildTeach）
+import { termText } from "../termBook.js"; // プレイの用語の意味
 import { ROLE_LABEL } from "./buildCards.js";
 
 export const TEACH_KEY = "dmlog_build_teach";
@@ -408,6 +409,7 @@ export function teachPrompt(text, S = {}) {
     (S.cards || []).length ? `関係するカードの文（書いていない効果を作らない）：\n${S.cards.join("\n")}` : "",
     (S.chat || []).length ? `これまでの会話：\n${S.chat.slice(-8).map((x) => `${x.who === "user" ? "プレイヤー" : "あなた"}：${cut(x.t, 200)}`).join("\n")}` : "",
     (S.rules || []).length ? `今までに教わって覚えていること（id：内容）：\n${S.rules.slice(-30).map((r) => `${r.id}：${cut(r.label, 140)}`).join("\n")}` : "",
+    termText(text, S.words),
     `プレイヤーの言葉：「${cut(text, 500)}」`,
     [
       "考え方：",

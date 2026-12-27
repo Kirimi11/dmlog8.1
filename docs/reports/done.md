@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## プレイの用語とカードの俗称を、ネットの用語集から入れた（12-27・枝 claude/term-book＝main 473449f2 の上・公開前）
+- src/termBook.js（用語152語。意味だけで、手の決まりにしない）を talkPrompt などに1行で渡す。src/nickWeb.js（俗称146個）は cardNick.js が、本人の呼び名・手の表・いまのデッキの後ろで使う。Gemini の回数は同じ
+- 用語と同じ言葉は、デッキにそのカードがなければカードと読まない（ピーピング・プリンなど）。確かめ：tools/term-book-test.mjs。くわしくは docs/features/term-book.md
+
 ## まとめて公開 release-1227d（12-27 夜10時・戻す版 a5a31ed8）
 - 入れた物：chain-stop・gyakuten-mana・self-review-2・cs-me・battery・lupia-swap・final-stay・old-windows・nick-search（下の各項目）
 - 合わせた後に直したのは試験だけ：cpu-resume（閉じた時の保存を待つ）・order-wait（届くまで長めに待つ）・screens（持ち主は全部の券）
