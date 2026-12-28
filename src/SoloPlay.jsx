@@ -24546,6 +24546,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (nD < 2) return false;
       if (!r.kit2 || r.kit2.turn !== s0.turn) r.kit2 = { turn: s0.turn, sparks: 0, acts: 0, looks: 0, pure: 0, tries: 0, on: false };
       const K = r.kit2;
+      // 回数を宣言して省略したあと、相手の山札が残っていたら（「離れるかわりに」で場に残った時など）、相手の処理を待ってから、もう1周見せて宣言し直す（3回まで）
+      if (K.declared && K.done && (K.redo || 0) < 3 && oppSnap && oppSnap.deck > 0) {
+        if ((K.wait = (K.wait || 0) + 1) <= 8) { pause(1000); return true; }
+        Object.assign(K, { done: false, declared: 0, wait: 0, redo: (K.redo || 0) + 1, sparks: 0, proof: null, np: 0, tries: 0, castTry: null });
+      }
       if (K.done) return false;
       const G = (() => { try { return window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }); } catch { return { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }; } })();
       const say = (t) => { G.log = [...(G.log || []).slice(-400), `${s0.turn}:k2 ${t}`]; };
