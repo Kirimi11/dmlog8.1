@@ -16,6 +16,41 @@ export const TR = Object.keys(TRAITS);
 // 場に残って働くカードらしさ：自分に続けて得がある文・出た時の大きい動き・打点
 const engine = (c) => { const e = txt(c); return (e.match(/各ターン|自分のターン中|する時、|した時、|コストを\d+少なく|離れる時/g) || []).length * 1.2 + (e.match(/出た時/g) || []).length + (/[WTQ]・ブレイカー/.test(e) ? 1 : 0) + Math.min(cost(c), 8) / 3; };
 
+// ---- 2〜3枚の組み合わせ（2026-12-28 ユーザー「カード組み合わせて戦うことで勝率が上がったりすることもあるから、その辺も考えてプレイできるようにしたい」）
+// 文でつながる物：片方の結果をもう片方が使う（革命チェンジの元・墓地に送る→墓地から出す・「コストN以下の〜を手札などから出す」の出す先・名前で指しているカード）→ [[先, 後]]
+export function links(L) {
+  const out = [], put = (a, b) => a && b && a.n !== b.n && !out.some(([x, y]) => x === a.n && y === b.n) && out.push([a.n, b.n]), races = [...new Set(L.flatMap((x) => [x.c, ...(x.c.b || [])].flatMap((f) => f.r || [])))];
+  const fits = (s, x) => { const lo = +((/コスト(\d+)以上/.exec(s) || [])[1] || 0), hi = +((/コスト(\d+)以下/.exec(s) || [])[1] || 99), rs = races.filter((r) => s.includes(r)), own = [x.c, ...(x.c.b || [])].flatMap((f) => f.r || []), k = cost(x.c); return isCre(x.c) && k >= lo && k <= hi && (!rs.length || rs.some((r) => own.some((o) => o.includes(r)))); };
+  for (const x of L) {
+    const e = txt(x.c), rc = /(?:革命チェンジ|S?侵略(?:ZERO)?)[::]([^\n]*)/.exec(e);
+    if (rc) L.filter((y) => y !== x && fits(rc[1], y)).sort((a, b) => b.q - a.q || cost(a.c) - cost(b.c)).slice(0, 2).forEach((y) => put(y, x));
+    L.filter((y) => y !== x && e.includes(`《${y.n}》`)).forEach((y) => put(x, y));
+    for (const s of e.split(/[。\n]/)) if (/自分の(手札|マナゾーン|墓地|山札)[^。]*(から|の中から)[^。]*(出し|出す|召喚し)/.test(s) && /コスト\d+以下/.test(s)) L.filter((y) => y !== x && fits(s, y) && cost(y.c) >= 4).sort((a, b) => cost(b.c) - cost(a.c) || b.q - a.q).slice(0, 1).forEach((y) => put(x, y));
+  }
+  const mill = L.filter((x) => /山札の上から[^。]*墓地に置|自分の手札[^。]{0,16}捨て/.test(txt(x.c))).sort((a, b) => b.q - a.q)[0], back = L.filter((x) => /墓地から[^。]*(出|召喚)/.test(txt(x.c))).sort((a, b) => cost(b.c) - cost(a.c))[0];
+  put(mill, back);
+  return out;
+}
+// 記録から：両方使えた試合が、片方だけの試合のどちらよりも勝てている組 → [{ a（先）, b, z, order（先→後の順だった割合） }]。games の o：[[カード名, ターン]]（使った順）
+export function pairsOf(names, games) {
+  const m = (l) => l.reduce((s, g) => s + g.res, 0) / Math.max(1, l.length), out = [], has = names.map((n) => games.map((g) => g.used.includes(n)));
+  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+    const both = games.filter((_, k) => has[i][k] && has[j][k]), x = games.filter((_, k) => has[i][k] && !has[j][k]), y = games.filter((_, k) => !has[i][k] && has[j][k]);
+    if (both.length < 10 || x.length < 8 || y.length < 8) continue;
+    const one = m(x) > m(y) ? x : y, z = (m(both) - m(one)) / Math.sqrt(0.22 / both.length + 0.22 / one.length);
+    if (z < 1.3) continue;
+    const od = both.map((g) => { const p = (n) => (g.o || []).findIndex((u) => u[0] === n); return p(names[i]) <= p(names[j]) ? 1 : 0; }), f = od.reduce((s, v) => s + v, 0) / od.length;
+    out.push(f >= 0.5 ? { a: names[i], b: names[j], z, order: f } : { a: names[j], b: names[i], z, order: 1 - f });
+  }
+  return out.sort((p, q) => q.z - p.z);
+}
+// 組を方針に：両方を1枚ずつ残す・先のカードが出ていれば後のカードを探す（3枚目があれば一緒に）。いつも同じ順なら「先→後の順で使う」形も
+const combo = (put, a, bs, order = 0) => {
+  const ps = [...[a, ...bs].map((n) => ({ k: "spare", n, t: 1 })), { k: "seek", n: a, l: bs }], id = [a, ...bs].join("＋");
+  put(`組:${id}`, "組:" + id, ps);
+  if (order >= 0.75 && bs.length === 1) put(`組の順:${id}`, "組:" + id, [...ps, { k: "after", n: bs[0], m: a }]);
+};
+
 // deck：[{ n, q, c }]、foes：[{ name, cards:[{ n, q, c }] }]、games：[{ won, res, used:[カード名] }]（ふつうに打った試合。res＝相手・先攻の分を引いた勝ち）
 // tps：負けた試合の分かれ目で別の手を試した結果 [{ k:"u"（使う）|"c"（マナに置く）, over:選んだカード, alt:[{ to, d:勝つ見込みの差 }] }]
 export function draft(deck, foes, games = [], tps = []) {
@@ -52,7 +87,16 @@ export function draft(deck, foes, games = [], tps = []) {
   const sc = {}, note = (k, d) => { const e = (sc[k] = sc[k] || { n: 0, s: 0, q: 0 }); e.n++; e.s += d; e.q += d * d; };
   tps.forEach((x) => x.alt.forEach((a) => { if (x.k === "u") { if (a.to !== "-") note("u|" + a.to, a.d); } else if (x.over !== "-") note("c|" + x.over, a.d); }));
   Object.entries(sc).map(([k, e]) => ({ k: k[0], n: k.slice(2), z: e.s / Math.sqrt(e.q + 0.02), c: e.n })).filter((x) => x.c >= 4 && x.z > 1.2).sort((a, b) => b.z - a.z).slice(0, 5).forEach((x) => put(`分かれ目${x.k === "u" ? "使う" : "残す"}:${x.n}`, (x.k === "u" ? "早出し:" : "構える:") + x.n, [x.k === "u" ? { k: "go", n: x.n } : { k: "spare", n: x.n, t: 1 }]));
-  // ⑨ 受けの薄い相手には早く詰める（いつから）
+  // ⑨ 2〜3枚の組み合わせ：記録で強い組（3枚目は、2枚のどちらとも強い組になっているカード）と、文でつながる組
+  const pr = pairsOf(names, games), top = pr.slice(0, 4), seen = new Set();
+  top.forEach(({ a, b, order }) => {
+    const third = names.find((n) => n !== a && n !== b && [a, b].every((x) => pr.some((p) => (p.a === x && p.b === n) || (p.a === n && p.b === x)))), key = [a, b, third].sort().join();
+    if (seen.has(key)) return;
+    seen.add(key), seen.add([a, b].sort().join()), combo(put, a, third ? [b, third] : [b], order);
+  });
+  const lk = links(L), wt = ([a, b]) => { const p = pr.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a)), q = (n) => L.find((x) => x.n === n).q; return (p ? p.z * 3 : 0) + q(a) + q(b); };
+  lk.sort((x, y) => wt(y) - wt(x)).filter(([a, b]) => !seen.has([a, b].sort().join())).slice(0, 4).forEach(([a, b]) => combo(put, a, [b], 1));
+  // ⑩ 受けの薄い相手には早く詰める（いつから）
   for (const t of [4, 6]) put(`詰める${t}`, "詰める", [{ k: "press", m: "thin", t }]);
   return out.filter((b) => b.ps.every((p) => !p.n || names.includes(p.n)));
 }

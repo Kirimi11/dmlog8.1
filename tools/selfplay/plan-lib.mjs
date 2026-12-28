@@ -13,14 +13,23 @@ const wc = (d) => ({ ...d, cards: d.cards.map((x) => ({ ...x, c: lookup(x.n) }))
 // 練習の質：同じ相手との試合のうち、使ったカードがほとんど同じ（8割以上）だった組の割合。高いほど、同じような試合のくり返し
 export function sameness(base) {
   let s = 0, n = 0;
-  for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) { const a = base[i], b = base[j]; if (a.f !== b.f || !a.u.length || !b.u.length) continue; const c = a.u.filter((x) => b.u.includes(x)).length; n++; if (c / (a.u.length + b.u.length - c) >= 0.8) s++; }
+  for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) { const a = base[i], b = base[j]; if (a.f !== b.f || !a.o.length || !b.o.length) continue; const c = a.o.filter((x) => b.o.some((y) => y[0] === x[0])).length; n++; if (c / (a.o.length + b.o.length - c) >= 0.8) s++; }
   return n ? s / n : 0;
 }
+// 使ったカード（9ターン目まで・はじめて使った順）。[デッキの中の番号, ターン]
+const usedIn = (names, dg) => { const u = new Map(); (dg || []).forEach((x) => { const i = x.k === "u" && x.t <= 9 ? names.indexOf(x.l[x.p]) : -1; if (i >= 0 && !u.has(i)) u.set(i, x.t); }); return [...u]; };
 export const pairStat = (P) => { const n = P.length, d = P.map((x) => x.a - x.b), m = d.reduce((s, x) => s + x, 0) / Math.max(1, n), se = Math.sqrt(d.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, n - 1) / Math.max(1, n)); return { n, m, se, a: P.reduce((s, x) => s + x.a, 0), b: P.reduce((s, x) => s + x.b, 0) }; };
 export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, flags = {}, o = {}, say = () => {}, save = () => {} }) {
   const me = wc(me0), T = tier(), foes = decks.filter((d) => d.name !== me.name).map((d) => ({ name: d.name, rate: d.rate, tr: foeTraits(wc(d).cards), d })), names = me.cards.map((c) => c.n);
   const nL = o.look ?? LOOK_G, nT = o.n ?? TRY_G, nC = o.check ?? CHECK_G, r0 = rng(st.seed + st.base.length + st.tries.length + st.pairs.length), gs = gauss(r0), F = (n) => foes.find((f) => f.name === n);
   for (const k of ["base", "tps", "tries", "pairs"]) st[k] = st[k].filter((g) => F(g.f));
+  const usedOf = (m) => usedIn(names, (m.dg || {}).a);
+  // 試合の記録（相手＋先攻ごとの勝ちやすさを引いた物）→ 案の束
+  const makeB = () => {
+    const G = [...st.base, ...st.tries].filter((g) => g.o), by = {}, mean = G.reduce((s, g) => s + g.w, 0) / G.length;
+    G.forEach((g) => { const b = (by[g.f + g.first] = by[g.f + g.first] || [0, 0]); b[0] += g.w; b[1]++; });
+    return D.draft(me.cards, foes.map((f) => wc(f.d)), G.map((g) => { const b = by[g.f + g.first], o = g.o.map(([i, t]) => [names[i], t]); return { won: g.w, res: g.w - (b[0] + mean * 3) / (b[1] + 3), used: o.map((x) => x[0]), o }; }), st.tps);
+  };
   const foeOf = () => {
     const w = foes.map((f) => { const l = [...st.base, ...st.tries].filter((g) => g.f === f.name), x = l.reduce((s, g) => s + g.w, 0); return Math.sqrt(Math.max(1, f.rate)) * (0.35 + (l.length - x + 2) / (l.length + 4)); });
     let v = r0() * w.reduce((s, x) => s + x, 0);
@@ -36,27 +45,33 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
   const left = () => Date.now() < end;
   if (st.ph === "look") {
     await run(nL, st.base.length, (i) => job(st.seed + (st.sn = (st.sn || 0) + 1), foeOf(), i % 2 === 0, null, { rec: 1 }), (m, J, w) => {
-      const u = new Set();
-      ((m.dg || {}).a || []).forEach((x) => { if (x.k === "u" && x.t <= 9 && x.l[x.p] && x.l[x.p] !== "-") u.add(x.l[x.p]); });
       (m.tp || []).forEach((x) => st.tps.push({ f: J.x.f.name, ...x }));
-      st.base.push({ f: J.x.f.name, first: J.x.first ? 1 : 0, w, u: [...u] });
+      st.base.push({ f: J.x.f.name, first: J.x.first ? 1 : 0, w, o: usedOf(m) });
     }, "tp-one.mjs");
     if (st.base.length < nL * 0.95 && !left()) return st;
-    const by = {}, mean = st.base.reduce((s, g) => s + g.w, 0) / st.base.length;
-    st.base.forEach((g) => { const b = (by[g.f + g.first] = by[g.f + g.first] || [0, 0]); b[0] += g.w; b[1]++; });
-    st.B = D.draft(me.cards, foes.map((f) => wc(f.d)), st.base.map((g) => { const b = by[g.f + g.first]; return { won: g.w, res: g.w - (b[0] + mean * 3) / (b[1] + 3), used: g.u }; }), st.tps);
+    st.B = makeB();
     st.same = Math.round(sameness(st.base) * 100);
     st.ph = "try";
     save();
     say(`【${me.name}】ふつう ${st.base.reduce((s, g) => s + g.w, 0)}/${st.base.length}・似た試合の割合 ${st.same}%・案 ${st.B.length}束：${st.B.map((b) => b.id).join("、")}`);
   }
   if (st.ph === "try") {
-    const M = D.newModel(st.B, foes);
-    st.base.forEach((g) => D.addGame(M, st.B, foes, F(g.f), g.first, [], g.w));
-    st.tries.forEach((g) => D.addGame(M, st.B, foes, F(g.f), g.first, g.on, g.w));
-    await run(nT, st.tries.length, () => { const f = foeOf(), on = D.pick(M, st.B, foes, f, r0, gs, nL + 60); return job(st.seed + 100000 + (st.tn = (st.tn || 0) + 1), f, r0() < 0.5, on.flatMap((k) => st.B[k].ps), { on }); }, (m, J, w) => { const g = { f: J.x.f.name, first: J.x.first ? 1 : 0, w, on: J.x.on }; st.tries.push(g); D.addGame(M, st.B, foes, F(g.f), g.first, g.on, g.w); });
+    // 途中（3割・6割）で、増えた記録からもう一度案を作り、新しい束だけ足す
+    for (const [k, part] of [0.3, 0.6, 1].entries()) {
+      if (st.tries.length >= nT * part * 0.98 && part < 1 && (st.add || 0) > k) continue;
+      const M = D.newModel(st.B, foes), to = Math.round(nT * part);
+      st.base.forEach((g) => D.addGame(M, st.B, foes, F(g.f), g.first, [], g.w));
+      st.tries.forEach((g) => D.addGame(M, st.B, foes, F(g.f), g.first, g.on, g.w));
+      await run(to, st.tries.length, () => { const f = foeOf(), on = D.pick(M, st.B, foes, f, r0, gs, nL + 60); return job(st.seed + 100000 + (st.tn = (st.tn || 0) + 1), f, r0() < 0.5, on.flatMap((x) => st.B[x].ps), { on, rec: 1 }); }, (m, J, w) => { const g = { f: J.x.f.name, first: J.x.first ? 1 : 0, w, on: J.x.on, o: usedOf(m) }; st.tries.push(g); D.addGame(M, st.B, foes, F(g.f), g.first, g.on, g.w); });
+      if (st.tries.length < to * 0.95 && !left()) return st;
+      if (part === 1) { st.res = D.decide(M, st.B, foes); break; }
+      const more = makeB().filter((b) => !st.B.some((x) => x.id === b.id));
+      st.B.push(...more.slice(0, 10));
+      st.add = k + 1;
+      save();
+      say(`【${me.name}】${st.tries.length}戦で足した案：${more.map((b) => b.id).join("、") || "なし"}`);
+    }
     if (st.tries.length < nT * 0.95 && !left()) return st;
-    st.res = D.decide(M, st.B, foes);
     st.c = st.res.c;
     st.ph = st.c.length ? "check" : "none";
     save();

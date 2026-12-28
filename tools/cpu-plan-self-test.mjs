@@ -28,5 +28,10 @@ for (const d of E) { // どのデッキでも案が出て、部品はそのデ�
   const all = {}, a = nextPlan(all, E); all[a.me.name] = slimPlan({ ...a.st, ph: "good", c: x.c, aw: 5, an: 9, bw: 3, bn: 9 });
   assert.equal(a.me.rate, Math.max(...E.map((d) => d.rate))); assert.notEqual(nextPlan(all, E).me.name, a.me.name); assert.equal(planGoods(all).length, 1);
 }
-assert.equal(sameness([{ f: "a", u: ["x", "y"] }, { f: "a", u: ["x", "y"] }, { f: "a", u: ["z"] }]), 1 / 3);
+assert.equal(sameness([{ f: "a", o: [[0, 1], [1, 2]] }, { f: "a", o: [[0, 1], [1, 2]] }, { f: "a", o: [[2, 1]] }]), 1 / 3);
+{ // 組み合わせ：両方使えた時だけ勝ちやすい組を見つける。文のつながり
+  const r = rng(9), N = ["A", "B", "C", "D"], G = Array.from({ length: 400 }, () => { const u = N.filter(() => r() < 0.5), w = r() < 0.4 + (u.includes("A") && u.includes("C") ? 0.3 : 0) ? 1 : 0; return { res: w - 0.47, used: u, o: u.map((n, i) => [n, i]) }; });
+  const p = D.pairsOf(N, G)[0]; assert.equal([p.a, p.b].join(), "A,C"); assert.equal(p.order, 1);
+  E.forEach((d) => { const l = D.links(d.cards.filter((x) => x.c)); if (process.env.V) console.log(d.name, l.map((x) => x.join("→")).join("、")); });
+}
 console.log("全部 OK");
