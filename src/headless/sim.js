@@ -54,7 +54,7 @@ export async function makePair({ load, fetchPub, tag = "", Worker = null, resetS
   C.onError = (x) => P.err("?", x);
   P.room = () => P.rooms.get(`cpu-${tag}`);
   P.turnOf = () => { const r = P.room(); return r ? r.log.filter((m) => m.t === "turn").length + 1 : 0; };
-  P.stop = () => { for (const k of ["a", "b"]) { const s = P.S[k]; if (s.root) { try { s.root.unmount(); } catch { /* 片付けは失敗してもよい */ } s.root = null; } s.e.reset(); } C.reset(); };
+  P.stop = () => { for (const k of ["a", "b"]) { const s = P.S[k]; if (s.root) { try { s.root.unmount(); } catch { /* 片付けは失敗してもよい */ } s.root = null; } if (s.e.resetLook) s.e.resetLook(); s.e.reset(); } C.reset(); };
   // J：{ seed, first:"a"|"b", a:{name,cards,storage}, b, guide（動画のまとめを入れる）, onStep, maxTurn, maxWall }
   P.play = async (J) => {
     const wall0 = Date.now();

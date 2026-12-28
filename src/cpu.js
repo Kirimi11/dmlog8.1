@@ -561,11 +561,14 @@ export function teachPrior(kind, c, p, ctx, pf) {
 const TAG_L = (t) => (TAG_LABEL[t] || t || "").replace(/（.*）/, "");
 // 先読みの答え lp（rate・prog・n・best）に、候補ごとの寄せる点 pri（[{ v, why }]）を足して選びなおす。
 // → { best, used（教えで手が変わった）, over（教えより先読みを取った）, why }。教えが関係しなければ先読みのまま
+export const SURE_N = 24; // 試し打ちの差を半分だけ信じる回数
 export function weighTaught(lp, pri, w = TEACH_W, lam = 0) {
   const base = { best: lp.best, used: false, over: false, why: "" };
   if (!pri || !pri.length || pri.length !== (lp.rate || []).length || pri.every((x) => !x || !x.v)) return base;
   const raw = lp.rate.map((r, i) => r + lam * ((lp.prog || [])[i] || 0) + (i === 0 ? 0.5 / Math.max(1, lp.n || 1) : 0));
-  const best = raw.map((r, i) => r + w * pri[i].v).reduce((b, x, i, a) => (x > a[b] ? i : b), 0);
+  // j：デッキの方針・マナの色の逆算の寄せ方。試し打ちの回数が少ないほど差はたまたまなので、その分だけ強く寄せる（16回なら2.5倍＝差が25%をこえた時だけ、ほかの手にする）
+  const J = SURE_N / Math.max(1, lp.n || 1);
+  const best = raw.map((r, i) => r + w * (pri[i].v + ((pri[i] && pri[i].j) || 0) * J)).reduce((b, x, i, a) => (x > a[b] ? i : b), 0);
   const fav = pri.reduce((b, x, i) => (x.v > pri[b].v ? i : b), 0);
   const low = pri.reduce((b, x, i) => (x.v < pri[b].v ? i : b), 0);
   // 教えのいちばんの手より、はっきり勝率の高い手を選んだ・避けたい手を選んだ

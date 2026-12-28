@@ -139,7 +139,7 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
     Math.random = rng;
     const H = cloneFor(G, me, rng, look);
     if (look.pub) H.opt = { ...(H.opt || {}), pub: 1 };
-    if (look.tm) H.opt = { ...(H.opt || {}), tm: 1 };
+    if (look.tm) H.opt = { ...(H.opt || {}), tm: 1, ...(look.fd ? { fd: 1 } : {}) };
     if ("traps" in look) H.opt = { ...(H.opt || {}), traps: !!look.traps };
     // 相手の動きの予測（look.oppModel があれば相手はその重み。oppOpt.prof で相手のくせ）
     H.agents = [0, 1].map((i) => makeAgent(i !== me && "oppModel" in look ? look.oppModel : look.model || null, agentOpt(i)));
@@ -239,7 +239,7 @@ const laterC = (p, t, next, f) => (H) => {
   return f(H);
 };
 // いつ出すかを比べるカードか：相手の動きを止めるメタ・除去・ハンデス・守り（ブロッカー、相手の番に使うカード）
-export const timely = (c) => (c.tm && c.tm.gate ? 4 : c.tm && c.tm.on.removal ? 3 : c.tm && c.tm.on.handes ? 2 : c.blocker || c.trap ? 1 : 0);
+export const timely = (c) => (c.tm && c.tm.gate && c.tm.gate.some((g) => !g.f) ? 4 : c.tm && c.tm.on.removal ? 3 : c.tm && c.tm.on.handes ? 2 : c.blocker || c.trap ? 1 : 0);
 const atkC = (p, a, d) => (H) => {
   const m = H.P[p];
   const ah = byId(m.board, a);
@@ -525,6 +525,7 @@ export function lookDecide(q) {
     }
     if (more) look.nMul = 2;
   }
+  if (F.timing && F.field) look.fd = 1; // 場に残るメタ・革命チェンジを止めるカードも数える
   if (F.timing) look.tm = 1; // 出し方・止め方も入れて試し打ちする（cpuTiming.js）
   let cands = [];
   const vars = [];

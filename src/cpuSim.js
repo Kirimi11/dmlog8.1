@@ -150,13 +150,15 @@ const turnOf = (G) => (G.first + G.T) % 2;
 export const gateFor = (G, p, c, how = "cast", from = "hand") => {
   if (!G.opt || !G.opt.tm || !c.creature) return null;
   for (const x of G.P[1 - p].board) for (const g of (x.c.tm && x.c.tm.gate) || []) {
-    if (g.k === "slow" || (g.max != null && c.cost > g.max)) continue;
+    if (g.k === "slow" || g.k === "swap" || (g.f && !G.opt.fd) || (g.max != null && c.cost > g.max)) continue;
     if (g.turn !== "any" && (turnOf(G) === p) !== (g.turn === "opp")) continue; // own＝メタの持ち主のターン、opp＝その相手のターン
     if (g.k === "over" ? c.cost < 99 && c.cost > G.P[p].mana.length : g.k === "free" ? how === "free" : g.k === "nonhand" ? from !== "hand" : g.k === "all") return g.to;
   }
   return null;
 };
-const slowed = (G, p, c) => !!(G.opt && G.opt.tm) && G.P[1 - p].board.some((x) => ((x.c.tm && x.c.tm.gate) || []).some((g) => g.k === "slow" && !(g.not && (c.race || "").includes(g.not))));
+// 相手の場に、革命チェンジを止めるカードがあるか（flag:field）
+export const swapShut = (G, p) => !!(G.opt && G.opt.fd) && G.P[1 - p].board.some((x) => ((x.c.tm && x.c.tm.gate) || []).some((g) => g.k === "swap"));
+const slowed = (G, p, c) => !!(G.opt && G.opt.tm) && G.P[1 - p].board.some((x) => ((x.c.tm && x.c.tm.gate) || []).some((g) => g.k === "slow" && (!g.f || G.opt.fd) && !(g.not && (c.race || "").includes(g.not))));
 // 今のコスト（安くなる分・J・O・E）。{ k, joe }
 export const costNow = (G, p, c) => {
   if (!G.opt || !G.opt.tm || !c.tm) return { k: c.cost };
@@ -265,7 +267,7 @@ export function resolveAttack(G, p, a, d, bk, more) {
   a.tap = true;
   // 見えている手札（pub。cpuKnown.js）の革命チェンジ・侵略：入れ替わったほうが打点が増える時に使う
   if (G.opt && (G.opt.pub || G.opt.tm) && G.agents && !a.sw) {
-    const S = G.P[p], tm = G.opt.tm, h = S.hand.filter((x) => (x.pub || tm) && x.c.swap && x.c.brk >= a.c.brk && x.c.cost > a.c.cost && swapOk(x.c.swap, a.c) && !gateFor(G, p, x.c, "free")).sort((x, y) => y.c.brk - x.c.brk)[0];
+    const S = G.P[p], tm = G.opt.tm, h = S.hand.filter((x) => (x.pub || tm) && x.c.swap && x.c.brk >= a.c.brk && x.c.cost > a.c.cost && swapOk(x.c.swap, a.c) && !(x.c.swap.k === "rev" && swapShut(G, p)) && !gateFor(G, p, x.c, "free")).sort((x, y) => y.c.brk - x.c.brk)[0];
     if (h && S.board.includes(a)) {
       const x = { ...h, tap: true, sick: false, sw: 1 };
       S.hand.splice(S.hand.indexOf(h), 1);

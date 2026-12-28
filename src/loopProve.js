@@ -52,8 +52,8 @@ function onlyTook(x, y, names) {
 }
 // snaps：1周の中の区切り（始めと終わりも入れる。{ q, z, res, stk, once }）、ops：1周の手順 → { ok, names, why }。めくる所がなければ null
 export function searchOk(snaps, ops) {
-  const L = (ops || []).filter((o) => o.rnd && (o.refs || []).length);
-  if (!(ops || []).some((o) => o.rnd)) return null;
+  const L = (ops || []).filter((o) => o.rnd && !o.whole && (o.refs || []).length); // whole：見た札を全部同じ所へ置く所は、何がめくれても同じ
+  if (!(ops || []).some((o) => o.rnd && !o.whole)) return null;
   const all = L.flatMap((o) => o.refs.map((r) => r.n));
   for (const o of L) {
     const names = o.refs.map((r) => r.n);
@@ -98,7 +98,7 @@ export function deckSee(K, p, n, shuf, label) {
 // → { ok, why, left（あと何周できるか。いくらでもなら null）, dk（始まりの盤面に要る山札の条件）}
 const names = (s, z) => cnt((s.z[z] || []).map((i) => (s.cards[i] || {}).n));
 const ZJ = { hand: "手札", grave: "墓地", hyper: "超次元", mana: "マナ" };
-const usedIds = (ops) => new Set((ops || []).filter((o) => !o.any && !/^rest\|/.test(o.sl || "")).flatMap((o) => [o.ref, o.src, ...(o.refs || [])]).filter((r) => r && r.id != null).map((r) => r.id));
+const usedIds = (ops) => new Set((ops || []).filter((o) => !o.any && !o.whole && !/^rest\|/.test(o.sl || "")).flatMap((o) => [o.ref, o.src, ...(o.refs || [])]).filter((r) => r && r.id != null).map((r) => r.id));
 export function nextLap({ A, B, ops, parts, srch, pulls, low, steady }) {
   const s0 = A.s, s1 = B.s, no = (why, dkNg) => ({ ok: false, why, left: null, dk: null, deck: !!dkNg });
   if (!ops || !parts) return no("");
