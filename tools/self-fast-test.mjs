@@ -73,7 +73,7 @@ if (process.argv.includes("--web")) {
     const s2 = await p.sim(), k = s2.asks.length; await g.waitForTimeout(3000); const idle = (await p.sim()).asks.length === k, part = s2.asks.length > s2.ends.length;
     await g.evaluate(() => (window.__dmlogRealBusy = 0)); await p.till(async () => (await p.sim()).asks.length > k, 15); const s3 = await p.sim();
     ok(idle && part && s3.made === 2 && s3.asks[k].seed === s3.asks[k - 1].seed, "対戦などが始まると係を片付けて場所をゆずり、終わると同じ配りの試合を打ち直す");
-    await g.locator("button", { hasText: /^閉じる$/ }).click(); await g.waitForTimeout(400); await g.locator("button", { hasText: /^ホーム$/ }).last().click(); const rest = await p.till(async () => (await g.locator("[data-selfchip]").innerText().catch(() => "")).includes("休けい中"), 25);
+    await g.locator("[data-pageback]").last().click(); await g.waitForTimeout(400); await g.locator("button", { hasText: /^ホーム$/ }).last().click(); const rest = await p.till(async () => (await g.locator("[data-selfchip]").innerText().catch(() => "")).includes("休けい中"), 25);
     ok(rest, "ほかの画面にすると、休みながらになる");
     const k2 = (await p.sim()).asks.length; await g.locator("[data-selfchip]").click(); const back = await p.till(async () => (await p.sim()).asks.length > k2 + 3, 25); if (!back) console.log((await g.locator("[data-selfnow],[data-selfchip]").allInnerTexts()).join("／"), k2, (await p.sim()).asks.length); ok(back, "自己対戦の画面に戻ると、休まず続ける");
     await g.locator("button", { hasText: /^休みながら/ }).click(); ok(await p.till(async () => (await g.locator("[data-selfnow]").innerText()).includes("休けい中"), 25), "「休みながら」を選ぶと、開いていても休む");
