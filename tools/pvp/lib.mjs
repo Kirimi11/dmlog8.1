@@ -46,7 +46,7 @@ export async function person(b, url, { name, deck, w, h, seed, dir }) {
   g.on("console", (m) => m.type() === "error" && !/Failed to load|net::/.test(m.text()) && errs.push("表示 " + m.text().slice(0, 300)));
   g.on("dialog", (d) => d.accept());
   await g.goto(url); await g.waitForFunction(() => window.storage);
-  await g.evaluate(async (d) => { localStorage.setItem("dmlog_deck_on", "1"); await window.storage.set("deck_lists", JSON.stringify([{ id: "d0", name: d.name, cards: d.cards, format: "original", archetype: d.name }]), false); }, deck);
+  await g.evaluate(async ([d, self]) => { localStorage.setItem("dmlog_deck_on", "1"); if (self) ["dmlog_lab", "dmlog_train_on"].forEach((k) => localStorage.setItem(k, "1")), localStorage.setItem("dmlog_cpu_selfwant", '{"on":1}'); await window.storage.set("deck_lists", JSON.stringify([{ id: "d0", name: d.name, cards: d.cards, format: "original", archetype: d.name }]), false); }, [deck, !!process.env.SELF]); // SELF=1：裏の自己対戦を始めたままにして遊ぶ
   await g.goto(url); await g.waitForTimeout(1200);
   return { name, g, c, errs, w, h };
 }

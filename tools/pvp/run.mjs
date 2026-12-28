@@ -175,5 +175,6 @@ ok(checks >= 5 && !diff.size, `お互いの盤面の枚数が合う（${checks}�
 if (rep.length) ok(!rep[0] && !rep[1], `2人とも、終わった対戦のリプレイを最後まで見られる ${rep.filter(Boolean).join("・")}`);
 ok(cut, "電波が3秒切れても続く");
 ok(!A.errs.length && !B.errs.length, `エラーなし ${[...A.errs, ...B.errs].slice(0, 3).join(" | ")}`);
+if (process.env.SELF) for (const p of [A, B]) { const r = await p.g.evaluate(() => [(JSON.parse(localStorage.getItem("dmlog_cpu_selfrev") || "{}").n || 0), !!localStorage.getItem("dmlog_cpu_selfwant"), localStorage.getItem("dmlog_cpu_selfheavy")]); ok(r[1], `${p.name}：裏の自己対戦も続いた（${r[0]}戦・${r[2] ? "重いので休む印あり" : "重い印なし"}）`); }
 await br.close(); S.srv.close(); globalThis.__dmlogRooms.clear();
 console.log(ng ? `${ng} NG` : "pvp ALL OK"); process.exit(ng ? 1 : 0);
