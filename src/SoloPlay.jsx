@@ -1445,7 +1445,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ブレイクなどで手札に来たカードの S・トリガー・G・ストライク・S・バックの宣言（待機中の効果とは別）
   const gsDoneRef = useRef({ k: "", ids: [] }); // 担当 gstrike：このターンにG・ストライクで選んだ相手のクリーチャーの位置
   const [trigAsk, setTrigAsk0] = useState(null); // { st: [S・トリガー], gs: [G・ストライク], sb: [S・バック], off: [使わないもの "k:id"] }
-  const trigAskRef = useRef(null), hyDoRef = useRef(null);
+  const hyDoRef = useRef(null);
+  const trigAskRef = useRef(null);
   const kaihouEffRef = useRef(null); // 禁断解放・禁断爆発・零龍卍誕した時の効果（change の中から使う）
   const ritEffRef = useRef(null); // 零龍星雲の儀の効果（change の中から使う）
   // 複数選択：盤面のカードをタップで選んで、まとめて動かす（null ならオフ）
@@ -32766,7 +32767,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 key={o.key}
                 onClick={() => {
                   setAltPick(null);
-                  altRun(id, o);
+                  altRun(altPick.id, o);
                 }}
                 style={{ ...gridBtn(o.free), display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}
               >
