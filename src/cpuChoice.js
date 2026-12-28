@@ -9,7 +9,7 @@ import { makePlan } from "./cpuPlan.js";
 
 export const chOn = (k) => { const f = cpuFlags(); return f.choice ? f[k] !== 0 : !!f[k]; };
 export const CH_K = 4; // 先読みで比べる候補の数
-export const CH_W = 0.01; // 計画の点の差1つを、試し打ちの勝率いくつ分に数えるか
+export const CH_W = 0.03; // 計画の点の差1つを、試し打ちの勝率いくつ分に数えるか
 export const CH_L = 0.4; // 計画で余るマナ1枚の点
 const HAND = /手札に(?:加え|戻)/, MANA = /マナゾーンに置/;
 // 「手札に加える」「マナゾーンに置く」のどちらかを選ぶモード → { hand, mana }（番号）か null
@@ -38,7 +38,7 @@ export function stateVal(hand, mana, charged, free, opt = {}) {
   // 余るマナも、これから引くカードに使えるので少し数える（手札だけで考えると、マナを増やす得が小さく見える）
   const left = p ? p.steps.reduce((a, x, k) => a + (k ? Math.min(3, Math.max(0, x.mana - x.used)) * (k < 3 ? 1 : 0.6) : 0), 0) : 0;
   const nx = p ? p.steps[free != null ? 1 : 0] : null;
-  return { v: (p ? p.score : 0) + Math.min(6, hand.length) * 0.3 + left * (opt.left != null ? opt.left : CH_L), nx: nx ? nx.cards : [] };
+  return { v: (p ? p.score : 0) + Math.min(6, hand.length) * 0.3 + left * CH_L, nx: nx ? nx.cards : [] };
 }
 // 候補 l（[{ id, card, to, from, bonus }]。card が null＝選ばない）に、選んだ後の点 v をつけて、よい順に返す
 export function rankChoice(l, st, opt = {}) {

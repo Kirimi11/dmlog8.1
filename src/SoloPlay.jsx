@@ -22817,7 +22817,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const by = {}; C.l.forEach((y, i) => { const k = y.mode != null ? y.mode : y.id; if (k != null && (!by[k] || by[k].v < C.sc[i])) by[k] = { k, v: C.sc[i], ...(C.a && C.a.rate ? { rt: Math.round(C.a.rate[i] * 100) } : {}) }; });
             why("next", Object.values(by), { note: [x.nx && x.nx.length ? `次の番に${x.nx.slice(0, 2).map((n) => `《${String(n).split("／")[0]}》`).join("と")}を使える見込み` : "", C.a && C.a.rate ? `試しに打った勝率${Math.round(C.a.rate[C.l.indexOf(x)] * 100)}%` : ""].filter(Boolean).join("、"), dst: C.l.some((y) => y.to !== C.l[0].to) ? 1 : 0 });
           }
-          trace("choice", fx.name || "", { why: JSON.stringify({ kd, to: x.to, n: x.card ? x.card.n : "", o: C ? C.l.map((y, i) => [y.card ? y.card.n : "-", y.to, +y.v.toFixed(1), C.a && C.a.rate ? +C.a.rate[i].toFixed(2) : null]) : [] }) });
+          trace("choice", fx.name || "", { why: JSON.stringify({ kd, ks: C ? [...new Map(C.l.filter((y) => y.card).map((y) => [y.card.n, Math.round(y.card.cost)]))].map((y) => y.join(":").slice(-14)) : [], to: x.to, n: x.card ? x.card.n : "", o: C ? C.l.map((y, i) => [y.card ? y.card.n : "-", y.to, +y.v.toFixed(1), C.a && C.a.rate ? +C.a.rate[i].toFixed(2) : null]) : [] }) });
           if (x.mode != null) return setFx({ ...fx, sel: [x.mode] }), pause(300), true;
           if (!x.card) return !!press(/^(選ばない|しない|使わない)$/);
           return setFx({ ...fx, sel: [x.id], ...(ax.alt ? { dest: x.to } : {}) }), pause(300), true;
@@ -22831,7 +22831,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return go(x);
         }
         const mine = vsTurn === "me";
-        const kost = (id) => { const c = s0.cards[id].c, md = isSpell(c) ? "spell" : "creature"; try { const reds = redsFor(id, md), on = {}; reds.forEach((q) => q.type === "toggle" && (on[q.key] = q.on)); const k = payInfo({ id, mode: md, reds, on, sel: [], manual: 0 }).cost; if (k != null) return k; } catch { /* 下 */ } return costOf(c) || 0; };
+        const kost = (id) => { // 本当に払うコスト：軽減と、軽くする使い方（J・O・E・シンパシー・G・ゼロなど）も入れる
+          const c = s0.cards[id].c, md = isSpell(c) ? "spell" : "creature", ks = [];
+          const k1 = (mode, alt) => { try { const reds = redsFor(id, mode), on = {}; reds.forEach((q) => q.type === "toggle" && (on[q.key] = q.on)); const k = payInfo({ id, mode, alt, reds, on, sel: [], manual: 0 }).cost; if (k != null) ks.push(k); } catch { /* 読めない物は入れない */ } };
+          k1(md);
+          try { altOptions(id).forEach((o) => (o.s6alt ? o.s6alt.cost != null && ks.push(o.s6alt.cost) : o.cpuAlt && ["joe", "gzero", "free", "condn", "condcost", "sympathy"].includes(o.cpuAlt.k) && k1(o.cpuAlt.spell ? "spell" : "creature", o.cpuAlt.alt))); } catch { /* 同じ */ }
+          return ks.length ? Math.max(0.1, Math.min(...ks)) : costOf(c) || 0;
+        };
         const inf = (id) => ({ id, n: s0.cards[id].n, cost: cpuFlags().cost ? kost(id) : costOf(s0.cards[id].c) || 0, civ: civsOf(s0.cards[id].c), tags: cardTags(s0.cards[id].c) });
         const dm = destModes(ax), l = [];
         const want = (n) => (intro ? introWant(intro, introSt(), n) : 0) || (joPs ? joWant(joPs, joSt(), n) : 0) || 0; // 足りない部品は、手札に加えるほうを高く
@@ -22841,13 +22847,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         } else {
           const sn = new Set(), ids = [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer").map((d) => ({ id: d.dataset.pcand, v: ownPickVal(ax, d) })).filter((x) => s0.cards[x.id] && s0.cards[x.id].c && x.v > -60).sort((a, b) => b.v - a.v).filter((x) => !sn.has(s0.cards[x.id].n) && sn.add(s0.cards[x.id].n)).slice(0, 10);
           if (!ids.length || ids.some((x) => s0.z[ax.from] && !s0.z[ax.from].includes(x.id))) return (r.ch = { key, kd, done: 1 }), false;
-          for (const x of ids) for (const to of [ax.to, ...(ax.alt ? [ax.alt] : [])]) { const card = inf(x.id); l.push({ id: x.id, card, to, from: ax.from, tap: to === "mana" && !!ax.tap, bonus: kd === "chB" ? x.v * 0.6 : kd === "chH" ? Math.min(10, Math.max(0, x.v)) * 0.05 + (want(card.n) ? 4 : 0) : to === "hand" && want(card.n) ? 4 : kd !== "chH" && kd !== "chD" && x.v <= -40 ? -8 : 0 }); }
+          for (const x of ids) for (const to of [ax.to, ...(ax.alt ? [ax.alt] : [])]) { const card = inf(x.id); l.push({ id: x.id, card, to, from: ax.from, tap: to === "mana" && !!ax.tap, bonus: kd === "chB" ? x.v * 0.6 : kd === "chH" ? Math.min(12, Math.max(0, x.v)) * (cpuFlags().chT != null ? cpuFlags().chT : 0.1) + (want(card.n) ? 4 : 0) : to === "hand" && want(card.n) ? 4 : kd !== "chH" && kd !== "chD" && x.v <= -40 ? -8 : 0 }); }
           if (kd === "chM" && (ax.may || ax.upTo)) l.push({ id: null, card: null, to: "" });
         }
         if (l.length < 2) return (r.ch = { key, kd, done: 1 }), false;
         const role = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || "";
         const st = { hand: s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(inf), mana: s0.z.mana.map((id) => ({ id, civ: mCivs(s0, id), tap: !!s0.cards[id].tap })), charged: mine && !!r.charged, free: mine ? s0.z.mana.filter((id) => !s0.cards[id].tap).length : null };
-        const rk = rankChoice(l, st, { turn: s0.turn + (mine ? 0 : 1), role, combo: { ...((prof && prof.combo) || {}), ...((r.dctx && r.dctx.combo) || {}) }, dq: (r.dctx && r.dctx.dq) || null, ocr: ((oppSnap && oppSnap.battle) || []).filter((x) => x && !x.nc).length, ...(cpuFlags().chL != null ? { left: cpuFlags().chL } : {}) }).filter((x) => !cpuFlags().chF || kd !== "chD" || x.to === cpuFlags().chF).slice(0, CH_K);
+        const rk = rankChoice(l, st, { turn: s0.turn + (mine ? 0 : 1), role, combo: { ...((prof && prof.combo) || {}), ...((r.dctx && r.dctx.combo) || {}) }, dq: (r.dctx && r.dctx.dq) || null, ocr: ((oppSnap && oppSnap.battle) || []).filter((x) => x && !x.nc).length }).slice(0, CH_K);
         r.ch = { key, kd, l: rk };
         if (cpuFlags().chW === 9 || !rlOpt().look || !oppSnap) return (r.ch.a = null), pause(50), true; // chW 9：計画だけで決める（測る用）
         let q = null;

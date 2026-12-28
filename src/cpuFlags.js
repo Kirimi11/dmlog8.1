@@ -3,6 +3,7 @@
 // halving（打ってみる回数の配り方）・lethal（とどめが見える攻撃は多めに読む）・danger（次のターンにとどめを刺されそうな時は多めに読む）
 // cost（コストの軽減を計算に入れる）・swap（侵略・革命チェンジ・アタック・チャンス）・first（攻撃できなくなる相手には先に攻撃）・fxsel（「次の中から選ぶ」「条件つきで捨てる」）＝提案 flag:rules1（12-24）
 // moves（12-28。使えるのに使っていなかった動き＝src/cpuMoves.js。1つだけ試す時は mvN・mvD・mvK・mvR・mvZ・mvH）＝提案 flag:moves
+// choice（12-28。効果の中の選択＝src/cpuChoice.js。1つだけ試す時は chD 行き先・chH 手札に加える物・chM マナに置く物・chG 捨てる物・chB 場に出す物。chW・chT は測る時の重み）＝提案 flag:choice
 // 測るだけの物：tune（cpuTune.js）・xcombo・xplan・xnone・xlook（その考え方を外す）
 export const FLAGS_KEY = "dmlog_cpu_flags";
 export function cpuFlags() {
@@ -27,7 +28,7 @@ export function setCpuFlag(k, on = true) {
 }
 // CPUどうしで測った相性（CPUと構築する・CSシミュレーター・環境デッキどうし）は、CPUの手が変わる強化を入れたら測り直す。
 // 前のCPUで測った分は「キー_old」に残し、新しいCPUの分だけを数える（混ぜると、弱かった頃の結果で相性がゆがむ）
-export const PLAY_FLAGS = ["cost", "swap", "first", "fxsel", "decl", "guide", "bdisc", "intro", "gy", "cz", "moves", "tune", "fix", "joseki"];
+export const PLAY_FLAGS = ["cost", "swap", "first", "fxsel", "decl", "guide", "bdisc", "intro", "gy", "cz", "moves", "choice", "tune", "fix", "joseki"];
 // 裏の試合のCPUのしくみの版：変えたら、前に測った相性を「_old」に残して数え直す。p1（12-27）＝普段のCPU対戦と同じCPU（動きのくせも入る）
 export const BENCH_VER = "p1";
 // 自己対戦の振り返りの直し（cpuFix.js の FIX_KEY）を足した時刻：足すたびに相性を数え直す
