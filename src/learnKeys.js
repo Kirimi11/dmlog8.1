@@ -31,7 +31,7 @@ export const LEARN = [
 export const LEARN_KEYS = [...new Set(LEARN.map((x) => x.k))];
 export const RESET_KEYS = [...new Set(LEARN.filter((x) => x.reset).map((x) => x.k))];
 // 学習ではない物：設定・デッキ・対戦の途中・見るだけの記録・自己対戦のためしの途中
-export const NOT_LEARN = ["dmlog_cpu_rl_opt", "dmlog_cpu_deck", "dmlog_cpu_mydeck", "dmlog_cpu_first", "dmlog_cpu_rand", "dmlog_cpu_skip", "dmlog_cpu_demo", "dmlog_cpu_job", "dmlog_cpu_plan", "dmlog_cpu_cand", "dmlog_cpu_meta", "dmlog_cpu_think", "dmlog_cpu_review", "dmlog_cpu_review_on", "dmlog_cpu_selfreal", "dmlog_cpu_selfrev", "dmlog_cpu_joslearn", "dmlog_cpu_reach", "dmlog_cpu_selfmark", "dmlog_cpu_selfpace"];
+export const NOT_LEARN = ["dmlog_cpu_rl_opt", "dmlog_cpu_deck", "dmlog_cpu_mydeck", "dmlog_cpu_first", "dmlog_cpu_rand", "dmlog_cpu_skip", "dmlog_cpu_demo", "dmlog_cpu_selfwant", "dmlog_cpu_selflive", "dmlog_cpu_selfheavy", "dmlog_cpu_job", "dmlog_cpu_plan", "dmlog_cpu_cand", "dmlog_cpu_meta", "dmlog_cpu_think", "dmlog_cpu_review", "dmlog_cpu_review_on", "dmlog_cpu_selfreal", "dmlog_cpu_selfrev", "dmlog_cpu_joslearn", "dmlog_cpu_reach", "dmlog_cpu_selfmark", "dmlog_cpu_selfpace"];
 
 // 中身を短い文に：[["強化学習", "312回の対戦"], …]（data：{ キー：文字列 }）
 export function learnSum(data) {

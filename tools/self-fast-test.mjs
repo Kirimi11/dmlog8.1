@@ -19,7 +19,18 @@ ok(loadMark() === null, "アプリの版が変わったら、静かに最初か�
 mem[MARK_KEY] = "{こわれた"; ok(loadMark() === null, "こわれていても止まらない");
 saveMark({ ...M, rev: { picks: "x".repeat(5e5) } }); ok(!mem[MARK_KEY], "大きすぎる時は覚えない");
 ok(selfPace() === "full" && (setSelfPace("calm"), selfPace() === "calm") && (setSelfPace("full"), selfPace() === "full"), "休み方の選びを覚える（はじめは休まず続ける）");
-ok(NOT_LEARN.includes(MARK_KEY) && NOT_LEARN.includes("dmlog_cpu_selfpace"), "引き継ぎ・学習の控えには入れない");
+ok([MARK_KEY, "dmlog_cpu_selfpace", "dmlog_cpu_selfwant", "dmlog_cpu_selflive", "dmlog_cpu_selfheavy"].every((k) => NOT_LEARN.includes(k)), "引き継ぎ・学習の控えには入れない");
+
+// ほかの画面でも続ける・対戦中は控えめに（cpuSelfGentle.js）
+const W = (globalThis.window = {}), { gentleHold, tooSlow, heavy, HEAVY_KEY } = await import("../src/cpuSelfGentle.js"), { inMatch, matchUp } = await import("../src/cpuQuiet.js"), { selfWant, setWant, wantOk } = await import("../src/cpuSelfMark.js"), T = 1e12; // T：1秒ごとの交代の「進める」側
+W.top = W;
+ok(gentleHold(T, false, W) === "" && gentleHold(T, true, W) === "" && gentleHold(T + 1000, true, W) === "half" && gentleHold(T + 1000, false, W) === "", "対戦中は半分だけ、ほかの画面では休まず進む");
+Object.assign(W, { __dmlogThink: 1, __dmlogThinkAt: T - 2000 }); ok(gentleHold(T, true, W) === "think" && gentleHold(T + 20000, true, W) === "" && gentleHold(T, false, W) === "", "CPUが考えている間は止まる。数え残しは20秒で忘れる");
+Object.assign(W, { __dmlogThink: 0, __dmlogThinkAt: T - 1000 }); ok(gentleHold(T, true, W) === "think" && gentleHold(T + 2000, true, W) === "", "考え終わって少しは待つ");
+W.__dmlogSelfHold = T + 5000; W.__dmlogThinkAt = 0; ok(gentleHold(T, true, W) === "touch" && gentleHold(T, false, W) === "touch" && gentleHold(T + 2000, false, W) === "" && gentleHold(T + 4000, true, W) === "touch", "触っている間は止まる（対戦中は長めに）"); W.__dmlogSelfOpen = 1; ok(gentleHold(T, false, W) === "", "自己対戦の画面では、触っていても進む");
+ok(tooSlow({ on: [30000, 1500], off: [30000, 100] }) && !tooSlow({ on: [30000, 1500], off: [30000, 1400] }) && !tooSlow({ on: [5000, 1500], off: [30000, 0] }) && !tooSlow({ on: [30000, 300], off: [30000, 0] }), "進めている間だけはっきり遅れる端末を見分ける");
+mem[HEAVY_KEY] = String(T); ok(heavy(T + 6 * 864e5) && !heavy(T + 8 * 864e5) && gentleHold(T + 10000, true, W) === "heavy" && gentleHold(T + 10000, false, W) !== "heavy", "対戦中に急に閉じた端末では、7日の間、対戦中だけ休む");
+{ const up = matchUp(), a = inMatch(); up(); setWant(1, 2); const b = selfWant().tries; wantOk(); ok(a && !inMatch() && b === 2 && selfWant().tries === 0 && (setWant(0), !selfWant()), "始めたままかを覚え、止めると忘れる"); }
 
 if (process.argv.includes("--web")) {
   const { serve, browser, person, ROOT } = await import("./pvp/lib.mjs");
@@ -73,16 +84,29 @@ if (process.argv.includes("--web")) {
     const s2 = await p.sim(), k = s2.asks.length; await g.waitForTimeout(3000); const idle = (await p.sim()).asks.length === k, part = s2.asks.length > s2.ends.length;
     await g.evaluate(() => (window.__dmlogRealBusy = 0)); await p.till(async () => (await p.sim()).asks.length > k, 15); const s3 = await p.sim();
     ok(idle && part && s3.made === 2 && s3.asks[k].seed === s3.asks[k - 1].seed, "対戦などが始まると係を片付けて場所をゆずり、終わると同じ配りの試合を打ち直す");
-    await g.locator("[data-pageback]").last().click(); await g.waitForTimeout(400); await g.locator("button", { hasText: /^ホーム$/ }).last().click(); const rest = await p.till(async () => (await g.locator("[data-selfchip]").innerText().catch(() => "")).includes("休けい中"), 25);
-    ok(rest, "ほかの画面にすると、休みながらになる");
-    const k2 = (await p.sim()).asks.length; await g.locator("[data-selfchip]").click(); const back = await p.till(async () => (await p.sim()).asks.length > k2 + 3, 25); if (!back) console.log((await g.locator("[data-selfnow],[data-selfchip]").allInnerTexts()).join("／"), k2, (await p.sim()).asks.length); ok(back, "自己対戦の画面に戻ると、休まず続ける");
+    await g.locator("[data-pageback]").last().click(); await g.waitForTimeout(400); await g.locator("button", { hasText: /^ホーム$/ }).last().click(); const k1 = (await p.sim()).asks.length;
+    ok(await p.till(async () => (await p.sim()).asks.length > k1 + 5, 25) && !(await g.locator("[data-selfchip]").innerText()).includes("休けい"), "ほかの画面にしても、休まず続ける");
+    const k2 = (await p.sim()).asks.length; await g.locator("[data-selfchip] button").first().click(); const back = await p.till(async () => (await p.sim()).asks.length > k2 + 3, 25); if (!back) console.log((await g.locator("[data-selfnow],[data-selfchip]").allInnerTexts()).join("／"), k2, (await p.sim()).asks.length); ok(back, "自己対戦の画面に戻っても、そのまま続く");
     await g.locator("button", { hasText: /^休みながら/ }).click(); ok(await p.till(async () => (await g.locator("[data-selfnow]").innerText()).includes("休けい中"), 25), "「休みながら」を選ぶと、開いていても休む");
+    ok(!p.errs.filter((x) => !/vibrate/.test(x)).length, `エラーなし ${p.errs.filter((x) => !/vibrate/.test(x))[0] || ""}`); await g.context().close();
+  };
+  const four = async () => { // ページを開かなくても（12-28）
+    const p = await open(440, 956, 11), g = p.g, idle = async (sec) => { await g.waitForTimeout(sec * 1000); return (await p.sim()).asks.length; };
+    await g.reload(); ok((await idle(9)) === 0, "始めていなければ、DmLogを開いただけでは動かない");
+    await p.go(); await p.start(); await p.till(async () => (await p.sim()).ends.length >= 1); await g.reload();
+    ok(await p.till(async () => (await p.sim()).ends.length >= 2, 30) && !(await g.locator("[data-selfnow]").count()), "始めたままなら、開き直した時も、自己対戦の画面を開かずに続きから進む");
+    await g.evaluate(() => window.dispatchEvent(new Event("pointerdown"))); const t = setInterval(() => g.evaluate(() => window.dispatchEvent(new Event("pointerdown"))).catch(() => {}), 200); await g.waitForTimeout(1500); const e0 = (await p.sim()).ends.length; await g.waitForTimeout(4000); const e1 = (await p.sim()).ends.length; clearInterval(t);
+    ok(e1 === e0 && (await p.till(async () => (await p.sim()).ends.length > e1, 15)), "触っている間は止まり、手を離すと続ける");
+    if (SH) await g.screenshot({ path: path.join(SH, "self-chip.png") });
+    await g.locator("[data-selfstop]").click(); await g.waitForTimeout(1500); const n = (await p.sim()).asks.length, gone = !(await g.locator("[data-selfchip]").count()); const still = (await idle(3)) === n; await g.reload();
+    ok(gone && still && (await idle(9)) === 0, "小さな印の「止める」ですぐ止まり、開き直しても始まらない");
+    await g.evaluate(() => localStorage.setItem("dmlog_cpu_selfwant", '{"on":1,"tries":3}')); await g.reload(); ok((await idle(9)) === 0 && (await g.locator("[data-selfchip]").innerText()).includes("止まっています"), "1試合も終わらないうちに3回続けて落ちたら、自動では始めない");
     ok(!p.errs.filter((x) => !/vibrate/.test(x)).length, `エラーなし ${p.errs.filter((x) => !/vibrate/.test(x))[0] || ""}`); await g.context().close();
   };
   const three = async () => { // 係が使えない端末
     const p = await open(440, 956, 9, true); await p.start();
     ok(await p.till(async () => p.g.evaluate(() => document.querySelectorAll('iframe[src*="cpu=1"]').length === 2), 40), "係を読めない端末では、前の形（見えない画面2つ）で続ける"); await p.g.context().close();
   };
-  await Promise.all([one(), two(), three()]); await b.close();
+  await Promise.all([one(), two(), three(), four()]); await b.close();
 }
 console.log(ng ? `${ng} NG` : "ALL OK"); process.exit(ng ? 1 : 0);
