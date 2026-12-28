@@ -53,6 +53,7 @@ export function plOppGA(steps, i, pl, vs) {
   let e = i + 1;
   while (e < steps.length && /^(?:plall|shuffle)$/.test(steps[e].k) && !steps[e].skipped) e++;
   if (steps[j].skipped) return steps.map((y, k) => (k >= i && k < e ? { ...y, skipped: true } : y));
+  if (pl === "opp" && !vs && steps.slice(i, e).some((y) => y.k === "shuffle")) return steps.map((y, k) => (k >= i && k < e && y.k === "shuffle" ? { ...y, skipped: true } : y)); // 12-28：一人回しで相手を選んだ時に、自分の山札をシャッフルしていた
   if (pl !== "opp" || !vs) return null;
   const st = steps.slice(i, e).map(({ g, ig, src, ifPrev, ...y }) => y); // eslint-disable-line no-unused-vars
   return [...steps.slice(0, i), { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", text: `相手のプレイヤーが：${x.text || "自身の墓地のカードを山札に加える"}`, steps: st, ...(x.ig != null ? { ig: x.ig } : {}), ...(x.src != null ? { src: x.src } : {}) }, ...steps.slice(e)];

@@ -2139,7 +2139,7 @@ const NUMOF = (w) => (/^(?:好きな数|好きな枚数|すべて)$/.test(w) ? 9
 function mkPick(zs, n, upTo, may, d, cond, extra = {}) {
   const f = parseFilter(cond);
   const st = { k: "pick", from: zs[0], ...(zs[1] ? { from2: zs[1] } : {}), ...(zs[2] ? { from3: zs[2] } : {}), ...(zs[3] ? { from4: zs[3] } : {}), n, upTo: !!upTo || n >= 99, may: !!may, to: d.to, bottom: !!d.bottom, tap: !!d.tap, ...(d.up ? { up: true } : {}), f, cond: cond || "", ...extra };
-  return d.shuffle ? [st, { k: "shuffle" }] : [st];
+  return d.shuffle ? [st, { k: "shuffle", ...(st.may && !st.upTo ? { ifPrev: true } : {}) /* 12-28：「選び、山札に加えてシャッフルしてもよい」（時空の嵐ストームXX）を使わない時は、シャッフルもしない */ }] : [st];
 }
 function parseExtra(s, s0, ctx) {
   let m;
