@@ -2260,7 +2260,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!dead.length || pow0Ref.current === key) return void (pow0Ref.current = key);
     pow0Ref.current = key; // 「離れない」などで残ったときに、同じ盤面でくり返さない
     // Q&A 36562：相手のパワーを下げている自分のクリーチャー（カビパン男）も同時に破壊される時は、いなくなる前の盤面を相手に知らせる（相手のパワー0のクリーチャーも、同時に破壊される）
-    if (vs && dead.some((id) => /(?:他の|相手の)クリーチャー(?:すべて)?の?(?:すべての)?パワーは?、?[-−－]\d/.test(String(st.cards[id].c.e || "").normalize("NFKC").replace(/すべての|すべて/g, "")))) { try { vsSend({ t: "sba", bt: vsSnapOf(st, hist, deckName, { bs }).battle }); } catch { /* 送れなくても進める */ } }
+    if (vs && dead.some((id) => /^[-−－]/.test(String(st.cards[id].c.p || "")) /* 33597：パワーがマイナスの《ゾンビポンの助》。相手の《イッスン・スモールワールド》も同時に0以下 */ || /(?:他の|相手の)クリーチャー(?:すべて)?の?(?:すべての)?パワーは?、?[-−－]\d/.test(String(st.cards[id].c.e || "").normalize("NFKC").replace(/すべての|すべて/g, "")))) { try { vsSend({ t: "sba", bt: vsSnapOf(st, hist, deckName, { bs }).battle }); } catch { /* 送れなくても進める */ } }
     change(big20.length && big20.length === dead.length ? `パワーが大きくなったので${dead.map((id) => `《${st.cards[id].n}》`).join("")}を破壊（自身の能力）` : `パワーが0以下になったので${dead.map((id) => `《${st.cards[id].n}》`).join("")}を破壊（状況起因処理）`, (s) => dead.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave", { pw0: 1 })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st, fx, oppSnap]); // 12-26：相手の盤面が変わった時も見る（相手が《薔薇男爵 ローズ・ベルト》を出したら、パワー1000は破壊される：Q&A 36616・36562）
