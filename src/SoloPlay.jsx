@@ -21947,7 +21947,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return true;
   };
   // 12-28：見えている相手の手札を覚えて使うか（「改善の提案」で入れた・そう教わった）。だめなら今までどおり
-  const ohOn = (id = "ohand") => !!cpuFlags().ohand || ((cpuRef.current && cpuRef.current.les) || []).some((l) => (l.ideas || []).includes(id));
+  const ohOn = (id = "ohand") => !!cpuFlags().ohand || !!cpuFlags().timing || ((cpuRef.current && cpuRef.current.les) || []).some((l) => (l.ideas || []).includes(id));
   // 次の相手のターンのブレイク数の並び：見えている手札のスピードアタッカー・革命チェンジなどの分も数える
   const ohBrk = (l) => { const f = () => l.map((x) => x.b || 1); try { const k = ohOn() && knownOf(oppSnap); return k ? nextBreaks(k, { mana: (oppSnap.mana || []).filter((x) => x && x.n).map((x) => ({ c: oppCard(x.n) })), board: l.map((x) => ({ c: x.n ? oppCard(x.n) : null, b: x.b })), card: oppCard }) : f(); } catch { return f(); } };
   const cpuCtx = () => {
@@ -22532,7 +22532,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       };
       // 担当 cpurl：自己対戦で鍛えた形勢の判断（持ち主の端末だけ・今のCPUに勝ち越した時だけ。cpuSelfBg.js）
       const vm = trainOn() ? activeValue() : null;
-      const fl = trainOn() ? cpuFlags() : null;
+      const fl = trainOn() ? cpuFlags() : cpuFlags().timing ? { timing: 1 } : null;
       return { ids: { hand, board, ob }, q: { view, cards, model, n: LOOK_N, ms: LOOK_MS, ...(vm ? { value: vm, depth: 2, n: 64 } : {}), ...(fl && Object.keys(fl).length ? { flags: fl } : {}), meOpt: { deckCtx: r.dctx || null, roles: (r.dctx && r.dctx.roles) || {} }, aim: r.aim ? { k: r.aim.k, fin: r.aim.fin, finCost: r.aim.finCost, pieces: r.aim.pieces } : null } };
     };
     if (fx) {
@@ -23417,13 +23417,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!wt.why && ctx.tune && ctx.tune.k && Array.isArray(a.rate)) { const v = a.rate.map((x, i) => x + (i === 0 ? tk(ctx, "nMar", 0) : 0) - (was[i] === -1 ? tk(ctx, "nLook", 0) : 0)); a.best = v.reduce((m, x, i) => (x > v[m] ? i : m), 0); } // 担当 cpureal：ふつうの判断を変えるのに要る差・「使わない」「攻撃しない」の割引（学んだ値）
         // 判断の記録（あとで会話から読む）：狙い・候補手と試し打ちの勝率・選んだ手
         const lab = (L.lab && L.lab[key]) || [];
-        recordThink({ g: String(gameNo), t: s0.turn, kind: key[0] === "c" ? "charge" : key[0] === "u" ? "use" : "atk", aim: r.aim ? { k: r.aim.k, text: r.aim.text, why: r.aim.why, plan: r.aim.plan } : null, cands: (a.rate || []).map((x, i) => ({ label: lab[i] || String(was[i]), rate: Math.round(x * 100), ...(a.prog ? { prog: Math.round(a.prog[i] * 100) } : {}) })), pick: lab[a.best] || String(was[a.best]), changed: a.best > 0, ...(teach ? { teach } : {}), ...(a.read ? { read: a.read } : {}) });
+        recordThink({ g: String(gameNo), t: s0.turn, kind: key[0] === "c" ? "charge" : key[0] === "u" ? "use" : "atk", aim: r.aim ? { k: r.aim.k, text: r.aim.text, why: r.aim.why, plan: r.aim.plan } : null, cands: (a.rate || []).map((x, i) => ({ label: lab[i] || String(was[i]), rate: Math.round(x * 100), ...(a.prog ? { prog: Math.round(a.prog[i] * 100) } : {}) })), pick: lab[a.best] || String(was[a.best]), changed: a.best > 0, ...(teach ? { teach } : {}), ...(a.read ? { read: a.read } : {}), ...(a.time ? { time: a.time } : {}) });
         // 手読み（担当 cpurl）：そのターンの最初の答えで1回だけ、何を読んだかをログに出す
         if (a.read && (a.read.un > 0 || (a.read.dup || []).length) && r.readSaid !== gameNo + ":" + s0.turn) {
           r.readSaid = gameNo + ":" + s0.turn;
           const no = a.read.un > 0 ? `相手は前のターン、マナを${a.read.free}枚残したまま手札を${a.read.held}枚持っていたので、${a.read.unlikely.slice(0, 3).join("・")}${a.read.un > 3 ? `など${a.read.un}種` : ""}は手札にない見込み` : "";
           const yes = [...a.read.known, ...(a.read.dup || [])].slice(0, 2);
           change(`CPUの手読み：${[no, yes.length ? `${yes.join("・")}は手札にありそう` : ""].filter(Boolean).join("。")}`, () => {});
+        }
+        // 出す番（flag:timing）：見えている手札から「今は出さない」と決めた時
+        if (a.time && a.time.hold && a.time.known && r.timeSaid !== gameNo + ":" + s0.turn) {
+          r.timeSaid = gameNo + ":" + s0.turn;
+          const T = a.time;
+          change(`CPUの手読み：相手の手札${T.hand}枚のうち${T.known >= T.hand ? "全部" : `${T.known}枚`}が見えているので、《${T.hold.split("／")[0]}》は${T.w === "next" ? "次の番に出す" : "まだ出さない"}`, () => {});
         }
         return { ...a, pick: was[a.best] };
       }

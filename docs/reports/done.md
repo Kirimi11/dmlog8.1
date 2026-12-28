@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 見えた相手の手札で、メタを出す番をずらす（12-28・枝 claude/hand-read＝main 2b56842e の上・未公開）
+- 試し打ち（cpuSim）の相手が、J・O・E・手札からの踏み倒しをせず、メタも何も止めていなかったので、いつ出しても同じに見えていた。src/cpuTiming.js で効果文の形から読んで足し、メタ・除去・ハンデス・守りを「いま・次の番・出さない」で毎回比べる。「改善の提案」flag:timing（ohand も入る）
+- 作った場面では選び方が分かれた。対戦ではジョーカーズ相手240試合で160→161勝、全デッキ359試合で175勝（48.9%±3.3）＝勝率の差なし。テスト cpu-timing。くわしくは hand-read.md
+- 測る時の注意：画面なしの対戦は trainOn が閉じているので、先読みに渡る q.flags は cpuFlags をそのまま見ない（timing だけ別に渡している）。halving・danger・lethal・traps は bench の --test に書いても効かない
+
 ## まとめて公開 release-1228b（12-28 昼・戻す版 3ffc9cc3）
 - 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24・break-count・teach-concepts（teach-concepts-2 e19a936 込み）・page-open（下の各項目）
 - 合わせた時：「攻撃の終わりを待つ数」が break-wait と cpu-all-moves に別々にあった → atkEndLater・atkEndSoonRef の1つに（「続きから」には残さない）。kiriT も matchClear で消す
