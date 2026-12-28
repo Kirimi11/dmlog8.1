@@ -97,10 +97,10 @@ const gb = S3.s3BattleBuffs(card("ギャノバズガ・ドラゴン")); const go
 ok(gb.length === 1 && gb[0].power === 3000 && gb[0].f && gob.length === 1 && gob[0].mult === 2, "バトルする時のパワー（ギャノバズガ +3000・ゴリオ・ブゴリ 2倍）");
 const bz = E.selfReductions(card("ブリザド＝ザルド")).find((r) => r.k === "act"); const tw2 = E.selfReductions(card("トワイライトMk.1 Type ホーガン／「イチバンになってみせる！」")).find((r) => r.k === "act");
 ok(bz && bz.max === 3 && bz.red === 2 && tw2 && tw2.act === "show" && tw2.f.word === "サイバー", "召喚する時の軽減（ブリザド 3枚まで捨てて2ずつ・トワイライト サイバーを見せて1ずつ）");
-ok(/originTwo\(c\.c, pay\.mode\)/.test(src) && /act\.a\.max \? pay\.sel\.length >= act\.a\.max/.test(src), "オリジンのマナの数字2・選べる枚数の上限");
+ok(/originTwo\(c\.c, p\.mode\)/.test(src) && /act\.a\.max \? pay\.sel\.length >= act\.a\.max/.test(src), "オリジンのマナの数字2・選べる枚数の上限");
 const tk = S3.s3BattleBuffs(card("帝哲人＜声出していけヨ！＞")); const sz = E.selfReductions(card("破戒のインガ シャンツァイ")).find((r) => r.k === "act");
 ok(tk.length === 1 && tk[0].mult === 2 && sz && sz.min === 2 && sz.f.word === "ゴッド", "このターン2倍（帝哲人）・ゴッドを見せる軽減の下限2（シャンツァイ）");
-ok(/isOrigin\(st\.cards\[m\]\.c, og\.w\) \? og\.n/.test(src) && /r\.a\.min > 1/.test(src), "ゴッド・ドラゴンのマナの数字・軽減の下限");
+ok(/isOrigin\(s0\.cards\[m\]\.c, og\.w\) \? og\.n/.test(src) && /r\.a\.min > 1/.test(src), "ゴッド・ドラゴンのマナの数字・軽減の下限");
 ok(/攻撃をブロックした時、バトルは行われない\/\.test/.test(src) && /攻撃がブロックされた場合、バトルは行われない\/\.test/.test(src), "ブロックしてもバトルしない（チーキ・クーレ・ピーカプ・リザード）");
 ok(S7.s7Rules(card("爆革命 グレンモルト")).some((x) => x.k === "guard" && x.may) && /クリーチャーにバトルさせてもよい\/\];/.test(src) && /pkwOf\(vc\)/.test(src), "かわりにバトル（グレンモルト・ムーンベル シアン）");
 const S1 = await import(new URL("../src/fx/s1.js", import.meta.url).href);
