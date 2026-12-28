@@ -28,5 +28,6 @@ export default [
   { q: 40, t: "CPU：ドンジャングルに負けるだけなら、攻撃しない", cpu: true, A: { battle: [T(DJ)], shield: 5 }, B: { battle: [ZG, DR], deck: X(20, F) }, go: ["end", "wait 25"], end: (a, b, x) => !/攻撃/.test(hit(x, "b")) && has(b.b, "ザガーン") && has(b.b, "ボルシャック") },
   { q: 41, t: "CPU：倒せるなら、プレイヤーではなくデカブタCを攻撃する", cpu: true, A: { battle: [T("デカブタC"), T(J)], shield: 5 }, B: { battle: [DR], deck: X(20, F) }, go: ["end", "wait 25"], end: (a, b, x) => { const h = hit(x, "b"); return h.startsWith("デカブタC") || h === ""; } },
   { q: 42, t: "CPU：シールド0の人の場にタップしたドンジャングル：とどめに行けると数えない", cpu: true, A: { battle: [T(DJ)], shield: 0 }, B: { battle: [ZG], deck: X(20, F) }, go: ["end", "wait 25"], end: (a, b, x) => hit(x, "b") === "" && has(b.b, "ザガーン") },
+  { q: 43, t: "CPU：リンクした《極限龍神ヘヴィ》は、攻撃しないでターンを終えられない（41635）", cpu: true, A: { battle: [T("極限龍神ヘヴィ"), T("極限龍神メタル")], shield: 5 }, B: { battle: [DR], deck: X(20, F) }, go: [(x) => x.A.S().change("点検", (s) => { const g = s.z.battle; g.forEach((i, j) => (s.cards[i] = { ...s.cards[i], link: g[1 - j] })); }), "end", "wait 25"], end: (a, b, x) => /極限龍神/.test(hit(x, "b")) },
 ];
 function has(l, n) { return l.some((y) => y.includes(n)); }
