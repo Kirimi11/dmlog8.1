@@ -7,6 +7,7 @@ const M = [["自然"], ["水", "自然"]], main = c("主", 3, "光", "水", "自
 const go = (l, o = {}) => { const g = civCharge(l, 0, { m: M, free: 2, rest: [["自然"], ["水"]], w, ...o }); return g && l[g.j].n; };
 ok(go([low, mid, main, two]) === "二", "次の番の主役に足りない文明を、手札の多色で足す");
 ok(go([low, mid, main, { ...main, id: "主2" }]) === "主", "同じ主役が2枚あれば、1枚を色のために置く");
+ok(go([two, low, mid, main]) === "二", "もう正しい札を選んでいる時は、それを支える");
 ok(go([low, mid, main, mono]) === null, "単色が手札にあれば、出す番に置けば間に合うので急がない");
 ok(go([low, mid, main]) === null && go([low, mid]) === null, "足せる札がなければ、今までの決め方のまま");
 ok(go([low, mid, main, two], { m: [...M, ["光"]] }) === null, "もう色がそろっていれば何もしない");

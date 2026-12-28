@@ -30,12 +30,18 @@ export function civCharge(l, cur, { m, free, rest, w, min = 1.5 }) {
   if (l.length < 2 || m.length > 7) return null;
   const val = (i) => { const c = l[i], r = l.filter((_, k) => k !== i), n = nextV(c, r, m, rest, w); return { i, c, n, t: nowV(c, r, m, free, w) + n.v * 0.9 - (r.some((x) => x.n === c.n) ? 0 : w(c) * 0.25) }; };
   const a = val(cur), M = new Set(m.flat());
+  const adds = (x) => !!x.n.g && x.n.p >= 1 && (x.c.civ || []).some((v) => !M.has(v) && (x.n.g.civ || []).includes(v));
+  // 今の選び方が、もう足りない文明を足している：それがないと主役を出せないなら、その選び方を支える（先読みの小さな差で変えない）
+  if (adds(a)) {
+    const o = l.map((_, i) => i).filter((i) => i !== cur && l[i].n !== l[cur].n).map(val).filter((x) => !adds(x)).sort((x, y) => y.t - x.t)[0];
+    return o && a.t >= o.t + min ? { j: cur, g: a.n.g.n, civ: (a.c.civ || []).filter((v) => !M.has(v) && (a.n.g.civ || []).includes(v)) } : null;
+  }
   let b = null;
   for (let i = 0; i < l.length; i++) {
     if (l[i].n === l[cur].n) continue;
     const x = val(i);
     // 足りない文明を足す札だけ（ほかの選び方は、今までの決め方のまま）
-    if (!x.n.g || x.n.p < 1 || a.n.g === x.n.g || !(l[i].civ || []).some((v) => !M.has(v) && (x.n.g.civ || []).includes(v))) continue;
+    if (!adds(x) || a.n.g === x.n.g) continue;
     if (x.t >= a.t + min && (!b || x.t > b.t)) b = x;
   }
   return b && { j: b.i, g: b.n.g.n, civ: (b.c.civ || []).filter((v) => !M.has(v) && (b.n.g.civ || []).includes(v)) };
