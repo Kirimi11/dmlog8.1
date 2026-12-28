@@ -11,6 +11,7 @@ import { flagsOf } from "../../src/cpuSelfReal.js";
 import { review } from "./review.mjs";
 import { blankRev } from "../../src/cpuSelfReview.js";
 import { learnJoseki } from "./joseki-lib.mjs";
+import { learnPlan, nextPlan, slimPlan, planGoods } from "./plan-lib.mjs";
 import { blankJol, pruneJol, goods, trackOf, isOpen } from "../../src/cpuJosekiLearn.js";
 import { knobKeys, knobOf, judge, confirmed } from "../../src/cpuSelfCloud.js";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -52,7 +53,7 @@ export function add(st, key, x) {
 export function readState(f) {
   try {
     const j = JSON.parse(fs.readFileSync(f, "utf8"));
-    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], rev: j.rev && j.rev.v === 2 ? { ...blankRev(), ...j.rev } : blankRev(), jo: j.jo && j.jo.v === 1 ? { ...blankJol(), ...j.jo } : blankJol() };
+    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], plan: j.plan && typeof j.plan === "object" ? j.plan : {}, rev: j.rev && j.rev.v === 2 ? { ...blankRev(), ...j.rev } : blankRev(), jo: j.jo && j.jo.v === 1 ? { ...blankJol(), ...j.jo } : blankJol() };
   } catch { /* はじめて・壊れている：最初から */ }
   return { v: 1, at: 0, games: 0, rec: {}, odd: [], runs: [], rev: blankRev(), jo: blankJol() };
 }
@@ -100,12 +101,25 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (st.jo.sig !== st.rev.sig) st.jo = { ...blankJol(), seed: st.jo.seed, sig: st.rev.sig };
   pruneJol(st.jo, decks.map((d) => d.name));
   const jn0 = st.jo.n, jt = Date.now() + (end - Date.now()) * JO_SHARE;
+  // 自分で方針に気づく練習（plan-lib.mjs）：1デッキずつ（新しく環境に出てきたデッキも、使用率の順に自動で始まる）。全部終わったら定石へ
+  st.plan = st.plan || {};
+  while (decks.length > 2 && jt - Date.now() > 60000) {
+    const P = nextPlan(st.plan, decks);
+    if (!P) break;
+    const k0 = P.st.base.length + P.st.tries.length + P.st.pairs.length * 2, fl = { ...flags, moves: 1 };
+    st.plan[P.me.name] = P.st;
+    await learnPlan({ st: P.st, me: P.me, decks, end: jt, jobs, flags: fl, say: (x) => console.log(x) });
+    const d = P.st.base.length + P.st.tries.length + P.st.pairs.length * 2 - k0;
+    st.games += d;
+    if (["good", "none"].includes(P.st.ph)) st.plan[P.me.name] = slimPlan(P.st);
+    if (!d) break;
+  }
   if (decks.length > 1) while (jt - Date.now() > 60000) {
     const f = decks.slice().sort((a, b) => b.rate - a.rate).filter((d) => isOpen(trackOf(st.jo, d.name)) || (decks.filter((x) => x !== d).sort((a, b) => b.rate - a.rate).slice(0, 3).some((e) => isOpen(trackOf(st.jo, d.name, e.name))))).slice(0, 2);
     if (!f.length) break;
     await learnJoseki({ st: st.jo, decks, focus: f, minutes: Math.min(20, (jt - Date.now()) / 60000), jobs, flags, say: (x) => x && console.log(x) });
   }
-  st.joWon = goods(st.jo);
+  st.joWon = [...planGoods(st.plan), ...goods(st.jo)];
   st.games += st.jo.n - jn0;
   if (decks.length > 1 && end - Date.now() > 60000) await review({ st: st.rev, decks, minutes: (end - Date.now()) / 60000, jobs, flags, say: (x) => console.log(x) });
   st.rev.log = st.rev.log.slice(-20);
