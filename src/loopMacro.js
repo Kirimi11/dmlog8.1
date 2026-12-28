@@ -77,8 +77,20 @@ export function lapParts(ops, s0) {
   p.deck = (ops || []).some((o) => o.rnd) ? 1 : 0;
   return p;
 }
+// 山札の条件（12-28 ユーザー「初期盤面は山札が固定されている時などもある」）。dk：{ at:[{ i（上から何枚目。0から）, n }], in:[名前], min（要る枚数）}、kd：本人が中身を知っている山札のカード（Set）
+// 本人が知らない並びは「分かっていない」とだけ出す（裏で分かっている中身を使わない）
+export function deckMiss(dk, s, kd) {
+  if (!dk) return [];
+  const out = [], D = s.z.deck || [], nm = (i) => (s.cards[i] || {}).n;
+  if (dk.min && D.length < dk.min) out.push(`山札が${dk.min - D.length}枚足りない`);
+  (dk.at || []).forEach((x) => { const id = D[x.i]; if (id == null) return out.push(`山札の上から${x.i + 1}枚目がない`); if (!kd || !kd.has(id)) out.push(`山札の上から${x.i + 1}枚目が《${x.n}》と分かっていない`); else if (nm(id) !== x.n) out.push(`山札の上から${x.i + 1}枚目が《${x.n}》ではない`); });
+  // 山札にあるかは本人にも分からないことがある。見えている所に全部ある時だけ、ないと言える
+  (dk.in || []).forEach((n) => { const all = Object.values(s.cards).filter((c) => c && c.n === n).length, see = ["hand", "grave", "mana", "battle", "hyper"].flatMap((z) => (s.z[z] || []).flatMap((i) => [i, ...((s.cards[i] || {}).under || [])])).filter((i) => nm(i) === n).length; if (see >= all) out.push(`山札に《${n}》がない`); });
+  return out;
+}
+export const deckText = (dk) => (!dk ? [] : [...(dk.at || []).map((x) => `上から${x.i + 1}枚目が《${x.n}》`), ...(dk.in || []).map((n) => `《${n}》がある（順番は問わない）`), ...(dk.min ? [`${dk.min}枚以上`] : [])]);
 // いまの盤面 s に、要る物がそろっているか → 足りない物の文の配列（空ならそろっている）
-export function missParts(p, s) {
+export function missParts(p, s, kd) {
   const out = [];
   if (!p || !s) return ["手順がありません"];
   const nameOf = (i) => (s.cards[i] || {}).n;
@@ -94,6 +106,7 @@ export function missParts(p, s) {
     if (go != null) { used.push(go); continue; }
     out.push(!same.length ? `バトルゾーンに《${b.n}》がない` : !fit.length ? `《${b.n}》の下に${[...new Set(b.u)].map((n) => `《${n}》`).join("")}がそろっていない` : `《${b.n}》がタップしている`);
   }
+  out.push(...deckMiss(p.dk, s, kd));
   const un = s.z.mana.filter((m) => s.cards[m] && !s.cards[m].tap).length;
   if (un < (p.free || 0)) out.push(`アンタップしているマナが${p.free - un}枚足りない`);
   return out;

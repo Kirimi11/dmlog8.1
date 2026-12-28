@@ -100,6 +100,8 @@ export function loopShow(L, E = {}) {
   [...new Set((L.decls ? L.decls.map((d) => d.name) : L.declN || []).filter(Boolean))].forEach((n) => heads.push(`《${n}》で、好きな数字を全部宣言できる`));
   // 5) 盤面にも待機にも出ない回数（このターンに唱えた数など）
   const C = ctrRows(L.ctr);
+  // 6) 1周ごとに枚数が変わる物（関係ない札が動くだけの1周）
+  if (L.drift) (L.net || []).forEach((x) => (x.n > 0 ? per.push({ l: x.l, n: x.n, rank: 4 }) : notes.push(`${x.l}は1周で${-x.n}枚へります`)));
   per.sort((a, b) => a.rank - b.rank || (a.big || 0) - (b.big || 0));
   const kind = heads.length ? "end" : per.length || C.length ? "plus" : "none";
   if (!per.length && !heads.length) C.forEach((c) => per.push(c)); // ほかに得られる物がない時だけ

@@ -131,7 +131,9 @@ function combo(a, b) {
   return r;
 }
 
+export const SHUF = { n: 0 }; // 切り直した回数（山札の中身を本人が知っているかを数える。src/loopProve.js の deckSee）
 export function shuffle(a) {
+  SHUF.n++;
   const b = a.slice();
   for (let i = b.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));

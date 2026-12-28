@@ -57,6 +57,7 @@ export function searchOk(snaps, ops) {
   const all = L.flatMap((o) => o.refs.map((r) => r.n));
   for (const o of L) {
     const names = o.refs.map((r) => r.n);
+    if (/^pick\|deck\|/.test(o.sl || "") && o.refs.every((r) => r.z === "deck")) continue; // 山札を全部見て取る所は、山札にあれば必ず取れる
     if (o.refs.some((r) => r.z !== "look")) return { ok: false, names: all, why: `めくった《${names[0]}》を必ず取れるか分からない` };
     let ok = false;
     for (let j = 0; j < snaps.length && !ok; j++) {
@@ -72,4 +73,62 @@ export function searchOk(snaps, ops) {
     if (!ok) return { ok: false, names: all, why: `《${names[0]}》を取るまで好きなだけめくれることが、この1周では分からない。めくる動きだけで元の盤面に戻る形なら認められます` };
   }
   return { ok: true, names: all, why: "" };
+}
+
+// ── 山札の中身を本人が知っているか ──
+// K：知っているカードの Set。1つの操作の前 p と後 n を比べて直す。shuf：その操作で切り直しがあったか、label：操作の名前
+// 返す値：この操作で山札から出たカード [{ id, at（上から何枚目だったか）, kn（知っていたか）, all（山札を全部見た）}]
+const OPEN = ["hand", "grave", "mana", "battle", "look", "hyper"];
+export function deckSee(K, p, n, shuf, label) {
+  const D0 = (p && p.z && p.z.deck) || [], D1 = (n && n.z && n.z.deck) || [], out = [];
+  if (D0 === D1) return out;
+  const in1 = new Set(D1), in0 = new Set(D0);
+  D0.forEach((id, i) => { if (!in1.has(id)) out.push({ id, at: i, kn: K.has(id), all: !D1.length }), K.delete(id); });
+  const came = D1.filter((id) => !in0.has(id)), a = D0.filter((id) => in1.has(id)), b = D1.filter((id) => in0.has(id));
+  const mixed = a.some((id, i) => id !== b[i]) || (shuf && (!came.length || /山札を?シャッフル|加えてシャッフル|切り直/.test(label || "")));
+  if (mixed) return K.clear(), out;
+  const seen = (id) => OPEN.some((z) => (p.z[z] || []).some((h) => h === id || ((p.cards[h] || {}).under || []).includes(id))) || ((p.z.shield || []).includes(id) && (p.cards[id] || {}).up);
+  came.forEach((id) => (!shuf && seen(id) ? K.add(id) : K.delete(id)));
+  return out;
+}
+
+// ── 1つの決まり：次の1周の手順が使う物だけを見て、同じ手順でもう1周始められるか（12-28 ユーザー「山札を経由しても他の状況がループに影響しなければループとみなす」）──
+// A・B：1周の前と後 { s, kd（山札の知っているカード）}、parts：lapParts の答え、srch：searchOk の答え、pulls：1周の間に山札から出たカード、low：1周の間でいちばん少なかった山札の枚数、steady：マナはまわる（manaSteady）
+// → { ok, why, left（あと何周できるか。いくらでもなら null）, dk（始まりの盤面に要る山札の条件）}
+const names = (s, z) => cnt((s.z[z] || []).map((i) => (s.cards[i] || {}).n));
+const ZJ = { hand: "手札", grave: "墓地", hyper: "超次元", mana: "マナ" };
+const usedIds = (ops) => new Set((ops || []).filter((o) => !/^rest\|/.test(o.sl || "")).flatMap((o) => [o.ref, o.src, ...(o.refs || [])]).filter((r) => r && r.id != null).map((r) => r.id));
+export function nextLap({ A, B, ops, parts, srch, pulls, low, steady }) {
+  const s0 = A.s, s1 = B.s, no = (why, dkNg) => ({ ok: false, why, left: null, dk: null, deck: !!dkNg });
+  if (!ops || !parts) return no("");
+  // 1) 山札から来て手順で使ったカード：好きなだけめくって取れる物か、本人が並びを知っていた物だけ
+  const U = usedIds(ops), D0 = s0.z.deck, D1 = s1.z.deck, nm = (s, i) => (s.cards[i] || {}).n, took = new Set((ops || []).filter((o) => o.rnd).flatMap((o) => (o.refs || []).map((r) => r.id))), dk = { at: [], in: [], min: 0 };
+  for (const p of pulls || []) {
+    if (!U.has(p.id)) continue;
+    const i = D0.indexOf(p.id), n = nm(s0, p.id) || nm(s1, p.id);
+    if (took.has(p.id) && ((srch && srch.ok) || (p.all && D1.length <= D0.length))) { if (i >= 0 && !dk.in.includes(n)) dk.in.push(n); continue; }
+    if (!p.kn) return no(took.has(p.id) && srch && srch.why ? srch.why : `1周の途中で山札から来た《${n}》を使っている。次の周でも来るとは言えない`, true);
+    if (i < 0) continue; // 1周の中で自分で置いて引いた物：始まりの盤面には要らない
+    if (nm(s1, D1[i]) !== n || !B.kd.has(D1[i])) return no(`山札の上から${i + 1}枚目が《${n}》に戻っていない`, true);
+    if (dk.at.every((x) => x.i !== i)) dk.at.push({ i, n });
+  }
+  dk.at.sort((x, y) => x.i - y.i);
+  // 2) 減っていく物：次の1周に要る枚数を割るまでの周の数
+  let left = null, why = "";
+  const cap = (have, need, d, w) => { if (d >= 0) return; const l = Math.max(0, Math.floor((have - need) / -d) + 1); if (have < need) return void ((left = 0), (why = w)); if (left == null || l < left) (left = l), (why = w); };
+  const use = D0.length - Math.min(low == null ? D0.length : low, D0.length);
+  if (use > 0) dk.min = use + 1;
+  cap(D1.length, use + 1, D1.length - D0.length, `山札が1周で${D0.length - D1.length}枚へる`);
+  for (const z of ["hand", "grave", "hyper", "mana"]) {
+    const a = names(s0, z), b = names(s1, z), want = cnt(parts[z]);
+    for (const n of Object.keys(want)) {
+      if ((b[n] || 0) < want[n]) { if (D1.some((i) => nm(s1, i) === n) && !D0.some((i) => nm(s0, i) === n)) return no(`次の1周に要る《${n}》が山札に行ったまま。必ず引けるとは言えない`); return no(`次の1周に要る《${n}》が${ZJ[z]}に戻っていない`); }
+      cap(b[n] || 0, want[n], (b[n] || 0) - (a[n] || 0), `${ZJ[z]}の《${n}》が1周で${(a[n] || 0) - (b[n] || 0)}枚へる`);
+    }
+  }
+  const up = (s) => s.z.mana.filter((i) => s.cards[i] && !s.cards[i].tap).length;
+  if (!steady) { if (up(s1) < (parts.free || 0)) return no(`使えるマナが次の1周に${parts.free - up(s1)}枚足りない`); cap(up(s1), parts.free || 0, up(s1) - up(s0), `使えるマナが1周で${up(s0) - up(s1)}枚へる`); }
+  if (left === 0) return no(why);
+  const net = Object.entries({ hand: "手札", mana: "マナ", grave: "墓地", battle: "バトルゾーンのカード", shield: "シールド", deck: "山札" }).map(([z, l]) => ({ l, n: (s1.z[z] || []).length - (s0.z[z] || []).length })).filter((x) => x.n);
+  return { ok: true, why, left, net, dk: dk.at.length || dk.in.length || dk.min ? dk : null };
 }
