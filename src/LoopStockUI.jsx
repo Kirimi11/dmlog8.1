@@ -7,7 +7,8 @@ import { sumCount, lapsFor } from "./loopStock.js";
 import { NUM_ALL, numAdd, numDrop, numSize, numHas } from "./numSet.js";
 
 const L = "max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", R = "max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px))";
-const box = (P, z = 46) => ({ position: "fixed", left: L, right: R, top: "max(8px, var(--sa-top, env(safe-area-inset-top, 0px)))", zIndex: z, maxWidth: 640, margin: "0 auto", boxSizing: "border-box", display: "flex", flexDirection: "column", background: P.card || "#fff", color: P.text, border: `2px solid ${P.accent}`, borderRadius: 14, padding: 12, boxShadow: "0 6px 24px rgba(0,0,0,.35)", fontSize: 13 });
+const T = "max(8px, var(--sa-top, env(safe-area-inset-top, 0px)), calc(var(--dmTopB, 0px) + 4px))"; // 上の列（メニューなど）をふさがない所から
+const box = (P, z = 46) => ({ maxHeight: `calc(var(--vh, 1dvh) * 100 - ${T} - max(12px, var(--sa-bottom, env(safe-area-inset-bottom, 0px))))`, overflowY: "auto", position: "fixed", left: L, right: R, top: T, zIndex: z, maxWidth: 640, margin: "0 auto", boxSizing: "border-box", display: "flex", flexDirection: "column", background: P.card || "#fff", color: P.text, border: `2px solid ${P.accent}`, borderRadius: 14, padding: 12, boxShadow: "0 6px 24px rgba(0,0,0,.35)", fontSize: 13 });
 const field = (P) => ({ width: 64, height: 40, boxSizing: "border-box", textAlign: "center", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 17, fontWeight: 700, fontVariantNumeric: "tabular-nums" });
 const mid = { display: "flex", alignItems: "center", justifyContent: "center" };
 const num = (v) => v.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[^0-9]/g, "").slice(0, 5);
@@ -18,7 +19,7 @@ export function StockPlan({ S, P, sbtn, rows, onSet, onGo, onClose }) {
   const T = sumCount(S.cnt), left = S.max == null ? null : S.max - T;
   const kind = rows.some((r) => !String((r.c && r.c.t) || "").includes("クリーチャー")) ? "カード" : "クリーチャー"; // タマシードも当てられる効果なら「カード」
   return (
-    <div data-stockplan="1" style={{ ...box(P), maxWidth: 860, maxHeight: "min(calc(var(--vh, 1dvh) * 100 - max(8px, var(--sa-top, env(safe-area-inset-top, 0px))) - 12px), 720px)" }}>
+    <div data-stockplan="1" style={{ ...box(P), maxWidth: 860, maxHeight: `min(calc(var(--vh, 1dvh) * 100 - ${T} - 12px), 720px)` }}>
       <b style={{ fontSize: 16 }}>どの{kind}の効果をためますか？</b>
       <div style={{ color: P.sub, fontSize: 12, margin: "4px 0 8px", lineHeight: 1.5 }}>
         {S.via && S.via !== S.name ? `《${S.name}》の効果の《${S.via}》` : `《${S.name}》の効果`}を当てる回数を決めてください。当てた数だけ、その{kind}の「出た時」がたまります。
@@ -108,12 +109,12 @@ export function NumPlan({ N, P, sbtn, onSet, onGo, onClose }) {
         <button data-numset="all" onClick={() => onSet(NUM_ALL)} style={sbtn(false, { minHeight: 44 })}>0〜999と∞</button>
         <button data-numset="999" onClick={() => add("0〜999")} style={sbtn(false, { minHeight: 44 })}>0〜999</button>
         <button data-numset="inf" aria-pressed={hasInf} onClick={() => onSet(hasInf ? numDrop(N.v, "∞") : numAdd(N.v, "∞"))} style={sbtn(hasInf, { minHeight: 44, minWidth: 48, fontSize: 17 })}>∞</button>
-      </div>
-      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+        <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
         <NumIn P={P} data-numa="1" value={a} onChange={(e) => setA(num(e.target.value))} placeholder="数字" aria-label="数字（範囲の始め）" style={field(P)} />
         〜
         <NumIn P={P} data-numb="1" value={b} onChange={(e) => setB(num(e.target.value))} placeholder="なし" aria-label="範囲の終わり（1つだけなら空のまま）" style={field(P)} />
         <button data-numadd="1" onClick={put} disabled={a === ""} style={sbtn(true, { minHeight: 44, opacity: a === "" ? 0.4 : 1 })}>足す</button>
+        </span>
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", minHeight: 36, maxHeight: 120, overflowY: "auto" }}>
         {list.map((p) => <button key={p} data-numchip={p} onClick={() => onSet(numDrop(N.v, p))} aria-label={`${p}を外す`} style={sbtn(true, { minHeight: 36, padding: "4px 10px" })}>{p}　×</button>)}

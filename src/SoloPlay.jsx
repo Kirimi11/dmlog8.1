@@ -241,7 +241,7 @@ import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shi
 import { boardSigLoose, loopResOk, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { sgOf, reuseSteps, blinkOk, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, lpCount, lpDrop, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
 import { packOps, refOf, findRef, findRefs, LONE, lapOps, lapBad, lapParts, missParts, deckText, tapDiff, tapFree, tgtOf, oneStep, actKind, onlyDiscard, hasDiscard, isAtkLap, hinder, opText, stopList, RANDOM_ZONES, MAC_MAX } from "./loopMacro.js"; import { MacBar, LoopStart, PartPlan } from "./LoopMacroUI.jsx"; // 12-25：1周の手順を覚えて、本物の処理で進める
-import { manaSteady, searchOk, deckSee, nextLap } from "./loopProve.js"; import DeckArr from "./LoopArrUI.jsx"; import { arrKind, arrange } from "./deckArr.js"; import { loopShow, atomsOf, addAtoms, doneText, tailPay, explainOf, explainText, flipEx, safeEx } from "./loopShow.js"; import { LoopRows, LoopStartBoard, LoopResult, LoopSteps, LoopTold, LoopChoose, LoopSum } from "./LoopShowUI.jsx"; // 12-28：ループで得られる結果
+import { manaSteady, searchOk, deckSee, nextLap } from "./loopProve.js"; import DeckArr from "./LoopArrUI.jsx"; import { arrKind, arrange } from "./deckArr.js"; import { loopShow, atomsOf, addAtoms, doneText, tailPay, explainOf, explainText, flipEx, safeEx } from "./loopShow.js"; import { LoopRows, LoopStartBoard, LoopResult, LoopSteps, LoopTold, LoopChoose, LoopSum, LoopCols, loopFoot } from "./LoopShowUI.jsx"; // 12-28：ループで得られる結果
 import { StockPlan, BulkAsk, BulkBar, NumPlan, DropAsk } from "./LoopStockUI.jsx"; import { NUM_ALL, numAdd, numNorm, numSize, numSteps, numOnly, numHas, costNum } from "./numSet.js"; // 12-25
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { canPayMana, payFits, onlyWay, gyakuSum } from "./manaPay.js"; // 12-27：逆転撃・クロスで、タップするマナを選ぶ
@@ -972,7 +972,7 @@ function PlayCard({ cost = null /* 12-25：手札のカードの、増減した�
 // 12-24：横画面のカメラ・角の丸みをよける左右の幅（縦の画面では 0 なので、今までどおり）
 const SAFE_T = "max(8px, var(--sa-top, env(safe-area-inset-top, 0px)))"; // ループの窓・帯の上の余白（カメラをよける）
 // 12-28：ループの帯は、上の列（×・ターン・メニュー・向き）の下に出す（--dmTopB は盤面が測った上の列の下の端）
-const BAR_T = `max(${SAFE_T}, calc(var(--dmTopB, 0px) + 4px))`, BAR_H = `calc(var(--vh, 1dvh) * 100 - ${BAR_T} - 12px)`;
+const BAR_T = `max(${SAFE_T}, calc(var(--dmTopB, 0px) + 4px))`, BAR_H = `calc(var(--vh, 1dvh) * 100 - ${BAR_T} - max(12px, var(--sa-bottom, env(safe-area-inset-bottom, 0px))))`;
 const SAFE_L = "max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", SAFE_R = "max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px))";
 // 盤面の左右の余白（12px）より広く空ける分の合計。カードの大きさの計算に使う
 const safeX = () => {
@@ -4092,16 +4092,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const untapPick = (L, go) => (
             <div data-untapkeep="1" style={{ marginBottom: 8 }}>
               {/* 担当 untaploop（ユーザー「最後にタップした状態にする青マナを1枚選択してループを証明する形にしたい」） */}
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>最後にタップで残すマナを1枚選んでください</div>
-              <div style={{ color: P.sub, marginBottom: 4 }}>選んだマナだけタップ、ほかのマナはすべてアンタップした盤面にします。</div>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>最後にタップで残すマナを1枚選んでください<span style={{ color: P.sub, fontWeight: 400 }}>（ほかは全部アンタップ）</span></div>
               <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
                 {loopUntapCands(L).map((id) => {
                   const c = live.current.cards[id];
                   if (!c) return null;
                   return (
-                    <button key={id} data-untapcand={id} onClick={() => go(id)} title={c.n} style={{ border: `1px solid ${P.line}`, borderRadius: 8, padding: 3, background: "transparent", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flex: "0 0 auto", cursor: "pointer" }}>
-                      <CardImage card={c.c} name={c.n} img={c.art} width={54} />
-                      <span style={{ fontSize: 10, maxWidth: 58, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.tap ? "タップ中" : "アンタップ"}</span>
+                    <button key={id} data-untapcand={id} onClick={() => go(id)} title={c.n} style={{ border: `1px solid ${P.line}`, borderRadius: 8, padding: 3, background: "transparent", color: P.text, fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flex: "0 0 auto", cursor: "pointer" }}>
+                      <span style={{ display: "block", ...(c.tap ? { transform: "rotate(90deg) scale(.72)", opacity: 0.7 } : {}) }}><CardImage card={c.c} name={c.n} img={c.art} width={44} /></span>
+                      <span style={{ fontSize: 10, maxWidth: 58, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.tap ? "タップ中" : "アンタップ"}</span>
                     </button>
                   );
                 })}
@@ -5056,17 +5055,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (vs) vsSend({ t: "loop", kind: "stock", say: 1, times: 1, text: `ループで、山札（${d.length}枚）を並べかえました`, k: 1, n: 0, acts: [], res: "", name: A.L.name || "" });
     flash(`山札の上から${n}枚を、選んだ順にしました`, 4500);
   };
+  const macRowNo = (L) => cpuMode || !L || !L.ops || L.diff || (L.atk && (L.gain || []).length); // ためる形の攻撃のループは、回数で宣言する
+  const macChoose = (L) => (macRowNo(L) || !hasAny(L) || (L.res && !L.res.ok && !(L.res.left > 0)) ? null : <div style={{ marginBottom: 4 }}><LoopChoose P={P} sbtn={sbtn} max={L.res && L.res.cap ? L.res.left : null} deck={live.current.z.deck.length} grave={live.current.z.grave.length} names={[...new Set(Object.values(live.current.cards).map((c) => c && c.n).filter(Boolean))]} word={opText((L.ops || []).find((o) => o.any))} onGo={(pol, stopAt, n) => macGo(L, true, n, { pol, stopAt })} /></div>);
   const macRowBtns = (L, from) => {
-    if (cpuMode || !L || !L.ops || L.diff || (L.atk && (L.gain || []).length)) return null; // ためる形の攻撃のループは、回数で宣言する
+    if (macRowNo(L)) return null;
     const step = L.drift || L.atk || L.tgt || oneNow(L.acts), bad = L.res && !L.res.ok && !(L.res.left > 0);
     return (
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-        {hasAny(L) && !bad && <LoopChoose P={P} sbtn={sbtn} max={L.res && L.res.cap ? L.res.left : null} deck={live.current.z.deck.length} grave={live.current.z.grave.length} names={[...new Set(Object.values(live.current.cards).map((c) => c && c.n).filter(Boolean))]} word={opText((L.ops || []).find((o) => o.any))} onGo={(pol, stopAt, n) => macGo(L, true, n, { pol, stopAt })} />}
+      <>
         {arrOk(L) && <button data-arr="1" onClick={() => setArrAsk({ L, from })} style={sbtn(true, { minHeight: 44 })}>山札を並べる</button>}
         {step && !hasAny(L) && !bad && <button data-macgo="1" onClick={() => macGo(L, false)} style={sbtn(true, { minHeight: 44 })}>1周ずつ回す</button>}
         {step && !hasAny(L) && !bad && <button data-maccont="1" onClick={() => macGo(L, true)} style={sbtn(false, { minHeight: 44 })}>続けて回す（やめるまで）</button>}
         {!bad && <button data-part="1" onClick={() => setPartPlan({ L, from })} style={sbtn(false, { minHeight: 44 })}>途中まで進める</button>}
-      </div>
+      </>
     );
   };
   // 攻撃中のクリーチャーがバトルゾーンを離れたら、効果の処理がすべて終わったところで攻撃を中断する
@@ -30441,20 +30441,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 担当 loop2：「このループを行う」の回数 */}
       {loopAsk && loopDone && !stockPlan && !numPlan && !partPlan && (
         <div data-loopask="1" style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: BAR_T, maxHeight: BAR_H, overflowY: "auto", boxSizing: "border-box", zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
-          <LoopStartBoard ex={loopEx(loopDone)} P={P} pic={loopPic} />
+          <LoopCols left={<><LoopStartBoard ex={loopEx(loopDone)} P={P} pic={loopPic} /><LoopSteps L={loopDone} P={P} /></>}>
           <LoopResult S={loopS(loopDone)} n={+loopAsk.n || 0} P={P} />
           {loopDone.untap > 0 ? untapPick(loopDone, loopDoKeep) : !oneOnly(loopDone) && <div style={{ color: P.sub, marginBottom: 6 }}>何回行いますか？（手順はくり返さずに、結果だけをまとめて行います）</div>}
           {!oneOnly(loopDone) && stockAskBtn(loopDone, "done")}
           {numAskBtn(loopDone, "done")}
-          {macRowBtns(loopDone, "done")}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {macChoose(loopDone)}
+          <div data-loopfoot="1" style={loopFoot(P)}>
+            {macRowBtns(loopDone, "done")}
             {!oneOnly(loopDone) && !(loopDone.untap > 0) && loopFin(loopDone) > 0 && <button data-loopfin="1" onClick={() => loopDoRun(loopFin(loopDone))} style={sbtn(true, { minHeight: 40 })}>最後まで行う（{loopFin(loopDone)}周）</button>}
             {!oneOnly(loopDone) && !(loopDone.untap > 0) && [1, 10, 100, 1000].map((t) => (
               <button key={t} onClick={() => loopDoRun(t)} style={sbtn(false)}>
                 {t}回
               </button>
             ))}
-            {!oneOnly(loopDone) && !(loopDone.untap > 0) && <><NumIn P={P} value={loopAsk.n} onChange={(e) => setLoopAsk({ n: e.target.value.replace(/[^0-9]/g, "").slice(0, 5) })} placeholder={`回数（${LOOP_MAX}まで）`} aria-label="行う回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
+            {!oneOnly(loopDone) && !(loopDone.untap > 0) && <><NumIn P={P} value={loopAsk.n} onChange={(e) => setLoopAsk({ n: e.target.value.replace(/[^0-9]/g, "").slice(0, 5) })} placeholder={`回数（${LOOP_MAX}まで）`} aria-label="行う回数" style={{ width: 150, minHeight: 40, boxSizing: "border-box", padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 13 }} />
             <button onClick={() => +loopAsk.n >= 1 && loopDoRun(+loopAsk.n)} disabled={!(+loopAsk.n >= 1)} style={sbtn(true, { opacity: +loopAsk.n >= 1 ? 1 : 0.5 })}>
               この回数で行う
             </button></>}
@@ -30462,10 +30463,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               やめる
             </button>
           </div>
-          <LoopSteps L={loopDone} P={P} />
+          </LoopCols>
         </div>
       )}
-      {loopTold && !cpuMode && !optOn && !trigAsk && !loopAsk && !loopHit && !loopPanel && <LoopTold ex={loopTold} P={P} sbtn={sbtn} pic={loopPic} onClose={() => setLoopTold(null)} style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: BAR_T, maxHeight: `min(${BAR_H}, 62vh)`, maxWidth: 560, margin: "0 auto", zIndex: 43 }} />}
+      {loopTold && !cpuMode && !optOn && !trigAsk && !loopAsk && !loopHit && !loopPanel && <LoopTold ex={loopTold} P={P} sbtn={sbtn} pic={loopPic} onClose={() => setLoopTold(null)} style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: BAR_T, maxHeight: `min(${BAR_H}, max(62vh, 370px))`, maxWidth: 780, margin: "0 auto", zIndex: 43 }} />}
       {arrAsk && <DeckArr deck={st.z.deck} cards={st.cards} k={arrAsk.L.arr.k} P={P} sbtn={sbtn} onGo={arrGo} onClose={() => setArrAsk(null)} style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: BAR_T, maxHeight: BAR_H, maxWidth: 620, margin: "0 auto", zIndex: 60 }} />}
       {loopSum && !macUI && !cpuMode && <LoopSum X={loopSum} P={P} sbtn={sbtn} onClose={() => setLoopSum(null)} style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: BAR_T, maxHeight: `min(${BAR_H}, 62vh)`, maxWidth: 560, margin: "0 auto", zIndex: 43 }} />}
       {macUI && <MacBar M={macUI} P={P} sbtn={sbtn} onStop={() => (macRef.current.run && macRef.current.run.mode === "acts" ? void (macRef.current.run.stop = true) : macStop(`${macUI.macro ? "マクロ" : "ループ"}をやめました。今の盤面から続けられます`))} onMore={() => macAgain()} onGo={() => macAgain(true)} onPol={(k) => { const R = macRef.current.run; if (R) (R.pol = k), (R.idle = 0), R.ui === "human" && (R.ui = "run"), macShow(), macKick(80); }} />}
@@ -30479,10 +30480,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {loopHit && !stockPlan && !numPlan && !partPlan && (
         <div style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: BAR_T, maxHeight: BAR_H, overflowY: "auto", boxSizing: "border-box", zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
           {/* 担当 loop：見つけ方ごとの見出し（前の見つけ方＝2周、新しい見つけ方＝同じ盤面に1周で戻った、手で区切った1周） */}
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, position: "sticky", top: -10, zIndex: 2, background: P.card || "#fff", margin: "-10px 0 2px", padding: "6px 0 4px" }}>
+          <div style={{ fontWeight: 700, flex: 1, minWidth: 0 }}>
             {hitRnd && !loopHit.left ? `毎回同じにはならない1周です（${loopHit.k}手）` : loopHit.auto2 ? `「${loopHit.name}」を1周して、始めの盤面に戻りました` : loopHit.reg ? `登録した「${loopHit.reg.name}」と同じ動きです。ループにしますか？（${loopHit.k}手）` : loopHit.manual ? `ループとして宣言する（手で区切った1周・${loopHit.k}手）` : loopHit.auto1 ? `ループを見つけました（${loopHit.k}手で同じ盤面に戻りました）` : `ループを見つけました（${loopHit.k}手で同じ盤面に戻る操作を2回くり返しました）`}
           </div>
-          <LoopStartBoard ex={loopEx(loopHit)} P={P} pic={loopPic} />
+          <button onClick={() => (loopSkip(loopHit), setLoopHit(null))} style={sbtn(false, { minHeight: 40, whiteSpace: "nowrap" })}>ループにしない</button>
+          </div>
+          <LoopCols left={<><LoopStartBoard ex={loopEx(loopHit)} P={P} pic={loopPic} /><LoopSteps L={loopHit} P={P} /></>}>
           <LoopResult S={loopS(loopHit)} n={+loopTimes || 0} P={P} />
           {vs && savedFor(loopHit) && <div data-loopsaved="1" style={{ color: P.accent, fontWeight: 700, marginBottom: 6 }}>保存したループ「{savedFor(loopHit).name}」と同じ1周を相手に見せました。回数を選ぶと、残りはくり返さずに省略します（相手の画面にも出ます）。</div>}
           {loopHit.res && loopHit.res.loose && <div data-loopres={loopHit.res.ok ? "ok" : "ng"} style={{ color: loopHit.res.ok ? P.sub : P.accent, marginBottom: 6 }}>{loopHit.res.ok ? "マナやカードのタップの並びは周ごとに違いますが、1周でアンタップしているマナ・カードの数は減らないので、ループは成立しています。" : loopHit.res.cap ? `${loopHit.res.why}回せます。` : `ループは成立しません：${loopHit.res.why}。回数はそこまでにします。`}</div>}
@@ -30490,7 +30494,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {loopHit.drift && <div data-loopdrift="1" style={{ color: P.sub, marginBottom: 6 }}>変わった所（{loopHit.drift}）は次の1周に使わないので、ループと認めます。1周ずつ本物で進めます。</div>}
           {loopHit.ng && <div data-loopng="1" style={{ color: P.accent, marginBottom: 6 }}>ループの証明になりません：{loopHit.ng}。</div>}
           {(loopHit.manual || loopHit.reg) && loopHit.diff && <div style={{ color: P.accent, marginBottom: 6 }}>始めと盤面が少し違います（{loopHit.diff}）。{loopHit.left ? "" : loopHit.ng ? "" : hitRnd ? "めくったカードしだいで変わるので、ループの証明にはなりません。" : "それでもループとして宣言できます。"}</div>}
-          <div style={{ color: P.sub, marginBottom: 6, ...(hitOne || hitRnd ? { display: "none" } : {}) }}>
+          <div style={{ color: P.sub, marginBottom: 6, ...(hitOne || hitRnd || loopHit.untap > 0 ? { display: "none" } : {}) }}>
             ループとして宣言すると、合計の回数（いまの{loopHit.done || 2}周を含む）だけくり返したことにします
             {!vs && loopHit.oppD ? `（相手のシールドが1周で${loopHit.oppD}枚変わります）` : !vs && loopHit.oppE ? `（1周ごとに相手への効果が${loopHit.oppE}つあります。一人回しでは相手がいないので省きます）` : vs && loopHit.acts.length ? `（相手への効果${loopHit.acts.length}つを残りの回数分送ります）` : (loopHit.gain && loopHit.gain.length) || loopHit.untap ? "" : "（盤面は変わりません）"}。
             {loopHit.gain && loopHit.gain.length > 0 && <>1周ごとに待機中の効果（ストック）が増えます：<b data-loopgain="1">{stockText(loopHit.gain.map((g) => ({ e: g.e, n: g.n })), true)}</b>。残りの回数分を待機に入れます。{loopHit.later ? "使い終わるまで、次の攻撃はできません。" : ""}</>}
@@ -30499,24 +30503,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {loopHit.untap > 0 && untapPick(loopHit, loopUntapKeep)}
           {!hitOne && !hitRnd && stockAskBtn(loopHit, "hit") /* 12-25：どのクリーチャーの効果をいくつためるか */}
           {!hitRnd && numAskBtn(loopHit, "hit") /* 12-25：数字をまとめて宣言する */}
-          {macRowBtns(loopHit, "hit") /* 12-25：1周ずつ本物で回す・途中まで */}
+          {macChoose(loopHit)}
           {hitMac && <button data-macsave="1" onClick={macSave} style={sbtn(true, { minHeight: 44, width: "100%", marginBottom: 8, justifyContent: "center", fontSize: 13.5 })}>マクロとして保存（1周ずつ自動で進める）</button>}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          <div data-loopfoot="1" style={loopFoot(P)}>
+            {macRowBtns(loopHit, "hit") /* 12-25：1周ずつ本物で回す・途中まで */}
             {!hitOne && !hitRnd && loopFin(loopHit) > 0 && <button data-loopfin="1" onClick={() => loopDeclare((loopHit.done || 1) + loopFin(loopHit))} style={sbtn(true, { minHeight: 40 })}>最後まで行う（あと{loopFin(loopHit)}周）</button>}
             {!hitOne && !hitRnd && [3, 10, 100, 1000].map((t) => (
-              <button key={t} onClick={() => loopDeclare(t)} style={sbtn(t === 10)}>
-                ループとして{t}回
+              <button key={t} onClick={() => loopDeclare(t)} style={sbtn(t === 10, { minHeight: 40, padding: "4px 9px", whiteSpace: "nowrap" })}>
+                <span><span style={{ fontSize: 9.5, fontWeight: 400 }}>ループとして</span>{t}回</span>
               </button>
             ))}
-            {!hitOne && !hitRnd && <><NumIn P={P} value={loopTimes} onChange={(e) => setLoopTimes(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} placeholder={`回数（${LOOP_MAX}まで）`} aria-label="ループの回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
+            {!hitOne && !hitRnd && <><NumIn P={P} value={loopTimes} onChange={(e) => setLoopTimes(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} placeholder={`${LOOP_MAX}まで`} aria-label="ループの回数" style={{ width: 130, minHeight: 40, boxSizing: "border-box", padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 13 }} />
             <button onClick={() => +loopTimes >= 1 && (loopDeclare(+loopTimes), setLoopTimes(""))} disabled={!(+loopTimes >= 1)} style={sbtn(false, { opacity: +loopTimes >= 1 ? 1 : 0.5 })}>
               この回数で
             </button></>}
-            <button onClick={() => (loopSkip(loopHit), setLoopHit(null))} style={sbtn(false)}>
-              ループにしない
-            </button>
           </div>
-          <LoopSteps L={loopHit} P={P} />
+          </LoopCols>
         </div>
       )}
       {/* 12-26：キリフダッシュ・バイオ・T が2つ以上ある時は、効果を選ぶ画面と同じ形で選ぶ（1つだけの時は、盤面を見ながら押せる細い帯のまま） */}
