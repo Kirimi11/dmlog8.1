@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 公開 release-1229c（12-29 朝の定時分・戻し先 74aa4103・release-1229c.md）
+- loops-web-2・no-auto-advance・empty-grave・that-creature（summon-flags 込み）・plan-open を合わせた。ループの試験の道具は6個ずつ別の係で回す（落ちた係は NG）
+
 ## 人の選択は、押すまで進まない（12-28・枝 claude/no-auto-advance＝claude/release-1229b の上・公開待ち・no-auto-advance.md）
 - ユーザー12-28：カードの処理中に急に進む・ブレイクするシールドが勝手に選ばれる（CPUとの対戦）。原因は3つ：①前の画面を押した指が、急に出た次の画面に当たる ②break-auto の「必要な数を選んだら0.5秒で進む」 ③CPUが5分で「返事が来ない」と思い、左のシールドから割る（shTaken・brkWait・bgAsk）
 - 直し：①src/tapGuard.js（tapKey＝いま何を聞かれているか。変わって0.25〜0.45秒の指・押している間に変わった指・同じ所の連打を受けない。新しい窓や問いを足したら tapKey にも足す）②一部だけ割る時は「ブレイクする」を押すまで待つ（全部割れる時は今までどおり自動）③oppLive：CPU対戦でも、人が選んでいる間（bz）は待ち続ける。見張り（vsFreeRef）は自分が選んでいる間は動かない
