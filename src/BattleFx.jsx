@@ -101,10 +101,10 @@ export function TwinPick({ title, card, faces, extra, tall, vp, onZoom, onClose,
 }
 
 // 12-26：相手が選んだモード・宣言した数字や種族などを、まん中に大きく見せる（押さなくても進み、自動で消える。下の操作のじゃまはしない）
-export const PickShow = ({ p, card, vp, onClose }) => {
+export const PickShow = ({ p, card, vp, onClose, st }) => {
   const tall = vp.h > vp.w, one = p.kind !== "効果", W = Math.min(tall ? 420 : 620, vp.w - 20), cw = Math.round(tall ? 112 : Math.min(150, vp.h * 0.36)), n = p.items.reduce((a, x) => a + String(x.t).length, 0), fs = n > 150 ? 13 : n > 80 ? 14.5 : 16;
   return (
-    <div data-pickshow={p.kind} role="status" style={{ position: "fixed", inset: 0, zIndex: 47, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", animation: "dmFadeK .18s ease" }}>
+    <div data-pickshow={p.kind} role="status" style={{ position: "fixed", inset: 0, zIndex: 11, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", animation: "dmFadeK .18s ease", ...st }}>
       <div style={{ position: "relative", boxSizing: "border-box", width: W, maxHeight: "86%", overflow: "hidden", display: "flex", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, border: "2px solid #ff9d6e", background: "rgba(9,13,30,.95)", color: "#fff", boxShadow: "0 0 30px rgba(255,157,110,.45), 0 12px 30px rgba(0,0,0,.6)" }}>
         {card && <span style={{ flexShrink: 0, borderRadius: 8, boxShadow: "0 0 0 2px #ff9d6e" }}><CardImage card={card} name={p.n} width={cw} /></span>}
         <div style={{ flex: 1, minWidth: 0 }}>

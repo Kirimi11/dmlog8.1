@@ -1,0 +1,25 @@
+// マナの置き順（src/cpuCurve.js）と空撃ち（src/cpuEmpty.js）のテスト：node tools/cpu-curve-test.mjs
+import { curveCharge } from "../src/cpuCurve.js";
+import { emptyCast, castMerit } from "../src/cpuEmpty.js";
+let bad = 0;
+const ok = (x, t) => { console.log(`${x ? "OK" : "NG"} ${t}`); if (!x) bad++; };
+const w = (c) => 1 + 0.5 * Math.min(8, c.cost), up = { n: "加速", cost: 2, civ: ["自然"], boost: true }, two = { n: "二色", cost: 6, civ: ["光", "水"] }, one = { n: "単色", cost: 3, civ: ["自然"] }, big = { n: "大型", cost: 8, civ: ["自然"] };
+const go = (l, cur, m, o = {}) => { const r = curveCharge(l, cur, { m, w, ...o }); return r && r.j !== cur ? l[r.j].n : null; };
+const main = { n: "主役", cost: 3, civ: ["光", "水", "自然"] }, wm = (c) => w(c) + (c.n === "主役" ? 5 : 0);
+ok(go([up, { ...up }, one, two, main], 0, [], { w: wm }) === "二色", "1ターン目：使うカードがないので、多色を先に置く（2ターン目に加速、3ターン目に主役）");
+ok(go([up, { ...up }, one, two], 0, []) === null, "どちらでも2ターン目に加速できる時は、置く札を変えない");
+ok(go([two, up, one, big], 0, [["自然"]]) !== "二色" && go([two, up, one, big], 0, [["自然"]]) !== null, "2ターン目：マナを増やすカードを使えるように、単色を置く");
+ok(go([big, up, one, two], 0, [["自然"]]) === null, "もう単色を選んでいる時は、そのまま");
+ok(go([big, two], 0, [["火"], ["火"], ["火"], ["火"], ["火"], ["火"]]) === null, "マナが多い時は見ない");
+ok(go([two, big], 0, []) === null, "使えるカードがない時は、置く札を変えない");
+ok((curveCharge([two, up, { ...up }, one], 0, { m: [], w, keep: true }) || {}).j === 0, "もういちばん良い札を選んでいる時は、それを支える");
+const any = () => true, no = () => false, kill = "S・トリガー（この呪文を…）\n相手のクリーチャーを1体選び、破壊する。", o1 = [{ n: "x", p: 3000 }];
+ok(emptyCast(kill, [], any), "相手の場が空：破壊だけの呪文は空撃ち");
+ok(!emptyCast(kill, o1, any), "選べるクリーチャーがいる：空撃ちではない");
+ok(emptyCast("相手のコスト3以下のエレメントを1つ選び、破壊する。", o1, no), "条件に合うカードがない：空撃ち");
+ok(emptyCast("相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを-∞する。（パワー0以下のクリーチャーは破壊される）", [], any), "続きの文も、選べなければ何も起きない");
+ok(!emptyCast(kill + "\nカードを1枚引く。", [], any), "引く効果があれば空撃ちではない");
+ok(!emptyCast("相手の手札を1枚見ないで選び、捨てさせる。", [], any), "手札に働く呪文は空撃ちではない");
+ok(!emptyCast("クリーチャーを1体破壊する。", [], any), "だれのクリーチャーか書いていない呪文は、空撃ちと決めない");
+ok(castMerit(["自分が呪文を唱えた時、カードを1枚引く。"], []) && castMerit([], ["自分の墓地にあるカード3枚につき、コストを1少なくする。"]) && !castMerit(["W・ブレイカー"], ["ブロッカー"]), "唱える得がある時（唱えた時に働く・墓地を数える）は残す");
+console.log(bad ? `NG ${bad}` : "全部 OK"); process.exit(bad ? 1 : 0);

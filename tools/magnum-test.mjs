@@ -56,8 +56,8 @@ ok(st.length === 1 && st[0].k === "modes" && st[0].n === 2 && st[0].rep, "効果
 const o1 = st[0].options[0].steps.map((x) => x.k).join(",");
 ok(o1 === "all,draw,draw" && st[0].options[0].steps[1].dynN && st[0].options[0].steps[2].n === 1, "手札をすべて捨て、その枚数より1枚多く引く（前は引かなかった）");
 ok(st[0].options[2].steps.map((x) => x.k).join(",") === "pick,grant,eot", "墓地からコスト5以下を出し、スピードアタッカー・ターンの終わりに破壊");
-// ペダンティック（そうしたら、つき）は今までどおり効果の中で聞く
-ok(!S6.s6AltPay({ t: "呪文", e: "この呪文を[光(4)]支払って唱えてもよい。そうしたら、カードを1枚引く。" }).length, "「そうしたら、」つきの呪文は使う画面に出さない");
+// ペダンティック（そうしたら、つき）は、使い方で選ぶ（12-29。続きは唱えた時の効果）
+ok(S6.s6AltPay({ t: "呪文", e: "この呪文を[光(4)]支払って唱えてもよい。そうしたら、カードを1枚引く。" })[0].apl, "「そうしたら、」つきの呪文も使い方で選ぶ");
 
 console.log(fail ? `${fail} NG` : "ALL OK");
 process.exit(fail ? 1 : 0);

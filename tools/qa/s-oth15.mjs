@@ -6,7 +6,7 @@ const mana1 = (n) => (x) => x.fx(x.A, [{ k: "pick", from: "hand", n: 1, may: fal
 export default [
   { q: 36522, t: "オルトロス：多色ではないクリーチャーがいなければ何も起きない", A: { battle: [{ n: OT, under: [F] }] }, B: { battle: ["天災 デドダム"] }, go: ["end", "wait 3"], end: (a, b) => a.b.length === 1 && b.b.length === 1, v: 1 },
   { q: 36521, t: "オルトロス：相手のターンのはじめ、相手が多色でない1体を選んで破壊", A: { battle: [{ n: OT, under: [F] }] }, B: { battle: ["天災 デドダム", J] }, go: ["end", "wait 2", "b:end", "wait 3", "end", "wait 3"], b: ["ジェニー"], end: (a, b) => b.b.length === 1 && has(b.g, "ジェニー"), v: 1 },
-  { q: 36505, t: "ゴーゴンシャック：自分の呪文も2多くなる", opt: { payMana: true }, A: { battle: ["封魔ゴーゴンシャック"], hand: [LF], mana: X(3, LF) }, go: ["spell フェアリー"], end: (a, b, x) => x.A.paid[0] === 4, v: 1 },
+  { q: 36505, t: "ゴーゴンシャック：自分の呪文も2多くなる", opt: { payMana: true }, A: { battle: ["封魔ゴーゴンシャック"], hand: [LF], mana: X(3, LF) }, go: ["spell フェアリー"], end: (a) => has(a.h, LF), v: 1 },
   { q: 36505.1, t: "ゴーゴンシャック：4マナあれば唱えられる", opt: { payMana: true }, A: { battle: ["封魔ゴーゴンシャック"], hand: [LF], mana: X(4, LF) }, go: ["spell フェアリー"], end: (a) => has(a.g, LF), v: 1 },
   { q: 36488, t: "不死身・カイザー：マナが2枚なら、かわりに置けない（破壊される）", A: {}, B: { battle: ["THE 不死身・カイザー"], mana: 2 }, go: ["kill 不死身"], b: [YES], end: (a, b) => b.b.length === 0 && b.m.length === 2, v: 1 },
   { q: 36488.1, t: "不死身・カイザー：3枚あれば残れる", A: {}, B: { battle: ["THE 不死身・カイザー"], mana: 3 }, go: ["kill 不死身"], b: [YES, X(3, F).join("+")], end: (a, b) => b.b.length === 1 && b.m.length === 0, v: 1 },

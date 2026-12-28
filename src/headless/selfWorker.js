@@ -34,7 +34,7 @@ const lookWorker = (P, k, base) => class {
 };
 let pair = null, wake = null, held = null, heldAt = 0, heldMs = 0; // heldMs：この試合で止まっていた時間（打ち切りの時間に数えない）
 const getPair = () => (pair = pair || makePair({ load: async (n, w) => self.__seat(...args(w)), fetchPub, tag: "g", Worker: lookWorker }).then((P) => (files.clear(), P)));
-const KEEP = ["__dmlogRv", "__dmlogFixHit", "__dmlogJoHit"]; // 終わった後に、振り返りと定石が見る物
+const KEEP = ["__dmlogRv", "__dmlogFixHit", "__dmlogJoHit", "__dmlogBook", "__dmlogBookNear"]; // 終わった後に、振り返りと定石が見る物
 const plain = (x) => (x == null ? undefined : JSON.parse(JSON.stringify(x)));
 
 async function play(m) {

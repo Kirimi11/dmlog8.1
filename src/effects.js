@@ -4711,6 +4711,7 @@ export const kwName = (k) => KW_NAME[k];
 export function parseCond(text) {
   let p = String(text || "").normalize("NFKC").trim();
   const f = { text: p };
+  { const sm = p.match(/^([HMEKWB])・ソウルクリーチャー$/); if (sm) return { ...f, cre: true, soul: [sm[1]] }; } // 12-29：《アクア・ジャック》のシンパシー
   const take = (re, fn) => {
     const m = p.match(re);
     if (m) {
@@ -4850,6 +4851,7 @@ export function matchCond(f, c, zone) {
   const faces = [c, ...(c.b || [])];
   const k = costK(c.k);
   const pw = powK(c.p);
+  if (f.soul && !faces.some((x) => soulsOf(x).some((v) => f.soul.includes(v)))) return false;
   if (f.name && !faces.some((x) => nameHas(x.n, f.name))) return false;
   const cv = civsForFilter(f, c, zone); // 担当 twin：ツインパクトは両方の面の文明
   if (f.civ && !cv.some((v) => f.civ.includes(v))) return false;

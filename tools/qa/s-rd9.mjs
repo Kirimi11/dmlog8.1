@@ -8,7 +8,7 @@ const PM = { opt: { payMana: true } }, tp = (a) => a.m.filter((n) => n.includes(
 export default [
   { q: 31624, t: "ニュー・ディアボロス：破壊しても払えなければ使えない", A: { battle: [J], hand: ["逆襲の支配者 ニュー・ディアボロス"], mana: X(5, DD) }, ...PM, go: ["use 逆襲"], end: (a) => (console.log(a.b, a.h), true), v: 1 },
   { q: 38011, t: "ワンコピー：コスト7以下がいなければ何も出ない", A: { hand: [N("名犬機 ワンコピー／")], mana: [J] }, go: ["put 名犬機"], end: (a) => a.b.length === 1 && a.m.length === 2, v: 1 },
-  { q: 37885, t: "サファイア・ウィズダム：引くのは自分", A: { hand: [J] }, B: { battle: ["サファイア・ウィズダム"] }, ...PM, go: ["sum ジェニー"], end: (a, b) => b.h.length === 2, v: 1 },
+  { q: 37885, t: "サファイア・ウィズダム：引くのは自分", A: { hand: [J], mana: X(4, "デーモン・ハンド") }, B: { battle: ["サファイア・ウィズダム"] }, ...PM, go: ["sum ジェニー"], end: (a, b) => b.h.length === 2, v: 1 },
   { q: 37841, t: "ヨー・サーク：マナのコスト1はコストを払って召喚", A: { battle: ["D2Y ヨー・サーク"], mana: [N("凶戦士ブレイズ・クロー"), BS, LF] }, ...PM, go: ["zuse 凶戦士"], end: (a) => has(a.b, "ブレイズ") && a.m.length === 2, v: 1 },
   { q: 37840, t: "ダースシスK：代わりのコスト（マナがなくても）", A: { battle: [J], hand: ["暗黒鎧 ダースシスK", F] }, ...PM, go: ["use 暗黒鎧"], a: ["/代わり/", "ジェニー", "クルト"], end: (a) => (console.log(a.b, a.g), has(a.b, "ダースシス") && a.g.length === 3), v: 1 },
   { q: 37839, t: "ダースシスK：手札がなければ代わりのコストは使えない", A: { battle: [J], hand: ["暗黒鎧 ダースシスK"] }, ...PM, go: ["use 暗黒鎧"], end: (a) => has(a.b, "ジェニー") && !a.g.length, v: 1 },

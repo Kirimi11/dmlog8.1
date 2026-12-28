@@ -44,6 +44,7 @@ export function setBoard(T, P, o) {
 const DEAD = /^(ターン終了|メニュー|元に戻す|やり直す|ログ|ドロー|\?|×|閉じる|自動|手札|墓地|マナ|山札|記録|投了|ループ|チャット)/;
 const cloneSt = (s) => { const q = structuredClone({ ...s, cards: {} }); for (const [i, x] of Object.entries(s.cards)) q.cards[i] = { ...x, under: [...(x.under || [])] }; return q; };
 export async function scene(o, V = 0) {
+  if (o.nopay) o = { ...o, opt: undefined }; // nopay：マナの支払いは見ない場面（12-29 から、払えないカードは使えない。書いた理由＝見たい事が支払いではない）
   const dk = {}, gd = {};
   if (globalThis.__dmlogRooms && !(o.T && o.T.ok)) globalThis.__dmlogRooms.clear();
   if (process.env.QA_CPU) o = { ...o, cpu: true }; // QA_CPU=1：B をCPUが動かす（答えの b は使わない）
@@ -78,8 +79,8 @@ export async function scene(o, V = 0) {
     return l;
   };
   const DCB = (y, s) => { const sp = /呪文/.test(s.cards[y.h].c.t || ""); return { invade: ["侵略する"], change: ["革命チェンジ"], chance: ["唱える"], ddd: y.a && y.a.alt ? ["代わりのコストで出す"] : [sp ? "唱える" : "召喚する"], ninja: ["召喚する"], nchange: ["入れ替える"], ninjaK: ["唱える"], gyaku: ["唱える"], oalt: ["出す"], mg: ["無月の門"] }[y.kind] || ["する", "使う", "見せる", "革命0トリガー"]; };
-  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$|[てで](?:唱える|出す)$|（相手は山札の上から/.test(b.textContent.trim()) || (/^山札の下へ$/.test(b.textContent.trim()) && (P.step() || {}).alt === "deckbottom")));
-  const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())) || (re !== DEC && [...P.w.document.querySelectorAll("[data-slot]")].find((x) => x.getAttribute("role") === "button" && re.test(x.textContent.trim()))) /* 行き先の枠（SplitView） */; // 決定は後ろ（重なった画面）から
+  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && !/いまは使えません/.test(b.textContent) && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$|[てで](?:唱える|出す)$|（相手は山札の上から/.test(b.textContent.trim()) || (/^山札の下へ$/.test(b.textContent.trim()) && (P.step() || {}).alt === "deckbottom")));
+  const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())) || (re !== DEC && [...P.w.document.querySelectorAll("[data-slot]")].find((x) => x.getAttribute("role") === "button" && !/いまは使えません/.test(x.textContent) && re.test(x.textContent.trim()))) /* 行き先の枠（SplitView） */; // 決定は後ろ（重なった画面）から
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
   const DEC = /^(決定(?!（0)|ブレイクする$|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|これで使う|.{2,40}[てで](?:唱える|出す)$|出す$)/;
   const act = async (P) => {
@@ -105,7 +106,7 @@ export async function scene(o, V = 0) {
       }
     }
     { const q = Q[P.k]; if (typeof q[0] === "function" && !P.S().pay && !(P.fx() && P.step() && !q[0].any) && (idle[P.k + "f"] = (idle[P.k + "f"] || 0) + 1) > 4) { idle[P.k + "f"] = 0; const g = q.shift(); if ((await g(P, x)) === false) q.unshift(g); else return true; } } // 答えの列に関数：選ぶ物がない時（待機の一覧か、何もない時）に動かす（tools/loops-web-test.mjs の1周の始めと終わり）
-    const cs = cands(P), bs = btns(P), q = Q[P.k], st = P.step(), f = P.fx();
+    let cs = cands(P); if (cs.some((y) => !/いまは使えません/.test(y.n))) cs = cs.filter((k) => !/いまは使えません/.test(k.n)); /* 12-29：使えない使い方は選ばない */ const bs = btns(P), q = Q[P.k], st = P.step(), f = P.fx();
     const see = `${f ? f.name + ":" + (st ? st.k + (st.cond ? "「" + String(st.cond).slice(0, 40) + "」" : "") : "待") : ""}〔${[...new Set(cs.map((c) => c.n))].slice(0, 12).join("、")}〕{${bs.map((b) => b.textContent.trim().slice(0, 26)).slice(0, 14).join("|")}}`;
     if ((cs.length || bs.length) && see !== last[P.k]) { last[P.k] = see; say(P, "　見える " + see); if (V > 4 && f && !st) doc(P).querySelectorAll("[data-opt]").forEach((e) => say(P, "　　列 " + e.textContent.replace(/\s+/g, " ").slice(0, 170))); idle[P.k] = 0; }
     if (!cs.length && !bs.length) return false;
@@ -128,7 +129,7 @@ export async function scene(o, V = 0) {
       if (/^＋\d$/.test(a)) { const st = P.step(); if (!st || st.k !== "modes") { if (i) break; continue; } const el = doc(P).querySelectorAll("button").filter((e) => e.textContent.trim() === "＋")[+a.slice(1) - 1]; if (!el) return false; el.click(); say(P, a); await T.run(0.2); q.splice(i, 1); return true; } // 「2回選ぶ。同じものを選んでもよい」：上から何番目の＋か
       if (a === "no") { if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|引かない|0枚|出さない|唱えない|やめる)/)) { q.splice(i, 1); return true; } continue; }
       if (/^\/.*\/$/.test(a)) { const re = new RegExp(a.slice(1, -1).replace(/（マナ$/, "$")); if (press(P, re)) { q.splice(i, 1); return true; }
-        const alias = /この能力を使う|唱える（コスト/.test(a) || (!!st && ["ocast", "sback", "borrow"].includes(st.k) && ["唱える", "使う", "する"].some((x) => re.test(x))), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]"), oe = os.length && (st || P.S().altPick || (f && f.wait && f.wait.length)) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
+        const alias = /この能力を使う|唱える（コスト/.test(a) || (!!st && ["ocast", "sback", "borrow"].includes(st.k) && ["唱える", "使う", "する"].some((x) => re.test(x))), os = st && st.k === "modes" ? [] : doc(P).querySelectorAll("[data-opt]").filter((e) => !/いまは使えません/.test(e.textContent)), oe = os.length && (st || P.S().altPick || (f && f.wait && f.wait.length)) && os.find((e) => alias || re.test(e.textContent.replace(/\s+/g, " ").trim())); // 12-26：効果を選ぶ画面の1つ
         if (oe) { say(P, `［${oe.textContent.trim().slice(0, 40)}］`); oe.click(); q.splice(i, 1); await T.run(0.3); if (!st && f && f.wait && f.wait.length) press(P, /^この効果を処理する/); else press(P, DEC); return true; } continue; }
       if (a.startsWith("相:")) { if (press(P, /^相手(のクリーチャー|のカード|の場)?から選ぶ/)) { q[i] = a.slice(2); return true; } continue; }
       { const m = /^効果 (\d)$/.exec(a), q0 = m && doc(P).querySelectorAll("[data-quickask]")[0], e = q0 && q0.querySelectorAll("[data-opt]").find((y) => String(y.dataset.opt) === String(m[1] - 1)); if (e) { say(P, `［${e.textContent.trim().slice(0, 40)}］`); e.click(); q.splice(i, 1); await T.run(0.3); return true; } } // 12-26：1回で決まる窓
@@ -140,7 +141,7 @@ export async function scene(o, V = 0) {
         say(P, `選ぶ ${a}（${st ? st.k : ""}）`); q.splice(i, 1);
         const cnt = {};
         for (const w of want) { const l = (rv ? cands(P).filter((c) => !c.e.dataset.pcand).reverse() : lst ? cands(P).reverse() : cands(P)).filter((x) => tpOk(x) && (w.startsWith("＝") ? norm(x.n) === norm(w.slice(1)) : norm(x.n).includes(norm(w))) && !(x.id && [...((P.fx() || {}).sel || []), ...((P.S().pay || {}).sel || [])].includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
-        if (ura) { press(P, /^《.*》で出す/); await T.run(0.3); }
+        if (ura) { const e = btns(P).find((b) => /^《.*》で出す/.test(b.textContent.trim()) && !norm(b.textContent).includes(norm(want[0]))); if (e) { say(P, `［${e.textContent.trim()}］`); e.click(); } await T.run(0.3); }
         const s1 = P.step(); if (!st && f && f.wait && f.wait.length) return press(P, /^この効果を処理する/), true; if ((s1 && s1 === st) || !s1) { if (!press(P, DEC) && s1) say(P, "　決めるボタンが見つからない " + (process.env.TXT ? JSON.stringify([s1, P.fx().sel, P.fx().evo]) + doc(P).body.textContent.slice(-(+process.env.TXT)) : "") + " {" + btns(P).map((b) => b.textContent.trim().slice(0, 30)).join("|") + "}"); }
         return true;
       }
@@ -150,7 +151,7 @@ export async function scene(o, V = 0) {
     if (++idle[P.k] < (o.patience || 6)) return true;
     if (P.S().pay && o.opt) { // 支払いの画面：文明を満たすように、選べるマナから払う（o.opt = { payMana: true } の場面だけ）
       const S = P.S(), y = S.pay, k = S.payInfo(y).cost, s = P.st(), c0 = s.cards[y.id].c, c1 = y.mode === "spell" && !/呪文/.test(c0.t) ? (c0.b || []).find((f) => /呪文/.test(f.t || "")) || c0 : c0, cv = (y.reds || []).some((r) => r.free && y.on && y.on[r.key]) ? [] : (y.alt && y.alt.civs) || (c1.c || c0.c || []).filter((v) => v !== "無色");
-      const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => (S.mCivs ? S.mCivs(s, m) : s.cards[m].c.c || []), got = [];
+      const M = P.z().mana.filter((m) => !s.cards[m].tap).concat(S.payView ? S.payView(y).usable.filter((m) => (y.sel || []).includes(m)) : []), cs0 = (m) => (S.mCivs ? S.mCivs(s, m) : s.cards[m].c.c || []), got = [];
       const rec = (i) => { if (i >= cv.length) return true; for (const m of M) if (!got.includes(m) && cs0(m).includes(cv[i])) { got.push(m); if (rec(i + 1)) return true; got.pop(); } return false; };
       const ok = rec(0), ch = [...got, ...M.filter((m) => !got.includes(m))].slice(0, Math.max(k, got.length));
       if (!y._qa && P === A && (o.pays || [])[(P.paid || []).length]) { const l = []; for (const w of o.pays[(P.paid || []).length]) { const m = M.find((i) => !l.includes(i) && s.cards[i].n.includes(w)); if (m) l.push(m); } if (l.length === o.pays[(P.paid || []).length].length) ch.splice(0, ch.length, ...l); else say(P, `支払いの指定が合わない（${o.pays[(P.paid || []).length].join()}）`); } // pays：何回目の支払いにどのマナを使うか
@@ -220,19 +221,21 @@ export async function scene(o, V = 0) {
       if (typeof g === "function") await g(x);
       else {
         const [op, ...r] = g.split(" "), n = r.join(" "), S = P.S();
+        if (op === "sum" && o.opt && S.payWhy(x.find(P, n), "creature")) say(P, `　払えない：${S.payWhy(x.find(P, n), "creature")}`);
         if (op === "sum") S.useCard(x.find(P, n), "battle", "creature");
         else if (op === "spell") S.useCard(x.find(P, n), "grave", "spell");
-        else if (op === "use") S.useAny(x.find(P, n));
+        else if (op === "use") { const id = x.find(P, n); if (o.opt) { const w = S.payWhy(id, /クリーチャー/.test(P.st().cards[id].c.t || "") ? "creature" : "spell"); if (w) say(P, `　払えない：${w}`); } S.useAny(id); }
         else if (op === "put") { if (n !== "*") Q[P.k].unshift(n); const id = x.find(P, n, ["hand", "grave", "mana", "deck"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)); x.fx(P, [{ k: "pick", from: z, n: 1, may: false, to: "battle", f: {}, only: [id], cond: "クリーチャー" }]); }
         else if (op === "atk") { const [me, tg] = n.split(" > "); const id = x.find(P, me, ["battle"]); if (S.canAttack && !S.canAttack(id)) { say(P, "　攻撃できない"); continue; } if (tg) S.attack(id, "creature", (S.oppSnap.battle || []).findIndex((y) => y && norm(y.n).includes(norm(tg)))); else S.attack(id, "player"); }
-        else if (op === "zuse") { const [zn, tgt] = n.split(" > "), id = x.find(P, zn, ["grave", "mana", "hyper", "battle", "mg"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)), zo = S.zoneOpts(id, z).filter((o) => !tgt || o.title.includes(tgt)); if (!zo.length || S.zoneNg(zo[0], id)) say(P, "　使えない" + (zo.length ? S.zoneNg(zo[0], id) : "")); else zo[0].run(); } // 墓地・マナのカードの「使えます」のボタン
+        else if (op === "zuse") { const [zn, tgt] = n.split(" > "), id = x.find(P, zn, ["grave", "mana", "hyper", "battle", "mg"]), z = Object.keys(P.z()).find((k) => P.z()[k].includes(id)), zo = S.zoneOpts(id, z).filter((o) => !tgt || o.title.includes(tgt)); if (!zo.length || S.zoneNg(zo[0], id)) say(P, "　使えない" + (zo.length ? S.zoneNg(zo[0], id) : "")); else { if (o.opt && zo[0].run) say(P, `　使い方：${zo[0].title}`); zo[0].run(); } } // 墓地・マナのカードの「使えます」のボタン
         else if (op === "end") S.endTurn();
         else if (op === "start") S.nextTurn(); // 自分のターンを始める（"end" のあとの "b:start"）
-        else if (KILL[op]) { const cn = KILL[op], id = "t" + ++uid; if (n !== "*") Q[P.k].unshift(n); S.change("点検：呪文を手札に", (s) => { const e = T.P.S[P.k].e, c = e.findCard(e.cardsNow(), cn); s.cards[id] = { id, n: c.n, c, up: true, tap: false, under: [] }; s.z.hand.push(id); }); await T.run(0.4); P.S().useCard(id, "grave", "spell"); }
+        else if (KILL[op]) { const cn = KILL[op], id = "t" + ++uid; if (n !== "*") Q[P.k].unshift(n); S.change("点検：呪文を手札に", (s) => { const e = T.P.S[P.k].e, c = e.findCard(e.cardsNow(), cn); s.cards[id] = { id, n: c.n, c, up: true, tap: false, under: [] }; s.z.hand.push(id); }); await T.run(0.4); P.S().useCard(id, "grave", "spell", o.opt && P.S().payWhy(id, "spell") ? { cost: 0, label: "点検" } : undefined); }
         else if (op === "wait") await T.run(+n || 1);
         else throw new Error("操作がわからない：" + op);
       }
       P.w.event = undefined;
+      if (o.opt) { const m = String((P.w.document.body || {}).textContent || "").match(/《[^》]*》[^《。]{0,20}使えません：(?![^）]*）、)[^。《]{0,60}/); if (m) say(P, `　${m[0]}`); }
       await T.run(0.6);
       if (!(await settle())) { const w = (P) => { const f = P.fx(), st = P.step(); return `${P.k}:${f ? `${f.name}/${st ? st.k : "待"}${(f.wait || []).length}` : "-"}${P.st().atk ? "攻" : ""}${P.st().oppAtk ? "守" : ""}${(P.z().use || []).length ? "使" : ""}`; }; stuck = `${typeof g === "string" ? g : "関数"}（${w(A)} ${w(B)}）`; break; }
       if (o.each) await o.each(x, g);
