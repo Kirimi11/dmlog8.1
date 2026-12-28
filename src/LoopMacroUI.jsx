@@ -6,13 +6,14 @@ import { cycleText } from "./loopFind.js";
 import { stopList } from "./loopMacro.js";
 
 const L = "max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", R = "max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px))", T = "max(8px, var(--sa-top, env(safe-area-inset-top, 0px)))";
+const BAR = `max(${T}, calc(var(--dmTopB, 0px) + 4px))`; // 帯は、上の列のボタンをふさがない所に
 const box = (P, z) => ({ position: "fixed", left: L, right: R, top: T, zIndex: z, maxWidth: 560, margin: "0 auto", boxSizing: "border-box", display: "flex", flexDirection: "column", background: P.card || "#fff", color: P.text, border: `2px solid ${P.accent}`, borderRadius: 14, padding: 12, boxShadow: "0 6px 22px rgba(0,0,0,.35)", fontSize: 13, maxHeight: "min(calc(var(--vh, 1dvh) * 100 - max(8px, var(--sa-top, env(safe-area-inset-top, 0px))) - 12px), 640px)" });
 
 // 進めている間・1周が終わって待っている間の帯。M：{ name, ui:"run"|"human"|"rest", lap, i, len, deck, msg, cont（続けて回せる）, macro }
 export function MacBar({ M, P, sbtn, onStop, onMore, onGo }) {
   const btn = (k, l, go, main) => <button key={k} data-mac={k} onClick={go} style={sbtn(!!main, { minHeight: 40, padding: "6px 12px", whiteSpace: "nowrap" })}>{l}</button>;
   return (
-    <div data-macbar={M.ui} style={{ position: "fixed", left: L, right: R, top: T, zIndex: 62, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+    <div data-macbar={M.ui} style={{ position: "fixed", left: L, right: R, top: BAR, zIndex: 62, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
       <div style={{ pointerEvents: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", maxWidth: 560, padding: "6px 8px 6px 12px", borderRadius: 14, background: P.card || "#fff", color: P.text, border: `2px solid ${P.accent}`, boxShadow: "0 4px 14px rgba(0,0,0,.35)", fontSize: 12.5 }}>
         <span style={{ flex: "1 1 130px", minWidth: 0, lineHeight: 1.45 }}>
           <b style={{ display: "block" }}>{M.ui === "human" ? "ここは自分で選んでください" : M.ui === "rest" ? `${M.lap}周しました` : `${M.lap}周目を進めています`}</b>

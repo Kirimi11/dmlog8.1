@@ -131,7 +131,7 @@ export function BulkBar({ B, P, sbtn, onStop }) {
   return (
     <>
     {auto && <div style={{ position: "fixed", inset: 0, zIndex: 46 }} />}
-    <div data-bulkbar="1" style={{ ...box(P, 47), flexDirection: "row", alignItems: "center", gap: 10, padding: "8px 10px", maxWidth: 520 }}>
+    <div data-bulkbar="1" style={{ ...box(P, 47), top: "max(8px, var(--sa-top, env(safe-area-inset-top, 0px)), calc(var(--dmTopB, 0px) + 4px))", flexDirection: "row", alignItems: "center", gap: 10, padding: "8px 10px", maxWidth: 520 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <b style={{ fontSize: 13, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>《{B.name}》{it && it.xn ? `→《${it.xn}》` : ""}</b>
         <div style={{ height: 5, borderRadius: 3, background: P.line, margin: "4px 0", overflow: "hidden" }}><div style={{ width: `${Math.round((B.done / Math.max(1, B.total)) * 100)}%`, height: "100%", background: P.accent }} /></div>
