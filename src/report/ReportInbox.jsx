@@ -1,5 +1,6 @@
 // 届いた報告の一覧（持ち主だけ）。中身は知らない人が書いた文なので、文字としてだけ出す（リンクにも HTML にもしない）。
 import React, { useEffect, useState } from "react";
+import PageBox from "../PageBox.jsx";
 import { palette } from "../cards.jsx";
 import { STATES, kindName, sceneText, unpack } from "./reportCore.js";
 import { listReports, getReport, setReport } from "./api.js";
@@ -51,18 +52,12 @@ export default function ReportInbox({ onClose }) {
   const btn = (on) => ({ padding: "6px 12px", minHeight: 36, borderRadius: 18, border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", whiteSpace: "nowrap" });
   const list = (items || []).filter((x) => x.st === tab);
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div role="dialog" aria-label="届いた報告" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, height: "88dvh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-        <div style={{ display: "flex", alignItems: "center", padding: "12px 14px 8px" }}>
-          <b style={{ flex: 1, fontSize: 17 }}>届いた報告</b>
-          <button onClick={onClose} style={btn(false)}>閉じる</button>
-        </div>
-        <div style={{ display: "flex", gap: 6, padding: "0 14px 10px", overflowX: "auto", borderBottom: `1px solid ${P.line}` }}>
+    <PageBox P={P} title="届いた報告" onBack={onClose} maxW={760} under={
+        <div style={{ display: "flex", gap: 6, padding: "8px 0", overflowX: "auto" }}>
           {STATES.map(([k, l]) => (
             <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} style={btn(tab === k)}>{l} {(items || []).filter((x) => x.st === k).length}</button>
           ))}
-        </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
+        </div>}>
           {err && <div style={{ fontSize: 13, color: P.accent, marginBottom: 8 }}>{err}</div>}
           {!items && !err && <div style={{ fontSize: 13, color: P.sub }}>読み込んでいます…</div>}
           {items && !list.length && <div style={{ fontSize: 13, color: P.sub, textAlign: "center", padding: "30px 0" }}>この欄の報告はありません</div>}
@@ -95,8 +90,6 @@ export default function ReportInbox({ onClose }) {
               )}
             </div>
           ))}
-        </div>
-      </div>
-    </div>
+    </PageBox>
   );
 }

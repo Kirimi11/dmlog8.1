@@ -1,5 +1,6 @@
 // スクショ・写真からデッキリストを作る画面
 import React, { useRef, useState } from "react";
+import { OnBack } from "./PageBox.jsx";
 import { X, ImagePlus, Loader2, Sparkles, Minus, Plus, Trash2, Check } from "lucide-react";
 import { CardImage, CardPicker, findCard, loadCards, normCard, palette, useCards } from "./cards.jsx";
 import { canvasJpeg, fileToImageData, loadCardHashes, scanImage } from "./cardscan.js";
@@ -277,7 +278,8 @@ export function CardScanScreen({ styles, onDone, onClose }) {
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
+      <OnBack f={onClose} />
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 10px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button onClick={onClose} aria-label="閉じる" style={{ border: "none", background: "none", padding: 4, cursor: "pointer", color: P.text }}>
           <X size={22} />
         </button>

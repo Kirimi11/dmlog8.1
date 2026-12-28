@@ -1,5 +1,6 @@
 // デッキ作成画面の「分析」：一人回し・初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { OnBack } from "./PageBox.jsx";
 import { DrawTally } from "./ideas/DrawTally.jsx"; // 案37
 import { askBox } from "./askBox.jsx";
 import { X, Shuffle } from "lucide-react";
@@ -343,6 +344,12 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   const soloTurnRef = useRef(0);
   const leaveSolo = async () => !soloSeen || vsOn || soloTurnRef.current < 2 || askBox("一人回しを閉じますか？\nいまの盤面は消えます。", { ok: "閉じる" });
   const leaveAll = async () => (!vsOn || (cpuStart && (keepFlush(), keepSaved())) || (await askBox("対戦を終えて閉じますか？", { ok: "閉じる", danger: true }))) && (await leaveSolo()) && onClose();
+  // 端末の「戻る」（横からのスワイプなど）：対戦中は、まちがえて閉じないように必ず確かめる
+  const swipeBack = async () => {
+    if (!vsOn) return leaveAll();
+    const kept = cpuStart && (keepFlush(), keepSaved());
+    if ((await askBox(kept ? "対戦を閉じますか？\n途中の内容は残るので、あとで続きからできます。" : "対戦を終えて閉じますか？", { ok: "閉じる", danger: !kept })) && (await leaveSolo())) onClose();
+  };
   const goTab = (t) => {
     if (t === tab) return;
     if (t === "solo") setSoloSeen(true);
@@ -375,6 +382,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   );
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column" }}>
+      <OnBack f={swipeBack} />
       {/* 12-24：横向きのスマホで対戦している間は、この帯を隠して盤面を広くする（閉じるボタンは盤面の左上に出る） */}
       <div style={{ display: short && vsOn && tab === "solo" ? "none" : "flex", alignItems: "center", gap: 8, padding: short ? "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 2px) max(12px, var(--sa-right, env(safe-area-inset-right, 0px))) 0 max(12px, var(--sa-left, env(safe-area-inset-left, 0px)))" : "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
         <b style={{ flex: short ? "0 1 auto" : 1, maxWidth: short ? "32%" : "none", fontSize: short ? 13.5 : 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${ttl || title}` : title}</b>

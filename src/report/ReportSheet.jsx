@@ -1,5 +1,6 @@
 // 不具合を報告する画面（デッキ機能を開いた端末から上）。何が送られるかを、送る前に見せる。
 import React, { useMemo, useState } from "react";
+import PageBox from "../PageBox.jsx";
 import { palette } from "../cards.jsx";
 import { KINDS, TEXT_MAX, buildReport, recentCards, sceneText, unpack } from "./reportCore.js";
 import { collect, appVer } from "./source.js";
@@ -44,12 +45,7 @@ export default function ReportSheet({ preset = {}, onClose }) {
   const plain = { padding: "7px 12px", minHeight: 36, borderRadius: 16, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12.5, fontFamily: "inherit", cursor: "pointer" };
   const seen = look ? preview(make()) : [];
   return (
-    <div onClick={busy ? undefined : onClose} style={{ position: "fixed", inset: 0, zIndex: 100000, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div role="dialog" aria-label="不具合を報告する" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, maxHeight: "calc(var(--vh, 1dvh) * 88)", overflowY: "auto", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", padding: "14px 16px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 16px)", boxSizing: "border-box" }}>
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <b style={{ flex: 1, fontSize: 17 }}>不具合を報告する</b>
-          <button onClick={onClose} disabled={busy} style={plain}>閉じる</button>
-        </div>
+    <PageBox P={P} title="不具合を報告する" onBack={onClose} busy={busy} z={100000} maxW={560}>
         {done ? (
           <div style={{ padding: "26px 0 10px", textAlign: "center" }}>
             <div style={{ fontSize: 16, fontWeight: 800 }}>報告を送りました</div>
@@ -103,8 +99,7 @@ export default function ReportSheet({ preset = {}, onClose }) {
             <button onClick={send} disabled={busy} style={{ width: "100%", minHeight: 48, marginTop: 12, borderRadius: 12, border: "none", background: P.accent, color: "#fff", fontSize: 16, fontWeight: 800, fontFamily: "inherit", opacity: busy ? 0.6 : 1, cursor: "pointer" }}>{busy ? "送っています…" : "報告を送る"}</button>
           </>
         )}
-      </div>
-    </div>
+    </PageBox>
   );
 }
 

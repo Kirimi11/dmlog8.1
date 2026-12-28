@@ -1,6 +1,7 @@
 // 12-25：プレイマットの設定（「デッキ」のタブの中）。選んだ1つを、対戦・CPU対戦・一人回しの全部で使う
 // 保存先は前と同じ：端末の dmlog_solo_opt（mat・matPic・matVeil・matOpp）と、自分の画像（playmat.js の IndexedDB）と、その位置と大きさ（dmlog_mat_adj。src/MatAdjust.jsx）
 import React, { useEffect, useState } from "react";
+import { OnBack, BackBtn } from "./PageBox.jsx";
 import { palette } from "./cards.jsx";
 import { SetRow } from "./SoloMenu.jsx";
 import { MATS, matList, matSave, matShrink, matErr } from "./playmat.js";
@@ -54,8 +55,9 @@ export default function MatSettings({ onClose }) {
     <div data-matsettings="1" role="dialog" aria-label="プレイマット" style={{ position: "fixed", inset: 0, zIndex: 60, overflowY: "auto", overscrollBehavior: "contain", background: P.bg, color: P.text, boxSizing: "border-box", padding: `${SA("top", 12)} ${SA("right", 14)} ${SA("bottom", 24)} ${SA("left", 14)}` }}>
       <div style={{ maxWidth: 720, margin: "0 auto" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <OnBack f={onClose} />
+          <BackBtn P={P} onClick={onClose} />
           <span style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 17 }}>プレイマット</b><span style={{ display: "block", fontSize: 12, color: P.sub }}>いま：{now.label}</span></span>
-          <button onClick={onClose} style={bt(false)}>閉じる</button>
         </div>
         {head("自分の画像", "この端末だけに保存。相手には見えません")}
         <div data-mypics="1" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 6, alignItems: "start" }}>

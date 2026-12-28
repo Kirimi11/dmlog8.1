@@ -1,4 +1,6 @@
 import React from "react";
+import PageBox from "../PageBox.jsx";
+import { palette } from "../cards.jsx";
 import { createPortal } from "react-dom";
 import { useCards, useCardText, findCard } from "../cards.jsx";
 import { preRows, totalRate, guardCards } from "./preTour.js";
@@ -25,12 +27,7 @@ function Sheet({ decks, dist, matches, rate, listOf, practiceOf, onPractice, onC
   };
   const line = `1px solid ${colors.line}`, col = (r) => (r >= 50 ? colors.good : colors.bad);
   return createPortal(
-    <div style={styles.modalOverlay} onClick={onClose}>
-      <div role="dialog" aria-label="大会前のまとめ" style={{ ...styles.modal, color: colors.text }} onClick={(e) => e.stopPropagation()}>
-        <div style={styles.modalHeader}>
-          <span style={styles.modalTitle}>大会前のまとめ</span>
-          <button onClick={onClose} aria-label="閉じる" style={{ ...styles.closeBtn, fontSize: 18, minWidth: 40, minHeight: 40 }}>✕</button>
-        </div>
+    <PageBox P={palette()} z={50} title="大会前のまとめ" onBack={onClose}>
         <label style={{ ...styles.fieldLabel, marginTop: 0 }} htmlFor="pre-my">使うデッキ</label>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <select id="pre-my" value={my} onChange={(e) => setMy(e.target.value)} style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}>
@@ -59,6 +56,5 @@ function Sheet({ decks, dist, matches, rate, listOf, practiceOf, onPractice, onC
           );
         })}
         <div style={{ ...styles.hintText, borderTop: line, paddingTop: 8 }}>右の数字は、このデッキの勝率の見込みです。記録が少ない相手は、デッキの地力から見込みます。気をつけるカードは、今週の入賞リストにあるS・トリガーやG・ストライク、攻撃の時に出るカードです。</div>
-      </div>
-    </div>, document.body);
+    </PageBox>, document.body);
 }

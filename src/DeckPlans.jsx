@@ -1,5 +1,6 @@
 // デッキの方針の画面（デッキ → CPUに教える → デッキの方針）。全部の機能を開放した端末だけに出す（cpuDeckPlan.js）
 import { useState } from "react";
+import PageBox from "./PageBox.jsx";
 import { palette } from "./cards.jsx";
 import { allPlans, readPlanText, putPlan, setPlan, dropPlan, planLines, hasNum } from "./cpuDeckPlan.js";
 import { partText } from "./cpuJoseki.js";
@@ -32,13 +33,7 @@ export default function DeckPlans({ onClose }) {
   };
   const part = (i, f) => setEd({ ...ed, c: ed.c.flatMap((p, j) => (j === i ? f(p) : [p])) });
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
-      <div data-deckplan="1" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "80vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, fontSize: 15 }}>デッキの方針</b>
-          <button onClick={onClose} style={{ ...btn(false), padding: "5px 12px", fontSize: 12 }}>閉じる</button>
-        </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+    <PageBox P={P} title="デッキの方針" onBack={onClose} attrs={{ "data-deckplan": "1" }} bodyStyle={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={sub}>もらった方針の文を全部コピーして、下の欄に貼ってください。あなたとの対戦で、そのデッキを使うCPUがこの方針で動きます。ほかの人のCPUには入りません。</div>
           <textarea value={txt} onChange={(e) => (setTxt(e.target.value), setMsg(""))} rows={4} placeholder="ここに方針の文を貼る" aria-label="方針の文を貼る" style={{ ...inp, resize: "vertical" }} />
           {r && r.error && <div role="status" style={{ ...box, borderColor: P.accent }}>{r.error}</div>}
@@ -90,8 +85,6 @@ export default function DeckPlans({ onClose }) {
               )}
             </div>
           ))}
-        </div>
-      </div>
-    </div>
+    </PageBox>
   );
 }

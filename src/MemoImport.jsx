@@ -1,6 +1,7 @@
 // メモの大会記録をまとめて入れる画面（2026-12-27）
 // 1段目：貼る（1大会ずつ続けて貼れる）→ 迷った所だけ直す → 1回で入れる → まとめて元に戻せる。2段目：順位とポイントがまだの大会を1つずつ。読み取りは memoParse.js、順位は rankPaste.js、保存は BattleRecord.jsx（onSave・onUndo・onPoints）
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { OnBack } from "./PageBox.jsx";
 import { X, ChevronDown, ChevronRight, ClipboardPaste, Loader2, Trash2, Undo2, ExternalLink } from "lucide-react";
 import { parseMemo, addSecs, makeCtx, findDups, buildImport, relearn, readMatch, toItem, deckChoices, mineChoices, matchTour, isOn, secReady, needLook, nid, fk, dayOf } from "./memoParse.js";
 import { parseStandings, parseMyList, findMe, guessEvent, putRank, autoPts, eventsOf, linkOf, loadNames, saveNames } from "./rankPaste.js";
@@ -116,6 +117,7 @@ export default function MemoImport({ onClose, styles, th, matches, profiles, car
 
   return (
     <div role="dialog" aria-label="メモからまとめて入れる" className="memo-imp" style={{ position: "fixed", inset: 0, zIndex: 60, background: C.paper, color: C.ink, display: "flex", flexDirection: "column", fontSize: 14, paddingLeft: "env(safe-area-inset-left,0px)", paddingRight: "env(safe-area-inset-right,0px)" }}>
+      <OnBack f={onClose} />
       <style>{`.memo-imp input,.memo-imp textarea{font-size:16px!important}.memo-imp .mi-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}@media (min-width:760px){.memo-imp .mi-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-height:500px){.memo-imp .mi-h{padding-top:4px!important;padding-bottom:4px!important}.memo-imp .mi-f{padding-top:6px!important;padding-bottom:6px!important;display:flex;align-items:center;gap:12px}.memo-imp .mi-f>div{flex:0 1 40%;margin:0!important}.memo-imp .mi-f>button{flex:1;min-height:42px!important}}`}</style>
       <div className="mi-h" style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", paddingTop: "calc(10px + env(safe-area-inset-top,0px))", borderBottom: `1px solid ${C.line}` }}>
         <div style={{ ...styles.modeToggleRow, margin: "0 auto 0 0", flex: 1, maxWidth: 420 }}>
