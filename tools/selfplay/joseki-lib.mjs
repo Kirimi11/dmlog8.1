@@ -10,13 +10,13 @@ export const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const tier = () => JSON.parse(fs.readFileSync(path.join(ROOT, "public/tier-lists.json"), "utf8"));
 export const envOf = (t = tier()) => t.decks.filter((d) => !(d.unresolved || []).length && (d.cards || []).reduce((a, c) => a + c.q, 0) === 40).map((d) => ({ name: d.archetype, rate: d.rate, cards: d.cards.map(({ n, q }) => ({ n, q })) }));
 // next() → 次の試合（なければ null）、on(結果, 試合)。終わる時刻 end をこえたら新しい試合を始めない
-export async function pool({ next, on, jobs = 4, end = Infinity }) {
+export async function pool({ next, on, jobs = 4, end = Infinity, one = "joseki-one.mjs" }) {
   await Promise.all(Array.from({ length: jobs }, () => new Promise((ok) => {
     let p = null, t = null, J = null, crash = 0, over = false;
     const stop = () => { over = true; clearTimeout(t); p.kill("SIGKILL"); ok(); };
     const go = () => { J = Date.now() > end ? null : next(); if (!J) return stop(); clearTimeout(t); t = setTimeout(() => p.kill("SIGKILL"), 4 * 60000); p.send(J); };
     const boot = () => {
-      p = fork(path.join(ROOT, "tools/selfplay/joseki-one.mjs"), [], { execArgv: ["--max-old-space-size=3000"], stdio: ["ignore", "ignore", "inherit", "ipc"] });
+      p = fork(path.join(ROOT, "tools/selfplay", one), [], { execArgv: ["--max-old-space-size=3000"], stdio: ["ignore", "ignore", "inherit", "ipc"] });
       p.on("exit", () => { clearTimeout(t); if (over) return; if (J) on({ id: J.id, why: "落ちた", win: null, hit: {} }, J); if (++crash > 20) return ok(); boot(); });
       p.on("message", (m) => { if (!m.ready) { const j = J; J = null; on(m, j); } go(); });
     };

@@ -17,7 +17,8 @@ export const TR = Object.keys(TRAITS);
 const engine = (c) => { const e = txt(c); return (e.match(/各ターン|自分のターン中|する時、|した時、|コストを\d+少なく|離れる時/g) || []).length * 1.2 + (e.match(/出た時/g) || []).length + (/[WTQ]・ブレイカー/.test(e) ? 1 : 0) + Math.min(cost(c), 8) / 3; };
 
 // deck：[{ n, q, c }]、foes：[{ name, cards:[{ n, q, c }] }]、games：[{ won, res, used:[カード名] }]（ふつうに打った試合。res＝相手・先攻の分を引いた勝ち）
-export function draft(deck, foes, games = []) {
+// tps：負けた試合の分かれ目で別の手を試した結果 [{ k:"u"（使う）|"c"（マナに置く）, over:選んだカード, alt:[{ to, d:勝つ見込みの差 }] }]
+export function draft(deck, foes, games = [], tps = []) {
   const out = [], put = (id, g, ps) => ps.length && out.push({ id, g, ps }), L = deck.filter((x) => x.c), names = L.map((x) => x.n);
   const cnt = (f) => L.reduce((a, x) => a + (f(x.c) ? x.q : 0), 0);
   // ① 軸：いつも場に立てておくカード（1体・2体）と、手放さない枚数
@@ -47,7 +48,11 @@ export function draft(deck, foes, games = []) {
   const rev = cnt((c) => /墓地から/.test(txt(c))), dis = cnt((c) => /自分の手札[^。]{0,16}捨て/.test(txt(c))), big = L.filter((x) => isCre(x.c)).sort((a, b) => cost(b.c) - cost(a.c)).slice(0, 5).map((x) => x.n);
   if (rev >= 6 && big.length > 1) put("墓地から", "墓地から", [{ k: "pull", l: big }]);
   if (rev >= 6 && dis >= 4 && big.length > 1) put("捨てる", "捨てる", [{ k: "toss", l: big }]);
-  // ⑧ 受けの薄い相手には早く詰める（いつから）
+  // ⑧ 負けた試合の分かれ目：別の手のほうが、何度やっても良かったカード（先に使う）・マナに置かないほうが良かったカード（1枚残す）
+  const sc = {}, note = (k, d) => { const e = (sc[k] = sc[k] || { n: 0, s: 0, q: 0 }); e.n++; e.s += d; e.q += d * d; };
+  tps.forEach((x) => x.alt.forEach((a) => { if (x.k === "u") { if (a.to !== "-") note("u|" + a.to, a.d); } else if (x.over !== "-") note("c|" + x.over, a.d); }));
+  Object.entries(sc).map(([k, e]) => ({ k: k[0], n: k.slice(2), z: e.s / Math.sqrt(e.q + 0.02), c: e.n })).filter((x) => x.c >= 4 && x.z > 1.2).sort((a, b) => b.z - a.z).slice(0, 5).forEach((x) => put(`分かれ目${x.k === "u" ? "使う" : "残す"}:${x.n}`, (x.k === "u" ? "早出し:" : "構える:") + x.n, [x.k === "u" ? { k: "go", n: x.n } : { k: "spare", n: x.n, t: 1 }]));
+  // ⑨ 受けの薄い相手には早く詰める（いつから）
   for (const t of [4, 6]) put(`詰める${t}`, "詰める", [{ k: "press", m: "thin", t }]);
   return out.filter((b) => b.ps.every((p) => !p.n || names.includes(p.n)));
 }
