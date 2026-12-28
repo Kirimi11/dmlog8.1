@@ -4,6 +4,11 @@
 
 ## 公開 release-1229c（12-29 朝の定時分・戻し先 74aa4103・release-1229c.md）
 - loops-web-2・no-auto-advance・empty-grave・that-creature（summon-flags 込み）・plan-open を合わせた。ループの試験の道具は6個ずつ別の係で回す（落ちた係は NG）
+## カードの移動は選ぶ画面の後ろ・相手の知らせを短く（12-28・枝 claude/move-behind＝claude/no-auto-advance 5fbeaed の上・12-29 夜の版に入れる・move-behind.md）
+- ユーザー12-28：サガのループなどで、蘇生する相手を選ぶ画面の前にカードの移動が見える／相手の動きの知らせが長い
+- 重なりの順番は src/noticeTime.js の1か所：盤面 ＜ Z_MOVE（動き）＜ Z_CAND（選べるカード）＜ Z_NOTE（知らせ）＜ 9〜（選ぶ画面）。動きを足す時は behind() で包み、選ぶ画面は9以上にする
+- 知らせは useNotice（1枚1.95秒・長くて4.75秒、薄くなって消える、入れ替わりでためない、選ぶ画面の間は待つ＝noteHold）。新しい選ぶ窓を足したら noteHold にも足す
+- 試験：tools/notice-test.mjs・tools/pvp/behind.mjs（本物のブラウザ・縦横。手前に出たコマが 0 で合格）
 
 ## 人の選択は、押すまで進まない（12-28・枝 claude/no-auto-advance＝claude/release-1229b の上・公開待ち・no-auto-advance.md）
 - ユーザー12-28：カードの処理中に急に進む・ブレイクするシールドが勝手に選ばれる（CPUとの対戦）。原因は3つ：①前の画面を押した指が、急に出た次の画面に当たる ②break-auto の「必要な数を選んだら0.5秒で進む」 ③CPUが5分で「返事が来ない」と思い、左のシールドから割る（shTaken・brkWait・bgAsk）
