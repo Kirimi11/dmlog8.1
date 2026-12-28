@@ -18,6 +18,12 @@
 - 待っている間に押した攻撃・ターン終了は覚えておき、何も起きなければそのまま続ける（stlLater）。CPUの支払いの画面が出ている間も聞く（聞かないとCPUが止まる。cpu-resume2 で分かる）
 - useRef・useState は1行に1つ（keep-names が名前を読めず「続きから」ができなくなる）。試験：場面 tools/qa/s-wait、早く開いた所を数える道具 tools/qa/flash.mjs（OFF でずらす）、tools/stepgate-test.mjs。くわしくは reports/break-wait.md
 
+## デッキの方針の部品を増やす・山札切れの自滅を直す（12-28・枝 claude/deck-plan-2＝release-1228a の上・12-28 22時の候補）
+- 方針の部品（cpuJoseki.js）：seek（足りないカードを、少ないマナで山札を多く見られるカードから探す）・cover・burst・press・cheap・toss・pull・strip（相手の手札を見て捨てさせる物。「その中が N 枚以下の時だけ」が書ける）と、相手ごとの《相手：名前》。効果で場に出すカードも方針の好みで選ぶ（joPut）。中身はコードに書かない
+- 全部のCPU：①相手の山札が0枚で「負けない」効果だけで残っている時は、何もせずにターンを終える（使い続けて先に自分が山札切れで負けていた）②山札が必ず減る枚数（deckDrain）に EXライフ と「上から1枚目を」を足した ③山札が少ない時は、シンカパワーで山札が減るタマシードを下に置かない
+- 方針は先読みを消さず、「寄せる点」（教えと同じ重み）で合わせて決める（SoloPlay の joPri・joU。window.__dmlogJoV=0 で前の形）。測る時は先読みあり（newPair の look: true）で比べる。先読みなしだけで測ると、効き目が大きく出すぎた
+- 画面なしの測定で相手ごとの部品を使うには、dmlog_tier_samples（知っているデッキの一覧）を席の保存データに入れる
+- テスト：cpu-deck-plan・cpu-joseki・cpu-quality・cpu-resume2・loop-test。全部の試験・画面の確認はまだ
 ## CPUが使えるのに使っていなかった動き（12-28・枝 claude/cpu-all-moves＝main 0a69700c の上・まだ公開していない）
 - 強化のスイッチ moves（提案 flag:moves。既定は切）。使いどころは src/cpuMoves.js（カードの名前は見ない）、操作は SoloPlay の cpuTick の「12-28」：相手の攻撃の時（defDcItems → defPick。宣言を見せてから ninja・逆転撃。逆転撃は次の番に払えるマナがある時だけ）／自分の攻撃の時（cpuDdd → cpuDcl で宣言、キリフダッシュは kiriGo）／keepStep（攻撃の時に使うマナを残して先に攻撃）／redsFor の「少なくしてもよい」（mvR）／zoneCan → zonePick（マナゾーン・墓地から。mub は manaUseStep のまま）／hyperFree（教えた時だけの hyperStep とは別）。1つだけ試す時は mvN・mvD・mvK・mvR・mvZ・mvH
 - 931組で 470→516勝（+46±23）。数字と例は reports/cpu-all-moves.md。場面 tools/qa/s-cpumoves（12件）

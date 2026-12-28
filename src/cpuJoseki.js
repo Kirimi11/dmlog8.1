@@ -17,6 +17,14 @@
 //   { k:"feed", n }        n が場にいる間は、シールドを増やすカードを先に使う
 //   { k:"meta", t }        t ターン目までは、今の相手にいちばん刺さるカード（cpuMeta.js。見えたカードと推定から）を先に使い、マナに置かない
 //   { k:"pref", n, m, t }  t ターン目までは、相手のデッキの性質 m（cpuMeta.js の TRAITS）が強い時に、n を先に使い、マナに置かない。いくつもあれば、いちばん合う物から
+//   { k:"seek", l, n }     n が場にいて、l のどれかが手札にもマナにもない（か n が2体に足りない）間は、1マナで山札を多く見られるカードから使い、手札に戻すのもそのカード
+//   { k:"cover", n }       n の下にカードがない間は、下に置けるカード（タマシードなど）を先に使い、下が少ない n へ置く（除去されにくい形で番を返す）
+//   { k:"toss", l }        効果で手札を捨てる時は、l の順に捨てる（墓地から使いたいカード）
+//   { k:"pull", l }        墓地から出す・手札に戻す時は、l の順に選ぶ
+//   { k:"strip", l, t }    相手の手札を見て捨てさせる時、l のカードが相手の手札に1〜t枚なら、それを l の順に捨てさせる（いくつもあれば、先に書いた物から）
+//   { k:"cheap", n, m }    相手の場にメタのカードがいて n も m も使えるなら、n（1体だけの除去）から使い、m は残す
+//   { k:"press", m, t }    相手のデッキの性質 m が強ければ、t ターン目からは相手プレイヤーを攻撃する
+//   { k:"burst", t }       とどめに足りる打点＋t がそろうまで、相手プレイヤーを攻撃しない。そろったら全員で攻撃
 //   { k:"until", l }       l のどれかが場に出るまで、とどめ以外で相手プレイヤーを攻撃しない
 // 手放すかどうか・探すかどうかの数え方は、ループの導入（cpuIntro.js の introHold・introWant）と同じ物を使う。
 // 教えてもらった事・とどめ・ループの最中は、いつも定石より先（SoloPlay.jsx の joNow）。次の番に負けそうな時（ctx.olethal）は、待つ・攻めない をやめる
@@ -27,9 +35,9 @@ import { TRAITS } from "./cpuMeta.js";
 export const JO_KEY = "dmlog_cpu_joseki"; // 「改善の提案」で入れた定石 { list:[定石], at }
 export const KEEP_T = 6, MANA_T = 5;
 const n1 = (n) => String(n || "").split("／")[0];
-export const partKey = (p) => [p.k, p.n || "", p.m || "", p.t || ""].join("|");
+export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || ""].join("|");
 // 同じ所を決める部品どうし（keep・mana・go・wait・after は同じカード、race・hold は攻め方）
-const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref"].includes(p.k) ? p.k + ":" + (p.n || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
+const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip"].includes(p.k) ? p.k + ":" + (p.n || p.m || (p.k === "strip" && p.l[0]) || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
 const clash = (a, b) => slot(a) === slot(b) || (a.n && a.n === b.n && ((a.k === "mana" && (b.k === "keep" || b.k === "go")) || (b.k === "mana" && (a.k === "keep" || a.k === "go")) || (a.k === "go" && (b.k === "wait" || b.k === "after")) || (b.k === "go" && (a.k === "wait" || a.k === "after"))));
 // 先に書いた物を優先して、食いちがう部品を落とす
 export const tidy = (l) => l.reduce((o, p) => (o.some((q) => clash(p, q)) ? o : [...o, p]), []);
@@ -43,8 +51,12 @@ export function readFoe(seen, decks) {
   return r[0].d;
 }
 // 今使う部品：ベース＋見分けた相手への対処。foe：readFoe の答え
-export function partsNow(jo, foe) {
-  const v = foe && (jo.vs || []).find((x) => fitDeck(x.d, [...foe.names]));
+// 貼った方針は、相手のデッキの名前か、入っているカードの名前で書く（dn）：見えたカードにその名前があるか、いちばん合うデッキ（同じだけ合う物が何種類かあれば、その全部）が当てはまる時
+export function partsNow(jo, foe, seen = [], decks = []) {
+  const S = [...new Set((seen || []).filter(Boolean))], h = (d) => S.filter((n) => d.names.has(n)).length;
+  const top = foe ? [foe] : S.length < 2 ? [] : ((m) => (m >= 2 && m / S.length >= 0.7 ? decks.filter((d) => h(d) === m) : []))(Math.max(0, ...decks.map(h)));
+  const is = (d, dn) => String(d.dn).includes(dn) || [...d.names].some((n) => n.includes(dn));
+  const v = (jo.vs || []).find((x) => (x.dn && !x.d ? S.some((n) => n.includes(x.dn)) || (top.length > 0 && top.every((d) => is(d, x.dn))) : foe && fitDeck(x.d, [...foe.names])));
   return v ? tidy([...v.c, ...jo.c]) : jo.c;
 }
 // 貼った方針（plan）は、毎週の入れ替えで少し変わったデッキにも合わせる：半分以上が同じで、方針の軸のカードが全部入っているか
@@ -61,7 +73,8 @@ const cnt = (l, n) => l.filter((x) => x === n).length;
 const planDef = (ps) => ps.filter((p) => p.k === "spare").map((p) => ({ n: p.n, need: p.t || 1, zone: ["battle", "hand"] }));
 const defOf = (ps, st) => ({ key: "", parts: st.t > KEEP_T ? planDef(ps) : [...planDef(ps), ...[...new Set(ps.filter((p) => p.k === "keep" || p.k === "go").map((p) => p.n))].filter((n) => !done(st, n)).map((n) => ({ n, need: 1, zone: ["hand"] }))] });
 export const joHold = (ps, st, n, to = "grave") => introHold(defOf(ps, st), st, n, to);
-export const joWant = (ps, st, n) => introWant(defOf(ps, st), st, n);
+// 同じくらい欲しい時は、先に書いた物から
+export const joWant = (ps, st, n) => { const w = introWant(defOf(ps, st), st, n); return w ? w - Math.max(0, ps.findIndex((p) => p.n === n)) * 0.05 : 0; };
 // 文明：n を出すのに要る文明のうち、今のマナ（1枚から1つずつ）でそろう数。civ(名前)＝文明の配列
 export function civFit(civ, n, mana) {
   const want = civ(n) || [], of = mana.map((m) => civ(m) || []), at = [];
@@ -91,6 +104,8 @@ export function joCharge(ps, st, names) {
   if (mt && names.length > 1 && st.hit(names[0]) >= 0.35 && cnt(st.hand, names[0]) < 2) { const o = names.findIndex((n) => st.hit(n) < 0.15 && !joHold(ps, st, n, "mana")); if (o > 0) return o; }
   const cv = civCharge(ps, st, names);
   if (cv >= 0) return cv;
+  // 山札を多く見られるカードは、ほかに置くカードがあれば手札に残す
+  if (ps.some((p) => p.k === "seek") && st.look && names.length > 1) { const v = names.map((n) => (joHold(ps, st, n, "mana") ? 99 : lookRate(st, n) >= 2 ? 1 : 0)); if (v[0] === 1) { const o = v.indexOf(0); if (o > 0) return o; } }
   const h = (n) => joHold(ps, st, n, "mana");
   const m = st.t <= MANA_T ? names.findIndex((n) => ps.some((p) => p.k === "mana" && p.n === n) && !h(n)) : -1;
   if (m >= 0) return m;
@@ -102,13 +117,74 @@ const held = (ps, st, n) => ps.some((p) => p.n === n && ((p.k === "wait" && st.t
 // 使うカード：names＝使えるカード、cur＝今の考え（"" は使わない）。→ 使うカードの名前、"" ＝使わない
 // 相手の性質に合うカードを、合う順に
 const prefs = (ps, st) => (st.trait ? ps.filter((p) => p.k === "pref" && st.t <= p.t).map((p) => ({ n: p.n, v: st.trait(p.m) })).filter((p) => p.v >= 0.5).sort((a, b) => b.v - a.v) : []);
+// 山札を何枚見られるか（カードの文から）。inner：マナゾーンから出せる軽いカードの、いちばん多く見られる枚数
+export function lookCount(e, inner = 0) {
+  const t = String(e || "").normalize("NFKC").replace(/\([^)]*\)/g, "").split(/[。\n]/).filter((s) => !/相手の山札|相手は|攻撃する時|超魂/.test(s)).join("。");
+  let n = 0;
+  for (const m of t.matchAll(/自分の山札の上から(\d+)枚(目?)/g)) n += m[2] ? 1 : +m[1];
+  for (const m of t.matchAll(/カードを(\d+)枚(?:まで)?引/g)) n += +m[1];
+  return n + inner * (t.match(/自分のマナゾーンから出/g) || []).length;
+}
+// いま探す番か → 足りないカードの名前（なければ空）
+export function joSeek(ps, st) {
+  const p = ps.find((x) => x.k === "seek" && st.battle.includes(x.n));
+  if (!p || !st.look) return [];
+  const miss = p.l.filter((n) => !st.hand.includes(n) && !st.mana.includes(n));
+  return cnt(st.battle, p.n) + cnt(st.hand, p.n) < 2 ? [...miss, p.n] : miss;
+}
+const lookRate = (st, n) => { const x = st.look(n); return x && x.see > 0 ? x.see / Math.max(1, x.cost) : 0; };
+// マナから手札に戻す・山札から取るカード：足りないカード、次に使って山札を見られるカード
+export function joSeekPick(ps, st, n) {
+  const miss = joSeek(ps, st);
+  if (!miss.length) return 0;
+  if (miss.includes(n)) return 34;
+  const x = st.look(n);
+  return x && x.see > 0 && x.cost <= st.free ? 19 + Math.min(10, lookRate(st, n) * 2) : 0;
+}
+// マナから使うカードの順（番号の並び）。決めない時は null
+export function joSeekOrder(ps, st, names) {
+  const seek = joSeek(ps, st).length > 0, keep = new Set(ps.filter((p) => p.k === "seek").flatMap((p) => p.l));
+  if (!seek && !keep.size) return null;
+  return names.map((n, i) => [i, keep.has(n) ? -1 : lookRate(st, n)]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+}
+// 効果で手札を捨てる・墓地から選ぶ時の好み：0＝決めない。大きいほど先に選ぶ
+export function joPick(ps, n, way) {
+  const p = ps.find((x) => x.k === (way === "toss" ? "toss" : "pull")), i = p ? p.l.indexOf(n) : -1;
+  return i < 0 ? 0 : 30 - i;
+}
+// 効果で山札・手札・マナなどから場に出すカードを選ぶ時の好み：0＝決めない。立てたいカード → すぐ使うカード → 相手に合うカード → そろえておくカード の順
+export function joPut(ps, st, n) {
+  const on = cnt(st.battle, n);
+  if (ps.some((p) => p.k === "stand" && p.n === n && on < (p.t || 1))) return 40;
+  if (st.t <= KEEP_T + 1 && ps.some((p) => p.k === "go" && p.n === n) && !done(st, n)) return 35;
+  if (!on && prefs(ps, st).some((p) => p.n === n)) return 30;
+  return ps.some((p) => p.k === "spare" && p.n === n && on < (p.t || 1)) ? 25 : 0;
+}
+// 相手の手札（見えているカードの名前）から捨てさせる1枚。方針で決めない時は ""
+export function joStrip(ps, names) {
+  for (const p of ps || []) {
+    if (p.k !== "strip") continue;
+    const hit = names.filter((n) => p.l.includes(n));
+    if (hit.length && hit.length <= p.t) return hit.sort((a, b) => p.l.indexOf(a) - p.l.indexOf(b))[0];
+  }
+  return "";
+}
 export function joUse(ps, st, names, cur, risk = false) {
+  const ch = cur && st.foeMeta && ps.find((p) => p.k === "cheap" && p.m === cur && names.includes(p.n));
+  if (ch) return ch.n;
   const sd = ps.find((p) => p.k === "stand" && names.includes(p.n) && cnt(st.battle, p.n) < (p.t || 1));
   if (sd) return sd.n;
   if (st.t <= KEEP_T + 1) for (const p of ps) if (p.k === "go" && names.includes(p.n) && !done(st, p.n)) return p.n;
   const pf = prefs(ps, st).filter((p) => names.includes(p.n) && !st.battle.includes(p.n));
   if (pf[0] && pf[0].n !== cur) return pf[0].n;
   if (pf[0]) return cur;
+  if (!risk && joSeek(ps, st).length) {
+    const keep = new Set(ps.filter((p) => p.k === "seek").flatMap((p) => p.l));
+    const l = names.filter((n) => !keep.has(n) && lookRate(st, n) > 0).sort((a, b) => lookRate(st, b) - lookRate(st, a));
+    if (l[0]) return lookRate(st, cur) >= lookRate(st, l[0]) && !keep.has(cur) ? cur : l[0];
+  }
+  const cv = st.bare && ps.find((p) => p.k === "cover" && st.bare(p.n));
+  if (cv) { const keep = new Set(ps.filter((p) => p.k === "seek").flatMap((p) => p.l)), l = names.filter((n) => st.tuck(n) && !keep.has(n)); if (l[0] && !l.includes(cur)) return l[0]; }
   const hit = (n) => (st.hit && st.hit(n)) || 0, mt = ps.find((p) => p.k === "meta" && st.t <= p.t);
   if (mt) { const l = names.filter((n) => hit(n) >= 0.35 && !st.battle.includes(n)).sort((a, b) => hit(b) - hit(a)); if (l[0] && hit(l[0]) > hit(cur) + 0.05) return l[0]; }
   const fd = st.shieldUp && ps.find((p) => p.k === "feed" && st.battle.includes(p.n));
@@ -119,7 +195,10 @@ export function joUse(ps, st, names, cur, risk = false) {
   return cur;
 }
 // 攻め方：1＝プレイヤーを攻撃、-1＝プレイヤーは攻撃しない、0＝決めない
-export function joAtk(ps, t, risk = false, battle = null) {
+export function joAtk(ps, t, risk = false, battle = null, trait = null, over = null) {
+  const bu = over != null && ps.find((x) => x.k === "burst");
+  if (bu) return over >= bu.t ? 1 : risk ? 0 : -1;
+  if (!risk && trait && ps.some((x) => x.k === "press" && t >= x.t && trait(x.m) >= 0.5)) return 1;
   const u = battle && ps.find((x) => x.k === "until");
   if (u && !u.l.some((n) => battle.includes(n))) return -1;
   const p = ps.find((x) => x.k === "race" || x.k === "hold");
@@ -160,6 +239,15 @@ export function partText(p) {
   const n = `《${n1(p.n)}》`;
   if (p.k === "feed") return `${n}が場にいる間は、シールドを増やすカードを先に使う`;
   if (p.k === "meta") return `${p.t}ターン目までは、今の相手にいちばん刺さるカードを先に使い、マナに置かない`;
+  const ls = (l) => l.map((x) => `《${n1(x)}》`).join("→");
+  if (p.k === "seek") return `${n}が場にいて、${p.l.map((x) => `《${n1(x)}》`).join("か")}が足りない間は、少ないマナで山札を多く見られるカードから使って探す`;
+  if (p.k === "burst") return `とどめに足りる打点より${p.t}点多く攻撃できるようになったら、全員で攻撃する。それまでは相手プレイヤーを攻撃しない`;
+  if (p.k === "cover") return `${n}の下にカードを入れて、除去されにくい形で番を返す`;
+  if (p.k === "toss") return `効果で手札を捨てる時は、この順に捨てる：${ls(p.l)}`;
+  if (p.k === "strip") { const c = p.l.map((x) => `《${n1(x)}》`).join("・"); return `相手の手札を見て捨てさせる時、${c}${p.t >= 4 ? "があれば、" + (p.l.length > 1 ? "この順に" : "それを") : (p.l.length > 1 ? "が合わせて" : "が") + p.t + "枚" + (p.t > 1 ? "まで" : "だけ") + "なら、それを"}捨てさせる`; }
+  if (p.k === "pull") return `墓地から出す・戻す時は、この順に選ぶ：${ls(p.l)}`;
+  if (p.k === "cheap") return `相手のメタのカードをどかす時は、${n}から使い、《${n1(p.m)}》は残す`;
+  if (p.k === "press") return `相手が「${TRAITS[p.m] || p.m}」デッキなら、${p.t}ターン目からは相手プレイヤーを攻撃する`;
   if (p.k === "pref") return `相手が「${TRAITS[p.m] || p.m}」デッキなら、${p.t}ターン目までは${n}を先に出し、マナに置かない`;
   if (p.k === "until") return `${p.l.map((x) => `《${n1(x)}》`).join("・")}のどれかが場に出るまで、とどめ以外で相手プレイヤーを攻撃しない`;
   if (p.k === "stand") return `${n}がいつも場に${p.t || 1}体いるようにする（倒されても、また出す）`;

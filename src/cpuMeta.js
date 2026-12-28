@@ -269,16 +269,18 @@ export const hitLabel = (h) => (h >= 0.6 ? "よく刺さる" : h >= HIT_ON ? "�
 // 相手のデッキの性質（デッキの名前では見ない）：{ big, cut, rush } それぞれ 0〜1。相手のカード一覧は、見えたカードとデッキの読みだけから
 //  big＝早い番から大きいクリーチャーを出す（軽減・踏み倒し）、cut＝コストの軽減が軸、rush＝早い番から攻撃する・出てすぐ殴る
 const CUT = /コストを[^。]{0,14}(?:少な|減ら)|Gゼロ|シンパシー/;
-export const TRAITS = { big: "早い番から、軽減や踏み倒しで大きいクリーチャーを出す", cut: "コストの軽減を軸に動く", rush: "早い番から攻撃する・出てすぐ殴る" };
+export const TRAITS = { big: "早い番から、軽減や踏み倒しで大きいクリーチャーを出す", cut: "コストの軽減を軸に動く", rush: "早い番から攻撃する・出てすぐ殴る", thin: "S・トリガーなどの受けが薄い", hard: "S・トリガーなどの受けが硬い" };
 export function foeTraits(opp) {
   const l = (opp || []).filter((x) => x && x.c), sum = (f) => l.reduce((a, x) => a + f(x) * (x.q || 1), 0), all = sum(() => 1);
-  if (!all) return { big: 0, cut: 0, rush: 0 };
+  if (!all) return { big: 0, cut: 0, rush: 0, thin: 0, hard: 0 };
   const u = (x) => x.uses || (x.uses = usesOf(x.c)), cost = (x) => +String((x.c.k ?? "").toString().split(/[／/]/)[0]) || 0, cre = (x) => /クリーチャー/.test(typeOf(x.c));
   const own = (x) => textOf(x.c).split(/[。\n]/).filter((s) => !/相手/.test(s)).join("。");
   const cut = sum((x) => (CUT.test(own(x)) ? 1 : 0)) / all, free = sum((x) => u(x).free || 0) / all, big = sum((x) => (cre(x) && cost(x) >= 5 ? 1 : 0)) / all;
   const rush = sum((x) => (u(x).sa && cost(x) <= 6 ? 1 : cre(x) && cost(x) > 0 && cost(x) <= 2 && !u(x).blocker && (u(x).atk || 0) >= 1 ? 0.5 : 0)) / all;
+  // 受け：S・トリガーは1、G・ストライクだけなら0.4（1体止まるだけ）。デッキの2割で「硬い」
+  const wall = sum((x) => (/S・トリガー|S・バック|ニンジャ・ストライク/.test(textOf(x.c)) ? 1 : /G・ストライク/.test(textOf(x.c)) ? 0.4 : 0)) / all;
   const c1 = (v) => Math.round(Math.min(1, v) * 100) / 100;
-  return { big: c1((big / 0.25) * Math.min(1, (cut + free) / 0.4)), cut: c1(cut / 0.15), rush: c1(rush / 0.25) };
+  return { big: c1((big / 0.25) * Math.min(1, (cut + free) / 0.4)), cut: c1(cut / 0.15), rush: c1(rush / 0.25), hard: c1(wall / 0.2), thin: c1(Math.max(0, 1 - wall / 0.2)) };
 }
 
 // 判断に渡す形（ctx.meta）。CPUの画面（SoloPlay.jsx の cpuCtx）が作る
