@@ -93,7 +93,7 @@ has(/if \(vs && startWaiting\(\) && live\.current\.turn > 0 && !live\.current\.e
 has(/!WAIT_STEP_K\.has\(y\.k\)/, "「手順 N/M」に相手を待つ手順を数えない");
 has(/const WAIT_STEP_K = new Set\(\["oppwait", "atkwait", "atkdecl"\]\)/, "待つだけの手順");
 has(/const sqW = sqWrap\(fx\.steps, fx\.i, \(\) => vsOact\(h2rq \? \{ \.\.\.x, rq: h2rq \} : x/, "ハンデスの置き換え待ち（rq）と相手の処理待ち（sq）を両方付ける");
-has(/fx\.steps\[fx\.i\]\.k === "oppwait"\)\)\) \{/, "CPUは効果の途中で相手を待つ間は動かない");
+has(/\["oppwait", "h2wait"[^\]]*\]\.includes\(fx\.steps\[fx\.i\]\.k\)\)\)\) \{/, "CPUは効果の途中で相手を待つ間は動かない");
 has(/if \(vs && \(\(!myFx && s0\.oppAtk && s0\.oppAtk\.shq && !s0\.oppAtk\.shA\)[^\n]{0,60}\|\| \(!myFx && \(turnHoldRef\.current \|\| \(drawRef\.current && osWaitRef\.current\)\)\)/, "CPUは相手を待っている間は動かない");
 has(/if \(vs && oeWaitRef\.current && turnOppWait\(\)\) \{\s*turnHoldOn\("oppend"\)/, "「ターン目へ」を押しても相手のターンの終わりの効果を待つ");
 has(/r\.aq && vsSend\(\{ t: "actack", aq: r\.aq \}\)/, "「処理した」で相手に知らせる");
