@@ -11,21 +11,33 @@ export const LAP_MAX = 300; // 1周の手順の上限（これより長い1周�
 export const RANDOM_ZONES = new Set(["look", "deck", "gr"]);
 
 export const zoneIn = (s, id) => Object.keys((s && s.z) || {}).find((k) => Array.isArray(s.z[k]) && s.z[k].includes(id)) || null;
+const undN = (s, id) => (((s.cards[id] || {}).under) || []).map((x) => (s.cards[x] || {}).n || "").sort();
 export function refOf(s, id) {
   const c = s && s.cards && s.cards[id];
-  return c ? { id, n: String(c.n || ""), z: zoneIn(s, id), t: !!c.tap } : null;
+  if (!c) return null;
+  const z = zoneIn(s, id);
+  return { id, n: String(c.n || ""), z, t: !!c.tap, ...(z === "battle" ? { u: undN(s, id) } : {}) }; // u：下にあるカードの名前（12-28。同じ名前が2体いる時、役割で見分ける）
 }
 // 覚えたカードを、いまの盤面から探す。cands：選べるカードの一覧（なければ、その時と同じゾーン）。見つからなければ null
-export function findRef(s, r, used = [], cands = null) {
+// role：下にあるカードで見分ける（12-28。《創世竜 Drache der'Zen》が2体いるループで、下にカードがない方を手札に戻していた）。下のカードの並びがいちばん近い物だけに絞ってから探す
+export const LONE = -1; // role の時：覚えた時は下にカードがあったのに、いまはどれの下にもない
+const near = (u, v) => (u.join("|") === v.join("|") ? 3 : !u.length !== !v.length ? 0 : u.length && Object.entries(count(u)).every(([n, k]) => v.filter((x) => x === n).length >= k) ? 2 : 1);
+export function findRef(s, r, used = [], cands = null, role = false) {
   if (!r || !s) return null;
-  const ok = (i) => s.cards[i] && s.cards[i].n === r.n && !used.includes(i), list = (cands || s.z[r.z] || []).filter(ok);
+  const ok = (i) => s.cards[i] && s.cards[i].n === r.n && !used.includes(i);
+  let list = (cands || s.z[r.z] || []).filter(ok);
+  if (role && r.u && r.z === "battle" && list.length) {
+    const p = list.map((i) => near(r.u, undN(s, i))), m = Math.max(...p);
+    if (!m && r.u.length) return LONE;
+    list = list.filter((_, k) => p[k] === m);
+  }
   if (list.includes(r.id) && !!s.cards[r.id].tap === r.t) return r.id;
   const same = list.find((i) => !!s.cards[i].tap === r.t);
   return same != null ? same : list.includes(r.id) ? r.id : list.length ? list[0] : null;
 }
-export function findRefs(s, refs, cands = null) {
+export function findRefs(s, refs, cands = null, role = false) {
   const out = [];
-  for (const r of refs || []) { const id = findRef(s, r, out, cands); if (id == null) return null; out.push(id); }
+  for (const r of refs || []) { const id = findRef(s, r, out, cands, role); if (id == null) return null; if (id === LONE) return LONE; out.push(id); }
   return out;
 }
 
