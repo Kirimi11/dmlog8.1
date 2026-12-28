@@ -11,6 +11,8 @@ import { flagsOf } from "../../src/cpuSelfReal.js";
 import { review } from "./review.mjs";
 import { blankRev } from "../../src/cpuSelfReview.js";
 import { learnJoseki } from "./joseki-lib.mjs";
+import { learnBook } from "./book-lib.mjs";
+import { blankBkl, bookGoods, SHARE as BOOK_SHARE } from "../../src/cpuBookLearn.js";
 import { learnPlan, nextPlan, slimPlan, planGoods } from "./plan-lib.mjs";
 import { blankJol, pruneJol, goods, trackOf, isOpen } from "../../src/cpuJosekiLearn.js";
 import { knobKeys, knobOf, judge, confirmed } from "../../src/cpuSelfCloud.js";
@@ -53,9 +55,9 @@ export function add(st, key, x) {
 export function readState(f) {
   try {
     const j = JSON.parse(fs.readFileSync(f, "utf8"));
-    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], plan: j.plan && typeof j.plan === "object" ? j.plan : {}, rev: j.rev && j.rev.v === 2 ? { ...blankRev(), ...j.rev } : blankRev(), jo: j.jo && j.jo.v === 1 ? { ...blankJol(), ...j.jo } : blankJol() };
+    if (j.v === 1 && j.rec) return { v: 1, at: j.at || 0, games: j.games || 0, rec: j.rec, odd: j.odd || [], runs: j.runs || [], plan: j.plan && typeof j.plan === "object" ? j.plan : {}, rev: j.rev && j.rev.v === 2 ? { ...blankRev(), ...j.rev } : blankRev(), jo: j.jo && j.jo.v === 1 ? { ...blankJol(), ...j.jo } : blankJol(), book: j.book && j.book.v === 1 ? j.book : blankBkl() };
   } catch { /* はじめて・壊れている：最初から */ }
-  return { v: 1, at: 0, games: 0, rec: {}, odd: [], runs: [], rev: blankRev(), jo: blankJol() };
+  return { v: 1, at: 0, games: 0, rec: {}, odd: [], runs: [], rev: blankRev(), jo: blankJol(), book: blankBkl() };
 }
 const opt = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]; };
 function round(c, seed, seeds, jobs, left) {
@@ -97,6 +99,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const n0 = st.rev.n, flags = strong();
   if (st.rev.sig && st.rev.sig !== JSON.stringify(flags)) st.rev = { ...blankRev(), seed: st.rev.seed, won: st.rev.won }; // 土台のCPUが変わった：最初から
   st.rev.sig = JSON.stringify(flags);
+  // ループの盤面を作る練習（cpuBookLearn.js）：全体の時間の1割まで
+  if (!st.book || st.book.v !== 1 || st.book.sig !== st.rev.sig) st.book = { ...blankBkl(), seed: (st.book && st.book.seed) || 0, sig: st.rev.sig };
+  if (decks.length > 1) st.games += await learnBook({ st: st.book, decks, end: Date.now() + min * 60000 * BOOK_SHARE, jobs, flags, say: (x) => console.log(x) });
+  st.bookWon = bookGoods(st.book);
   // 定石：使用率の高い順に2デッキずつ（終わったら次のデッキ）。週が変わって消えたデッキの分は外す
   if (st.jo.sig !== st.rev.sig) st.jo = { ...blankJol(), seed: st.jo.seed, sig: st.rev.sig };
   pruneJol(st.jo, decks.map((d) => d.name));

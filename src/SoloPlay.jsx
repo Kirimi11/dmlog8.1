@@ -48,6 +48,7 @@ import { consultGemini, consultLethal, consultManual, hardSpot, hardLethal, GEM_
 import { realLookWhen, fxLookOpts, mergeReal, better, REAL_MARGIN } from "./headless/when.js"; // 本物の処理の先読みを使う場面
 import { chOn, chKind, destModes, rankChoice, decide, CH_K } from "./cpuChoice.js"; // 12-28：効果の中の選択
 import { askLook, LOOK_K, LOOK_N, LOOK_MS } from "./cpuLookBg.js"; // 担当 cpurl：先読み（Web Worker で試しに打ってみる）
+import { bookPlan, knobOf } from "./cpuBookPlan.js";
 import { loadBook, bookNow, booksOf, bookMiss, bookWorth, bookTimes, bindOps } from "./cpuBook.js"; // 12-28：ループの手順書
 import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ループの部品をそろえる・ループで決める
 import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
@@ -85,7 +86,7 @@ import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上�
 import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
 import { classifyMeta } from "./cpuMeta.js";
 import { usePlans } from "./cpuDeckPlan.js"; // デッキの方針（全部の機能を開放した端末だけ）
-import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joPut, joOpen, joSoft, whenNow, optNow, OPT_V, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
+import { tidy as joTidy, savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joPut, joOpen, joSoft, whenNow, optNow, OPT_V, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
 import { envDecks } from "./cpuSelfDecks.js";
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
@@ -5089,8 +5090,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (R.cpu && p === "fx" && f.steps[f.i] && (R.extra = (R.extra || 0) + 1) <= 40) { // 手順書にない所（関係ないカードが選べるので聞かれた）：断れるなら断る。断れなければ、ふだんのCPUが選ぶ。盤面が戻るかは1周の終わりで確かめる
       const x = f.steps[f.i];
       R.idle = 0;
-      if ((x.may || x.upTo) && !x.must) { M.auto = true; try { fxNext([], true); } finally { M.auto = false; } return again(); }
+      if ((x.may || x.upTo) && !x.must && !(x.k === "pick" && x.from === "battle" && x.to === "untap") /* 部品を起こせるなら起こす */) { M.auto = true; try { fxNext([], true); } finally { M.auto = false; } return again(); }
       return (R.ui = "human"), (R.msg = ""), again(400);
+    }
+    if (R.cpu && p === "trig" && trigAskRef.current && (R.extra = (R.extra || 0) + 1) <= 40) { // 手順書にない宣言（手札の侵略・革命チェンジなど）は使わずに続ける
+      const d = trigAskRef.current.dc;
+      R.idle = 0;
+      if (d) d.on = [];
+      M.auto = true; try { trigDecide(); } finally { M.auto = false; }
+      return again();
     }
     if (M.cpu) try { (window.__dmlogBookX = window.__dmlogBookX || []).push({ i: R.i, o, p, fx: f && { n: f.name, k: f.kind, i: f.i, s: f.steps[f.i], w: f.wait.map(stockKeyN) } }); } catch { /* 点検用 */ }
     macStop(p === "fx" ? `《${f.name || "カード"}》の効果で、前とちがう所が出たので止めました` : p === "list" ? "前とちがう効果が待機にあるので止めました" : p === "trig" ? "S・トリガーなどを使うか聞かれているので止めました" : "前と同じようにできないので、ここで止めました");
@@ -22805,14 +22813,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const introSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), under: s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).flatMap((id) => nm(s0.cards[id].under || [])) }; };
     // 定石（cpuJoseki.js。自己対戦の席の __dmlogJo・「改善の提案」で入れた物）：jo＝このデッキの定石、joPs＝今使う部品（ベース＋見えたカードで見分けた相手への対処）
     const jo = (() => { if (r.joD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; const nm = [...new Set(l.map((x) => x && x.n).filter(Boolean))]; r.joD = pickJoseki(window.__dmlogJo || [...(cpuFast ? [] : usePlans()), ...(cpuFlags().joseki ? savedJoseki() : [])], nm); } return r.joD; })();
-    const joPs = (() => {
+    const joPs0 = (() => {
       if (!jo) return null;
       if (!(jo.vs || []).length) return whenNow(jo.c, r.meta && r.meta.traits);
       const sn = seenOfSnap(oppSnap), k = new Set(sn).size;
       if (!r.joF || r.joF.k !== k) { const f = readFoe(sn, (r.joK = r.joK && r.joK.length ? r.joK : envDecks().map((d) => ({ dn: d.name, names: new Set(d.cards.map((c) => c.n)) })))); r.joF = { k, ps: partsNow(jo, f, sn, r.joK), f: f && f.dn }; if (f && r.joSay !== f.dn && (jo.vs || []).some((v) => v.d && fitDeck(v.d, [...f.names]))) (r.joSay = f.dn), change(`CPU：相手は「${f.dn}」と読んで、対処を足した`, () => {}); }
       return whenNow(r.joF.ps, r.meta && r.meta.traits);
     })();
-    if (jo && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));
+    const bookSit = () => { const o = oppSnap || {}, n = (z, d) => (Array.isArray(o[z]) ? o[z].length : typeof o[z] === "number" ? o[z] : d), un = s0.z.mana.filter((m) => !s0.cards[m].tap).length; return { oDeck: n("deck", 25), oShield: n("shield", 5), oHand: oppHandN(o) || 0, oMana: n("mana", 0), oCre: ((o.battle) || []).filter((b) => b && b.n && isCreature(oppCard(b.n) || {})).length, deck: s0.z.deck.length, hand: s0.z.hand.length, free: un, mana: s0.z.mana.length, want: s0.z.hand.some((id) => (costOf(s0.cards[id].c) || 0) > un) }; };
+    const bookList = () => { const nm = Object.values(s0.cards).map((x) => x && x.n).filter(Boolean).sort(), c = nm.join(); if (r.bookC !== c || !r.bookL) (r.bookC = c), (r.bookL = booksOf(nm)); return r.bookL; };
+    // ループの手順書の盤面を作る所まで（cpuBookPlan.js。cpuFlags().bookin）：あと少しでそろう時だけ、足りない部品を残す・探す・立てるを方針に足す。教わった方針と食いちがう所は方針が先
+    const bkPlan = (() => {
+      const o = window.__dmlogBookIn || cpuFlags().bookin;
+      if (!o || cpuFlags().book === 0 || vsTurn !== "me" && !fx || macRef.current.cpu) return null;
+      const l = bookList();
+      if (!l.length) return null;
+      const nm = (z) => s0.z[z].map((id) => s0.cards[id] && s0.cards[id].n), st = { hand: nm("hand"), mana: nm("mana"), battle: nm("battle"), grave: nm("grave"), deck: s0.z.deck.length, shield: s0.z.shield.length }, c = s0.turn + "|" + st.deck + "|" + st.shield + "|" + [st.hand, st.mana, st.battle, st.grave].join("|");
+      if (r.bkC !== c) {
+        const q = bookSit();
+        (r.bkC = c), (r.bkP = bookPlan(l, st, typeof o !== "object" ? undefined : (b) => (!o.ids ? o : o.ids[b.id] ? knobOf(o.ids[b.id]) : null), (b) => bookWorth(b, { ...q, oCre: Math.max(1, q.oCre), oHand: Math.max(2, q.oHand), want: true, hand: 0, free: 0, mana: Math.max(2, q.mana) })));
+        const p = r.bkP, w = window.__dmlogBookNear;
+        if (cpuFast && p && vsTurn === "me" && !fx && (!w || p.n < w.n || (!p.n && w.bm.length))) { // 自己対戦の記録：いちばん惜しかった時
+          const bm = p.n ? p.miss.map((x) => x.n) : bookMiss(p.b, s0, { civs: (id) => mCivs(s0, id), kd: loopRef.current.kd, oc: q.oCre });
+          if (!w || p.n < w.n || bm.length < w.bm.length) window.__dmlogBookNear = { id: p.b.id, n: p.n, miss: p.miss, bm, t: s0.turn };
+        }
+      }
+      return r.bkP;
+    })();
+    const joPs = bkPlan ? joTidy([...(joPs0 || []), ...bkPlan.parts]) : joPs0;
+    if (joPs && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));
     const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n), op = r.open && r.open.t === s0.turn ? r.open : null; return { ...(op ? { openN: op.n, seen: nm([...s0.z.mana, ...s0.z.hand].filter((id) => !op.had.has(id))) } : {}), t: s0.turn, now: r.used || [], free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, costOf: (n) => { const h = s0.z.hand.find((x) => s0.cards[x].n === n); return h == null ? 0 : info(h).cost; }, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]), boost: joPs.some((p) => p.k === "grow") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && cardTags(s0.cards[id].c).boost).map((id) => s0.cards[id].n)) : null, shieldUp: joPs.some((p) => p.k === "feed") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && /シールド化する|シールド化しても|（G城は/.test(String(s0.cards[id].c.e || ""))).map((id) => s0.cards[id].n)) : null, hit: (n) => { try { return ctx.meta.cards[n].hit || 0; } catch { return 0; } }, trait: (k) => { try { return ctx.meta.traits[k] || 0; } catch { return 0; } }, foeMeta: joPs.some((p) => p.k === "cheap") && ((oppSnap && oppSnap.battle) || []).some((y) => y && y.c && classifyMeta(y.c).length > 0), /* ctx がまだない所（はじめの選び）でも呼ばれる */ civ: (n) => { const c = Object.values(s0.cards).find((x) => x && x.n === n && x.c); return (c && c.c.c) || []; }, ...(joPs.some((p) => p.k === "seek" || p.k === "cover") ? joLookSt() : {}) }; };
     // 下に入れてしまわないカード：ループの部品（スコーピオンなど）と、方針で探しているカード
     const joCore = () => new Set([...(intro ? intro.parts.filter((p) => p.n && p.n !== intro.key).map((p) => p.n) : []), KIT2.spark, ...(joPs || []).filter((p) => p.k === "seek").flatMap((p) => p.l)]);
@@ -22880,7 +22909,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return;
     }
     // 12-28：手順書のループ（cpuBook.js）。回している間は macStep が進める。手順と合わない所と、相手からの依頼だけ、ふだんのCPUが答える
-    const bookSit = () => { const o = oppSnap || {}, n = (z, d) => (Array.isArray(o[z]) ? o[z].length : typeof o[z] === "number" ? o[z] : d), un = s0.z.mana.filter((m) => !s0.cards[m].tap).length; return { oDeck: n("deck", 25), oShield: n("shield", 5), oHand: oppHandN(o) || 0, oMana: n("mana", 0), oCre: ((o.battle) || []).filter((b) => b && b.n && isCreature(oppCard(b.n) || {})).length, deck: s0.z.deck.length, hand: s0.z.hand.length, free: un, mana: s0.z.mana.length, want: s0.z.hand.some((id) => (costOf(s0.cards[id].c) || 0) > un) }; };
     const bookDecl = () => {
       const M = macRef.current, b = M.cpu, L = loopHit, cap = L.res && L.res.left != null ? L.res.left : LOOP_MAX;
       if (L.diff || L.ng || !L.ops || (L.res && !L.res.ok && !(L.res.left > 0)) || (L.srch && !L.srch.ok)) return loopSkip(L), setLoopHit(null), cpuBookEnd(`1周で止める：${L.diff || L.ng || (L.res && L.res.why) || (window.__dmlogBookOps = (M.ops || []).slice(-300), "手順が残らない")}`);
@@ -22897,7 +22925,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 部品がそろい、回す値打ちがある時だけ始める。ふつうに殴って勝てる番は回さない。trg：いま始まる効果（「出た時」など）から回す手順書
     const bookStep = (lethal, trg) => {
       if (cpuFlags().book === 0 || !opt.auto || macRef.current.cpu || (r.bookN || 0) >= 6 || !bookNow().length) return false;
-      { const nm = Object.values(s0.cards).map((x) => x && x.n).filter(Boolean).sort(), c = nm.join(); if (r.bookC !== c) (r.bookC = c), (r.bookL = booksOf(nm)); }
+      bookList();
       if (!r.bookL.length) return false;
       const k = `${s0.turn}|${trg || ""}|${boardSigN(s0)}`;
       if (r.bookK === k) return false;
@@ -23498,6 +23526,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cc = id != null && s0.cards[id];
         if (!x || x.k !== "pick" || !cc) return 0;
         if (x.oniCS) { const bs = s0.z.shield.includes(id) ? null : boardStats(s0)[id]; return -oniCpuVal({ zone: s0.z.shield.includes(id) ? "shield" : "battle", cost: costOf(cc.c) || 0, power: bs ? bs.power : gachiValOni(cc.c, true, costOf), under: (cc.under || []).length, shields: s0.z.shield.length }); } // 担当 onikiri：相手の鬼丸「V」でマナへ置くもの（いちばん困らないもの。src/fx/onikiri.js）
+        if (macRef.current.cpu && x.from === "battle") { // 手順書のループの途中で、手順書にない選び（関係ないカードもいるので聞かれた）：起こすのは部品（タップしている物）から、どかすのは部品でない物から
+          const d = macRef.current.cpu.need, part = d.battle.some((y) => y.n === cc.n) || d.aux.includes(cc.n), t = String(fx.dest || x.to || "");
+          return pv("book", t === "untap" ? (part ? 100 : 1) + (cc.tap ? 50 : 0) : t === "sel" ? (part ? 60 : 1) : part ? -100 : 5);
+        }
         if (hidOf(id) && !x.oniCS) return pv("hid", 0); // 12-28：自分の裏向きのシールドは、中身を見ずに選ぶ（前は、見えないはずのコストとパワーで選んでいた）
         const v = (costOf(cc.c) || 0) + (+String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0) / 2000 + (s0.z.hand.filter((h) => s0.cards[h].n === cc.n).length > 1 && x.from === "hand" ? -1 : 0);
         const to = (fx.dest || x.to || "") + "";
@@ -24428,6 +24460,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const partKeep = (n) => {
       if (ctx.lethal || ctx.olethal || kitOn() || r.introGo === s0.turn) return false;
       const here = [...s0.z.hand, ...s0.z.mana].filter((id) => s0.cards[id].n === n).length;
+      if (bkPlan && bkPlan.keep.has(n)) return true; // 手順書のループで、手札に要る部品
       if (here > 1) return false;
       return (cpuFlags().lp && !!introK && (n === KIT2.untap || n === KIT2.bounce)) || (!cpuFlags().xpk && !!joPs && joPs.some((p) => p.k === "seek" && p.l.includes(n)));
     };

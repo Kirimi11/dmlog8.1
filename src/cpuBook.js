@@ -37,7 +37,8 @@ export function makeBook({ id, t, h, side, trg, lead, H, need, show, opp, find, 
   const by = {}; raw.forEach((o) => (o.k === "pay" || o.k === "tap" || /\|mana\|untap\|/.test(o.sl || "") ? [] : [o.ref, ...(o.refs || [])]).forEach((r) => r && r.z === "mana" && r.id && (by[r.id] = r.n)));
   const mana = Object.values(by), nm = [...need.mana]; need.mana = mana.filter((n) => { const i = nm.indexOf(n); return i >= 0 && (nm.splice(i, 1), true); });
   for (const z of ["hand", "grave"]) if (need[z].some((n) => FILL.test(n))) (need.cnt[z] = Math.max(need.cnt[z] || 0, need[z].length)), (need[z] = need[z].filter((n) => !FILL.test(n))); // どれでもよいカード：枚数だけ
-  need.mana = need.mana.filter((n) => !FILL.test(n));
+  need.mana = [...need.mana.filter((n) => !FILL.test(n)), ...(need.manaX || [])]; // manaX：中身が条件のマナ（「マナのフェニックスをすべてアンタップ」など）
+  delete need.manaX;
   if (need.shield === 0) delete need.shield;
   delete need.deck;
   if (dk) need.dk = dk;

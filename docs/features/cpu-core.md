@@ -70,3 +70,8 @@ CPU対戦（実験・自分だけ用）の土台。関係するファイル：sr
   動き：bookStep（その番の計画の先頭）が、そろっている手順書を bookWorth（勝ち・相手の盾・除去・手札・ドローなどの重さ。ふつうに殴って勝てる時は0）で比べ、bookTimes の回数だけ回す。効果から始まる物（trg）は、その効果が始まった時に始める
   回している間は cpuOff() が真で、CPUの画面も人の画面と同じ自動送り・記録をする。知らない窓が出たら、任意なら断り、ほかはふつうのCPUの答え（40回まで）。止めるスイッチは dmlog_cpu_flags の book:0
   テスト tools/cpu-book-test.mjs。調べる時は cpu-run.mjs に V=1・EXTRA=1・FREE=1
+- ループの盤面を作る所まで（2026-12-28。提案が入るまで動かない＝cpuFlags().bookin）：src/cpuBookPlan.js の bookPlan が、足りない部品の少ない手順書を1つ選び（あと near 枚まで。集め方＝KNOBS）、定石の部品（stand・spare・toss・mana）にして joPs に足す。
+  だから残す・取る・立てる・先読みの寄せ方は cpuJoseki.js のまま。教わった方針が先。とどめの見える番・負けそうな番は、いつも通り
+- その練習：src/cpuBookLearn.js（計算だけ）。同じ配りで「集めない」と4つの集め方を8回 → 良い物を1つ選び、新しい配り80組で確かめ、はっきり勝ち越した時だけ提案 kind "book"。相手は「いつも同じ1つ」と「いろいろ」を半分ずつ。そろった番・そろわない訳も残す
+  デッキ：部品が全部ある環境デッキ（env-…）・本人のデッキ（my-…。端末の中だけ）・public/cpu-loop-decks.json（tools/selfplay/book-decks.mjs が部品を軸に作る。手順書を足したら打ち直す）
+  アプリ：cpuBookBg.js の bookGame（自己対戦1組につき1試合。1回＝5試合の途中で閉じても続きから）。閉じている間：tools/selfplay/book-lib.mjs の learnBook（時間の1割）→ self-play.json の bookWon。テスト tools/book-learn-test.mjs

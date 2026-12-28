@@ -66,7 +66,11 @@ for (let o of L.filter((x) => process.env.ONE.split(",").includes(x.id))) {
       for (const z of ["grave", "hand", "mana"]) {
         const l = Array.isArray(src[z]) ? src[z] : [], un = [...p[z]], left = l.filter((x) => { const i = un.indexOf(name(x)); if (i >= 0) return un.splice(i, 1), false; return true; });
         if (z === "mana") { // マナは、払う分とアンタップする分
-          const tapN = l.filter((x) => x.tap).length; need.tapM = Math.min(tapN, all.reduce((m, y) => Math.max(m, /\|mana\|untap\|/.test(y.sl || "") ? (y.refs || []).length : 0), 0)); need.manaN = l.length; continue; }
+          const tapN = l.filter((x) => x.tap).length; need.tapM = Math.min(tapN, all.reduce((m, y) => Math.max(m, /\|mana\|untap\|/.test(y.sl || "") ? (y.refs || []).length : 0), 0)); need.manaN = l.length;
+          // マナの中身（「マナのフェニックスをすべてアンタップ」など）が条件か：効果のないカードにかえると回らないなら、そのカードも部品
+          const D = "五元のロードライト", sw = (only) => l.map((x) => (left.includes(x) && !FILL.test(name(x)) && (!only || name(x) === only) ? (typeof x === "string" ? D : { ...x, n: D }) : x)), nm = [...new Set(left.map(name).filter((n) => !FILL.test(n)))];
+          if (nm.length && !(await cut(K, "mana", sw()))) for (const n of nm) if (nm.length === 1 || !(await cut(K, "mana", sw(n)))) (need.manaX = need.manaX || []).push(...l.filter((x) => left.includes(x) && name(x) === n).map(name));
+          continue; }
         { const a = r.s0.z[z].map((i) => r.s0.cards[i].n); p[z].forEach((n) => { const i = a.indexOf(n); if (i >= 0) a.splice(i, 1); }); if (!left.length || !a.length) continue; } // 始まりの時にもう残っていない（場に出した）
         const keep = l.filter((x) => !left.includes(x)); let c = [...left]; const l2 = []; l.forEach((x) => { const i = c.indexOf(x); if (i >= 0 && left.includes(x) && c.filter((y) => y === x).length) c.splice(i, 1); else l2.push(x); });
         if (!(await cut(K, z, keep.length ? keep : l2))) need.cnt[z] = r.s0.z[z].length, FILL.test(name(left[0])) || (need[z + "X"] = [...new Set(left.map(name))]);
