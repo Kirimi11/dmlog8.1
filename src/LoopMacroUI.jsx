@@ -2,7 +2,7 @@
 // 判定は loopMacro.js、処理は SoloPlay.jsx の macStep
 import React, { useState } from "react";
 import { NumIn } from "./NumPad.jsx";
-import { LoopHead } from "./LoopShowUI.jsx";
+import { LoopHead, LoopStartBoard } from "./LoopShowUI.jsx";
 import { stopList } from "./loopMacro.js";
 
 const L = "max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", R = "max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px))", T = "max(8px, var(--sa-top, env(safe-area-inset-top, 0px)))";
@@ -30,7 +30,7 @@ export function MacBar({ M, P, sbtn, onStop, onMore, onGo }) {
 // 「ループ」「ループ開始」ボタンの中身：新しく始める物と、保存したループ・証明したループの一覧。いま始められる物は明るくして上、始められない物は暗くして下（押すと足りない物を全部出す）
 // rows：[{ key, kind:"done"|"saved"|"macro"|"off", L, ready, why, miss:[足りない物], lap（先に1周見せる） }]。盤面が変わると、開いたままで明るさも変わる
 const needText = (t) => { const m = String(t).match(/^(.+)に(《.+》)が(\d+枚)?ない$/); return m ? `あと${m[2]}が${m[3] || ""}${m[1] === "バトルゾーン" ? "場" : m[1]}に必要` : t; };
-export function LoopStart({ rows, P, sbtn, onNew, onGo, onDel, onClose, show }) {
+export function LoopStart({ rows, P, sbtn, onNew, onGo, onDel, onClose, show, exOf, pic }) {
   const [open, setOpen] = useState(null);
   const on = rows.filter((r) => r.ready), off = rows.filter((r) => !r.ready).sort((a, b) => (a.miss || []).length - (b.miss || []).length);
   const label = (r) => (r.kind === "macro" ? "1周進める" : r.kind === "done" && !r.lap ? "すぐ行う" : "1周を自動で進める");
@@ -39,8 +39,10 @@ export function LoopStart({ rows, P, sbtn, onNew, onGo, onDel, onClose, show }) 
     return (
       <div key={r.key} data-looprow={r.key} data-ready={r.ready ? "1" : "0"} data-savedloop={r.L.id} role="button" tabIndex={0} onClick={() => (r.ready ? onGo(r) : setOpen(sel ? null : r.key))} style={{ flexShrink: 0, display: "flex", gap: 8, alignItems: "center", padding: "8px 10px", borderRadius: 10, cursor: "pointer", border: `1.5px solid ${r.ready ? "#f2c14e" : P.line}`, background: r.ready ? "rgba(242,193,78,.16)" : "transparent", boxShadow: r.ready ? "0 0 10px rgba(242,193,78,.35)" : "none" }}>
         <div style={{ flex: 1, minWidth: 0, lineHeight: 1.45, opacity: r.ready || sel ? 1 : 0.55 }}>
-          <LoopHead S={show && show(r.L)} size={13.5} />
-          <span style={{ display: "block", fontSize: 11.5 }}>{r.L.name}</span>
+          <span style={{ display: "block", fontSize: 11, color: P.sub }}>{r.L.name}</span>
+          {(r.ready || sel) && exOf && <LoopStartBoard ex={exOf(r.L)} P={P} pic={pic} small />}
+          {(r.ready || sel) && <span style={{ display: "block", fontSize: 11, fontWeight: 700, color: P.sub, marginTop: 2 }}>得られる結果</span>}
+          <LoopHead S={show && show(r.L)} size={15} />
           <span style={{ fontSize: 11.5, color: P.sub }}>{!r.ready ? (miss.length && !sel ? `${needText(miss[0])}${miss.length > 1 ? `　ほか${miss.length - 1}` : ""}` : miss.length ? "足りない物" : r.why) : r.kind === "macro" ? "選ぶ所で止まり、あとは自動で進みます" : r.lap ? `${r.why ? `${r.why}。` : ""}1周して元に戻れば、回数を選べます` : ""}</span>
           {sel && miss.map((x, i) => <span key={i} data-loopmiss="1" style={{ display: "block", fontSize: 12.5 }}>・{needText(x)}</span>)}
           {sel && miss.length > 0 && r.why && r.why !== miss[0] && <span style={{ display: "block", fontSize: 11.5, color: P.sub }}>{r.why}</span>}

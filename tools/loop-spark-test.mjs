@@ -6,12 +6,21 @@ const ok = (n, c, x) => (c ? console.log(`OK  ${n}`) : (ng++, console.log(`NG  $
 const want = process.argv[2], CASE = {
   // 1：1周を手で回す → 判定 → 最後まで
   async 1() {
-    const K = await kit("sp1"); await K.board({ oppDeck: 6 });
+    const K = await kit("sp1"); await K.board({ oppDeck: 6, hand: ["予言者クルト"] });
     await K.begin(); await K.lap(0); const L = await K.end();
     ok("1周でループと認める", L && !L.diff && !L.ng && (!L.res || L.res.ok) && L.srch && L.srch.ok, L && { d: L.diff, ng: L.ng, r: L.res, s: L.srch });
     ok("《アルカディア・スパーク》は手札から始まるので、山札の条件はない", !L.parts.dk || (!L.parts.dk.in.length && !L.parts.dk.at.length), L.parts.dk);
     ok("見出しは「相手に山札を全部引かせられる」", /相手に山札を全部引かせられる/.test(K.q("[data-loophead]")[0].textContent));
-    K.q("[data-loopfin]")[0].click(); await K.T.run(20);
+    const mine = [...K.q("[data-loopboard] [data-loopcard]")].map((e) => e.getAttribute("data-loopcard"));
+    ok("宣言の画面に、始まりの盤面（使うカードだけ）が出る", mine.includes(SP) && mine.includes(SC) && mine.length < 9, mine);
+    K.q("[data-loopfin]")[0].click(); await K.T.run(2);
+    const T = K.B.w.document.querySelector("[data-looptold]"), tx = T ? T.textContent : "", rest = K.A.names("hand").filter((n) => ![SP, SC, AT].includes(n));
+    ok("相手の画面にも、始まりの盤面・得られる結果・回数が出る", /始まりの盤面/.test(tx) && /得られる結果/.test(tx) && /あなたに山札を全部引かせられる/.test(tx) && tx.includes(SP) && /\d+回/.test(tx), tx);
+    ok("相手の画面に、使わない手札は出さない", rest.length > 0 && rest.every((n) => !tx.includes(n)), rest);
+    ok("相手の記録にも残る", K.B.S().hist.entries.some((e) => /始まりの盤面：.*得られる結果：/.test(e.label)));
+    if (T) T.querySelector("[data-looptoldclose]").click(); await K.T.run(0.5);
+    ok("相手は閉じるだけ", !K.B.w.document.querySelector("[data-looptold]"));
+    await K.T.run(20);
     ok("最後まで行うと、相手の山札が0枚で終わる", K.B.z().deck.length === 0 && /負け/.test(K.B.txt()), K.B.z().deck.length);
     return K;
   },

@@ -1,0 +1,25 @@
+// ループの見出し（得られる結果）と、行う前の説明（src/loopShow.js）。文の手本はユーザーの言葉（12-28）
+import { loopShow, explainOf, explainText, flipEx, safeEx } from "../src/loopShow.js";
+let ng = 0;
+const ok = (n, c, x) => (c ? console.log(`OK  ${n}`) : (ng++, console.log(`NG  ${n}`, JSON.stringify(x))));
+const opp = { deck: 20, hand: 3, shield: 5, cre: 2 }, cast = { key: "k", n: 1, e: { name: "ロマイオン", steps: [{ k: "pick", from: "hand", to: "cast", cond: "コスト8以下の呪文" }] } };
+const un = loopShow({ untap: 2, tail: 1 }, { free: 7, total: 12, need: ["水"], opp });
+ok("マナアンタップ：終わった時の形で出す", un.head === "水マナ1枚だけタップで、ほかのマナを全部アンタップできる" && un.rows[0].from === 7 && un.rows[0].to === 11, un);
+const g = loopShow({ gain: [cast] }, { opp });
+ok("ふえる効果：1周ごとの分で出す", g.head === "1周ごとに 《ロマイオン》の「コスト8以下の呪文を唱える」効果 ＋1", g.head);
+const t = loopShow({ gain: [cast], acts: [{ zone: "battle", to: "tap", text: "相手のクリーチャーをタップする" }] }, { opp });
+ok("相手をタップするだけより、ふえる効果を先に", t.head === g.head && /全部タップ/.test(t.note), t);
+const d = loopShow({ acts: [{ k: "draw", n: 1 }] }, { opp });
+ok("山札切れ：いちばん先に、これだけを出す", d.head === "相手に山札を全部引かせられる（山札切れで勝ち）" && d.fin === 20, d);
+ok("何も得られない", loopShow({}, { opp }).kind === "none");
+const cards = { a: { n: "甲" }, b: { n: "乙" }, s: { n: "秘密" } }, s0 = { z: { battle: ["a"], hand: ["b", "s"], deck: [], grave: [], hyper: [], mana: [] }, cards };
+const L = { parts: { hand: ["乙"], battle: [{ n: "甲", u: ["丙"] }, { n: "甲", u: ["丙"] }], grave: [], hyper: [], mana: ["緑"], free: 2 }, ops: [{ k: "do", sl: "pick|mana|untap|", refs: [{ n: "緑" }] }, { k: "use", ref: { n: "乙" } }], untap: 2, tail: 1 }, ex = explainOf(L, un, s0, { n: 3, deck: ["《丁》がある（順番は問わない）"], civs: () => ["水"] });
+ok("始まりの盤面：使うカードだけ。同じ物はまとめる", ex.st.battle.length === 1 && ex.st.battle[0].c === 2 && ex.st.hand[0].n === "乙" && !ex.st.mana.length, ex.st);
+ok("★使わない手札は、送る中身に入らない", !JSON.stringify(ex).includes("秘密"));
+ok("記録の1行", explainText(ex) === "始まりの盤面：場《甲》（下に《丙》）×2、手札《乙》、使えるマナ2枚（水）、山札 《丁》がある（順番は問わない）。得られる結果：水マナ1枚だけタップで、ほかのマナを全部アンタップできる", explainText(ex));
+const c = explainOf({ labels: ["《甲》の効果", "《乙》を唱える"] }, d, s0, {});
+ok("手順を覚えていないループ（CPUなど）：名前の出たカードだけ", c.st.battle[0].n === "甲" && c.st.hand.length === 1 && !JSON.stringify(c).includes("秘密"), c.st);
+ok("相手の画面では向きを入れかえる", flipEx(c).head === "あなたに山札を全部引かせられる（山札切れで相手の勝ち）" && flipEx(c).rows[0].l === "あなたの山札", flipEx(c));
+ok("届いた物は、形の合う分だけ使う", safeEx(null) === null && safeEx({ st: { hand: "x", battle: [{ n: 5 }, null], free: -3 }, rows: [{ l: "a", from: "9", to: {} }] }).st.battle[0].n === "5");
+console.log(ng ? `NG ${ng}` : "ALL OK");
+process.exit(ng ? 1 : 0);

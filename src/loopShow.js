@@ -103,16 +103,18 @@ export function loopShow(L, E = {}) {
   // 6) 1周ごとに枚数が変わる物（関係ない札が動くだけの1周）
   if (L.drift) (L.net || []).forEach((x) => (x.n > 0 ? per.push({ l: x.l, n: x.n, rank: 4 }) : notes.push(`${x.l}は1周で${-x.n}枚へります`)));
   per.sort((a, b) => a.rank - b.rank || (a.big || 0) - (b.big || 0));
-  const kind = heads.length ? "end" : per.length || C.length ? "plus" : "none";
+  const kind0 = heads.length ? "end" : per.length || C.length ? "plus" : "none";
   if (!per.length && !heads.length) C.forEach((c) => per.push(c)); // ほかに得られる物がない時だけ
-  const plus = (p) => `${p.l} ＋${p.n}`;
-  const head = heads.length ? heads.slice(0, ends.length && ends[0].rank === 0 ? 1 : 2).join("、") : per.length ? `1周ごとに ${plus(per[0])}${per.length > 1 ? `　ほか${per.length - 1}つ` : ""}` : "行っても、増える物・変わる物はありません";
+  const plus = (p) => `${p.l} ＋${p.n}`, weak = ends.length > 0 && ends.every((y) => y.rank >= 5) && per.some((p) => p.rank === 2); // 相手をタップするだけより、待機に入る効果（《ロマイオン》の「8以下を唱える」など）を先に
+  if (weak) heads.forEach((h) => notes.unshift(h));
+  const head = heads.length && !weak ? heads.slice(0, ends.length && ends[0].rank === 0 ? 1 : 2).join("、") : per.length ? `1周ごとに ${plus(per[0])}${per.length > 1 ? `　ほか${per.length - 1}つ` : ""}` : "行っても、増える物・変わる物はありません";
   // 行い終わるまでの周の数：1体ずつ選ぶ効果で山札にも触る時は、クリーチャーがいなくなった後に山札が減り始める（《アルカディア・スパーク》は1体戻して1枚引かせるので、その間は減らない）
   const lap = rows.filter((r) => r.laps != null && r.from > 0), one = atoms.some((a) => a.tgt && a.zone === "battle"), fin = !lap.length ? 0 : one && lap.length > 1 ? lap.reduce((n, r) => n + r.laps, 0) : Math.max(...lap.map((r) => r.laps));
   if (L.tgt && !(L.tact || []).length) notes.push("相手のカードを選ぶので、1周ずつ回します");
   if (L.srch && L.srch.ok) notes.push(`${[...new Set(L.srch.names)].map((n) => `《${n}》`).join("")}は、好きなだけめくって必ず取れます。行った後の山札は切り直した形にします`);
   if (atoms.length && !o) notes.push("一人回しでは相手がいないので、相手への分は盤面に出ません");
   if (L.res && !L.res.ok && L.res.why) notes.push(`${L.res.why.replace(/（ループは成立しない）/, "")}`);
+  const kind = weak ? "plus" : kind0;
   return { kind, head, rows, per, note: notes.join("。"), fin };
 }
 // このターンの回数の記録（loopStock.js の ctrOf）のうち、名前を付けられる物だけ
@@ -130,4 +132,47 @@ export function doneText(S, n, now) {
   if (!S) return "";
   const r = S.rows.map((x) => { const v = now && now[x.l] != null ? now[x.l] : x.to; return `${x.l} ${x.from}→${v}`; }), p = sumText(S, n);
   return [...r, ...p].slice(0, 3).join("、");
+}
+
+// ── 行う前の説明（紙の対戦と同じ：始まりの盤面 → 得られる結果 → 回す）。自分の画面・相手の画面・記録で同じ物を使う（12-28）──
+// 相手にも送るので、入れるのはループで使うカードだけ（手札・山札のほかの中身は入れない）
+// L：ループ、S：loopShow の答え、s0：いまの盤面、o：{ n（回数）, name, deck（山札の条件の文）, civs(名前)→文明 }
+const grp = (l) => { const o = []; l.forEach((x) => { const h = o.find((y) => y.n === x.n && (y.u || []).join() === (x.u || []).join()); if (h) h.c = (h.c || 1) + 1; else o.push({ ...x }); }); return o; };
+export function explainOf(L, S, s0, o = {}) {
+  if (!L) return null;
+  const st = { battle: [], hand: [], mana: [], grave: [], hyper: [], free: 0, civ: [], deck: o.deck || [] }, p = L.parts, nm = (i) => ((s0 && s0.cards[i]) || {}).n;
+  if (p) {
+    st.battle = grp((p.battle || []).map((b) => ({ n: b.n, u: b.u || [] })));
+    for (const z of ["hand", "grave", "hyper"]) st[z] = grp((p[z] || []).map((n) => ({ n })));
+    const un = new Set((L.ops || []).filter((x) => /^pick\|mana\|untap\|/.test(x.sl || "")).flatMap((x) => (x.refs || []).map((r) => r.n))); // アンタップするだけのマナは、どのカードでもよい
+    st.mana = grp((p.mana || []).filter((n) => !un.has(n)).map((n) => ({ n })));
+    st.free = p.free || 0;
+    if (st.free && o.civs) st.civ = [...new Set((L.ops || []).filter((x) => x.k === "use" && x.ref).flatMap((x) => o.civs(x.ref.n) || []))].slice(0, 5);
+  } else if (s0) { // 手順を覚えていない物（CPUのループなど）：操作の行に名前が出ているカードが、いまある所
+    const ns = [...new Set((L.labels || []).flatMap((t) => [...String(t).matchAll(/《([^》]+)》/g)].map((m) => m[1])))];
+    for (const n of ns) for (const z of ["battle", "hand", "grave", "hyper"]) { const k = (s0.z[z] || []).filter((i) => nm(i) === n && (s0.cards[i] || {}).up !== false).length; if (k) { st[z].push({ n, ...(k > 1 && z === "battle" ? { c: k } : {}) }); break; } }
+  }
+  return { v: 1, name: o.name || L.name || "", n: o.n || 0, st, head: S ? S.head : "", kind: S ? S.kind : "", rows: S ? S.rows.map(({ l, from, to }) => ({ l, from, to })) : [], per: S ? S.per.slice(0, 4).map((x) => ({ l: x.l, n: x.n })) : [] };
+}
+export const ZONES = [["battle", "場"], ["hand", "手札"], ["mana", "マナ"], ["grave", "墓地"], ["hyper", "超次元"]];
+export const freeText = (st) => (st.free ? `使えるマナ${st.free}枚${(st.civ || []).length ? `（${st.civ.join("・")}）` : ""}` : "");
+const nmT = (x) => `《${x.n}》${x.u && x.u.length ? `（下に${x.u.map((u) => `《${u}》`).join("")}）` : ""}${x.c ? `×${x.c}` : ""}`;
+// 記録・観戦・リプレイに残す1行
+export function explainText(ex) {
+  if (!ex) return "";
+  const st = ex.st, l = ZONES.filter(([z]) => st[z].length).map(([z, t]) => `${t}${st[z].map(nmT).join("")}`), f = freeText(st);
+  if (f) l.push(f);
+  if (st.deck.length) l.push(`山札 ${st.deck.join("・")}`);
+  return `${l.length ? `始まりの盤面：${l.join("、")}。` : ""}${ex.kind && ex.kind !== "none" ? `得られる結果：${ex.head}` : ""}`;
+}
+// 相手の画面では、向きを入れかえて読む
+const turnT = (t) => String(t || "").replace(/相手/g, "あなた").replace(/山札切れで勝ち/g, "山札切れで相手の勝ち");
+export const flipEx = (ex) => ({ ...ex, head: turnT(ex.head), rows: (ex.rows || []).map((r) => ({ ...r, l: turnT(r.l) })), per: (ex.per || []).map((r) => ({ ...r, l: turnT(r.l) })) });
+// 届いた説明を、形の合う分だけにする（ほかの人の画面から来る物なので）
+export function safeEx(x) {
+  if (!x || typeof x !== "object" || !x.st) return null;
+  const T = (t, n = 60) => String(t == null ? "" : t).slice(0, n), I = (v) => Math.max(0, Math.min(99999, Math.floor(+v) || 0)), A = (l, n) => (Array.isArray(l) ? l.slice(0, n) : []);
+  const st = { free: I(x.st.free), civ: A(x.st.civ, 5).map((t) => T(t, 4)), deck: A(x.st.deck, 6).map((t) => T(t, 80)) };
+  ZONES.forEach(([z]) => (st[z] = A(x.st[z], 16).filter((c) => c && c.n).map((c) => ({ n: T(c.n), u: A(c.u, 8).map((u) => T(u)), ...(c.c ? { c: I(c.c) } : {}) }))));
+  return { name: T(x.name), n: I(x.n), st, head: T(x.head, 200), kind: T(x.kind, 8), rows: A(x.rows, 4).map((r) => ({ l: T(r.l), from: I(r.from), to: I(r.to) })), per: A(x.per, 4).map((r) => ({ l: T(r.l, 90), n: I(r.n) })) };
 }
