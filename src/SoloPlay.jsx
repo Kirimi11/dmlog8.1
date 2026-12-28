@@ -15807,6 +15807,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 「コストは0より少なくならない」など：使っている軽減の下限（ふつうは1）
     let floor = Math.min(1, ...reds.filter((r) => r.floor != null && (r.type !== "toggle" || pay.on[r.key])).map((r) => r.floor));
+    if (floor === 1 && pay.sel && pay.sel.length && reds.some((r) => r.type === "act" && r.a && !(r.a.min >= 1)) && /コストを\d+少なくする/.test(String((st.cards[pay.id].c || {}).e || "")) && !/ハイパーエナジー|以下には?ならない|より少なくならない/.test(String((st.cards[pay.id].c || {}).e || "").normalize("NFKC").replace(/\s+/g, ""))) floor = 0; // Q&A 31693：《ジョット・ガン・ジョラゴン》など、下限が書かれていない軽減は0まで下がる
     // Q&A 38624：「0以下にはならない」と書かれた軽減（《透明妖精リリン》など）もいっしょに使っていれば、合計しても0にはならない（コストを支払わずに使う行は別）
     if (floor < 1 && base > 0 && !reds.some((r) => pay.on[r.key] && /コストを支払わずに/.test(r.label || "")) && reds.some((r) => r.type === "toggle" && pay.on[r.key] && r.red > 0 && r.src != null && st.cards[r.src] && /コストは0以下には?ならない/.test(String((st.cards[r.src].c || {}).e || "").normalize("NFKC").replace(/\s+/g, "")))) floor = 1;
     floor = Math.max(floor, Math.min(base + inc, Math.max(0, ...reds.filter((r) => r.floorUp && pay.on[r.key]).map((r) => r.floorUp)))); // 担当 s6：「文明の数より少なくならない」
@@ -15830,7 +15831,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const payView = (p, s0 = live.current) => {
     const c = s0.cards[p.id], inf = payInfo(p, s0), { cost } = inf;
     const tapCr = manaTapSrcH(s0.z.battle, s0.cards, isCreature).map((x) => x.id).filter((b) => b !== p.id); // 並列 H：マナのかわりにタップできるクリーチャー（ベイB ジャック・極楽鳥）
-    const usable = [...s0.z.mana, ...tapCr].filter((m) => !s0.cards[m].tap && (!colorlessPayOnly(c.c, p.mode) || mCivs(s0, m).every((v) => v === "無色"))); // 続き5：教化のクリス ハラ＆ミッタ（無色のマナだけ）。マナゾーンから使うカード自身も、そのコストの支払いに使える
+    const toM = ((p.reds || []).find((r) => r.type === "act") || {}).a, moved = toM && toM.act === "mana" ? (p.sel || []).filter((m) => s0.cards[m] && civsOf(s0.cards[m].c).filter((v) => CIV5.includes(v)).length < 2) : []; // Q&A 44189：軽減のためにマナゾーンに置いたカードも、そのコストの支払いに使える（多色はタップして置かれる）
+    const usable = [...s0.z.mana, ...moved, ...tapCr.filter((m) => !moved.includes(m))].filter((m) => !s0.cards[m].tap && (!colorlessPayOnly(c.c, p.mode) || mCivs(s0, m).every((v) => v === "無色"))); // 続き5：教化のクリス ハラ＆ミッタ（無色のマナだけ）。マナゾーンから使うカード自身も、そのコストの支払いに使える
     const free = (p.reds || []).some((r) => (r.free || r.anyCiv) && p.on[r.key]); // コストを支払わずに唱える（アカシック3）・マナをすべての文明として使う（担当 s6）
     const pandora = zoneOf(s0, p.id) === "hyper" && hyperAllCivH(s0.z.battle, s0.cards); // 並列 H：《切り離された森 旧パンドラ》超次元ゾーンから実行する時、マナはすべての文明
     const civ = (m) => ((pandora && s0.z.mana.includes(m)) || faManaAll(s0, m, c.c, p.mode) ? CIV5 : mCivs(s0, m));
@@ -15854,7 +15856,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fromGrave = zoneOf(s0, id) === "grave";
     // 担当 zonepay：カードの能力でコストを払って手札以外（マナ・墓地・シールド・超次元）から使うとき（alt.zp）は、手札から使うときと同じ軽減（「手札にある〜」などゾーンが決まった軽減は、そのゾーンだけ）
     const zp = !fromHand && !!(alt && alt.zp);
-    const redsK = (l) => { const kv = l.filter((r) => /^s3kv/.test(r.key || "")); return alt && alt.fix ? [] /* Q&A 42517：レディゴ・カリゾミダーマの[光(2)]は、コストの増減を受けない */ : kv.length ? kv /* Q&A 43362：Kl'avia Tune の「かわりに8になる」も増減を受けない */ : l; };
+    const redsK = (l) => { const kv = l.filter((r) => /^s3kv/.test(r.key || "")); return alt && alt.fix ? [] /* Q&A 42517：レディゴ・カリゾミダーマの[光(2)]は、コストの増減を受けない */ : kv.length ? kv /* Q&A 43362：Kl'avia Tune の「かわりに8になる」も増減を受けない */ : alt && alt.cost === 0 ? l.filter((r) => !(r.inc || r.red < 0)) /* Q&A 37600：G・ゼロなど、コストを支払わずに使う時は、コストが多くなっていても0 */ : l; };
     const rz0 = cost === 0 && fromHand && mode === "creature" && !(alt && alt.cost != null) ? redsFor(id, mode) : null, red0 = !!rz0 && zeroUp(rz0, Object.fromEntries(rz0.map((r) => [r.key, r.on]))); // 40378
     const reds00 = redsK((fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0 || red0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)).filter((r) => !(r.free && alt && alt.buzz) && !(alt && alt.galaxy) /* Q&A 33400：ギャラクシールドは召喚ではないので、召喚コストを少なくする能力は使えない */) /* Q&A 43954：コストを支払わずに唱える時は、追加のコスト（バズレンダ）を支払えない */ : fromGrave && cost > 0 ? graveReds(id, mode) : []);
     const reds0 = fromHand && cost > 0 && reds00.every((r) => !r.free) && !(alt && (alt.cost != null || alt.fix || alt.galaxy || alt.side || alt.buzz)) ? [...reds00, ...handSymp(id, mode, cardC)] : reds00;
@@ -15898,6 +15900,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!best || v.need.length < best.need.length || (v.need.length === best.need.length && v.short < best.short)) best = v;
     }
     return [best.need.length ? `${best.need.join("・")}文明のマナを払えない` : "", best.short > 0 ? `${best.cost}マナが必要（使えるマナ${best.paid}枚）` : ""].filter(Boolean).join("・");
+  };
+  // 使うか選べる軽減を使わないと払えない時は、払えるようになるまで、はじめから選んでおく（外すこともできる）
+  const payPre = (p, s0 = live.current) => {
+    const ng = (on) => { const v = payView({ ...p, on, chosen: [] }, s0); return payView({ ...p, on, chosen: v.usable }, s0).short; };
+    let on = p.on, k = p.noMana ? 0 : ng(on);
+    for (const x of p.reds || []) { if (!(k > 0)) break; if (x.type !== "toggle" || on[x.key] || !(x.red > 0) || x.sasage || x.shCost || x.eot) continue; const o2 = { ...on, [x.key]: true }, k2 = ng(o2); if (k2 < k) { on = o2; k = k2; } } // 破壊・シールド・後で戻す物は、自分で選んでもらう
+    return on === p.on ? p : { ...p, on };
   };
   // 使う前（宣言・一覧）に見る：いま払えない理由。進化元の数やコストで安くなるカードは、進化元を選ぶまで分からないので "" を返す
   const payWhy = (id, mode, alt) => {
@@ -15951,7 +15960,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (why) { payQuitCell(id); return flash(`《${live.current.cards[id].n}》は使えません：${why}`, 4500); }
     }
     if (q.kd) change("キリフダッシュの軽減（このターンの次の1回）を使った", (s) => void (s.kdRed = null));
-    if (q.open) return setPay(q.p);
+    if (q.open) return setPay(payPre(q.p));
     alt = q.p.alt;
     doUse(id, to, mode, [], alt);
   };
@@ -16302,6 +16311,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 手札などから召喚する（革命チェンジ・効果で出すときは doUse を通らない）：「召喚によって出た時」を使う
     sumRef.current = mode === "creature" && to === "battle" ? id : null;
     const steps = opt.auto ? rep(stepsFor(id, mode, evoNow)) : [];
+    { const i = steps.findIndex((y) => y && y.apl); if (i >= 0) { let j = i + 1; while (steps[j] && steps[j].ifPrev) j++; const l = steps.slice(i + 1, j); steps.splice(i, j - i, ...(alt && alt.apl && l.length ? [{ ...l[0], ifPrev: undefined }, ...l.slice(1)] : [])); } } // 12-29：ペダンティック（[闇(4)]支払って唱えてもよい。そうしたら、〜）：どちらのコストで使ったかは、使い方で決まる（Q&A 49556）
     // 《ファビュラス一番ドリップ》《水の魔術師マジックス》「このクリーチャーのBR能力を使った時、それがこのターン中3回目なら、〜」：回数はこのクリーチャー1体ごと（Q&A 38582）
     // 並列 D：《つぶやきブルーバード》「各ターン、はじめて自分のBR能力を使った時、それをもう一度使ってもよい」（バズレンダのカードを使った時。このターンはじめての BR 能力だけ）
     {
@@ -16329,15 +16339,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fromZone = zoneOf(live.current, id);
     const how = alt && alt.label ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
     const evoTxt = evoText(alt && alt.evo);
+    const mzN = mana.filter((m) => live.current.z.mana.includes(m)).length; // 12-29：《極楽鳥》などのクリーチャーのタップは、マナのタップに数えない（Q&A 42136）
     // 担当 magnum：マナゾーンのカードをタップして払ったか（払っていなければ、出た・唱えた時に百発人形マグナムなどが働く）
     {
       const cf = live.current.cards[id].c;
       const k0 = alt && alt.cost != null ? alt.cost : costOf(mode === "spell" && !isSpell(cf) && spellFaceOf(cf) ? spellFaceOf(cf) : cf);
-      magPaidRef.current = magPaidOf({ mana: mana.length, payMana: opt.payMana, alt, cost: k0 }) ? id : null;
+      magPaidRef.current = magPaidOf({ mana: mzN, payMana: opt.payMana, alt, cost: k0 }) ? id : null;
     }
-    change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mana.length ? `（マナ${mana.length}枚をタップ）` : magPaidRef.current == null ? "（マナをタップせず）" /* Q&A 42136：《極楽鳥》だけをタップした時も、相手の《ガイアッシュ》などに伝える */ : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
+    change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mzN ? `（マナ${mzN}枚をタップ）` : magPaidRef.current == null ? "（マナをタップせず）" /* Q&A 42136：《極楽鳥》だけをタップした時も、相手の《ガイアッシュ》などに伝える */ : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
-      if (mode === "spell" && mana.length) s.mSpK = `${s.turn}:${whoseT() || "me"}`; // 並列 F：このターン、マナをタップして呪文を唱えた（オルガンクルーの「各ターン、はじめて」）
+      if (mode === "spell" && mzN) s.mSpK = `${s.turn}:${whoseT() || "me"}`; // 並列 F：このターン、マナをタップして呪文を唱えた（オルガンクルーの「各ターン、はじめて」）
       evoMn(s, id, alt && alt.evo);
       place(s, id, viaUse ? "use" : to, { evo: alt && alt.evo, summon: mode === "creature" && to === "battle", free: mode === "creature" && useFree(s.cards[id].c, alt) /* 12-28：G・ゼロなど。前は印がなく、《悪魔神バロム・クエイク》に当たらなかった */, cast: mode === "spell", strig: !!(alt && alt.label === "S・トリガー") });
       // 鬼黒皇グレイテスト・ジャオウガ：召喚する時に選んだシールド（出た時に手札へ）
@@ -16504,6 +16515,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       btns: [{ l: `${teForm(altActName(a))}${a.spell ? "唱える" : "出す"}`, main: true, off: !pr.ok, go: () => altExec() }, { l: "やめる", go: () => altCancel() }] };
   };
   const altExec = () => macOp(() => ({ k: "alt", ref: macRf(altUse.id), refs: altUse.chosen.map(macRf) }), () => altExec_()); // 12-25：1周の手順として覚える（loopMacro.js）
+  const fuK = (s0, m) => (isLinked(s0, m) ? linkCost(s0, m) : costOf(s0.cards[m].c) || 0); // フシギバース：リンクしたゴッドは、合わせたコスト（Q&A 40172）
   const altExec_ = () => {
     const { id, a, chosen } = altUse;
     const s0 = live.current;
@@ -16520,7 +16532,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       }
     })();
-    { const why = a.fushigi || a.payCost != null ? altPayStop(id, a, a.fushigi ? Math.max(a.fushigi.min, a.fushigi.cost - (costOf(s0.cards[chosen[0]].c) || 0)) : a.payCost, preReds) : ""; if (why) return flash(`《${s0.cards[id].n}》の${a.payLabel || "能力"}は使えません：${why}`, 4500); } // 12-29：先にタップしたり、マナに置いたりしてから払えないと分かる事がないように
+    { const why = a.fushigi || a.payCost != null ? altPayStop(id, a, a.fushigi ? Math.max(a.fushigi.min, a.fushigi.cost - fuK(s0, chosen[0])) : a.payCost, preReds) : ""; if (why) return flash(`《${s0.cards[id].n}》の${a.payLabel || "能力"}は使えません：${why}`, 4500); } // 12-29：先にタップしたり、マナに置いたりしてから払えないと分かる事がないように
     const names = chosen.map((m) => (s0.cards[m].up || !s0.z.shield.includes(m) ? `《${s0.cards[m].n}》` : "シールド")).join(""); // 担当 idle-B：種類ごとのときもシールドは名前を出さない
     // 担当 idle-B：「シャッフルしてから山札の下に置いて」（鬼ヶ邪王 ジャオウガ・ゼロ）は選んだ順ではなく、まぜた順で置く
     const order = a.shuf ? [...chosen].sort(() => Math.random() - 0.5) : chosen;
@@ -16542,7 +16554,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     setAltUse(null);
     // ムゲンクライム・フシギバース：マナのコストも払って召喚する
-    const pc = a.fushigi ? Math.max(a.fushigi.min, a.fushigi.cost - (costOf(s0.cards[chosen[0]].c) || 0)) : a.payCost;
+    const pc = a.fushigi ? Math.max(a.fushigi.min, a.fushigi.cost - fuK(s0, chosen[0])) : a.payCost;
     if (pc != null) {
       const alt = { label: a.payLabel, cost: pc };
       const toP = a.spell ? spellTo(s0.cards[id].c) : "battle", modeP = a.spell ? "spell" : "creature"; // Q&A 39136：呪文のムゲンクライム
@@ -20970,7 +20982,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { undo, shSh, shRdy, shGo, atkTargetOk, canHitCr, atkBlk: canBlock, modeFind, modeAdd, mCivs, mustOf, lureIdx, stuckTel, stuckTell, nioQ, nioW, nioAnswer, nioOffRef, ownSel, setLoopAsk, setLoopDone, hyperGo, setHyPick, altPick, vsResultRef, redsFor, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, altOptions, setupOf: (r) => setup(r, true), sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, macStart, loopRows, proved, loopHit, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, boardStats, handMove, tmpMv, setTmpMv, flash, oppLog, setSel, setFx, look, shuffleZone, actGateNow, lateRef };
+    const o = { undo, payWhy, payView, shSh, shRdy, shGo, atkTargetOk, canHitCr, atkBlk: canBlock, modeFind, modeAdd, mCivs, mustOf, lureIdx, stuckTel, stuckTell, nioQ, nioW, nioAnswer, nioOffRef, ownSel, setLoopAsk, setLoopDone, hyperGo, setHyPick, altPick, vsResultRef, redsFor, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, altOptions, setupOf: (r) => setup(r, true), sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, macStart, loopRows, proved, loopHit, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, boardStats, handMove, tmpMv, setTmpMv, flash, oppLog, setSel, setFx, look, shuffleZone, actGateNow, lateRef };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
   const fxDo = (ids, cnt, f0, gd) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0, gd), "fx")); // 12-25：1周の手順として覚える（loopMacro.js）

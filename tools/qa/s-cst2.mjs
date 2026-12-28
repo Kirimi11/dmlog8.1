@@ -26,7 +26,7 @@ export default [
   { q: 45605, t: "BAKUONSOOO8th：アリス-1を破壊する軽減と、ササゲールを両方使える", opt: PM, A: { battle: ["無法 アリス-1"], hand: [BK], mana: [F, AG, DR, DR, DR, DR] }, go: ["use BAKUON"], a: ["＝無法 アリス-1", "ササゲール"], end: (a) => has(a.b, "BAKUON"), v: 1 },
   { q: 45589, t: "ボルメテウス・サイクル：場から墓地に置かれたツインパクトの呪文側を唱えられる", A: { battle: [VC] }, B: { battle: [DK] }, go: ["kill 同期"], a: ["=" + YES], end: (a, b, x) => /浮きの動悸/.test(x.all), v: 1 },
   { q: 45472, t: "ハイパーエナジー：同じコスト7のクリーチャーもタップできる", opt: PM, A: { battle: [EH], hand: [EH], mana: X(5, F) }, go: ["use エルボロム"], a: ["/ハイパーエナジー/", "エルボロム"], end: (a) => has(a.b, "エルボロム", 2) && tp(a) === 5, v: 1 },
-  { q: 45469, t: "ハイパーエナジー：4体以上タップしてもよい", opt: PM, A: { battle: [AG, J, "予言者クルト", DR, BR], hand: [EH], mana: X(1, F) }, go: ["use エルボロム"], a: ["/ハイパーエナジー/"], end: () => true, v: 1 },
+  { q: 45469, t: "ハイパーエナジー：4体以上タップしてもよい", opt: PM, A: { battle: [AG, J, "予言者クルト", DR, BR], hand: [EH], mana: X(1, F) }, go: ["use エルボロム"], a: ["アクア・ガード+ジェニー+ボルシャック+青銅の鎧"], end: (a) => has(a.b, "エルボロム"), v: 1 },
   { q: 45468, t: "ハイパーエナジー：同じコストの2体は、両方タップできない", opt: PM, A: { battle: [J, BR], hand: [EH], mana: X(5, F) }, go: ["use エルボロム"], a: ["/ハイパーエナジー/", J + "+" + BR], end: (a) => true, v: 1 },
   { q: 45460, t: "鬼火と魍魎：シールドを墓地に置いて4コスト、選択はその後", opt: PM, A: { hand: [OB], shield: [AG], mana: [DR, DH, DH, DH] }, go: ["use 鬼火"], a: ["/4/", AG, "＋2", "＋2", "/^決定/", AG], end: (a) => has(a.b, AG) && tp(a) === 4, v: 1 },
   { q: 46143, t: "キャロット：マナに置かれてから出た自身は戻せない", A: { hand: ["父なる大地"] }, B: { battle: [CA] }, go: ["spell 父なる大地"], a: ["キャロット", "/^する$/", "キャロット"], b: ["キャロット"], end: (a, b) => has(b.b, CA), v: 1 },

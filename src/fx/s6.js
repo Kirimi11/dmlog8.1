@@ -496,10 +496,9 @@ export function s6AltPay(card) {
     if (!m) continue;
     const spell = m[3] === "呪文";
     if (spell !== (m[8] === "唱え")) continue;
-    if (spell && m[9]) continue; // 「そうしたら、〜」つきの呪文（ペダンティック）は唱えた時の効果で聞く（fx/a.js の ALTPAY）
     const z = m[2] || m[4] || m[7];
     const civs = m[5].split("/").map((x) => x.trim()).filter(Boolean);
-    out.push({ civs, n: +m[6], cond: m[1] || "", zone: z === "墓地" ? "grave" : z === "マナゾーン" ? "mana" : "hand", then: (m[9] || "").trim(), text: l, spell });
+    out.push({ civs, n: +m[6], cond: m[1] || "", zone: z === "墓地" ? "grave" : z === "マナゾーン" ? "mana" : "hand", then: (m[9] || "").trim(), text: l, spell, apl: spell && !!m[9] /* 12-29：「そうしたら、〜」つきの呪文（ペダンティック）。続きは唱えた時の効果にある（fx/a.js の ALTPAY） */ });
   }
   apCache.set(card.e, out);
   return out;
@@ -539,7 +538,7 @@ export function s6AltOptions(ctx) {
     const ok = a.cond ? ctx.condEval(a.cond) : true;
     if (ok === false) return;
     const anyC = a.civs.includes("無色");
-    const then = a.then ? thenSteps(a.then) : [];
+    const then = a.then && !a.apl ? thenSteps(a.then) : [];
     const lab = `[${a.civs.join("/")}(${a.n})]支払い`;
     out.push({
       key: "s6alt" + i,
@@ -549,7 +548,7 @@ export function s6AltOptions(ctx) {
       title: `${zone !== "hand" ? `${ZL[zone]}から` : ""}[${a.civs.join("/")}(${a.n})]を支払って${a.spell ? "唱える" : "召喚"}`,
       note: [a.cond ? `条件：${a.cond}${ok === true ? "（満たしています）" : "（手で確認）"}` : "", a.then ? `そうしたら：${a.then}` : ""].filter(Boolean).join("・") || "代わりの支払い",
       free: false,
-      alt: { label: lab, cost: a.n, civs: anyC ? [] : a.civs, anyCiv: anyC, fromZone: zone !== "hand", s6then: then },
+      alt: { label: lab, cost: a.n, civs: anyC ? [] : a.civs, anyCiv: anyC, fromZone: zone !== "hand", s6then: then, ...(a.apl ? { apl: true } : {}) },
     });
   });
   if (zone === "hand")
