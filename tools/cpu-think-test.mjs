@@ -4,6 +4,7 @@
 const { lookup } = await import("./cpu-rl/common.mjs");
 const C = await import("../src/cpu.js");
 const T = await import("../src/cpuTalk.js");
+const LT = await import("./local-talk.mjs"); // 前の控えの読み方（アプリからは外した。型の読み取りの部品のテスト用）
 const K = await import("../src/cpuThink.js");
 const R = await import("../src/cpuRecheck.js");
 const G = await import("../src/gemini.js");
@@ -15,7 +16,6 @@ const KEYS = ["dmlog_cpu_prof", "dmlog_cpu_chat", "dmlog_cpu_lessons", "dmlog_cp
 const reset = () => KEYS.forEach((k) => localStorage.removeItem(k));
 const les = () => C.loadLes(C.ALL_ME, null, true);
 const cards = ["PP-「P」", "単騎連射 マグナム", "キャディ・ビートル", "カンゴク入道", "メンデルスゾーン"];
-const noAi = { readKey: async () => "" };
 const fake = (ans, log = []) => ({ readKey: async () => "k", readUsage: async () => ({ count: 0 }), call: async (k, parts, max, cfg, opts) => (log.push({ text: parts[0].text, max, cfg, opts }), typeof ans === "function" ? ans(parts[0].text) : typeof ans === "string" ? ans : JSON.stringify(ans)) });
 
 // ---- ① Gemini が主役 ----
@@ -32,7 +32,7 @@ ok(log.length === 1, "1つの言葉に Gemini へのお願いは1回");
 const pt = log[0].text;
 ok(/手札《PP-「P」》/.test(pt) && /富士山ッピング/.test(pt) && /41%/.test(pt) && /52%/.test(pt), "その場面の盤面・候補・勝率を渡す");
 ok(/《PP-「P」》コスト/.test(pt) && /ルールはこの文のとおり/.test(pt), "カードの文を渡す");
-ok(log[0].opts.models.join() === "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash" && log[0].opts.think === "medium", "よく考える無料のモデルを順に使う");
+ok(log[0].opts.models.join() === G.GEMINI_THINK_MODELS.join() && log[0].opts.models.length >= 6 && log[0].opts.think === "medium", "よく考える無料のモデルを順に使う");
 ok(r.startsWith("ここは少し意見がちがうかも") && !/わかった！こうするね/.test(r), "返事は Gemini の言葉のまま（反対の理由も言う）");
 ok(les().length === 1 && les()[0].lean.length === 1 && les()[0].not[0].k === "lethal", "目的・場面・例外つきで覚える・知らないカード名は捨てる");
 r = await T.talkTurn(GG, TT, th[3], "ここはキャディをマナに置いて、PP-「P」を出すほうがよくない？", { keys: [], cards, card: lookup, propose: (p) => props.push(p), ai: fake({ reply: "その手もありだと思う。", lessons: [{ say: "キャディはマナに置く", lean: [{ a: "charge", v: 2, f: { names: ["キャディ・ビートル"] } }] }] }) });
@@ -46,12 +46,13 @@ ok(/これまでの会話/.test(log[0].text) && /踏み倒しを止めたいか�
 ok(K.HOUSE.every((x) => log[0].text.includes(x)) && K.RULINGS.every((x) => log[0].text.includes(x)) && /カードの文とこの裁定を優先/.test(log[0].text), "前から頼まれている考え方と裁定を、毎回渡す");
 reset();
 r = await T.talkCpu("相手の嫌がることをして", { keys: [], cards, scene: null, ai: fake("こわれた答え") });
-ok(r && !/undefined|こわれた/.test(r) && les().length === 1, "答えの形がこわれていたら控えの読み方へ（教えは残る）");
+ok(r === "" && !les().length && C.loadChat()[0].hold.why === "shape", "答えの形がこわれていたら、返事も覚えもせず返事待ち");
 reset();
 r = await T.talkCpu("ドローを優先して", { keys: [], cards, scene: null, ai: { readKey: async () => "k", readUsage: async () => ({ count: 0 }), call: async () => { throw Object.assign(new Error("x"), { kind: "quota" }); } } });
-ok(r && C.loadChat().every((x) => !x.wait), "回数の上限で断られても会話は止まらない");
+ok(r === "" && !les().length && C.loadChat().every((x) => !x.wait && x.hold && x.hold.why === "quota" && !x.reply), "回数の上限で断られたら、返事を作らず返事待ち");
 C.saveChat([{ id: "w1", at: 1, kind: "teach", user: "除去は温存して", a: "teach", reply: "考えているよ…", wait: Date.now() - 200000 }]);
-ok(T.resumeTalk({}) === 1 && !/考えているよ/.test(C.loadChat()[0].reply), "途中で画面が閉じた教えも、次に開いた時に受け取る");
+await T.pumpTalk({ ai: fake({ reply: "温存するね。", lessons: [] }) }, true);
+ok(C.loadChat()[0].reply === "温存するね。" && !C.loadChat()[0].hold, "途中で画面が閉じた教えも、次に開いた時に返事をする");
 // 質問への自由な答え
 reset();
 C.saveChat([{ id: "q1", at: 1, kind: "role", card: "カンゴク入道", q: "《カンゴク入道》はどんな時に使うカード？" }]);
@@ -68,7 +69,7 @@ ok(gx === "はい" && seen.map((x) => x[0]).join() === "gemini-helium,gemini-4-h
 const say = async (...ts) => {
   reset();
   let x = "";
-  for (const t of ts) x = await T.talkCpu(t, { keys: [], cards, card: lookup, scene: null, ai: noAi });
+  for (const t of ts) x = await LT.talkLocal(t, { keys: [], cards, card: lookup, scene: null });
   return x;
 };
 const pol = () => ((C.loadProfiles()[C.ALL_ME] || { notes: {} }).notes || {}).policy || [];
@@ -131,7 +132,7 @@ const tl = C.listTaught([]);
 ok(tl.policies.length === 1 && tl.roles.length === 1 && tl.examples.length === 1 && tl.memos.length === 1, "前の決まり・役わり・例・メモが、そのまま読める");
 ok(C.loadLes(C.ALL_ME).length === 1 && K.leanOf(C.loadLes(C.ALL_ME), "use", { n: "PP-「P」", tags: {}, cost: 3 }, cx).v === 1.5 && L.loadLessons().length === 1, "「改善の提案」で入れた教えが、新しい形でも効く");
 ok(F.cpuFlags().usejudge === 1, "「改善の提案」で入れた強化のスイッチも残る");
-await T.talkCpu("除去は温存して", { keys: [], cards, scene: null, ai: noAi });
+await LT.talkLocal("除去は温存して", { keys: [], cards, scene: null });
 ok(C.listTaught([]).policies.length === 1 && C.listTaught([]).lessons.length === 1, "新しい教えを足しても、前の決まりは消えない");
 const dump = C.exportCpuData([C.ALL_ME]);
 reset();
@@ -162,7 +163,7 @@ await R.runRecheck({ cards, ai: fake(RA, log) });
 ok(log.length === 1, "見直しは1回だけ");
 R.recheckSetLater("k2");
 ok(!R.recheckAsks().length && R.recheckLater().length === 1, "「あとで」");
-r = await R.recheckAnswer("k2", "カンゴク入道のこと。手札が減った時のために残して", { cards, card: lookup, ai: noAi });
+r = await R.recheckAnswer("k2", "カンゴク入道のこと。手札が減った時のために残して", { cards, card: lookup, ai: fake({ reply: "手札が減った時のために残すね。", lessons: [{ say: "カンゴク入道は残す", lean: [{ a: "charge", v: -1.5, f: { names: ["カンゴク入道"] } }] }] }) });
 ok(r && !R.recheckLater().length && !C.listTaught([]).memos.length, "答えたら教えになり、元のメモを片づけ、二度と聞かない");
 C.pushChat({ kind: "teach", user: "てすと", a: "teach" });
 R.recheckDrop("k1");

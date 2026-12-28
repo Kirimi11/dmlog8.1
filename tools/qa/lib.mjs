@@ -81,7 +81,7 @@ export async function scene(o, V = 0) {
   const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$|[てで](?:唱える|出す)$/.test(b.textContent.trim()) || (/^山札の下へ$/.test(b.textContent.trim()) && (P.step() || {}).alt === "deckbottom")));
   const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())); // 決定は後ろ（重なった画面）から
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
-  const DEC = /^(決定(?!（0)|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|これで使う|.{2,40}[てで](?:唱える|出す)$|出す$)/;
+  const DEC = /^(決定(?!（0)|ブレイクする$|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|これで使う|.{2,40}[てで](?:唱える|出す)$|出す$)/;
   const act = async (P) => {
     if (P.S().nioW) return false; // 相手が答えを選んでいる間は、全部をおおう窓が出ていて、下のボタンは押せない
     { const q = P.S().nioQ; if (q) { // 12-26：相手の「かわりに〜してもよい」を使うか聞かれた："no"／"/使わない/" で使わない。名前か "使う" で使う。書いてなければ使う（答えの列は減らさない）
@@ -163,7 +163,8 @@ export async function scene(o, V = 0) {
     }
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
     if (st && st.k === "modes") { const q = doc(P).querySelectorAll("[data-quickask]")[0], e = q && q.querySelectorAll("[data-opt]")[0]; if (e) { say(P, `先頭 ${e.textContent.trim().slice(0, 60)}`); e.click(); await T.run(0.3); return true; } } // 12-26：1回で決まる窓：答えが書いてなければ、前と同じく1つ目を使う
-    if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|引かない|ブロックしない|宣言しない|出さない|唱えない|リンクしない|これで終わり|ブロックする$)/)) return true; // 「ブロックする」：必ずブロックする1体だけの時（はじめから選ばれている。ほかの時は選ぶまで押せない）
+    if (!P.fx() && (P.st().oppAtk || {}).shA && press(P, /^攻撃を受ける/)) return true; // 12-28：シールドが選ばれた後の「使わない」（城・シールド・セイバーの切りかえ）より先
+    if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|おまかせ.{0,6}でブレイク|ブレイクする$|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|引かない|ブロックしない|宣言しない|出さない|唱えない|リンクしない|これで終わり|ブロックする$)/)) return true; // 「ブロックする」：必ずブロックする1体だけの時（はじめから選ばれている。ほかの時は選ぶまで押せない）
     if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
     if (!st && P.st().atk && press(P, /^攻撃を終える$/)) return true;
     if (st && st.k === "tuck" && !cs.length && press(P, /^置かない$/)) return true;

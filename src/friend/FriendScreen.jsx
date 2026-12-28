@@ -1,5 +1,6 @@
 // フレンドの画面（12-27。設定の「フレンド」）：自分のフレンドコード・申請・一覧・対戦への招待
 import React, { useEffect, useRef, useState } from "react";
+import { OnBack, BackBtn } from "../PageBox.jsx";
 import { palette } from "../cards.jsx";
 import { askBox } from "../askBox.jsx";
 import { SetRow } from "../SoloMenu.jsx";
@@ -65,9 +66,10 @@ export default function FriendScreen({ onClose }) {
   return (
     <div data-friend="screen" role="dialog" aria-label="フレンド" style={{ position: "fixed", inset: 0, zIndex: 60, overflowY: "auto", overscrollBehavior: "contain", background: P.bg, color: P.text, boxSizing: "border-box", fontFamily: FONT, padding: `${SA("top", 12)} ${SA("right", 14)} ${SA("bottom", 24)} ${SA("left", 14)}` }}>
       <div style={{ maxWidth: 860, margin: "0 auto" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+        <OnBack f={onClose} />
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 12 }}>
+          <BackBtn P={P} onClick={onClose} />
           <b style={{ flex: 1, fontSize: 18 }}>フレンド</b>
-          <button onClick={onClose} style={btn(P)}>閉じる</button>
         </div>
         {s.lost ? (
           <div data-friend="lost" style={{ ...box, fontSize: 14, lineHeight: 1.8 }}>

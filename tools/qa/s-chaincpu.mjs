@@ -14,5 +14,5 @@ export default [
   ...[[5, KY, "grave"], [6, KY, "hand"], [7, KG, "grave"]].map(([q, n, z]) => ({ q, t: `条件を満たさない《${n}》（${z}）があっても、ターンのはじめに引く`, A: { hand: [], [z]: [n] }, B: {}, go: ["start", wait(3)], end: (a) => a.h.length === (z === "hand" ? 2 : 1) })),
   { q: 8, t: "CPUの墓地に《" + KY + "》《" + KG + "》：CPUの番が終わる", cpu: true, A: {}, B: { grave: [KY, KG] }, go: [turn], end: (a, b, x) => x.A.S().vsTurn === "me" },
   { q: 9, t: "CPUが逆転撃を支払えない：止まらず、CPUの負けになる", cpu: true, A: {}, B: { mana: [J] }, go: [(x) => x.B.S().change("点検", (s) => { s.gyaku = [{ name: "深淵の逆転撃", n: 3, civs: ["闇"] }]; }), turn], end: (a, b) => /支払えなかった/.test(b.L.join("\n")) },
-  { q: 10, t: "CPUの返事が失われても、約15秒で先へ進む", cpu: true, A: { ...B3 }, B: { hand: [J, C, KH, L] }, go: [lose, turn, wait(70)], a: ["/^しない$/", ...yes], end: (a, b, x) => /返事が来ないので、待つのをやめて/.test(a.L.join("\n")) && !x.A.st().ended },
+  { q: 10, t: "CPUの返事が失われても、約15秒で先へ進む", cpu: true, A: { ...B3 }, B: { hand: [J, C, KH, L] }, go: [lose, turn, wait(70), wait(70)] /* 12-28：次の効果が出る前にも、返事を約6秒待つので、待ちを2回 */, a: ["/^しない$/", ...yes], end: (a, b, x) => /返事が来ないので、待つのをやめて/.test(a.L.join("\n")) && !x.A.st().ended },
 ];

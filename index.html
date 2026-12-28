@@ -14,6 +14,7 @@
       /* 入力欄に触れたときに画面が拡大されないよう、文字サイズを16px以上にする */
       input, textarea, select { font-size: max(16px, 1em) !important; }
       html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+      html.dm-page { overflow: hidden; } /* ページを開いている間は、うしろの画面を動かさない（src/pageBack.js） */
     </style>
   </head>
   <body style="margin: 0;">

@@ -74,6 +74,7 @@ export async function two(tag = "two", o = {}) {
     const R = Math.random; Math.random = () => 0.1; // 先攻は p1（A）
     await T.mount("a"); await T.run(3); await wait(); await T.run(2); await T.mount("b"); await T.run(3); await wait();
     T.A = side("a"); T.B = side("b");
+    if (o.lobby) await o.lobby(T); // 待合画面で確かめる物がある時
     for (const k of [T.A, T.B]) { await T.run(20, () => k.btn(/^対戦開始/)); if (!(o.cpu && k === T.B)) k.click(/^対戦開始/); await T.run(1); }
     const ok = await T.run(60, () => T.A.S().vsPhase === "game" && T.A.S().vsTurn === "me" && T.A.st().turn > 0 && /ターン終了/.test(T.A.txt()));
     Math.random = R;

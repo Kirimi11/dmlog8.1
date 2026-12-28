@@ -47,7 +47,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
 ok(/const tuckInto[\s\S]{0,2600}evoPowers\(/.test(src), "tuckInto が進化元になったカードのシンカパワーを積む");
 ok(/hits\.find\(\(x\) => x\.b === by\) \|\| hits\[0\]/.test(src), "そうしたらは使った創世竜1体ぶんだけ");
 ok(/mubBy: b/.test(src), "ボタンで選んだ創世竜を渡す");
-ok(/const manaUseStep/.test(src) && /manaUseStep\];/.test(src), "CPUもマナからタマシードを実行する");
+ok(/const manaUseStep/.test(src) && /const plan = \[[^\n]*\bmanaUseStep\b/.test(src), "CPUもマナからタマシードを実行する");
 ok(/late\(\(\) => evoPendFlush\(\)\)/.test(src), "シンカパワーは同じ操作の誘発と一緒に待機へ");
 
 console.log(ng ? `NG ${ng}` : "ALL OK");

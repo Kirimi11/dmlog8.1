@@ -1,15 +1,16 @@
 // CPUとのチャットの共通の形（2026-12-26 画面の整理）：「CPUとチャット」「CPUと構築する」「振り返り」で見た目と操作をそろえる。
 // 会話と入力欄を主役にし、毎回は使わない物は右上の「…」のメニューへ、入力の例は入力欄の左の「例」へまとめる。
 import React, { useEffect, useRef, useState } from "react";
-import { MoreHorizontal, X, Send, Lightbulb } from "lucide-react";
+import { MoreHorizontal, Send, Lightbulb } from "lucide-react";
+import PageBox from "./PageBox.jsx";
 
 export const pill = (P, on = false, extra = {}) => ({ minHeight: 34, padding: "6px 12px", borderRadius: 17, border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", ...extra });
 // 会話の中の返事のボタン
 export const reply = (P, extra = {}) => ({ maxWidth: "100%", minHeight: 36, whiteSpace: "normal", textAlign: "left", padding: "7px 12px", borderRadius: 18, border: `1.5px solid ${P.accent}`, background: P.bg, color: P.accent, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", ...extra });
 const round = (P) => ({ flexShrink: 0, width: 40, height: 40, borderRadius: 20, border: "none", background: "transparent", color: P.text, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0, cursor: "pointer" });
 
-// 下から出る画面。tabs：[[id, 名前, 数]]、menu：[{ label, desc, on（あればスイッチ）, onClick, danger, disabled }]
-export function ChatSheet({ P, title, sub, onClose, tabs, tab, onTab, menu = [], height = 92, zIndex = 120, foot, children, scrollKey, bodyStyle = {} }) {
+// 1つのページ（PageBox）。tabs：[[id, 名前, 数]]、menu：[{ label, desc, on（あればスイッチ）, onClick, danger, disabled }]
+export function ChatSheet({ P, title, sub, onClose, tabs, tab, onTab, menu = [], zIndex = 120, foot, children, scrollKey, bodyStyle = {} }) {
   const [open, setOpen] = useState(false);
   const body = useRef(null);
   // 会話が増えたら、いちばん下（新しいほう）を見せる
@@ -22,26 +23,19 @@ export function ChatSheet({ P, title, sub, onClose, tabs, tab, onTab, menu = [],
     return () => clearTimeout(t);
   }, [scrollKey]);
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
-      <div role="dialog" aria-label={typeof title === "string" ? title : undefined} onClick={(e) => e.stopPropagation()} style={{ position: "relative", width: "100%", maxWidth: 520, height: `calc(var(--vh, 1vh) * ${height})`, background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "var(--sa-bottom, env(safe-area-inset-bottom, 0px))", overflow: "hidden" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 2, padding: "6px 6px 4px 16px" }}>
-          <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
-            <b style={{ fontSize: 15.5, overflowWrap: "anywhere" }}>{title}</b>
-            {sub ? <div style={{ fontSize: 11, color: P.sub }}>{sub}</div> : null}
-          </div>
+    <PageBox
+      P={P} z={zIndex} title={title} sub={sub} onBack={onClose} maxW={760} bodyRef={body}
+      bodyStyle={{ minHeight: "100%", display: "flex", flexDirection: "column", gap: 8, ...bodyStyle }}
+      right={<>
           {menu.length > 0 && (
             <button onClick={() => setOpen(!open)} aria-label="メニュー" aria-expanded={open} style={round(P)}>
               <MoreHorizontal size={21} />
             </button>
           )}
-          <button onClick={onClose} aria-label="閉じる" style={round(P)}>
-            <X size={21} />
-          </button>
-        </div>
         {open && (
           <>
-            <div onClick={() => setOpen(false)} style={{ position: "absolute", inset: 0, zIndex: 5 }} />
-            <div role="menu" style={{ position: "absolute", right: 10, top: 48, zIndex: 6, width: 290, maxWidth: "calc(100% - 20px)", maxHeight: "70%", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 14, boxShadow: "0 8px 28px rgba(0,0,0,.35)", padding: "4px 0" }}>
+            <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 5 }} />
+            <div role="menu" style={{ position: "absolute", right: 0, top: 46, zIndex: 6, width: 290, maxWidth: "100%", maxHeight: "calc(var(--vh, 1vh) * 70)", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 14, boxShadow: "0 8px 28px rgba(0,0,0,.35)", padding: "4px 0" }}>
               {menu.filter(Boolean).map((m, i) => (
                 <button
                   key={m.label + i}
@@ -64,8 +58,9 @@ export function ChatSheet({ P, title, sub, onClose, tabs, tab, onTab, menu = [],
             </div>
           </>
         )}
-        {tabs && (
-          <div role="tablist" style={{ display: "flex", padding: "0 10px", borderBottom: `1px solid ${P.line}` }}>
+      </>}
+      under={tabs && (
+          <div role="tablist" style={{ display: "flex" }}>
             {tabs.map(([k, l, n]) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => onTab(k)} style={{ flex: "1 1 auto", minHeight: 38, padding: "0 4px", border: "none", borderBottom: `2.5px solid ${tab === k ? P.accent : "transparent"}`, background: "transparent", color: tab === k ? P.text : P.sub, fontSize: 13, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap", cursor: "pointer" }}>
                 {l}
@@ -74,12 +69,10 @@ export function ChatSheet({ P, title, sub, onClose, tabs, tab, onTab, menu = [],
             ))}
           </div>
         )}
-        <div ref={body} style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: "12px 12px 10px", display: "flex", flexDirection: "column", gap: 8, ...bodyStyle }}>
-          {children}
-        </div>
-        {foot && <div style={{ flexShrink: 0, padding: "8px 10px 10px", borderTop: `1px solid ${P.line}`, background: P.card }}>{foot}</div>}
-      </div>
-    </div>
+      foot={foot}
+    >
+      {children}
+    </PageBox>
   );
 }
 export const Count = ({ P, n, style = {} }) => <span style={{ marginLeft: 5, minWidth: 17, height: 17, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 10.5, fontWeight: 700, lineHeight: "17px", padding: "0 5px", display: "inline-block", textAlign: "center", boxSizing: "border-box", ...style }}>{n}</span>;
@@ -90,13 +83,13 @@ export const Toggle = ({ P, on }) => (
 );
 
 // 吹き出し。children（ボタンや札）は吹き出しの下に置く
-export function Bubble({ P, me, sub, children, below, wide /* 下に置く札を横いっぱいに */ }) {
+export function Bubble({ P, me, sub, children, below, bare /* 吹き出しのかわりに出す物（返事待ちなど） */, wide /* 下に置く札を横いっぱいに */ }) {
   return (
     <div style={{ alignSelf: me ? "flex-end" : "flex-start", maxWidth: wide ? "100%" : "88%", width: wide ? "100%" : undefined, minWidth: 0 }}>
-      <div style={{ padding: "8px 12px", borderRadius: 16, borderBottomRightRadius: me ? 5 : 16, borderBottomLeftRadius: me ? 16 : 5, background: me ? P.accent : P.card, color: me ? "#fff" : P.text, border: me ? "none" : `1px solid ${P.line}`, fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere", width: "fit-content", maxWidth: wide ? "88%" : undefined, boxSizing: "border-box", marginLeft: me ? "auto" : 0 }}>
+      {bare || <div style={{ padding: "8px 12px", borderRadius: 16, borderBottomRightRadius: me ? 5 : 16, borderBottomLeftRadius: me ? 16 : 5, background: me ? P.accent : P.card, color: me ? "#fff" : P.text, border: me ? "none" : `1px solid ${P.line}`, fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere", width: "fit-content", maxWidth: wide ? "88%" : undefined, boxSizing: "border-box", marginLeft: me ? "auto" : 0 }}>
         {children}
         {sub ? <div style={{ fontSize: 11, color: me ? "rgba(255,255,255,.8)" : P.sub, marginTop: 3 }}>{sub}</div> : null}
-      </div>
+      </div>}
       {below}
     </div>
   );

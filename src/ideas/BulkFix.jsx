@@ -1,4 +1,6 @@
 import React from "react";
+import PageBox from "../PageBox.jsx";
+import { palette } from "../cards.jsx";
 import { createPortal } from "react-dom";
 import { askBox } from "../askBox.jsx";
 import { FIELDS, nameList, groupsOf, applyBulk, undoBulk, loadUndo, saveUndo } from "./bulk.js";
@@ -54,12 +56,7 @@ function Sheet({ data, board, names, canon, onSave, styles, colors, onClose }) {
   const near = (names[f] || []).filter((n) => n !== from && (!to.trim() || to === from || n.includes(to.trim()))).slice(0, 8);
   const line = `1px solid ${colors.line}`, box = { width: 22, height: 22, flexShrink: 0 };
   return createPortal(
-    <div style={styles.modalOverlay} onClick={onClose}>
-      <div role="dialog" aria-label="記録をまとめて直す" style={{ ...styles.modal, color: colors.text }} onClick={(e) => e.stopPropagation()}>
-        <div style={styles.modalHeader}>
-          <span style={styles.modalTitle}>記録をまとめて直す</span>
-          <button onClick={onClose} aria-label="閉じる" style={{ ...styles.closeBtn, fontSize: 18, minWidth: 40, minHeight: 40 }}>✕</button>
-        </div>
+    <PageBox P={palette()} z={50} title="記録をまとめて直す" onBack={onClose}>
         {(msg || (undo && from == null)) && (
           <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, marginBottom: 10 }}>
             <span style={{ flex: 1 }}>{msg || `前回は${undo.items.length}件を「${undo.to}」に直しました`}</span>
@@ -115,6 +112,5 @@ function Sheet({ data, board, names, canon, onSave, styles, colors, onClose }) {
             </div>
           </>
         )}
-      </div>
-    </div>, document.body);
+    </PageBox>, document.body);
 }

@@ -90,12 +90,17 @@ function localCall(body) {
 }
 const route = (body) => (isLocal(body.room) ? Promise.resolve().then(() => localCall(body)) : call(body));
 
-export const vsJoin = (room) => route({ op: "join", room, pid: playerId() });
+const sendQ = new Map(); // 部屋ごとの送る順番
+export const vsJoin = (room) => {
+  if (isLocal(room)) sendQ.delete(room); // 12-28：CPUどうしは同じ部屋の名前で何試合も続ける。前の試合の送りかけ（もう動かない時計を待っている物）が残ると、次の試合の知らせがずっと出ない
+  return route({ op: "join", room, pid: playerId() });
+};
 // 担当 hunt4：メッセージは部屋ごとに順番に送り、通信が一時的に切れても少し待って送り直す（mid で二重に届いても1回だけ処理する）
-const sendQ = new Map();
-export const vsSendMsg = (room, seat, msg, onRetry) => {
+// prep：順番が来た時に、送る直前の中身を整える（12-28）
+export const vsSendMsg = (room, seat, msg, onRetry, prep) => {
   const m = { ...(msg || {}), mid: (msg && msg.mid) || Math.random().toString(36).slice(2, 9) + Date.now().toString(36) };
   const run = async () => {
+    if (prep) await prep(m);
     for (let k = 0; ; k++) {
       try {
         return await route({ op: "send", room, seat, msg: m });

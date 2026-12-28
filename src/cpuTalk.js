@@ -1,39 +1,59 @@
-// CPUに教える会話（担当 cpurl。2026-12-24〜）：Gemini が主役で考える。型の読み取り（teachCpu・learnReason）は、Gemini が使えない時の控え。
-// ・1つの言葉に Gemini へのお願いは1回（混雑・回数の上限なら、gemini.js が次の無料モデルへ切り替える）。対戦中に手ごとには呼ばない
+// CPUに教える会話（担当 cpurl。2026-12-24〜）：考えるのは Gemini だけ。
+// ・12-28 から：Gemini が答えられない時は、返事を作らず、何も覚えない（ユーザー「この返答を出すぐらいだったら、返答できないままでいい。ちゃんと理解できる状態を常に作り続けて」）。
+//   送った文はチャットの行に hold（返事待ち）として残し、答えられるようになったら、送った順にまとめて1回のお願いで返事をする（pumpTalk・watchTalk）
+// ・1つの言葉に Gemini へのお願いは1回（混雑・回数の上限・形のくずれた答えなら、gemini.js が次の無料モデルへ切り替える）。対戦中に手ごとには呼ばない
 // ・渡すもの：場面の盤面・関係するカードの文・CPUが考えた候補と勝率・これまでの会話・今までの教え・本人が前から頼んでいる考え方と裁定（cpuThink.js の HOUSE）
 // ・返ってきた「教えの中身」は、本人が教えたことだけすぐ覚える。CPUが思いついた手・「〜のほうがよくない？」の話は「改善の提案」に出し、本人が入れた時だけ使う
 // ・作戦（thinkPlan）：デッキと教えとさっきの対戦から1回だけ考えさせ、「改善の提案」に出す
-import { closeAsk, answerCpu, loadChat, saveChat, newId, chatCtx, rulesOf, loadProfiles, loadLes, addLes, teachCpu, learnReason, isComplexReason, discussTurn, forgetTaught, saveProfilesOf, loadWords, addWords, explainTurn, ALL_ME } from "./cpu.js";
-import { readGeminiKey, callGemini, GEMINI_THINK_MODELS, readGeminiUsage, GEMINI_DAILY_LIMIT } from "./gemini.js";
-import { talkPrompt, planPrompt, parseTalk, lessonLabel, dissect, readLocal, weigh, CAUTION, topicOf, HARD, deckFits } from "./cpuThink.js";
-import { condsIn, policyLabel, parsePolicy } from "./cpuPolicy.js";
+import { closeAsk, loadChat, saveChat, newId, chatCtx, rulesOf, loadProfiles, loadLes, addLes, teachCpu, learnReason, discussTurn, forgetTaught, loadWords, addWords, recallDraft, ALL_ME } from "./cpu.js";
+import { readGeminiKey, callGemini, GEMINI_THINK_MODELS, GEMINI_MODELS, readGeminiUsage, GEMINI_DAILY_LIMIT, geminiOpen } from "./gemini.js";
+import { talkPrompt, talkManyPrompt, planPrompt, parseTalk, jsonOf, lessonLabel, HARD, deckFits } from "./cpuThink.js";
 import { findCardsIn } from "./cpuAnswer.js";
-import { altLine, altAnswer } from "./cpuLesson.js";
+import { cpuFlags } from "./cpuFlags.js";
 import { editDeckInfo } from "./cpuDeck.js";
 import { termOf } from "./termBook.js"; // プレイの用語集
-import { meaningOf, strangeWord, wordSay, useWords, shortSay, readReach, posOf, isHere, nearTurn } from "./cpuReach.js"; // 教えた言葉を、その場面の動きに正しくつなげる
+import { shortSay, posOf } from "./cpuReach.js";
 import { readReason } from "./cpuReason.js";
+import { readIdea, ideaOf, ideaLinked } from "./cpuIdeas.js"; // 考え方の教え
 import { resolveNick, loadNick, learnNick, nickSay, oneCard, nickPend, setNickPend, pendAnswer, askText, fold } from "./cardNick.js"; // カードの呼び名（略称）→ 正式名
 import { turnText, latestReview, thinkOf, loadReviews } from "./cpuReview.js";
 
-const KEEP = 4; // いつものモデル（画像の読み取りと同じ枠）を使う時は、これだけ残す
-const WAIT = "考えているよ…";
+const KEEP = 4; // 画像の読み取りがいちばん先に使うモデルは、残りがこれだけになったら会話では使わない
 const FRESH = 15 * 60 * 1000;
+export const WAIT = "考えているよ…";
 
-// Gemini に聞く（だめなら null）。opt.call はテスト用
-export async function askThink(prompt, opt = {}, max = 6000) {
+// Gemini に聞く → 答えの文か null。out.why：だめだった理由（nokey＝キーがない・quota・minute・busy・net・timeout・shape など。gemini.js の種類）
+// opt：models（なければ GEMINI_THINK_MODELS）・call・readKey・readUsage（テスト用）・accept（この形の答えでよいか。だめなら次のモデルに聞く）
+export async function askThink(prompt, opt = {}, max = 6000, out = {}) {
+  out.why = "nokey";
   try {
     const key = await (opt.readKey || readGeminiKey)();
     if (!key) return null;
+    out.why = "";
     const u = await (opt.readUsage || readGeminiUsage)();
-    // いつものモデルの残りが少ない日は、よく考えるモデルだけで試す
     const low = u.exhausted || GEMINI_DAILY_LIMIT - (u.count || 0) <= KEEP;
-    const models = low ? GEMINI_THINK_MODELS.slice(0, 2) : GEMINI_THINK_MODELS;
-    return await (opt.call || callGemini)(key, [{ text: prompt }], max, { responseMimeType: "application/json" }, { models, think: "medium", timeout: 45000, budgetMs: 90000 });
-  } catch {
+    const models = (opt.models || GEMINI_THINK_MODELS).filter((m) => !(low && m === GEMINI_MODELS[0]));
+    return await (opt.call || callGemini)(key, [{ text: prompt }], max, { responseMimeType: "application/json" }, { models, think: "medium", timeout: 60000, budgetMs: 170000, ...(opt.accept ? { accept: opt.accept } : {}) });
+  } catch (e) {
+    out.why = (e && e.kind) || "net";
     return null;
   }
 }
+// 画面に出す理由（短い文・くわしい文）。鍵や Gemini の元の文は出さない
+export const HOLD_WHY = {
+  nokey: ["Gemini のキーが入っていない", "設定の「AI」に、無料で作れる Gemini のキーを入れると返事ができます。"],
+  key: ["Gemini のキーが使えない", "キーが正しくないか、使えなくなっています。設定の「AI」でキーを確かめてください。"],
+  location: ["この場所では Gemini が使えない", "いまいる国や地域では Gemini を使えないようです。"],
+  quota: ["今日の無料の回数を使い切った", "使える無料のモデルを全部試しましたが、今日の回数が残っていませんでした。日本時間の夕方（17時ごろ、夏は16時ごろ）に戻ります。"],
+  minute: ["短い時間に使いすぎた", "1〜2分おいて、自動でもう一度聞きます。"],
+  busy: ["Gemini が混み合っている", "無料のモデルを順に試しましたが、どれも混み合っていました。少しおいて、自動でもう一度聞きます。"],
+  timeout: ["返事に時間がかかりすぎた", "モデルを替えて試しましたが、時間内に答えが来ませんでした。少しおいて、自動でもう一度聞きます。"],
+  net: ["つながらない", "通信ができませんでした。画面を閉じたり、ほかのアプリに切り替えた時にも起きます。つながったら、自動でもう一度聞きます。"],
+  model: ["使えるモデルが見つからない", "アプリの直しが要ります。不具合の報告から知らせてください。"],
+};
+const OTHER_WHY = ["答えがうまく受け取れなかった", "Gemini の答えの形がくずれていたか、途中で切れていました。もう一度聞きます。"];
+export const holdWhy = (k) => HOLD_WHY[k] || OTHER_WHY;
+export const HOLD_SAY = "いまは考えられません。答えられるようになったら返事します。";
 
 // ---- 場面 ----
 // scene：{ G, T, th, about（この場面についての話か） }。なければ、さっきまでの対戦（15分以内）のいちばん新しいターン
@@ -43,7 +63,7 @@ export function sceneNow() {
   const T = G.turns[G.turns.length - 1];
   return { G, T, th: thinkOf(G)[T.t] || [], about: false };
 }
-const feat = (T) => {
+export const feat = (T) => {
   const s = T && T.snap;
   if (!s) return null;
   const mx = (a) => (a || []).reduce((m, x) => Math.max(m, +x.p || 0), 0);
@@ -116,9 +136,9 @@ export function nickGate(raw, o = {}) {
   }
 }
 // 考える前に返す返事（聞き返しなど）をチャットに残す
-export function sayInChat(user, reply) {
+export function sayInChat(user, reply, pos = null) {
   const now = Date.now();
-  saveChat([...loadChat(), { id: newId(), at: now, kind: "teach", qk: "teach:" + now, user, a: "teach", reply, ans: now }]);
+  saveChat([...loadChat(), { id: newId(), at: now, kind: "teach", qk: "teach:" + now, user, a: "teach", reply, ans: now, ...(pos ? { pos } : {}) }]);
   return reply;
 }
 
@@ -129,191 +149,288 @@ export function prevSaid(before = Infinity) {
   let turn = 0;
   a.forEach((x) => {
     if (x.kind === "info") turn = /^info:review/.test(x.qk || "") ? +(/(\d+)ターン目/.exec(x.q || "") || [])[1] || 0 : turn;
-    else if (x.kind === "teach" && x.user && (x.at || 0) < before) out.push({ id: x.id, at: x.at || 0, ans: x.ans || x.at || 0, text: x.ft || x.user, turn: (x.pos && x.pos.t) || turn }), (turn = 0);
+    else if (x.kind === "teach" && x.user && !x.hold && !x.wait && (x.at || 0) < before) out.push({ id: x.id, at: x.at || 0, ans: x.ans || x.at || 0, text: x.ft || x.user, turn: (x.pos && x.pos.t) || turn }), (turn = 0);
   });
   const t1 = before === Infinity ? Date.now() : before;
   return out.reverse().filter((x) => t1 - x.at < 3600000).slice(0, 6);
 }
 // その言葉から覚えた教え・方針（前の受け取り方をやめる時に使う）
-const madeFrom = (keys, p) => {
+export const madeFrom = (keys, p) => {
   const all = loadProfiles();
   const ns = [...new Set([...keys, ALL_ME])].map((k) => (all[k] && all[k].notes) || {});
   const hit = (x, t) => x && x.id && String(t || "").replace(/（絶対）$/, "") === p.text && (x.at || 0) >= p.at - 1000 && (x.at || 0) <= p.ans + 5000;
   return [...new Map([...ns.flatMap((n) => (n.les || []).filter((x) => hit(x, x.src))), ...ns.flatMap((n) => (n.policy || []).filter((x) => hit(x, x.text)))].map((x) => [x.id, x])).values()];
 };
-const labelOf = (x) => (x.act ? policyLabel(x).replace(/^いつも：/, "") : lessonLabel(x));
-
-// 知らない用語：1つだけ短く聞き、次の言葉を答えとして覚える（聞いた事は、チャットのその行の askw に残す）
-let ASKW = ""; // いま聞いた言葉（talkCpu が、チャットの行に書く）
-const askWord = (w) => ((ASKW = w), `「${w}」ってどういう意味？`);
+// チャットの行を1つ直す
+const patchRow = (id, f) => saveChat(loadChat().map((x) => (x.id === id ? f(x) : x)));
 const knownWord = (w) => loadWords().some((x) => x.w === w) || !!termOf(w);
+// さっき「◯◯ってどういう意味？」と聞いていれば、その言葉と元の話
 const wordAsked = () => {
-  const x = loadChat().filter((y) => y.kind === "teach").slice(-1)[0];
+  const x = loadChat().filter((y) => y.kind === "teach" && !y.hold && !y.wait).slice(-1)[0];
   return x && x.askw && Date.now() - (x.ans || x.at || 0) < 3600000 ? { w: x.askw, id: x.id, text: x.ft || x.user } : null;
 };
+export const hasIdea = (id) => (id === "ohand" && !!cpuFlags().ohand) || loadLes(ALL_ME, null, true).some((l) => (l.ideas || []).includes(id));
 
 // ---- 会話 ----
-// o：{ keys, meKeys, cards, attr, card(n)（カードのデータ）, scene, deck, propose(p)（改善の提案に出す。持ち主だけ）, onLesson, ai（テスト用：{ readKey, call }） }
-// → 返事の文（チャットにも残る）。考えているあいだはチャットに「考えているよ…」を出しておく
+// o：{ keys, meKeys, cards, attr, card(n)（カードのデータ）, scene, deck, propose(p)（改善の提案に出す。持ち主だけ）, ai（テスト用：{ readKey, call }） }
+// → 返事の文（チャットにも残る）。Gemini が答えられなければ ""（チャットの行が hold＝返事待ちになる）。考えているあいだは行に「考えているよ…」を出しておく
 export async function talkCpu(text, o = {}) {
   if (!String(text || "").trim()) return "";
   const keys = [...new Set((o.keys || []).filter(Boolean))];
   if (!keys.length) keys.push(ALL_ME);
   const scene = o.scene !== undefined ? o.scene : sceneNow();
+  const pos = posOf(scene) || (scene && scene.about && scene.G ? { g: scene.G.id, t: scene.T.t } : null);
   const g = o.nick || nickGate(text, { ...o, scene });
-  if (g.say) return sayInChat(g.said, g.say);
+  if (g.say) return sayInChat(g.said, g.say, pos);
   let t = g.text;
-  o = { ...o, cards: g.cards };
+  let sc = scene;
   const now = Date.now();
   const id = newId();
-  // 前に「◯◯ってどういう意味？」と聞いていたら、その答え。覚えて、元の話をもう一度考える
-  let learned = null;
+  const row = { id, at: now, kind: "teach", qk: "teach:" + now, user: g.said, a: "teach", ans: now };
+  // 前に「◯◯ってどういう意味？」と聞いていた：その答えかどうかも、Gemini に読んでもらう
   const aw = wordAsked();
-  if (aw) {
-    const to = meaningOf(t, aw.w);
-    if (to === null) return saveChat(loadChat().map((x) => (x.id === aw.id ? { ...x, askw: "" } : x))), sayInChat(g.said, "わかった、この言葉の話はここまでにするね。");
-    if (to) {
-      addWords([{ w: aw.w, to }]);
-      learned = { w: aw.w, to, p: prevSaid().find((x) => x.id === aw.id) };
-    }
-  }
-  // 「走るは攻撃するって意味ね」：言葉として覚える（動きの決まりにしない）。その言葉でわからなかった話があれば、読み直す
-  const w = learned ? null : wordSay(t);
-  if (w) {
-    addWords([w]);
-    const p = prevSaid().find((x) => x.text.includes(w.w.slice(0, -1) || w.w));
-    const un = p && madeFrom(keys, p).filter((x) => x.unread);
-    const r = un && un.length ? readReach(p.text, { cards: g.cards, turn: p.turn, words: loadWords(), prev: [] }) : null;
-    const more = r ? takeReach(r, p.text, keys, { ...o, pos: un[0].pos }) : "";
-    if (more) un.forEach((x) => forgetTaught(x.id));
-    return sayInChat(g.said, `「${w.w}」は「${w.to}」の意味だね。言葉として覚えたよ。${more ? `\nそれなら、さっきの「${p.text.slice(0, 30)}${p.text.length > 30 ? "…" : ""}」もわかった。${more}` : ""}`);
-  }
+  if (aw) Object.assign(row, { note: `あなたは前に、「${aw.text.slice(0, 160)}」の中の「${aw.w}」の意味を聞いた。今の言葉がその答えなら、words に入れたうえで、前の話と合わせて読んで lessons にする。答えではなさそうなら（言い直し・不満・別の話）、言葉の意味にしない。どちらの時も、同じ言葉の意味をもう一度聞かない。`, noWord: 1, src0: aw.text });
   // 「4ターン目ね」：直前の話の場面の言い直し。その場面で、もう一度考える
   const sh = shortSay(t);
-  let redo = null;
-  let sc = scene;
   if (sh && sh.k === "turn") {
     const p = prevSaid()[0];
     if (p) {
-      redo = { p, old: madeFrom(keys, p), v: sh.v };
+      Object.assign(row, { note: `この言葉は${sh.v}ターン目の場面の話、と言い直してくれた（${p.turn && p.turn !== sh.v ? `前は${p.turn}ターン目の話として受け取っていた。` : ""}その言い直しに「${g.said.slice(0, 30)}」と送ってくれた）。`, redo: madeFrom(keys, p).map((x) => x.id) });
       t = p.text;
       const T = scene && scene.G && (scene.G.turns || []).find((x) => x.t === sh.v);
-      sc = T ? { ...scene, T, th: thinkOf(scene.G)[T.t] || [], about: true } : { G: null, T: { t: sh.v }, th: [], about: false, only: sh.v };
+      sc = T ? { ...scene, T, th: thinkOf(scene.G)[T.t] || [], about: true } : null;
     }
   }
-  if (learned) {
-    if (!learned.p) return sayInChat(g.said, `「${learned.w}」は「${learned.to}」の意味だね。覚えたよ。`);
-    redo = { p: learned.p, old: madeFrom(keys, learned.p).filter((x) => x.unread), v: 0 };
-    t = learned.p.text;
-  }
-  const chat0 = chatCtx();
   const a = loadChat();
   if (scene && scene.about) a.push({ id: newId(), at: now, kind: "info", qk: "info:review:" + now, q: `（振り返り）${turnText(scene.G, scene.T, scene.th)}`, a: "info", ans: now });
-  a.push({ id, at: now, kind: "teach", qk: "teach:" + now, user: g.said, ...(t !== g.said ? { ft: t } : {}), a: "teach", reply: WAIT, wait: now, ans: now, ...(sc && sc.about && sc.G ? { pos: { g: sc.G.id, t: sc.T.t } } : {}), ...(keys[0] === ALL_ME ? {} : { keys }) });
+  a.push({ ...row, ...(t !== g.said ? { ft: t } : {}), reply: WAIT, wait: now, ...(sc && sc.about && sc.G ? { pos: { g: sc.G.id, t: sc.T.t } } : pos ? { pos } : {}), ...(keys[0] === ALL_ME ? {} : { keys }), ...(o.rm && o.rm.length ? { rm: o.rm } : {}) });
   saveChat(a);
-  let reply = "";
-  ASKW = "";
-  try {
-    if (redo) redo.old.forEach((x) => forgetTaught(x.id)); // 場面のちがう受け取り方は、読み直した物に置きかえる
-    reply = (await thinkTalk(t, keys, sc && sc.only ? null : sc, chat0, { ...o, ...(learned ? { note: `「${learned.w}」は「${learned.to}」の意味だと、いま教えてくれた。`, noWord: true } : redo ? { note: `この言葉は${redo.v}ターン目の場面の話、と言い直してくれた。` } : {}) })) || localTalk(t, keys, sc, { ...o, at: now, noWord: !!learned });
-    if (learned && reply) reply = `「${learned.w}」は「${learned.to}」の意味だね。覚えたよ。\n${reply}`;
-    else if (redo && reply) reply = `${redo.v}ターン目の話だね。${redo.old.some((x) => !x.unread) ? "前の受け取り方はやめて、読み直したよ。" : ""}\n${reply}`;
-  } catch {
-    reply = "";
-  }
-  if (!reply) reply = teachCpu(t, { ...o, keys, noChat: true }) || "ごめん、うまく考えられなかった。メモはしておくね。";
-  reply = g.note(reply);
-  saveChat(loadChat().map((x) => (x.id === id ? { ...x, reply, wait: 0, ans: Date.now(), ...(ASKW ? { askw: ASKW } : {}) } : x)));
-  return reply;
+  return runRow(id, { ...o, cards: g.cards, scene: sc, note: g.note });
 }
-// CPUの質問（q：チャットの項目）への自由な答え：前は決まった言葉だけを拾って「切り札」「早めに使う」などの役わりにしていた。質問の場面と合わせて考える。
-// Gemini が使えなければ、これまでの読み方（answerCpu）のまま
+// CPUの質問（q：チャットの項目）への自由な答え：質問の場面と合わせて考える
 export async function talkAnswer(q, text, o = {}) {
   if (!q || !String(text || "").trim()) return "";
   const g = o.nick || nickGate(text, { ...o, noAsk: true, extra: q.card ? [q.card] : [] });
-  const t = g.text;
-  o = { ...o, cards: g.cards };
-  const keys = [...new Set((q.keys && q.keys.length ? q.keys : o.keys || []).filter(Boolean))];
-  if (!keys.length) keys.push(ALL_ME);
-  const chat0 = chatCtx();
-  const put = (p) => saveChat(loadChat().map((x) => (x.id === q.id ? { ...x, ...p } : x)));
-  put({ a: "text", text: g.said, reply: WAIT, wait: Date.now(), ans: Date.now() });
-  let reply = "";
-  try {
-    const sit = q.sit ? `その時：${[q.sit.turn && `${q.sit.turn}ターン目`, q.sit.hand != null && `手札${q.sit.hand}枚`, q.sit.oshield != null && `相手のシールド${q.sit.oshield}枚`].filter(Boolean).join("・")}` : "";
-    reply = await thinkTalk(`（あなたの質問「${String(q.q || "").slice(0, 120)}」${sit}への答え）${t}`, keys, null, chat0, { ...o, extra: q.card ? [q.card] : [], src: t });
-  } catch {
-    reply = "";
-  }
-  if (reply) {
-    reply = g.note(reply);
-    closeAsk(q.id, t);
-    put({ reply, wait: 0 });
-    return reply;
-  }
-  put({ a: q.a || "", text: "", reply: "", wait: 0 });
-  return answerCpu(q.id, "", t, o);
+  const now = Date.now();
+  patchRow(q.id, (x) => ({ ...x, a: "text", skip: false, text: g.said, ...(g.text !== g.said ? { ft: g.text } : {}), reply: WAIT, wait: now, ans: now, hold: undefined }));
+  return runRow(q.id, { ...o, cards: g.cards, scene: null, note: g.note });
 }
-// 画面を閉じて返事が止まったままの教え：控えの読み方で受け取る（教えたことをなくさない）
-export function resumeTalk(o = {}) {
-  const old = loadChat().filter((x) => x.wait && Date.now() - x.wait > 120000);
-  old.forEach((x) => {
-    let reply = "";
-    // 質問への答えが途中だった：これまでの読み方で受け取る
-    if (x.kind !== "teach") {
-      const t = x.text;
-      saveChat(loadChat().map((y) => (y.id === x.id ? { ...y, a: "", text: "", reply: "", wait: 0 } : y)));
-      return void answerCpu(x.id, "", t, o);
-    }
-    try {
-      const G = x.pos && loadReviews().find((g) => g.id === x.pos.g);
-      const T = G && (G.turns || []).find((y) => y.t === x.pos.t);
-      reply = localTalk(x.ft || x.user, x.keys || [ALL_ME], T ? { G, T, th: thinkOf(G)[T.t] || [], about: true } : null, { ...o, at: x.at });
-    } catch {
-      reply = "";
-    }
-    saveChat(loadChat().map((y) => (y.id === x.id ? { ...y, reply: reply || "途中で画面が閉じて考えられなかった。もう一度送ってくれたら考えるね。", wait: 0 } : y)));
-  });
-  return old.length;
+// ---- デッキ一覧の「CPUへの動き方（このデッキ用）」 ----
+// → { reply }（返事待ちなら { reply: "", hold }）。覚えた教えは、このデッキを使う時だけ効く
+export async function talkDeck(names, text, o = {}) {
+  if (!String(text || "").trim() || !(names || []).length) return null;
+  const g = nickGate(text, { ...o, cards: names, scene: null, place: "deck" });
+  if (g.say) return { reply: g.say };
+  const now = Date.now();
+  const id = newId();
+  saveChat([...loadChat(), { id, at: now, kind: "teach", qk: "teach:" + now, user: g.said, ...(g.text !== g.said ? { ft: g.text } : {}), a: "teach", reply: WAIT, wait: now, ans: now, deck: names, t: "このデッキの動き方" }]);
+  const reply = await runRow(id, { ...o, cards: g.cards, scene: null, note: g.note, deck: { names } });
+  return { reply, id, hold: !reply };
 }
-const isIdeaTalk = (t) => /[?？]\s*$|よくない|良くない|どう思|どうかな|じゃない[?？]|ありかな/.test(t);
+export const deckLes = (names) => loadLes(ALL_ME, null, true).filter((l) => (l.deck || []).length && deckFits(l, names));
+// ---- 振り返り ----
+export async function talkTurn(G, T, th, text, o = {}) {
+  const t = String(text || "").trim();
+  if (!t || !G || !T) return "";
+  // 「なぜ？」だけの短い質問は、残っている考えの記録をそのまま答える（Gemini を使わない）
+  if (/^(?:なぜ|なんで|どうして|理由は?|どう考えた|何を狙った)(?:の|した|こうした|そうした)?[?？]?$/.test(t)) {
+    const r = discussTurn(G, T, th, t, o);
+    const last = loadChat().slice(-1)[0];
+    if (last) patchRow(last.id, (x) => ({ ...x, pos: { g: G.id, t: T.t } })); // 振り返りの画面に、そのターンの話として出す
+    return r;
+  }
+  return talkCpu(t, { ...o, scene: { G, T, th, about: true } });
+}
 
-async function thinkTalk(t, keys, scene, chat, o) {
-  const names = [...new Set([...(o.extra || []), ...sceneCards(t, scene, o)])];
-  const cards = Object.fromEntries(names.map((n) => [n, o.card ? o.card(n) : null]));
+// ---- 返事待ち：送った順に、まとめて1回のお願いで返事をする ----
+const MANY = 5; // 1回にまとめる数
+const live = new Map(); // いま画面から送られた行 → その時の o
+let line = Promise.resolve(); // 1つずつ順番に
+const isOpen = (x) => !!(x && (x.hold || x.wait || live.has(x.id)));
+export const heldRows = () => loadChat().filter((x) => x.hold && !x.wait);
+const NEXT = [30, 120, 600, 1800]; // 失敗した回数 → 次に自動で聞くまでの秒
+async function runRow(id, o) {
+  live.set(id, o);
+  await pumpTalk(o, true);
+  const x = loadChat().find((y) => y.id === id);
+  return x && !x.hold && !x.wait ? x.reply || "" : "";
+}
+// 返事待ちを進める。now：すぐ聞く（送った時・「いま試す」）。そうでなければ、聞いてよい時だけ
+export function pumpTalk(o = {}, now = false) {
+  return (line = line.then(() => drain(o, now)).catch(() => {}));
+}
+const due = (o) => holdDue(heldRows(), o);
+// 返事待ちの行（hold を持つ物）を、いま自動で聞き直してよいか（「CPUと構築する」と共通）
+export async function holdDue(rows, o = {}) {
+  const l = rows.filter((x) => (x.hold.bad || 0) < 3);
+  if (!l.length) return false;
+  const h = l.reduce((a, x) => (x.hold.at > a.at ? x.hold : a), l[0].hold);
+  if (h.why === "nokey") return !!(await ((o.ai && o.ai.readKey) || readGeminiKey)());
+  if (Date.now() - h.at < NEXT[Math.min(h.n || 1, NEXT.length) - 1] * 1000) return false;
+  return !(typeof navigator !== "undefined" && navigator.onLine === false) && (h.why !== "quota" || geminiOpen());
+}
+async function drain(o, now) {
+  // 途中で画面が閉じて止まっていた行も、返事待ちにもどす
+  if (loadChat().some((x) => x.wait && !live.has(x.id))) saveChat(loadChat().map((x) => (x.wait && !live.has(x.id) ? { ...x, wait: 0, reply: "", hold: x.hold || { at: 0, why: "net", n: 1 } } : x)));
+  if (!now && !live.size && !(await due(o))) return;
+  const { scene: _s, note: _n, nick: _k, deck: _d, ...base } = o; // 今の話の場面や呼び名を、前の返事待ちに混ぜない
+  const bad = (x) => ((x.hold || {}).bad || 0) > 0;
+  for (let i = 0; i < 40; i++) {
+    const rows = loadChat().filter((x) => isOpen(x) && (live.has(x.id) || now === "all" || ((x.hold || {}).bad || 0) < 3));
+    if (!rows.length) return;
+    // 前に答えの形がくずれた物は、まとめずに、あとで1つだけで聞き直す
+    const fresh = rows.filter((x) => !bad(x));
+    const batch = fresh.length ? fresh.slice(0, MANY) : [rows[0]];
+    const t0 = Date.now();
+    const ids = new Set(batch.map((x) => x.id));
+    saveChat(loadChat().map((x) => (ids.has(x.id) ? { ...x, wait: t0, reply: WAIT } : x)));
+    const why = await think(batch.map((x) => prep(x, { ...base, ...(live.get(x.id) || {}) })), base);
+    batch.forEach((x) => live.delete(x.id));
+    if (!why) continue;
+    // 答えが来なかった：返事を作らず、覚えもせず、返事待ちにする（まだ聞いていない行も同じ理由で待つ）
+    const odd = !HOLD_WHY[why];
+    saveChat(loadChat().map((x) => (x.wait || live.has(x.id) ? { ...x, wait: 0, reply: "", hold: { at: Date.now(), why, n: ((x.hold || {}).n || 0) + 1, bad: ((x.hold || {}).bad || 0) + (odd && ids.has(x.id) ? 1 : 0) } } : x)));
+    live.clear();
+    return;
+  }
+}
+// 返事待ちをやめる（送った文を取り消す）
+export function dropHeld(id) {
+  saveChat(loadChat().flatMap((x) => (x.id !== id ? [x] : x.kind === "teach" ? [] : [{ ...x, a: "", text: "", ft: undefined, hold: undefined, wait: 0, reply: "" }])));
+}
+// 画面を開いている間、返事待ちを見て、聞ける時に聞く。→ やめる関数
+export const watchTalk = (getO = () => ({})) => watchHold(() => loadChat().some((x) => x.hold || (x.wait && !live.has(x.id) && Date.now() - x.wait > 200000)) && pumpTalk(getO()));
+// 30秒ごと・つながった時・画面にもどった時に f を呼ぶ（「CPUと構築する」と共通）
+export function watchHold(f) {
+  if (typeof window === "undefined") return () => {};
+  const go = () => !document.hidden && f();
+  const t = setInterval(go, 30000);
+  window.addEventListener("online", go);
+  document.addEventListener("visibilitychange", go);
+  setTimeout(go, 1500);
+  return () => (clearInterval(t), window.removeEventListener("online", go), document.removeEventListener("visibilitychange", go));
+}
+
+const isIdeaTalk = (t) => /[?？]\s*$|よくない|良くない|どう思|どうかな|じゃない[?？]|ありかな/.test(t);
+const namesIn = (t) => [...String(t || "").matchAll(/《([^《》]{2,60})》/g)].map((m) => m[1]);
+// 行 → Gemini に渡す物
+function prep(x, o) {
+  const isQ = x.kind !== "teach";
+  const t = isQ ? x.ft || x.text : x.ft || x.user;
+  const keys = [...new Set((x.keys && x.keys.length ? x.keys : isQ ? o.keys || [] : []).filter(Boolean))];
+  if (!keys.length) keys.push(ALL_ME);
+  let scene = o.scene || null;
+  if (!scene && x.pos) {
+    const G = loadReviews().find((g) => g.id === x.pos.g);
+    const T = G && (G.turns || []).find((y) => y.t === x.pos.t);
+    scene = T ? { G, T, th: thinkOf(G)[T.t] || [], about: true } : null;
+  }
+  const deck = x.deck || null;
+  const all = [...new Set([...(o.cards || []), ...(deck || []), ...namesIn(t)])];
+  const names = [...new Set([...(x.card ? [x.card] : []), ...sceneCards(t, scene, { ...o, cards: all })])];
+  const sit = isQ && x.sit ? `その時：${[x.sit.turn && `${x.sit.turn}ターン目`, x.sit.hand != null && `手札${x.sit.hand}枚`, x.sit.oshield != null && `相手のシールド${x.sit.oshield}枚`].filter(Boolean).join("・")}` : "";
+  const idea = readIdea(t);
+  const draft = isQ ? "" : recallDraft(t, { ...o, keys, cards: all });
+  return {
+    x, t, keys, scene, names, all, deck, o,
+    text: isQ ? `（あなたの質問「${String(x.q || "").slice(0, 120)}」${sit}への答え）${t}` : t,
+    now: scene ? turnText(scene.G, scene.T, scene.th) : "",
+    about: !!(scene && scene.about),
+    cands: scene && scene.about ? candLines(scene.th) : [],
+    note: [x.note, idea && `手がかり：言葉の並びだけを見ると、考え方の教え「${idea.name}」（id：${idea.id}）に近い。文の意味と合う時だけ使う。`, draft && `記録から引いた答えの下書き（的外れな事もある。合う時だけ使い、自分の言葉で答える）：${draft.slice(0, 500)}`].filter(Boolean).join("\n"),
+  };
+}
+// まとめて考える。→ うまくいけば ""、だめなら理由
+async function think(items, o) {
+  const keys = [...new Set(items.flatMap((p) => p.keys))];
+  const ids = new Set(items.map((p) => p.x.id));
   const les = [...new Map(keys.flatMap((k) => loadLes(k, null, true)).map((l) => [l.id, l])).values()];
   const profs = loadProfiles();
   const pols = rulesOf([...new Set([...keys, ALL_ME])].map((k) => profs[k]).filter(Boolean));
-  const read = les.filter((l) => (l.lean || []).length);
-  const rules = [...pols, ...read.map((l) => ({ id: String(l.id), label: lessonLabel(l) + (l.why ? `（理由：${l.why}）` : "") + (l.except ? `（例外：${l.except}）` : "") }))];
-  const unread = les.filter((l) => l.unread);
-  const raw = await askThink(talkPrompt(t, { now: scene ? turnText(scene.G, scene.T, scene.th) : "", about: !!(scene && scene.about), cards, cands: scene && scene.about ? candLines(scene.th) : [], chat, rules, unread: unread.map((l) => l.src), words: loadWords() }) + (o.note ? `\n\n${o.note}` : ""), o.ai);
-  const known = [...new Set([...names, ...(o.cards || [])])];
-  const r = raw && parseTalk(raw, { ids: rules.map((x) => x.id), known, turn: scene && scene.about ? scene.T.t : 0 });
-  if (!r) return "";
-  const own = o.src || t; // 本人の言葉だけ（質問の文をまぜない）
+  const old = "【前に言葉の型だけで受け取った物。まちがっているかも】";
+  const rules = [...pols.map((x) => ({ ...x, note: old })), ...les.filter((l) => (l.lean || []).length || (l.ideas || []).length).map((l) => ({ id: String(l.id), label: lessonLabel(l) + (l.why ? `（理由：${l.why}）` : "") + (l.except ? `（例外：${l.except}）` : ""), note: l.by === "ai" || l.from ? "" : old }))];
+  const unread = les.filter((l) => l.unread && !(l.ideas || []).length);
+  const names = [...new Set(items.flatMap((p) => p.names))].slice(0, items.length > 1 ? 24 : 18);
+  const card = items.map((p) => p.o.card).find(Boolean);
+  const S = { cards: Object.fromEntries(names.map((n) => [n, card ? card(n) : null])), chat: chatCtx(ids), rules: rules.map((r) => ({ id: r.id, label: r.label + r.note })), unread: unread.map((l) => l.src), words: loadWords() };
+  const known = [...new Set([...names, ...items.flatMap((p) => p.all)])];
+  const read = (p, j) => parseTalk(j, { ids: rules.map((r) => r.id), known, turn: p.about ? p.scene.T.t : 0 });
+  const one = items.length === 1;
+  const parse = (raw) => {
+    if (one) return [read(items[0], raw)];
+    const j = jsonOf(raw);
+    const l = (j && Array.isArray(j.items) && j.items) || [];
+    return items.map((p, i) => read(p, l.find((y) => y && +y.no === i + 1) || null));
+  };
+  const out = {};
+  const prompt = one ? talkPrompt(items[0].text, { ...S, ...items[0], cards: S.cards }) : talkManyPrompt(items, S);
+  const raw = await askThink(prompt, { ...((items.find((p) => p.o.ai) || {}).o || {}).ai, ...(o.ai || {}), accept: (r) => parse(r).some(Boolean) }, one ? 6000 : 3000 + 3000 * items.length, out);
+  if (!raw) return out.why || "empty";
+  const got = parse(raw);
+  if (!got.some(Boolean)) return "shape";
+  items.forEach((p, i) => {
+    const r = got[i];
+    if (!r) return patchRow(p.x.id, (x) => ({ ...x, wait: 0, reply: "", hold: { at: Date.now(), why: "shape", n: 1, bad: ((x.hold || {}).bad || 0) + 1 } }));
+    let done = {};
+    try {
+      done = settle(p, r, { rules, unread });
+    } catch {
+      done = { reply: r.reply };
+    }
+    const reply = p.o.note ? p.o.note(done.reply) : done.reply;
+    if (p.x.kind !== "teach") closeAsk(p.x.id, p.t);
+    patchRow(p.x.id, ({ hold: _h, note: _n, redo: _r, noWord: _w, src0: _s, rm: _m, ...x }) => ({ ...x, reply, wait: 0, ans: Date.now(), by: "ai", ...(done.askw ? { askw: done.askw } : {}) }));
+  });
+  return "";
+}
+// 答えを受け取る：覚える・やめる・提案に出す。→ { reply, askw }
+function settle(p, r, { rules, unread }) {
+  const { t, keys, scene, o, x: row, deck: scope } = p;
+  const isQ = row.kind !== "teach";
+  const sh = shortSay(t);
+  const back = !isQ && sh && sh.k !== "turn" ? prevSaid().find((x) => x.id !== row.id && x.text !== t && !shortSay(x.text)) : null; // 「ちがう」「どっちでもない」：前の話への返事。それ自体を教えにしない
+  const own = back ? back.text : t;
   const hard = HARD.test(own);
-  if (r.words.length) addWords(r.words);
-  // 知らない用語：1つだけ聞く。教えは、意味がわかってから読む
-  if (r.unknown && !o.noWord && !o.src && t.includes(r.unknown) && !knownWord(r.unknown)) {
-    addLes(keys, [{ src: t, say: "", goal: "", why: "", when: "", except: "", cond: [], not: [], lean: [], unread: true, ...(posOf(scene) ? { pos: posOf(scene) } : {}) }]);
-    return askWord(r.unknown);
-  }
   const pos = posOf(scene);
-  const all = r.lessons.map(({ idea, ...l }) => ({ ...l, src: own, ...(pos ? { pos } : {}), ...(o.scope ? { deck: o.scope } : {}), ...(hard && !idea ? { hard: true } : {}), idea }));
+  if (r.words.length) addWords(r.words);
+  if (row.src0 && r.words.length) unread.filter((l) => l.src === row.src0).forEach((l) => forgetTaught(l.id));
+  // 知らない用語：1つだけ聞く。教えは、意味がわかってから読む
+  if (r.unknown && !row.noWord && !isQ && t.includes(r.unknown) && !knownWord(r.unknown)) {
+    addLes(keys, [{ src: t, say: "", goal: "", why: "", when: "", except: "", cond: [], not: [], lean: [], unread: true, by: "ai", ...(pos ? { pos } : {}) }]);
+    return { reply: `「${r.unknown}」ってどういう意味？`, askw: r.unknown };
+  }
+  (row.redo || []).forEach((id) => forgetTaught(id)); // 場面のちがう受け取り方は、読み直した物に置きかえる
+  // 大きな考え方を、本人が言っていない固定の決まりに変えて覚えない。質問は覚えない。不満・念押しは、考え方だけ受け取る
+  const big = (readIdea(own) || {}).id === "flex";
+  const lessons = r.lessons.flatMap((l) => {
+    const th = (l.ideas || []).length > 0;
+    if (r.kind === "question" && !l.idea) return [];
+    if ((big || r.kind === "complaint") && !th && !l.idea && !(l.lean || []).some((x) => x.f && x.f.names)) return [];
+    return [big && l.ideas && l.ideas.includes("flex") ? { ...l, lean: [], cond: [], not: [] } : l];
+  });
+  const all = lessons.map(({ idea, ...l }) => ({ ...l, src: own, by: "ai", ...(pos ? { pos } : {}), ...(scope ? { deck: scope } : {}), ...(hard && !idea ? { hard: true } : {}), idea }));
   const asked = isIdeaTalk(own);
-  const mine = all.filter((l) => l.idea || asked).map(({ idea, ...l }) => l).filter((l) => (l.lean || []).length);
-  const told = asked ? [] : all.filter((l) => !l.idea).map(({ idea, ...l }) => ((l.lean || []).length ? l : { ...l, unread: true }));
-  const out = [r.reply + (r.ask && !r.reply.includes(r.ask.slice(0, 12)) ? `\n${r.ask}` : "")];
+  const real = (l) => (l.lean || []).length > 0 || (l.ideas || []).some(ideaLinked);
+  const mine = all.filter((l) => l.idea || asked).map(({ idea, ...l }) => l).filter(real);
+  const told = asked ? [] : all.filter((l) => !l.idea && !(back && !real(l)) && !((l.ideas || []).length && !(l.lean || []).length && l.ideas.every(hasIdea))).map(({ idea, ...l }) => (real(l) ? l : { ...l, unread: true }));
+  // 前と同じ質問を、もう一度しない
+  const before = loadChat().filter((x) => x.id !== row.id && Date.now() - (x.at || 0) < 3600000).slice(-8).map((x) => x.reply || "").join("\n");
+  const out = [r.reply + (r.ask && !r.reply.includes(r.ask.slice(0, 12)) && !before.includes(r.ask.slice(0, 16)) ? `\n${r.ask}` : "")];
   // 言い直し・取り消しでやめる教え
   const gone = rules.filter((x) => r.replace.includes(x.id));
   gone.forEach((x) => forgetTaught(x.id));
   if (told.length) {
+    (row.rm || []).forEach((id) => forgetTaught(id)); // 読み直しの答えで、置きかわる前の決まり
     // 前に意味を決められなかった文が、今回わかったら片づける
     if (told.some((l) => (l.lean || []).length)) unread.slice(-3).forEach((l) => all.some((x) => (x.lean || []).length && x.say && l.src && x.say.includes(l.src.slice(0, 6))) && forgetTaught(l.id));
-    addLes(keys, told);
+    // 考え方の教えは、どのデッキ・どのCPUでも使う（デッキの欄で教わった物は、そのデッキだけ）
+    const wide = (l) => (l.ideas || []).length > 0 && !(l.deck || []).length;
+    if (told.some(wide)) addLes([ALL_ME], told.filter(wide));
+    if (told.some((l) => !wide(l))) addLes(keys, told.filter((l) => !wide(l)));
+    [...new Set(told.flatMap((l) => l.ideas || []))].map(ideaOf).forEach((x) => x.st === "teach" && teachCpu(x.text, { keys: [ALL_ME], noChat: true, noAi: true }));
+    unread.filter((l) => (readIdea(l.src) || {}).id && told.some((y) => (y.ideas || []).includes(readIdea(l.src).id))).forEach((l) => forgetTaught(l.id));
     // 「3ターン目に《A》を出す」のような予定・コンボの手順は、計画を立てる所（cpuPlan.js・cpuCombo.js）にも前と同じ形で渡す
-    const deck = o.scope || (o.deck && o.deck.names) || null;
+    const deck = scope || (o.deck && o.deck.names) || null;
     if (deck && deck.length) {
       const want = {};
       told.forEach((l) => {
@@ -324,186 +441,30 @@ async function thinkTalk(t, keys, scene, chat, o) {
       if (readReason(t, { cards: o.cards || deck }).items.some((x) => x.k === "combo")) learnReason(t, { keys, cards: o.cards || deck, attr: o.attr, deck: { names: deck }, noChat: true });
     }
   }
-  const got = told.filter((l) => (l.lean || []).length).map(lessonLabel);
+  const got = told.filter(real).map(lessonLabel);
+  const act = [...new Set(told.flatMap((l) => l.ideas || []))].map(ideaOf).filter((x) => x.st !== "none").map((x) => `${x.st === "on" ? "今もしている事" : "変わる動き"}：${x.act}`);
   if (r.words.length) out.push(`（覚えた言葉：${r.words.map((x) => `${x.w}＝${x.to}`).join("、")}）`);
   if (got.length) out.push(`（覚えたこと：${got.join("／")}）`);
+  if (act.length) out.push(`（${act.join("／")}）`);
+  if (told.some((l) => l.unread)) out.push("（まだ動きにはつなげられていないけど、言ってくれたことは残してあるよ）");
   if (gone.length) out.push(`（やめたこと：${gone.map((x) => x.label.split("（理由")[0]).join("／")}）`);
+  // 不満・念押しと食いちがう、前に覚えた固定の決まり：勝手には消さず、やめる案を出す
+  const odd = rules.filter((x) => r.doubt.includes(x.id) && !gone.includes(x));
+  if (odd.length) {
+    const l = odd.map((x) => `「${x.label.split("（理由")[0]}」`).join("");
+    if (o.propose) {
+      o.propose({ key: "doubt:" + odd.map((x) => x.id).sort().join(), kind: "think", title: `前に覚えた決まり${l}をやめる`, why: `「${own.slice(0, 60)}」と食いちがうから`, ev: "チャットでの話し合いから", data: { keys, lessons: [], drop: odd.map((x) => x.id) } });
+      out.push(`（前に覚えた${l}は、これと合わないみたい。やめる案を「改善の提案」に出したよ）`);
+    } else out.push(`（前に覚えた${l}は、これと合わないみたい。やめてよければ「やめて」と送ってね）`);
+  }
   if (mine.length && o.propose) {
     mine.forEach((l) => o.propose({ key: "think:" + JSON.stringify([l.cond, l.lean]).slice(0, 300), kind: "think", title: lessonLabel(l), why: l.why || l.goal || r.reply.slice(0, 60), ev: scene && scene.about ? `振り返りの${scene.T.t}ターン目の話し合いから` : "チャットでの話し合いから", data: { keys, lessons: [l] } }));
     out.push("（この考えは「改善の提案」に出したよ。入れるかどうかはまかせるね）");
   }
-  return out.join("\n");
+  return { reply: out.join("\n") };
 }
 
-// ---- 控え：Gemini が使えない時も、目的・理由・場面・例外を分けて受け取り、盤面を見て自分の考えを言う ----
 const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-const pickOf = (a, seed) => a[seed % a.length];
-const polIds = (keys) => {
-  const all = loadProfiles();
-  return new Set(keys.flatMap((k) => ((all[k] && all[k].notes && all[k].notes.policy) || []).map((x) => x && x.id)));
-};
-// 読めた教えを受け取る：言い切りは覚える。たずねる形は、持ち主なら「改善の提案」へ（持ち主でなければ、その場面だけの教えとして覚える）。→ 返事の文
-function takeReach(r, src, keys, o = {}) {
-  const ls = r.lessons.map((l) => ({ ...l, src, ...(o.pos ? { pos: o.pos } : {}) }));
-  const text = ls.map(lessonLabel).join("／");
-  if (r.idea && o.propose) {
-    ls.forEach((l) => o.propose({ key: "reach:" + JSON.stringify([l.cond, l.lean]).slice(0, 300), kind: "think", title: lessonLabel(l), why: l.why || l.goal || `「${src.slice(0, 60)}」と教えてくれたから`, ev: o.pos ? `振り返りの${o.pos.t}ターン目の話から` : "チャットでの話から", data: { keys, lessons: [l] } }));
-    return `「${text}」と受け取ったよ。「改善の提案」に出したから、合っていれば入れてね。`;
-  }
-  addLes(keys, ls);
-  return `こう動いてみるね：${text}。`;
-}
-export function localTalk(t, keys, scene, o = {}) {
-  const S = scene && scene.about ? feat(scene.T) : null;
-  const pos = posOf(scene);
-  const prev = prevSaid(o.at || Infinity).filter((x) => x.text !== t);
-  // 「ちがう」：直前の受け取り方をやめて、どう動けばよかったかを1つだけ聞く
-  if ((shortSay(t) || {}).k === "no" && prev[0]) {
-    const old = madeFrom(keys, prev[0]);
-    const bad = old.filter((x) => !x.unread);
-    bad.forEach((x) => forgetTaught(x.id));
-    if (!old.some((x) => x.unread)) addLes(keys, [{ src: prev[0].text, say: "", goal: "", why: "", when: "", except: "", cond: [], not: [], lean: [], unread: true, ...(pos ? { pos } : {}) }]);
-    return `「${prev[0].text.slice(0, 30)}${prev[0].text.length > 30 ? "…" : ""}」の受け取り方がちがったんだね。${bad.length ? `「${bad.map(labelOf).slice(0, 2).join("／")}」はやめたよ。` : ""}\nどう動けばよかった？「《カード》を先に出す」「攻撃しない」のように一言くれたら、そこにつなげるね。`;
-  }
-  // 振り返りの「なぜ？」と「このターンは《A》より《B》」は、盤面とカードの効果から答える
-  if (scene && scene.about && o.card && scene.T.snap) {
-    const alt = altLine(t, scene.T.snap.hand || []);
-    const r = alt ? altAnswer(scene.T, alt, o.card) : null;
-    if (r && r.text) {
-      if (r.better && r.lesson && o.onLesson) o.onLesson(r.lesson);
-      return r.text + (r.better && r.lesson && o.onLesson ? "\nこの場面での教えとして「改善の提案」に出しておくね。" : "");
-    }
-  }
-  // 「なんで〜しなかったの？」・損得の比べ・「このターンは〜」：その場面の動きにつなげる
-  const turn = scene && (scene.about || scene.only) ? scene.T.t : 0;
-  const rr = readReach(t, { cards: o.cards, turn, words: loadWords(), prev });
-  if (rr) {
-    const why = /^(?:なんで|何で|なぜ|どうして)/.test(t) && scene && scene.about && scene.G ? explainTurn(scene.T, scene.th || []) : "";
-    // 続きとして読んだ前の言葉が「まだ読めていない」で残っていたら片づける
-    if (rr.from) prev.filter((x) => x.text === rr.from).forEach((x) => madeFrom(keys, x).filter((y) => y.unread).forEach((y) => forgetTaught(y.id)));
-    return [why, rr.from ? `さっきの「${rr.from.slice(0, 30)}${rr.from.length > 30 ? "…" : ""}」の続きだね。` : "", takeReach(rr, t, keys, { ...o, pos })].filter(Boolean).join("\n");
-  }
-  const t0 = t;
-  t = useWords(t, loadWords());
-  const D = dissect(t);
-  const exc = D.except ? condsIn(D.except.replace(/(?:の時|時|とき|場合|相手)?$/, "") + "の時").map((c) => (c.k === "otype" ? { ...c, op: "has" } : c)) : [];
-  if (/負けそう|やられそう/.test(D.except)) exc.push({ k: "oLeth", op: "==", v: 1 });
-  if (!exc.length && /速攻|ビート|コントロール|コンボ|ループ|ランプ/.test(D.except)) exc.push({ k: "otype", op: "has", v: /速攻|ビート|コントロール|コンボ|ループ|ランプ/.exec(D.except)[0] });
-  const before = polIds(keys);
-  const opt = { keys, meKeys: o.meKeys, cards: o.cards, attr: o.attr, deck: o.deck, noChat: true, noAi: true };
-  const complex = isComplexReason(t, o.cards || []);
-  const old = parsePolicy(D.core).items;
-  // 「その場で比べて」の教え・全員で攻撃・予定やコンボは、専用の読み方のほうがよく効く。ほかは文の作りから読む
-  const special = complex || (old.length > 0 && old.every((x) => x.act.v === "judge" || x.act.k === "useJudge" || x.act.v === "all" || ["plan", "order", "keepBlk", "extra", "tgt"].includes(x.act.k)));
-  const les = special ? [] : readLocal({ ...D, not: exc }, findCardsIn(D.core, o.cards || []), condsIn);
-  // 場面の言葉（「〜したら」）に知らない言葉がある：弱く覚える前に、意味を聞く
-  const sw0 = !o.noWord && les.some((l) => l.blind) ? strangeWord(t0, { cards: o.cards, words: loadWords() }) : "";
-  if (sw0) {
-    addLes(keys, [{ src: t0, say: "", goal: "", why: "", when: "", except: "", cond: [], not: [], lean: [], unread: true, ...(pos ? { pos } : {}) }]);
-    return askWord(sw0);
-  }
-  const made = [];
-  let got = [];
-  let guess = null;
-  if (les.length) {
-    addLes(keys, les.map(({ gist: _g, blind: _b, ...l }) => ({ ...l, src: t0, ...(turn && isHere(t) && !l.cond.length ? { cond: nearTurn(turn) } : {}), ...(pos ? { pos } : {}), ...(D.hard ? { hard: true } : {}) })));
-    got = les.map((l) => lessonLabel(l));
-  } else {
-    const run = (x) => {
-      const out = {};
-      if (isComplexReason(x, o.cards || [])) learnReason(x, { ...opt, out });
-      else teachCpu(x, { ...opt, out });
-      return out;
-    };
-    // 理由を条件と取りちがえないよう、理由と例外を外した文から読む。読めなければ全文で
-    let r = D.core && D.core !== t && D.core.length >= 4 ? run(D.core) : { got: [] };
-    if (!(r.got || []).length && !(r.guess || []).length) r = run(t);
-    got = [...new Set(r.got || [])].map((x) => x.replace(/^いつも：/, "").replace(/（とどめが見える.*$/, ""));
-    guess = (r.guess || [])[0] || null;
-    const all = loadProfiles();
-    keys.forEach((k) => {
-      ((all[k] && all[k].notes && all[k].notes.policy) || []).forEach((x) => {
-        if (!x || before.has(x.id)) return;
-        if (D.why) x.why = D.why.slice(0, 90);
-        if (exc.length) x.exc = exc;
-        if (D.hard) x.text = `${x.text || ""}（絶対）`;
-        if (!made.some((y) => y.id === x.id)) made.push(x);
-      });
-    });
-    if (made.length) saveProfilesOf(all);
-  }
-  const l0 = les[0] && les[0].lean[0];
-  const topic = l0 ? (l0.a === "atk" ? (l0.v > 0 ? "atk" : "hold") : l0.a === "use" ? (l0.v > 0 ? "use" : "keep") : l0.a === "charge" && l0.v > 0 ? "mana" : "") : made.map((x) => topicOf(x.act)).find(Boolean) || "";
-  const seed = hash(t) + loadChat().length;
-  const lines = [];
-  if (!got.length) {
-    // 型に無い教え：捨てずに、次に Gemini と考え直すために残す
-    addLes(keys, [{ src: t0, say: "", goal: D.goal, why: D.why, when: D.when, except: D.except, cond: [], not: [], lean: [], unread: true, ...(pos ? { pos } : {}) }]);
-    const sw = o.noWord ? "" : strangeWord(t0, { cards: o.cards, words: loadWords() });
-    if (sw) return askWord(sw);
-    if (guess && guess.gopts.length > 1) lines.push(`いくつか受け取り方があって迷っているよ。「${guess.gopts[0].label.replace(/いつも：/g, "")}」みたいなこと？ それとも「${guess.gopts[1].label.replace(/いつも：/g, "")}」？`);
-    else {
-      const about = D.goal ? `「${D.goal}」` : `「${t.slice(0, 24)}${t.length > 24 ? "…" : ""}」`;
-      lines.push(S ? `${about}を、この${S.t}ターン目（手札${S.hand}枚・相手のシールド${S.osh}枚）で言うと、どの動きを変えればよかった？` : `${about}は、どのターンのどんな動きを見て思った？ 1つ例をくれたら、似た場面にも広げて考えるね。`);
-    }
-    lines.push("まだ動きには結びつけられていないけど、言ってくれたことは残してあって、次に話す時にもう一度考えるよ。");
-    return lines.join("\n");
-  }
-  // 受け取った意味（自分の言葉で）
-  const gist = les[0] && les[0].gist;
-  if (gist) lines.push(pickOf([`大事なのは、${les[0].goal}だと受け取ったよ。`, `${les[0].goal}、がねらいかな。`], seed));
-  else if (D.why) lines.push(pickOf([`${D.why}、というのが気になっているんだね。`, `たしかに、${D.why}のは大きいね。`, `理由が「${D.why}」なら、考えどころは少し変わりそう。`], seed));
-  else if (D.goal) lines.push(pickOf([`${D.goal}のが目的なんだね。`, `ねらいは「${D.goal}」だね。`], seed));
-  const do1 = got.length > 1 ? `\n・${got.join("\n・")}` : `${got[0].replace(/。$/, "")}。`;
-  lines.push(D.hard ? `絶対、だね。どの場面でも守るよ：${do1}` : pickOf([`こう考えて動いてみるね：${do1}`, `次の対戦から寄せてみるね：${do1}`, `${got.length > 1 ? "こう使い分けるね：" : ""}${do1}`], seed >>> 3));
-  if (les[0] && les[0].blind) lines.push(`「${les[0].when}」かどうかは、まだ盤面から見分けられないから、弱めに寄せておくね。`);
-  if (D.except && (exc.length || made.length || les.length)) lines.push(exc.length ? `${D.except}${/な$/.test(D.except) ? "" : "の"}時は、これに当てはめずに考える。` : `「${D.except}」は別、というのもメモしておくね。`);
-  // 盤面から見た自分の考え（言われたことに、よい所と気になる所を返す）
-  const w = weigh(topic, S);
-  if (w.pro.length || w.con.length) {
-    const p = w.pro.slice(0, 2).join("。それに、");
-    const c = w.con[0];
-    lines.push(p && c ? pickOf([`この場面だと、${p}。でも${c}のが気になる。`, `${p}から、わたしもそう思う。ただ、${c}。`], seed >>> 2) : p ? `この場面は、${p}から賛成。` : `ただ、この場面だけを見ると、${c}。だから、わたしは少し迷う。`);
-  } else if (CAUTION[topic] && !D.except && !D.hard && !(les[0] && les[0].cond.length) && !made.some((x) => (x.cond || []).length)) lines.push(CAUTION[topic] + "。");
-  // 前の教えと反対の向き：どちらも消さず、場面で使い分ける
-  const opp = { atk: "hold", hold: "atk", use: "keep", keep: "use" }[topic];
-  const all2 = loadProfiles();
-  const olds = keys.flatMap((k) => ((all2[k] && all2[k].notes && all2[k].notes.policy) || []).filter((x) => x && before.has(x.id) && topicOf(x.act) === opp).map((x) => ({ label: policyLabel(x), cond: x.cond })));
-  const names = (l) => JSON.stringify(((l.lean[0] || {}).f || {}).names || (l.lean[0] || {}).f || null);
-  if (l0) keys.forEach((k) => loadLes(k, null).filter((l) => l.src !== t && l.lean.length && l.lean[0].a === l0.a && Math.sign(l.lean[0].v) !== Math.sign(l0.v) && names(l) === names(les[0])).forEach((l) => olds.push({ label: lessonLabel(l), cond: l.cond })));
-  if (olds.length) {
-    const sameC = JSON.stringify(olds[0].cond || []) === JSON.stringify((les[0] || made[0] || {}).cond || []);
-    lines.push(`前に聞いた「${olds[0].label.replace(/^いつも：/, "")}」とは逆向きだね。${sameC ? "同じ場面の話だから、今は新しいほうを主にするよ。どんな時に前のほうがいいか、一言くれたら使い分ける。" : "どちらも覚えておいて、場面に合うほうを使うね。"}`);
-  }
-  return lines.join("\n").replace(/\n{2,}/g, "\n").trim();
-}
-
-// ---- 振り返り ----
-export async function talkTurn(G, T, th, text, o = {}) {
-  const t = String(text || "").trim();
-  if (!t || !G || !T) return "";
-  // 「なぜ？」だけの短い質問は、残っている考えの記録をそのまま答える（Gemini を使わない）
-  if (/^(?:なぜ|なんで|どうして|理由は?|どう考えた|何を狙った)(?:の|した|こうした|そうした)?[?？]?$/.test(t)) return discussTurn(G, T, th, t, o);
-  return talkCpu(t, { ...o, scene: { G, T, th, about: true } });
-}
-
-// ---- デッキ一覧の「CPUへの動き方（このデッキ用）」 ----
-// → { reply } か null（Gemini が使えない時。呼ぶ側がこれまでの読み方 teachDeck で受け取る）。覚えた教えは、このデッキを使う時だけ効く
-export async function talkDeck(names, text, o = {}) {
-  if (!String(text || "").trim() || !(names || []).length) return null;
-  const g = nickGate(text, { ...o, cards: names, scene: null, place: "deck" });
-  if (g.say) return { reply: g.say };
-  const t = g.text;
-  if (o.onText) o.onText(t); // 控えの読み方にも、正式名の文を渡す
-  try {
-    const reply = await thinkTalk(t, [ALL_ME], null, [], { ...o, cards: g.cards, scope: names, deck: { names } });
-    return reply ? { reply: g.note(reply) } : null;
-  } catch {
-    return null;
-  }
-}
-export const deckLes = (names) => loadLes(ALL_ME, null, true).filter((l) => (l.deck || []).length && deckFits(l, names));
-
 // ---- 作戦（1回だけ） ----
 // deck：[{ n, q, c }]。G：さっきの対戦（なければ省く）。→ { text, n } か null。lessons は「改善の提案」に出す（入れた時だけ使う）
 export async function thinkPlan(o = {}) {
@@ -515,10 +476,10 @@ export async function thinkPlan(o = {}) {
   const rules = [...rulesOf([...new Set([...keys, ALL_ME])].map((k) => profs[k]).filter(Boolean)), ...keys.flatMap((k) => loadLes(k, names)).map((l) => ({ label: lessonLabel(l) }))];
   const G = o.G || loadReviews().filter((g) => g.end).slice(-1)[0] || null;
   const th = G ? thinkOf(G) : {};
-  const raw = await askThink(planPrompt({ deck, rules, last: G ? G.turns.map((T) => turnText(G, T, th[T.t] || [])).join("\n") : "", win: G && G.cpuWin }), o.ai);
+  const raw = await askThink(planPrompt({ deck, rules, last: G ? G.turns.map((T) => turnText(G, T, th[T.t] || [])).join("\n") : "", win: G && G.cpuWin }), { ...(o.ai || {}), accept: (r) => parseTalk(r, { known: names }) });
   const r = raw && parseTalk(raw, { known: names });
   if (!r) return null;
-  const les = r.lessons.filter((l) => l.lean.length).map(({ idea: _i, ...l }) => ({ ...l, from: "plan", deck: names, src: "作戦（デッキと教えから考えた）" }));
+  const les = r.lessons.filter((l) => l.lean.length).map(({ idea: _i, ...l }) => ({ ...l, by: "ai", from: "plan", deck: names, src: "作戦（デッキと教えから考えた）" }));
   if (les.length && o.propose) o.propose({ key: `plan:${hash(names.slice().sort().join())}:${Date.now().toString(36)}`, kind: "think", title: `次の対戦の作戦（${les.length}つ）：${les.map(lessonLabel).join("／")}`, why: r.reply, ev: `デッキ${deck.length}種類のカードの文と、今までの教え${rules.length}個${G ? "、さっきの対戦" : ""}から考えた（勝率は測っていない）`, data: { keys, lessons: les } });
   return { text: r.reply, n: les.length };
 }

@@ -6,6 +6,7 @@ import KwText from "./KwText.jsx";
 import { EDIT_LAND_CSS } from "./ideas/editLand.js"; // 案35
 import { vw as rvw, vh as rvh, at as ptAt, rectIn } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import PageBox, { OnBack, BackBtn } from "./PageBox.jsx";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { typoFix } from "./fx/idx1.js"; // 12-27：書き方のゆれ
 import { simIndex, similarTo } from "./similar.js";
@@ -1030,6 +1031,7 @@ export function jaText(e) {
   return (i < 0 ? ls : ls.slice(0, i)).join("\n").trim();
 }
 
+const VIEW_BG = "#070a14"; // 絵を大きく見る画面の地（うしろの画面は見せない）
 export function CardZoom({ card, name, onClose, footer, img, note }) {
   useCardText(!!card);
   if (!card && !name) return null;
@@ -1039,8 +1041,10 @@ export function CardZoom({ card, name, onClose, footer, img, note }) {
   return (
     <div
       onClick={onClose}
-      style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.9)", overflowY: "auto", padding: 16, boxSizing: "border-box" }}
+      style={{ position: "fixed", inset: 0, zIndex: 300, background: VIEW_BG, overflowY: "auto", overscrollBehavior: "contain", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 6px) 16px 16px", boxSizing: "border-box" }}
     >
+      <OnBack f={onClose} />
+      <BackBtn P={{ accent: "#fff" }} onClick={onClose} />
       <div style={{ minHeight: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", maxWidth: 420, margin: "0 auto" }}>
         <CardImage card={card} name={name} img={img} width={Math.min(hasText || footer ? 260 : 320, vw - 40)} />
         <div style={{ color: "#fff", fontSize: 13, marginTop: 10, textAlign: "center" }}>
@@ -1107,7 +1111,8 @@ function DeckArtSheet({ card, entry, start, onSet, onClose }) {
   const same = Array.from({ length: entry.q }, (_, k) => copyArt(card, entry, k)).every((a) => a === cur);
   const pill = { padding: "8px 14px", borderRadius: 18, border: "none", fontSize: 13, fontFamily: "inherit", cursor: "pointer" };
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 310, background: "rgba(0,0,0,.88)", overflowY: "auto", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 16px) 14px 24px", boxSizing: "border-box" }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 310, background: VIEW_BG, overflowY: "auto", overscrollBehavior: "contain", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 16px) 14px 24px", boxSizing: "border-box" }}>
+      <OnBack f={onClose} />
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, margin: "0 auto", color: "#fff", textAlign: "center" }}>
         <div style={{ fontSize: 14, fontWeight: 700 }}>《{card.n}》の絵柄</div>
         <div style={{ fontSize: 11.5, opacity: 0.8, margin: "4px 0 10px" }}>変える1枚を選んでから、下の絵柄をタップ</div>
@@ -1796,7 +1801,8 @@ export function DeckImageButton({ list, title, style }) {
         {busy ? "画像を作成中…" : "画像で保存"}
       </button>
       {out && (
-        <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.85)", display: "flex", flexDirection: "column", padding: 12, gap: 10 }}>
+        <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 300, background: VIEW_BG, display: "flex", flexDirection: "column", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 12px) 12px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 12px)", gap: 10 }}>
+          <OnBack f={close} />
           <div style={{ flex: 1, overflow: "auto", display: "flex", alignItems: "flex-start", justifyContent: "center" }}>
             <img src={out.url} alt={title} onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 540, height: "auto", borderRadius: 4 }} />
           </div>
@@ -2006,16 +2012,7 @@ function DeckCompareSheet({ base, lists, db, onClose }) {
     );
   };
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="デッキを比べる" style={{ width: "100%", maxWidth: 560, maxHeight: "calc(var(--vh, 1vh) * 86)", display: "flex", flexDirection: "column", background: P.bg, color: P.text, borderRadius: "14px 14px 0 0", paddingBottom: "var(--sa-bottom, env(safe-area-inset-bottom, 0px))" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 12px 8px", borderBottom: `1px solid ${P.line}` }}>
-          <GitCompareArrows size={18} color={P.accent} />
-          <b style={{ flex: 1, fontSize: 14.5 }}>デッキを比べる</b>
-          <button onClick={onClose} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 6 }}>
-            <X size={20} />
-          </button>
-        </div>
-        <div style={{ overflowY: "auto", padding: "8px 14px 16px" }}>
+    <PageBox P={P} title="デッキを比べる" onBack={onClose} z={300}>
           {!other ? (
             <>
               <div style={{ fontSize: 13, marginBottom: 8 }}>「{base.name}」と、どのデッキを比べますか？</div>
@@ -2055,9 +2052,7 @@ function DeckCompareSheet({ base, lists, db, onClose }) {
               <div style={{ fontSize: 11.5, color: P.sub, marginTop: 12 }}>同じ枚数のカード：{d.same}種類（ここには出していません）</div>
             </>
           )}
-        </div>
-      </div>
-    </div>
+    </PageBox>
   );
 }
 
@@ -2607,7 +2602,8 @@ function TierSampleSection({ styles, tier, db, pickMode, mode, open, setOpen, bu
       {open && (
         <>
           <div style={{ fontSize: 11.5, color: T("#8a7a5c"), margin: "4px 0 8px", lineHeight: 1.5 }}>
-            {samples.length ? `${tier.week} 取り込み・${src.name || "DUEL HUB"}${src.period ? `（${src.period}）` : ""}のCS入賞から。毎週新しいリストに置きかわります。` : "まだ取り込んでいません。"}
+            {samples.length > 0 && tier.statsPeriod && <div data-testid="tier-week" style={{ fontSize: 13, fontWeight: 700, color: T("#5a4e38") }}>{tier.statsPeriod} の週のリスト</div>}
+            {samples.length ? `${tier.week} 取り込み・${src.name || "DUEL HUB"}のCS入賞から${src.period ? `（入賞率は${src.period}）` : ""}。毎週、使用率のグラフと同じ週のリストに置きかわります。` : "まだ取り込んでいません。"}
             {!pickMode && samples.length > 0 && "直して使うときは「自分のデッキとして保存」。"}
           </div>
           {!pickMode && (
@@ -2961,26 +2957,28 @@ function TagPicker({ f, onClose, onEdit }) {
   };
   const seg = (on) => ({ flex: 1, padding: "6px 0", border: "none", borderRadius: 16, background: on ? P.card : "transparent", color: on ? P.text : P.sub, fontSize: 14, fontFamily: "inherit", cursor: "pointer", boxShadow: on ? "0 1px 3px rgba(0,0,0,.15)" : "none" });
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, maxHeight: "calc(var(--vh, 1vh) * 86)", display: "flex", flexDirection: "column", background: P.card, borderRadius: 10, boxShadow: "0 10px 40px rgba(0,0,0,.3)", overflow: "hidden" }}>
-        <div style={{ padding: "16px 16px 10px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 16, fontWeight: 700, color: P.text }}>タグ</span>
+    <PageBox P={P} title="タグ" onBack={onClose} z={100} right={<>
             <button onClick={onEdit} style={{ border: "none", background: "none", color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, padding: 0 }}>
               <Pencil size={12} />編集
             </button>
-            <span style={{ flex: 1 }} />
             <div style={{ display: "flex", width: 140, padding: 3, borderRadius: 19, background: P.tray }}>
               <button onClick={() => setMode("or")} style={seg(mode === "or")}>or</button>
               <button onClick={() => setMode("and")} style={seg(mode === "and")}>and</button>
             </div>
-          </div>
-          <div style={{ position: "relative", marginTop: 12 }}>
+          </>} under={
+          <div style={{ position: "relative", margin: "8px 0 10px" }}>
             <Search size={16} color={P.accent} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="テキストを入力" style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px 9px 34px", fontSize: 14, border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: P.text, fontFamily: "inherit" }} />
-          </div>
-        </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: "0 16px", borderBottom: `1px solid ${P.line}` }}>
+          </div>}
+        foot={
+        <div style={{ display: "flex", gap: 12 }}>
+          <button onClick={onClose} style={{ flex: 1, padding: "12px 0", borderRadius: 6, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 15, fontFamily: "inherit", cursor: "pointer" }}>
+            キャンセル
+          </button>
+          <button onClick={decide} style={{ flex: 1, padding: "12px 0", borderRadius: 6, border: "none", background: P.accent, color: "#fff", fontSize: 15, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
+            決定{sel.length > 0 && `（${sel.length}）`}
+          </button>
+        </div>}>
           {shown.length === 0 && <div style={{ fontSize: 13, color: P.sub, padding: "16px 0" }}>{list.length ? "当てはまるタグがありません" : "「編集」からタグを追加してください"}</div>}
           {shown.map((k) => (
             <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, padding: "13px 0", borderTop: `1px solid ${P.line}`, cursor: "pointer" }}>
@@ -2989,17 +2987,7 @@ function TagPicker({ f, onClose, onEdit }) {
               <input type="checkbox" checked={sel.includes(k)} onChange={() => toggle(k)} style={{ width: 22, height: 22, flexShrink: 0, accentColor: P.accent }} />
             </label>
           ))}
-        </div>
-        <div style={{ display: "flex", gap: 12, padding: 14 }}>
-          <button onClick={onClose} style={{ flex: 1, padding: "12px 0", borderRadius: 6, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 15, fontFamily: "inherit", cursor: "pointer" }}>
-            キャンセル
-          </button>
-          <button onClick={decide} style={{ flex: 1, padding: "12px 0", borderRadius: 6, border: "none", background: P.accent, color: "#fff", fontSize: 15, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
-            決定{sel.length > 0 && `（${sel.length}）`}
-          </button>
-        </div>
-      </div>
-    </div>
+    </PageBox>
   );
 }
 
@@ -3615,15 +3603,15 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   }
   const roundBtn = (color) => ({ width: 30, height: 30, borderRadius: 15, border: "none", background: "#fff", color, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 });
 
+  // カードが1枚もない新しいデッキは残さないので、確かめずに閉じる
+  const leave = () => { if ((isNew && !cards.length) || snap({ name, cards, fmtMode, starters, partner, memo, order }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose(); };
   return (
     <div className="dmEd35" style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+      <OnBack f={leave} />
       <style>{EDIT_LAND_CSS + "@keyframes dmlogFlash{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-18px}}"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
-          onClick={() => {
-            // カードが1枚もない新しいデッキは残さないので、確かめずに閉じる
-            if ((isNew && !cards.length) || snap({ name, cards, fmtMode, starters, partner, memo, order }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
-          }}
+          onClick={leave}
           style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}
           aria-label="保存せずに閉じる"
         >
@@ -4047,6 +4035,7 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
 
   return (
     <div style={{ position: "fixed", left: 0, right: 0, top: 0, bottom: embedded ? navH : 0, zIndex: embedded ? 30 : 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+      {!embedded && <OnBack f={onClose} />}
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px)) + 10px) 12px 10px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         {embedded ? (
           <div style={{ flex: 1, minWidth: 0 }}>{headerSlot}</div>
@@ -4111,16 +4100,8 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
       </div>
 
       {detail && (
-        <div onClick={() => setDetail(null)} style={{ position: "fixed", left: 0, right: 0, top: 0, bottom: embedded ? navH : 0, zIndex: 260, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end" }}>
-          {/* 下のタブの上で止める（タブの裏に「＋1枚」「Wikiで詳しく見る」が隠れていた） */}
-          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "85%", overflowY: "auto", background: P.card, borderRadius: "14px 14px 0 0", padding: "14px 14px calc(var(--sa-bottom, env(safe-area-inset-bottom, 0px)) + 14px)", boxSizing: "border-box" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-              <CivDots civs={cardFaces(detail).flatMap((x) => x.c || []).filter((v, i, a) => a.indexOf(v) === i)} />
-              <b style={{ flex: 1, fontSize: 15 }}>{detail.n}</b>
-              <button onClick={() => setDetail(null)} style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex" }} aria-label="閉じる">
-                <X size={20} />
-              </button>
-            </div>
+        <PageBox P={P} title={detail.n} onBack={() => setDetail(null)} z={260} portal right={
+                            <CivDots civs={cardFaces(detail).flatMap((x) => x.c || []).filter((v, i, a) => a.indexOf(v) === i)} />}>
             <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
               <CardImage card={detail} width={120} onClick={() => setZoom(detail)} />
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -4169,8 +4150,7 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
             >
               Wikiで詳しく見る
             </a>
-          </div>
-        </div>
+        </PageBox>
       )}
       {zoom && <CardZoom card={zoom} onClose={() => setZoom(null)} />}
     </div>

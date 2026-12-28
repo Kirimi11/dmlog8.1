@@ -242,12 +242,13 @@ function unmount(i) {
 }
 export function createRoot(host) {
   host0 = host;
+  let gone = false; // 12-28：片づけた後に、前に頼んだ描画が動かないようにする（本物の React と同じ。動くと、いない画面が対戦に混ざる）
   return {
     render(el) {
-      const run = () => { flushing = true; try { host.kids = reconcile(host, host.kids, el); commit(); } catch (e) { env.onError(e); } finally { flushing = false; } sched = 0; flush(); };
+      const run = () => { if (gone) return; flushing = true; try { host.kids = reconcile(host, host.kids, el); commit(); } catch (e) { env.onError(e); } finally { flushing = false; } sched = 0; flush(); };
       env.setTimeout(run, 0);
     },
-    unmount() { for (const k of host.kids) unmount(k); host.kids = NOKIDS; runPassive(); },
+    unmount() { gone = true; for (const k of host.kids) unmount(k); host.kids = NOKIDS; runPassive(); },
   };
 }
 // 前の対戦の残りを消す（同じ部品で次の対戦を始める前に）

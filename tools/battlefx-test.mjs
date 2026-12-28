@@ -12,15 +12,15 @@ ok(await T.start(), "対戦が始まる", T.P.errs.slice(0, 1));
 const { A, B } = T, W = "ガウレザル・ドラゴン", FC = "予言者クルト";
 const q = (p, s) => p.w.document.querySelectorAll(s), one = (p, s) => q(p, s)[0];
 const id = (p, z, n) => p.z()[z].find((i) => p.st().cards[i].n === n);
-// ① ブレイクするシールドを大きい画面で選ぶ
+// ① ブレイクするシールドを大きい画面で選ぶ（12-28：相手がブロックしないと決めた後）
 A.set({ battle: [W], mana: 3 }); B.set({ battle: 0, shield: 5 }); await T.run(4);
-A.S().attack(id(A, "battle", W), "player"); await T.run(2);
+A.S().attack(id(A, "battle", W), "player"); await T.run(1); ok(!one(A, "[data-shpickview]"), "相手がブロックするか決めるまでは、まだ選べない"); await T.run(4);
 let v = one(A, "[data-shpickview]"); ok(v && /ブレイクするシールドを2つ選んでください/.test(v.textContent) && q(A, "[data-shpick]").length === 5 && /0\/2/.test(v.textContent), "攻撃すると、シールドを選ぶ大きい画面が開く", A.bs().slice(0, 300));
 ok(!!one(B, "[data-shaim]"), "相手が選んでいる間、自分のシールドの欄が光る");
-A.click(/^盤面を見る$/); await T.run(0.3); ok(!one(A, "[data-shpickview]") && !!A.btn(/^ブレイクするシールドを選ぶ/), "盤面を見て、戻れる"); A.click(/^ブレイクするシールドを選ぶ/); await T.run(0.3);
+A.click(/^盤面を見る$/); await T.run(0.3); ok(!one(A, "[data-shpickview]") && !!A.btn(/^シールドを選ぶ画面へ$/), "盤面を見て、戻れる"); A.click(/^シールドを選ぶ画面へ$/); await T.run(0.3);
 for (const i of [3, 1]) { const b = q(A, "[data-shpick]")[i]; if (b) b.click(); await T.run(0.2); }
-ok(JSON.stringify(A.st().atk && A.st().atk.pick) === "[3,1]" && /2\/2/.test(one(A, "[data-shpickview]").textContent), "押した順に番号がつく", A.st().atk);
-const sh = B.z().shield.slice(); A.click(/^攻撃を通す$/); await T.run(1.5); ok(!one(A, "[data-shpickview]"), "通すと閉じる");
+ok(JSON.stringify((A.S().shSh || {}).pick) === "[3,1]" && /2\/2/.test(one(A, "[data-shpickview]").textContent), "押した順に番号がつく", A.S().shSh);
+const sh = B.z().shield.slice(); A.click(/^ブレイクする$/); await T.run(1.5); ok(!one(A, "[data-shpickview]"), "通すと閉じる");
 for (let i = 0; i < 6 && B.z().shield.length > 3; i++) { B.click(/^(攻撃を受ける|受ける|ブロックしない)/); await T.run(1); }
 ok(B.z().shield.length === 3 && !B.z().shield.includes(sh[1]) && !B.z().shield.includes(sh[3]), "選んだ2つがブレイクされる", [B.z().shield.length, B.bs().slice(0, 200)]);
 await T.run(8); ok(!one(B, "[data-shaim]"), "選び終わると光が消える");

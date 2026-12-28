@@ -1,5 +1,6 @@
 // マーク解説（2026-12-24）：対戦画面の印の見た目と意味。中身は markDefs.js。画面の上に重ねるだけで、対戦・選びかけの状態には触らない
 import React from "react";
+import PageBox from "./PageBox.jsx";
 import { MARKS } from "./markDefs.js";
 import { chip } from "./BattleMarks.jsx";
 
@@ -32,15 +33,9 @@ export default function MarkGuide({ P, now = [], onClose }) {
     </div>
   );
   return (
-    <div data-markguide="1" onClick={onClose} onPointerDown={(e) => e.stopPropagation()} style={{ position: "fixed", inset: 0, zIndex: 4000, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: "max(10px, var(--sa-top, env(safe-area-inset-top, 0px))) max(10px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) max(10px, var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) max(10px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", boxSizing: "border-box" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 940, maxHeight: "100%", overflowY: "auto", overscrollBehavior: "contain", background: P.bg, color: P.text, borderRadius: 14, border: `1px solid ${P.line}`, padding: "0 14px 14px", boxSizing: "border-box" }}>
-        <div style={{ position: "sticky", top: 0, zIndex: 1, display: "flex", alignItems: "center", gap: 8, padding: "10px 0 8px", background: P.bg, borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, fontSize: 15 }}>マーク解説</b>
-          <button data-markclose="1" onClick={onClose} style={{ padding: "7px 14px", minHeight: 36, borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>閉じる</button>
-        </div>
+    <PageBox P={P} title="マーク解説" onBack={onClose} z={4000} maxW={940} attrs={{ "data-markguide": "1", onPointerDown: (e) => e.stopPropagation() }} back={{ "data-markclose": "1" }}>
         {sec("いま場に出ている印", used)}
         {[...new Set(keys.map((k) => MARKS[k].g))].map((g) => sec(g, keys.filter((k) => MARKS[k].g === g && !used.includes(k))))}
-      </div>
-    </div>
+    </PageBox>
   );
 }

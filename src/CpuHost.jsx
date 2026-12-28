@@ -5,6 +5,7 @@ import { useCards, useCardText, findCard } from "./cards.jsx";
 import { buildCpuProfile } from "./cpu.js";
 import { unpack } from "./cpuKeep.js";
 import { quietStorage } from "./cpuQuiet.js";
+import { muteBg } from "./bgMute.js";
 
 // 裏の試合（自己対戦・CSシミュレーター・CPUと構築する・環境デッキどうし）の中身は localStorage を通さずに受け取る（本人が始めた対戦の内容と混ざらない。build/buildReal.js の quiet）
 const quietJob = () => {
@@ -19,6 +20,7 @@ const quietJob = () => {
 export default function CpuHost() {
   const { db } = useCards(true);
   const first = React.useMemo(() => {
+    muteBg();
     try {
       const q = quietJob();
       if (q) {

@@ -1,6 +1,7 @@
 // 12-26：はい・いいえを聞く、アプリの中の窓（window.confirm のかわり）。端末の窓は、切り替えた横画面でも縦の向きで出てしまうため
 // askBox("聞くこと", { ok, no, title, card: { c, n, art }, danger }) → Promise<true|false>。画面と同じ向き（#root の中）に、いちばん上へ出す
 import React, { useEffect, useRef } from "react";
+import { useBack } from "./pageBack.js";
 import { createRoot } from "react-dom/client";
 import { CardImage } from "./cards.jsx";
 import { measureIn, vw, vh } from "./rotate.js";
@@ -11,6 +12,7 @@ function Box({ q, ok, no, title, card, danger, opts, end }) {
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useBack(() => !opts && end(false), true, 9); // 端末の「戻る」は「やめる」と同じ
   const until = useRef(Date.now() - tapAt < 1200 ? Date.now() + 450 : 0);
   const guard = (e) => { if (!e.nativeEvent.isTrusted) return; const t = Date.now(); if (t < until.current) { until.current = t + 450; e.stopPropagation(); e.preventDefault(); } else if (e.target.closest("button")) askTap(); };
   const bt = (main) => ({ flex: 1, minWidth: 0, minHeight: 50, padding: "8px 12px", borderRadius: 11, border: main ? "none" : "1px solid #6d7ba6", background: main ? (danger ? "linear-gradient(180deg,#d6564a,#a5322a)" : "linear-gradient(180deg,#3d62c4,#274492)") : "#1b2546", color: "#fff", fontSize: 16, fontWeight: 800, fontFamily: "inherit", cursor: "pointer" });

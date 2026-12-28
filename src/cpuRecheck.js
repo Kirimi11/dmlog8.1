@@ -2,6 +2,8 @@
 // ・端末に残っている過去の教え・答え・メモ・振り返りのアドバイス・決まりを1回だけ集め、新しいAIが何件かずつまとめて読み直す（途中で止まっても続きから）
 // ・自分でわかったものは聞かない（強さが変わるので「改善の提案」に出す）。同じ意味のものは1つに。残ったものだけ、1件ずつ聞く
 // ・答えたもの・「もういらない」は二度と聞かない。元の教えは、答えが出る（提案を入れる）まで消さない
+import { readIdea, ideaLesson } from "./cpuIdeas.js";
+import { GEMINI_BACK_MODELS } from "./gemini.js";
 import { loadChat, loadProfiles, saveProfilesOf, loadLes, forgetTaught, loadWords, ALL_ME } from "./cpu.js";
 import { policyLabel } from "./cpuPolicy.js";
 import { fixWords } from "./cpuVague.js";
@@ -34,6 +36,8 @@ const nk = (t) => fixWords(String(t || "")).normalize("NFKC").toLowerCase().repl
 const TRIVIAL = /^(?:いいんじゃない|いいよ|うん|はい|いいえ|おk|ok|それでいい|よかった|さっきと(?:一緒|同じ)|同じ|特にない|なし|わからない)$/;
 
 // 端末に残っている教えを集める（同じ文は1つに。その文からできた決まりを now に）
+// 12-28：前の「控えの読み方」（言葉の型だけの受け取り方）で決まりになった物も入れる。今の会話で覚えた物（by: "ai"）は入れない
+const byShape = (x) => x && !x.by && !x.from && !x.unread && ((x.lean || []).length > 0 || (x.ideas || []).length > 0);
 export function collectTaught() {
   const all = loadProfiles();
   const m = new Map();
@@ -59,11 +63,11 @@ export function collectTaught() {
     (n.memo || []).forEach((x) => x && add(x.text, { at: x.at, key, rm: x.id }));
     (n.policy || []).forEach((x) => x && x.act && add(x.text, { at: x.at, key, now: policyLabel(x), rm: x.id }));
     (n.ex || []).forEach((x) => x && x.text && x.act && add(x.text, { at: x.at, key }));
-    (n.les || []).forEach((x) => x && x.unread && add(x.src, { at: x.at, key, rm: x.id }));
+    (n.les || []).forEach((x) => x && x.src && ((x.unread && x.by !== "ai") || byShape(x)) && add(x.src, { at: x.at, key, rm: x.id, ...(x.unread ? {} : { now: lessonLabel(x) }) }));
   });
   loadChat().forEach((x) => {
     if (x.kind === "teach" || x.kind === "query" || x.kind === "order") {
-      if (x.wait || (x.kind === "query" && !String(x.qk || "").startsWith("query:rv"))) return; // CPUへの質問は教えではない（振り返りの話し合いは入れる）
+      if (x.wait || x.hold || x.by === "ai" || (x.kind === "query" && !String(x.qk || "").startsWith("query:rv"))) return; // CPUへの質問は教えではない（振り返りの話し合いは入れる）
       if (x.kind === "order" && /質問/.test(x.user || "")) return;
       add(x.user, { at: x.at, key: ALL_ME });
     }
@@ -73,9 +77,15 @@ export function collectTaught() {
 // 1回だけ始める（もう始めていれば、その続き）
 export function startRecheck() {
   const j = loadRecheck();
-  if (j) return j;
+  if (j && j.v2) return j;
   const items = collectTaught();
-  return save({ v: 1, at: Date.now(), total: items.reduce((a, x) => a + x.n, 0), items, done: !items.length });
+  if (j) {
+    // 12-28：前の見直しのあとに、控えの読み方で決まりになった物を足す（もう見直した文は入れない）
+    const had = new Set(j.items.map((x) => nk(x.text)));
+    const more = items.filter((x) => x.now.length && x.rm.length && !had.has(nk(x.text))).map((x, i) => ({ ...x, id: "k" + (j.items.length + i + 1) }));
+    return save({ ...j, v2: 1, items: [...j.items, ...more], done: more.length ? false : j.done });
+  }
+  return save({ v: 1, v2: 1, at: Date.now(), total: items.reduce((a, x) => a + x.n, 0), items, done: !items.length });
 }
 export const recheckAsks = (j = loadRecheck()) => ((j && j.items) || []).filter((x) => x.st === "ask");
 export const recheckLater = (j = loadRecheck()) => ((j && j.items) || []).filter((x) => x.st === "later");
@@ -94,7 +104,7 @@ export async function runRecheck(o = {}) {
       if (!todo.length) break;
       const names = [...new Set(todo.flatMap((x) => [x.card, ...findCardsIn(x.text, o.cards || [])]).filter(Boolean))].slice(0, 30);
       const known = j.items.filter((x) => x.st === "fixed" || x.st === "ok").map((x) => ({ id: x.id, label: x.mean || x.text }));
-      const raw = await askThink(recheckPrompt(todo, { cards: Object.fromEntries(names.map((n) => [n, o.card ? o.card(n) : null])), known }), o.ai, 12000);
+      const raw = await askThink(recheckPrompt(todo, { cards: Object.fromEntries(names.map((n) => [n, o.card ? o.card(n) : null])), known }), { models: GEMINI_BACK_MODELS, ...(o.ai || {}), accept: (t) => parseRecheck(t, { ids: todo.map((x) => x.id) }) }, 12000);
       if (!raw) break;
       const r = parseRecheck(raw, { ids: todo.map((x) => x.id), knownIds: known.map((x) => x.id), known: [...new Set([...names, ...(o.cards || [])])] }) || {};
       const cur = loadRecheck() || j;
@@ -119,9 +129,15 @@ export async function runRecheck(o = {}) {
       todo.map(({ id }) => byId[id]).filter((x) => x && x.st === "fixed" && !x.sent).forEach((x) => {
         const ys = [x, ...same(x.id)];
         if (o.propose) {
-          o.propose({ key: "recheck:" + nk(x.text).slice(0, 60), kind: "think", title: lessonLabel(x.lesson), why: x.lesson.why || x.lesson.goal || x.mean, ev: `前に教えてくれた「${x.text.slice(0, 60)}」を読み直した${ys.length > 1 ? `（同じ意味の${ys.length}件をまとめた）` : ""}。前の受け取り方：${x.now.join("／") || "メモだけ"}`, data: { keys: x.keys, lessons: [{ ...x.lesson, src: x.text }], drop: [...new Set(ys.flatMap((y) => y.rm))] } });
+          o.propose({ key: "recheck:" + nk(x.text).slice(0, 60), kind: "think", title: lessonLabel(x.lesson), why: x.lesson.why || x.lesson.goal || x.mean, ev: `前に教えてくれた「${x.text.slice(0, 60)}」を読み直した${ys.length > 1 ? `（同じ意味の${ys.length}件をまとめた）` : ""}。前の受け取り方：${x.now.join("／") || "メモだけ"}`, data: { keys: x.keys, lessons: [{ ...x.lesson, by: "ai", src: x.text }], drop: [...new Set(ys.flatMap((y) => y.rm))] } });
           x.sent = 1;
         }
+      });
+      // 決まりにしていたが、教えではなかった物（質問・不満など）：やめる案を出す
+      todo.map(({ id }) => byId[id]).filter((x) => x && x.st === "none" && !x.sent && x.now.length && x.rm.length).forEach((x) => {
+        if (!o.propose) return;
+        o.propose({ key: "recheck:" + nk(x.text).slice(0, 60), kind: "think", title: `前に覚えた決まり「${x.now.join("／")}」をやめる`, why: x.mean || "動き方の教えではなかったから", ev: `前に送ってくれた「${x.text.slice(0, 60)}」を読み直した。前の受け取り方：${x.now.join("／")}`, data: { keys: x.keys, lessons: [], drop: x.rm } });
+        x.sent = 1;
       });
       save(cur);
     }
@@ -162,10 +178,7 @@ export async function recheckAnswer(id, text, o = {}) {
   const t = String(text || "").trim();
   if (!x || !t) return "";
   patch(id, { st: "done", ans: t.slice(0, 300) });
-  const had = new Set(loadLes(x.keys[0], null).map((l) => l.id));
-  const reply = await talkCpu(`前に「${x.text.slice(0, 160)}」と教えたのは、${t}`, { ...o, keys: x.keys, scene: null, noAsk: true });
-  // 答えから新しい教えができた時だけ、元のメモ・決まりを片づける
-  if (loadLes(x.keys[0], null).some((l) => !had.has(l.id))) (x.rm || []).forEach((r) => forgetTaught(r));
+  const reply = await talkCpu(`前に「${x.text.slice(0, 160)}」と教えたのは、${t}`, { ...o, keys: x.keys, scene: null, noAsk: true, rm: x.rm || [] }); // 答えから新しい教えができた時だけ、元のメモ・決まりを片づける（返事待ちになっても、返事が来た時に）
   return reply;
 }
 
@@ -203,6 +216,10 @@ export function findReach(o = {}) {
     const was = lean ? lessonLabel({ ...l, say: "" }) : "動きに結びついていない";
     if (w) return void fixes.push({ ids: [l.id], keys: keysOf(l), lessons: [], words: [w.w], title: `「${w.w.w}」は「${w.w.to}」の意味の言葉として覚える${lean ? `（「${was}」の決まりはやめる）` : ""}`, why: "言葉の説明で、どう動くかの教えではないから", was, src: l.src });
     if (!l.unread && !(lean && !(l.cond || []).length && !(l.not || []).length && !l.say && isHere(l.src))) return;
+    // 12-28：考え方の教え（cpuIdeas.js）として読める物
+    const idea = l.unread && !(l.ideas || []).length && readIdea(l.src);
+    if (idea && idea.st !== "none") return void fixes.push({ ids: [l.id], keys: [ALL_ME], lessons: [{ ...ideaLesson(idea), src: l.src, ...(l.pos ? { pos: l.pos } : {}) }], words: [], title: idea.got, why: idea.st === "on" ? `今もしている事：${idea.act}` : `変わる動き：${idea.act}`, was, src: l.src });
+    if (l.unread && (shortSay(l.src) || {}).k === "neither") return; // 質問への返事が、教えとして残っていた物
     const s = near(l);
     const turn = (l.pos && l.pos.t) || (s && s.turn) || 0;
     const info = (s && s.info) || "";
@@ -235,7 +252,8 @@ export function findReach(o = {}) {
   });
   return { fixes: out, left };
 }
-// 見つけた物を「改善の提案」に出す。控えの読み方で読めない物だけ、Gemini に1回でまとめて読んでもらう（1件2回まで）。→ 出した数
+// 見つけた物を Gemini に1回でまとめて読み直してもらい（1件2回まで）、「改善の提案」に出す。→ 出した数
+// 12-28：言葉の型だけで読み直した物は、そのまま出さず、手がかりとして Gemini に渡す（Gemini が使えない時は、次の時まで待つ）
 let reaching = false;
 export async function runReach(o = {}) {
   if (reaching || !o.propose) return 0;
@@ -244,19 +262,23 @@ export async function runReach(o = {}) {
   const put = (f) => o.propose({ key: "reach:" + f.ids.slice().sort().join(), kind: "think", title: f.title, why: f.why, ev: `前に教えてくれた「${f.src.slice(0, 120)}」を読み直した。前の受け取り方：${f.was}`, data: { keys: f.keys, lessons: f.lessons, words: f.words, drop: f.ids } }) && n++;
   try {
     const { fixes, left } = findReach(o);
-    fixes.forEach(put);
+    // 聞きちがえて覚えた言葉（意味が文の切れはし・たずねる形）
+    loadWords().filter((w) => /[、。?？「」]|か$/.test(w.to)).forEach((w) => o.propose({ key: `word:${w.w}:${w.to}`, kind: "think", title: `言葉「${w.w}」＝「${w.to}」をやめる`, why: "言葉の意味ではなく、話の途中を聞きちがえて覚えたようだから", ev: "前の簡単な読み方で覚えた言葉", data: { keys: [ALL_ME], lessons: [], drop: ["w:" + w.w] } }) && n++);
     let tries = {};
     try { tries = JSON.parse(localStorage.getItem(REACH_KEY) || "{}") || {}; } catch { /* はじめから */ }
-    const todo = left.filter((l) => (tries[l.id] || 0) < 2).slice(0, BATCH);
+    const fx = fixes.map((f) => ({ id: f.ids[0], ids: f.ids, key: f.keys[0], text: f.src, src: f.src, ctx: `言葉の型だけで読むと「${f.title}」に近い（まちがいかもしれない）`, was: f.was, words: f.words }));
+    const todo = [...left, ...fx].filter((l) => (tries[l.id] || 0) < 2).slice(0, BATCH);
     if (todo.length) {
       const ns = [...new Set(todo.flatMap((l) => [...findCardsIn(l.text, o.cards || []), ...names(l.ctx)]))].slice(0, 30);
-      const raw = await askThink(recheckPrompt(todo.map((l) => ({ id: l.id, text: l.text, ctx: l.ctx, now: [] })), { cards: Object.fromEntries(ns.map((x) => [x, o.card ? o.card(x) : null])) }), o.ai, 8000);
+      const raw = await askThink(recheckPrompt(todo.map((l) => ({ id: l.id, text: l.text, ctx: l.ctx, now: l.was ? [l.was] : [] })), { cards: Object.fromEntries(ns.map((x) => [x, o.card ? o.card(x) : null])) }), { models: GEMINI_BACK_MODELS, ...(o.ai || {}), accept: (t) => parseRecheck(t, { ids: todo.map((l) => l.id) }) }, 8000);
       if (raw) {
         const r = parseRecheck(raw, { ids: todo.map((l) => l.id), known: [...new Set([...ns, ...(o.cards || [])])] }) || {};
         todo.forEach((l) => {
           tries[l.id] = (tries[l.id] || 0) + 1;
           const a = r[l.id];
-          if (a && a.st === "fix") put({ ids: [l.id], keys: [l.key || ALL_ME], lessons: [{ ...a.lesson, src: l.src, ...(l.pos ? { pos: l.pos } : {}) }], words: [], title: lessonLabel(a.lesson), why: a.lesson.why || a.lesson.goal || a.mean || "読み直したから", was: "動きに結びついていない", src: l.src });
+          const ids = l.ids || [l.id], was = l.was || "動きに結びついていない";
+          if (a && a.st === "fix") put({ ids, keys: [l.key || ALL_ME], lessons: [{ ...a.lesson, by: "ai", src: l.src, ...(l.pos ? { pos: l.pos } : {}) }], words: [], title: lessonLabel(a.lesson), why: a.lesson.why || a.lesson.goal || a.mean || "読み直したから", was, src: l.src });
+          else if (a && a.st === "none" && l.ids && l.was !== "動きに結びついていない") put({ ids, keys: [l.key || ALL_ME], lessons: [], words: l.words || [], title: `「${l.was}」の決まりをやめる${(l.words || []).length ? `（「${l.words[0].w}」は「${l.words[0].to}」の意味の言葉として覚える）` : ""}`, why: a.mean || "動き方の教えではなかったから", was, src: l.src });
         });
         localStorage.setItem(REACH_KEY, JSON.stringify(tries));
       }

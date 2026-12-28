@@ -1,6 +1,7 @@
 // CSシミュレーターに混ぜる「自分の1人」の画面（12-27 ユーザー指示「csシミュの中に1個だけ自分のリストを混ぜて行う」）：
 // 選ぶ一覧（待合画面と同じ DeckPickList）・分布の下の行・結果の欄。計算は csSim.js（withMe・meCoverage・meSummary）
 import React from "react";
+import PageBox from "./PageBox.jsx";
 import { findCard } from "./cards.jsx";
 import { cardZone } from "./deckrules.js";
 import { DeckPickList } from "./DeckPickList.jsx";
@@ -15,17 +16,11 @@ export function meLists(db, lists) {
 export function MePick({ P, btn, db, lists, all, cur, onPick, onClose }) {
   const rows = lists.map((l) => ({ id: l.id, name: l.name, total: sum(l.cards), main: l.main, preview: [...l.cards].sort((a, b) => b.q - a.q).slice(0, 3) }));
   return (
-    <div role="dialog" aria-label="自分のデッキを選ぶ" onClick={(e) => (e.stopPropagation(), onClose())} style={{ position: "fixed", inset: 0, zIndex: 130, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, maxHeight: "80vh", overflowY: "auto", boxSizing: "border-box", background: P.bg, color: P.text, borderRadius: "14px 14px 0 0", padding: "12px 12px calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
-        <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
-          <b style={{ flex: 1 }}>自分のデッキを選ぶ</b>
-          <button onClick={onClose} style={btn(false)}>閉じる</button>
-        </div>
+    <PageBox P={P} title="自分のデッキを選ぶ" onBack={onClose} z={130}>
         <DeckPickList P={P} sbtn={btn} cardDb={db} cur={cur} rows={rows} onPick={onPick} />
         {!rows.length && <div style={{ fontSize: 13, lineHeight: 1.7 }}>{db ? "メインデッキが40枚のデッキがありません。「デッキ」の画面で作ると、ここで選べます。" : "カードの情報を読み込んでいます…"}</div>}
         {rows.length > 0 && all > rows.length && <div style={{ fontSize: 11.5, color: P.sub }}>メインデッキが40枚でない{all - rows.length}個は出していません。</div>}
-      </div>
-    </div>
+    </PageBox>
   );
 }
 

@@ -10,6 +10,7 @@
 //   pos＝教えた時の盤面（cpuReach.js の posOf）
 // 手を選ぶ時は、教えを絶対の決まりにせず「寄せる点」にして、先読みの勝率と足して比べる（TEACH_W）。
 import { termText } from "./termBook.js"; // プレイの用語（歩く・刻む など）の意味
+import { ideaList, ideaOf } from "./cpuIdeas.js"; // 考え方の教え
 import { attrMatch, TAG_LABEL, condLabel } from "./cpuPolicy.js";
 
 // 教えた時の盤面を1行で（pos は cpuReach.js の posOf）
@@ -82,12 +83,14 @@ export function fitOf(f, c, ctx, roleOf) {
 // → { v（-2〜2）, by:[{ l, v }] }。向きが反対の教えがあれば、いまの場面により当てはまるほう（くわしい場面のあるほう・新しいほう）を主にする
 export function leanOf(les, a, c, ctx, roleOf) {
   const hits = [];
+  const flex = (les || []).some((l) => l && (l.ideas || []).includes("flex")); // 「決めつけで動かず、その場で一番いい手を」と教わっている
   (les || []).forEach((l, i) => {
     if (!l || !(l.lean || []).length) return;
     const m = matchOf(l, ctx);
     if (m < 0.1) return;
     let v = 0;
     l.lean.forEach((x) => x.a === a && (v += x.v * fitOf(x.f, c, ctx, roleOf)));
+    if (flex && !l.hard && !(l.ideas || []).length && !(l.cond || []).length && !(l.not || []).length) v *= 0.5; // 場面の書かれていない「いつも」の教えは半分にして、その場の試し打ちの勝率を優先する
     if (v) hits.push({ l, v: v * m, m, rank: m * (1 + 0.15 * ((l.cond || []).length + (l.not || []).length)) + i * 1e-6 }); // 同じくらい当てはまるなら、あとから教わったほう
   });
   if (!hits.length) return { v: 0, by: [] };
@@ -138,6 +141,7 @@ export const leanText = (x) => {
   return `ブロックは${s}${x.v > 0 ? "する" : "控える"}`;
 };
 export function lessonLabel(l) {
+  if (!l.say && (l.ideas || []).length) return l.ideas.map((k) => (ideaOf(k) || {}).got).filter(Boolean).join("／");
   if (l.say) return l.say;
   const cs = l.cond || [];
   const near = cs.length === 2 && cs[0].k === "turn" && cs[1].k === "turn" && cs[0].op === ">=" && cs[1].op === "<=" ? `${cs[0].v}〜${cs[1].v}ターン目` : "";
@@ -145,7 +149,7 @@ export function lessonLabel(l) {
   return `${w ? w + (/(?:時|とき|場合|うち)$/.test(w) ? "は、" : /(?:なら|たら|から|まで)$/.test(w) ? "、" : "なら、") : ""}${(l.lean || []).map(leanText).join("、") || l.src || ""}`;
 }
 export const lessonSub = (l) =>
-  [l.goal ? `目的：${l.goal}` : "", l.why ? `理由：${l.why}` : "", l.when || (l.cond || []).length ? `場面：${l.when || l.cond.map(cLabel).join("・")}` : "", l.except || (l.not || []).length ? `例外：${l.except || l.not.map(cLabel).join("・")}` : "", l.unread ? "まだ動きに結びついていない（次に話す時に考え直す）" : "", l.src ? `教えた文：${l.src}` : "", l.pos ? `教えた時の盤面：${posText(l.pos)}` : ""].filter(Boolean).join("　");
+  [(l.ideas || []).length ? l.ideas.map(ideaOf).filter(Boolean).map((k) => `${k.st === "on" ? "もうしている" : k.st === "none" ? "まだできない" : "変わる動き"}：${k.act}`).join("　") : "", l.goal ? `目的：${l.goal}` : "", l.why ? `理由：${l.why}` : "", l.when || (l.cond || []).length ? `場面：${l.when || l.cond.map(cLabel).join("・")}` : "", l.except || (l.not || []).length ? `例外：${l.except || l.not.map(cLabel).join("・")}` : "", l.unread ? "まだ動きに結びついていない（次に話す時に考え直す）" : "", l.src ? `教えた文：${l.src}` : "", l.pos ? `教えた時の盤面：${posText(l.pos)}` : ""].filter(Boolean).join("　");
 
 // ---- Gemini に考えてもらう文 ----
 const cut = (s, n) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -159,6 +163,7 @@ export const FORM = [
   '{"say":"覚えたことを自分の言葉で一言","goal":"何のためか","why":"理由","when":"当てはまる場面（言葉で）","except":"例外（なければ空）","cond":[場面],"not":[例外の場面],"lean":[寄せ方],"sure":true か false,"idea":false}',
   `場面：{"k":"…","op":"<=|>=|==","v":数,"ex":1か0}。k は turn（ターン）・hand・mana・shield・board（自分の手札・マナ・シールド・クリーチャーの数）・ohand・oshield・oboard・oblk（相手の手札・シールド・クリーチャー・起きているブロッカーの数）・omax（相手のいちばん大きいパワー）・ready（攻撃できる自分のクリーチャーの数）・deckN（自分の山札）。0か1の k：lethal（とどめをさせる）・obig（相手に大きいクリーチャー）・oLeth（次のターンにやられそう）・cheat（相手がコストを踏み倒す）・first（先攻）。言葉の k：otype（相手のデッキの型。op は has、v は言葉）・mytype（自分のデッキの型）。例として出ただけの数は ex を 1 にする。ここに書けない場面は when に言葉で書き、cond には近いものだけ入れる。`,
   '寄せ方：{"a":"charge|use|atk|cr|blk|hyper","v":-2〜2,"f":{"names":[カード名],"like":true か false,"tags":[…],"type":"creature|spell","cmin":数,"cmax":数,"civ":"火|水|自然|光|闇","role":"fin|early|def|draw"}}。charge＝マナに置く、use＝使う（マイナスは持っておく）、atk＝プレイヤーを攻撃、cr＝相手のクリーチャーを攻撃、blk＝ブロック、hyper＝ハイパー化する（ハイパーモードを持つクリーチャーだけ）。v は強さ（1＝どちらかというと、2＝強く）。f はどのカードの話か（攻撃全体の話なら省く）。tags は draw・removal・boost・handes・blocker・trigger・big・small・meta（今の相手の動きを止めるカード）・dup（手札にかぶっている）。カード名で教わったことが、そのカードの働きの話なら like を true にして働き（tags など）も書き、似たカードにも応用する。そのカードだけの話なら false。「AよりB」は A をマイナス、B をプラスの2つにする。',
+  `考え方："think":["id"]。カード1枚の扱い・手札やマナの枚数ではなく、何を見てどう考えて決めるか（相手の手札・返しのターン・S・トリガーへの備え・盤面の取り方・割り切りなど）を教わった時に、合う id を入れる。lean は空でよい。合う id がなければ think も lean も空のまま、say に考え方をそのまま書く。id の一覧：\n${ideaList()}`,
 ].join("\n");
 
 // これまでに本人が頼んだCPUの考え方と裁定（2026-12 の会話・docs/reports/done.md から）。話すAIが変わっても引き継ぐために、毎回渡す。
@@ -187,37 +192,59 @@ const houseText = (names) =>
     `ルールの裁定（自分の知識とちがっても、カードの文とこの裁定を優先する）：\n${[...RULINGS, ...RULE_CARD.filter(([re]) => (names || []).some((n) => re.test(n))).map((x) => x[1])].map((x) => "・" + x).join("\n")}`,
   ].join("\n\n");
 
-// S：{ now（いまの場面の説明）, cards:{名前:カード}, cands:[文], chat:[{who,t}], rules:[{id,label}], unread:[文], about（場面がこの教えの場面か） }
+// S：{ now（いまの場面の説明）, cards:{名前:カード}, cands:[文], chat:[{who,t}], rules:[{id,label}], unread:[文], about（場面がこの教えの場面か）, note（この言葉についてのメモ） }
+const sceneText = (S) => (S.now ? `${S.about ? "話している場面" : "さっきの対戦の場面（この話のこととは限らない。関係がなければ使わない）"}：\n${cut(S.now, 900)}` : "場面の記録はない（一般の話として考える）。");
+const candText = (S) => ((S.cands || []).length ? `その時に考えた候補と、簡単な対戦を何回か試した勝率（目安。効果の細かい所は入っていないので、10%くらいの差はあてにならない）：\n${S.cands.join("\n")}` : "");
+const cardsText = (S, n = 18) => {
+  const names = Object.keys(S.cards || {}).slice(0, n);
+  return names.length ? `関係するカードの文（ルールはこの文のとおり。書いていない効果を作らない）：\n${names.map((x) => cardLine(x, S.cards[x])).join("\n")}` : "";
+};
+const pastText = (S, text) => [
+  (S.chat || []).length ? `これまでの会話：\n${S.chat.slice(-10).map((x) => `${x.who === "user" ? "プレイヤー" : "CPU"}：${cut(x.t, 220)}`).join("\n")}` : "",
+  (S.rules || []).length ? `今までに教わって覚えていること（id：内容）：\n${S.rules.slice(-30).map((r) => `${r.id}：${cut(r.label, 170)}`).join("\n")}` : "",
+  (S.unread || []).length ? `前に教わったけれど、まだ意味を決められていない文（今ならわかるものは lessons に入れる）：\n${S.unread.slice(-3).map((x) => "・" + cut(x, 120)).join("\n")}` : "",
+  (S.words || []).length ? `プレイヤーの言葉づかい（意味がおかしい物は、前の自分の聞きちがい。使わない）：${S.words.slice(-20).map((x) => `${x.w}＝${x.to}`).join("、")}` : "",
+  houseText(Object.keys(S.cards || {})),
+  termText(text, S.words),
+];
+const HEAD = "あなたはデュエル・マスターズの対戦をするCPU自身です。いま、一緒に強くなろうとしているプレイヤーと話しています。プレイヤーの言葉を自分の頭で考えて、返事をしてください。";
+const HOW = [
+  "考え方：",
+  "・まず、この言葉が何かを決める。①教え（こう動いてほしい・こう考えてほしい）②質問（なんで？ どう思う？）③不満・念押し（「前にも言ったのに」「また同じ事してる」）④前の質問への返事 ⑤ただの感想。lessons に入れるのは①だけ（③でも、中に考え方が入っていれば think の id で入れる）。1つの文に①と②がまざっていたら、理由に答えたうえで教えも受け取り、kind は teach にする。",
+  "・②の質問には、まず理由を自分の言葉で答える。「なんで〜しなかったの？」は、記録の候補と勝率・手札・計画から理由を言い、いま見てまちがいだったと思えばそう認める。質問された動きを「いつも〜する」という決まりに変えて覚えない（その場面ではそうしてほしかったのだと読める時だけ、その場面の cond をつけ、idea を true にして入れてよい）。",
+  "・③は、これまでの会話と、今までに覚えたことの続きとして読む。何を何度も言われているのかを会話から見つけて言い、それと食いちがう、前に覚えた固定の決まりの id を doubt に入れる。「どの動きを変えればよかった？」のように、もう言われた事を聞き返さない。",
+  "・まず、何のためにそう言っているのかを考える。言葉どおりの決まりにせず、目的・理由・当てはまる場面・例外に分けて受け取る。例に出たターン数やカードは例として扱う。",
+  "・「その場で一番いい手を選ぶ」「決めつけで動かない」「先のターンまで考える」のような大きな考え方は、think の id で受け取る。「3ターン目までは必ず〜する」「手札が何枚以下なら〜する」のような、本人が言っていない固定の決まり（ターン・枚数・カードの種類で決める物）に変えて lean に書かない。",
+  "・だれの話か（相手の手札か自分の手札か、相手のターンか自分のターンか）を先に決める。「相手の手札」「相手の次の動き」の話を、自分の手札の枚数やマナの話に置きかえない。",
+  "・カードや枚数の話でなければ、考え方の教えとして think に入れる。返事では、何を覚えたか・どの動きが変わるかを短く言う。「もうしている」物はそう伝え、「まだ動きにできない」物・一覧にない物は、できるふりをせず、まだ動きにできないと正直に言う。「全部のデッキで」と言われた教えは、デッキやターンの場面をつけない。",
+  "・次に、その場面の盤面・カードの文・候補の勝率と突き合わせて、自分はどう思うかを決める。賛成ならどこがよいか、気になる所があれば反対の理由や別の手を具体的に言う。気をつかって何でも賛成しない。反対でも、教わったことは捨てずに、合う場面をしぼって覚える。",
+  "・前に覚えたことと食いちがう時は、どちらかを消す前に、場面で使い分けられないか考える。言い直し・取り消しの時だけ、合わなくなった id を replace に入れる。",
+  "・似た別の場面にも同じ考えが使えるなら応用する。ただし、1つの場面の話から「このカードはいつもマナに置いていい」のような広い決まりを作らない。使えるからといって使うのがよいとも限らない。",
+  "・「4ターン目ね」「ちがう」「やった方がいい」のような短い返事は、これまでの会話の直前の話の続き。何の話かを会話から読み取り、直前の話と合わせて1つの教えにする。「ちがう」なら、直前に覚えた id を replace に入れる。「どっちでもない」「ちがう」は、あなたの前の質問や受け取り方への返事。それ自体を教えとして lessons に入れない。",
+  "・前の会話で出した選択肢や質問を、もう一度出さない。受け取り方が外れたら、相手の話か自分の話か、のように大きく聞き直す。",
+  "・「損より得が大きい」のような損得の比べは、why に入れ、どの動きをしてほしいのかを lean に書く。動きが書かれていなければ、直前に話していた動きのこと。",
+  "・言葉の意味の説明（「走るは攻撃するという意味」）は、動きの教えではない。lessons に入れず、words に入れる。文の途中で切れた動詞（「サーチするか」の「サーチす」など）を、知らない言葉として聞かない。",
+  "・プレイヤーの言葉づかい・用語の意味・カード名のどれにもなく、あなたも意味に自信がない用語があって、その意味で受け取り方が変わる時だけ、その言葉を1つ unknown に入れ、lessons は空にする。知っている言葉・前後から読み取れる言葉は入れない。",
+  "・意味が2通り以上に読めて、答えで動きが変わる時だけ、最後に短く1つ聞く（ask）。聞き返しばかりにしない。わかる分は先に答える。",
+  "・返事（reply）は、友だちと話すような自然な日本語で2〜5文。決まり文句（「わかった！こうするね」「〜ということだね」など）で始めず、毎回ちがう言い方にする。箇条書き・記号の飾り・JSONやプログラムの言葉は使わない。カード名は《》で書く。確かめていないことは言い切らない。",
+].join("\n");
+const ANS = '"reply":"返事","kind":"teach|question|complaint|answer|talk","view":"agree|partly|disagree|ask","lessons":[教えの中身（0〜3個）],"replace":["やめる id"],"doubt":["今の言葉と食いちがうので、やめたほうがよさそうな id（消すかは本人が決める）"],"words":[{"w":"言葉","to":"その意味"}],"ask":"聞き返し（なければ空）","unknown":"意味のわからない用語（なければ空）"';
+const ANS2 = "プレイヤーが教えたことではなく、あなたが思いついた手や、プレイヤーが「どう思う？」と聞いただけのことを lessons に入れる時は idea を true にする。質問・不満・動きに関係のない話なら lessons は空にする。";
 export function talkPrompt(text, S = {}) {
-  const names = Object.keys(S.cards || {}).slice(0, 18);
+  return [HEAD, sceneText(S), cardsText(S), candText(S), ...pastText(S, text), S.note ? `この言葉についてのメモ：\n${cut2(S.note, 900)}` : "", `プレイヤーの言葉：「${cut(text, 700)}」`, HOW, FORM, `答えは JSON だけ：{${ANS}}。${ANS2}`].filter(Boolean).join("\n\n");
+}
+const cut2 = (s, n) => String(s || "").trim().slice(0, n);
+// たまっていた言葉を、1回でまとめて考える（回数の節約）。items：[{ text, now, about, cands, note }]（送った順）
+export function talkManyPrompt(items, S = {}) {
   return [
-    "あなたはデュエル・マスターズの対戦をするCPU自身です。いま、一緒に強くなろうとしているプレイヤーと話しています。プレイヤーの言葉を自分の頭で考えて、返事をしてください。",
-    S.now ? `${S.about ? "話している場面" : "さっきの対戦の場面（この話のこととは限らない。関係がなければ使わない）"}：\n${cut(S.now, 900)}` : "場面の記録はない（一般の話として考える）。",
-    names.length ? `関係するカードの文（ルールはこの文のとおり。書いていない効果を作らない）：\n${names.map((n) => cardLine(n, S.cards[n])).join("\n")}` : "",
-    (S.cands || []).length ? `その時に考えた候補と、簡単な対戦を何回か試した勝率（目安。効果の細かい所は入っていないので、10%くらいの差はあてにならない）：\n${S.cands.join("\n")}` : "",
-    (S.chat || []).length ? `これまでの会話：\n${S.chat.slice(-10).map((x) => `${x.who === "user" ? "プレイヤー" : "CPU"}：${cut(x.t, 220)}`).join("\n")}` : "",
-    (S.rules || []).length ? `今までに教わって覚えていること（id：内容）：\n${S.rules.slice(-30).map((r) => `${r.id}：${cut(r.label, 140)}`).join("\n")}` : "",
-    (S.unread || []).length ? `前に教わったけれど、まだ意味を決められていない文（今ならわかるものは lessons に入れる）：\n${S.unread.slice(-3).map((x) => "・" + cut(x, 120)).join("\n")}` : "",
-    (S.words || []).length ? `プレイヤーの言葉づかい：${S.words.slice(-20).map((x) => `${x.w}＝${x.to}`).join("、")}` : "",
-    houseText(names),
-    termText(text, S.words),
-    `プレイヤーの言葉：「${cut(text, 700)}」`,
-    [
-      "考え方：",
-      "・まず、何のためにそう言っているのかを考える。言葉どおりの決まりにせず、目的・理由・当てはまる場面・例外に分けて受け取る。例に出たターン数やカードは例として扱う。",
-      "・次に、その場面の盤面・カードの文・候補の勝率と突き合わせて、自分はどう思うかを決める。賛成ならどこがよいか、気になる所があれば反対の理由や別の手を具体的に言う。気をつかって何でも賛成しない。反対でも、教わったことは捨てずに、合う場面をしぼって覚える。",
-      "・前に覚えたことと食いちがう時は、どちらかを消す前に、場面で使い分けられないか考える。言い直し・取り消しの時だけ、合わなくなった id を replace に入れる。",
-      "・似た別の場面にも同じ考えが使えるなら応用する。ただし、1つの場面の話から「このカードはいつもマナに置いていい」のような広い決まりを作らない。使えるからといって使うのがよいとも限らない。",
-      "・「なんで〜しなかったの？」「なんで〜したの？」は、理由を聞くだけでなく、その場面では〜してほしかった・してほしくなかった、という教えでもある。理由を答えたうえで、その動きを lessons に入れる（idea は true）。",
-      "・「4ターン目ね」「ちがう」「やった方がいい」のような短い返事は、これまでの会話の直前の話の続き。何の話かを会話から読み取り、直前の話と合わせて1つの教えにする。「ちがう」なら、直前に覚えた id を replace に入れる。",
-      "・「損より得が大きい」のような損得の比べは、why に入れ、どの動きをしてほしいのかを lean に書く。動きが書かれていなければ、直前に話していた動きのこと。",
-      "・言葉の意味の説明（「走るは攻撃するという意味」）は、動きの教えではない。lessons に入れず、words に入れる。",
-      "・プレイヤーの言葉づかい・用語の意味・カード名のどれにもなく、あなたも意味に自信がない用語があって、その意味で受け取り方が変わる時だけ、その言葉を1つ unknown に入れ、lessons は空にする。知っている言葉・前後から読み取れる言葉は入れない。",
-      "・意味が2通り以上に読めて、答えで動きが変わる時だけ、最後に短く1つ聞く（ask）。聞き返しばかりにしない。わかる分は先に答える。",
-      "・返事（reply）は、友だちと話すような自然な日本語で2〜5文。決まり文句（「わかった！こうするね」「〜ということだね」など）で始めず、毎回ちがう言い方にする。箇条書き・記号の飾り・JSONやプログラムの言葉は使わない。カード名は《》で書く。確かめていないことは言い切らない。",
-    ].join("\n"),
+    HEAD,
+    `プレイヤーの言葉が${items.length}個たまっています（番号は送った順）。1つずつ別に考え、それぞれに返事をします。あとの言葉が前の言葉の続き・言い直しなら、つなげて読みます。`,
+    cardsText(S, 24),
+    ...pastText(S, items.map((x) => x.text).join("\n")),
+    ...items.map((x, i) => [`【${i + 1}】プレイヤーの言葉：「${cut(x.text, 700)}」`, sceneText(x), candText(x), x.note ? `メモ：${cut2(x.note, 600)}` : ""].filter(Boolean).join("\n")),
+    HOW,
     FORM,
-    '答えは JSON だけ：{"reply":"返事","view":"agree|partly|disagree|ask","lessons":[教えの中身（0〜3個）],"replace":["やめる id"],"words":[{"w":"言葉","to":"その意味"}],"ask":"聞き返し（なければ空）","unknown":"意味のわからない用語（なければ空）"}。プレイヤーが教えたことではなく、あなたが思いついた手や、プレイヤーが「どう思う？」と聞いただけのことを lessons に入れる時は idea を true にする。動きに関係のない話なら lessons は空にする。',
+    `答えは JSON だけ：{"items":[{"no":1,${ANS}}]}。全部の番号に1つずつ答える。同じ教えは、いちばん合う番号の lessons に1回だけ入れる。${ANS2}`,
   ].filter(Boolean).join("\n\n");
 }
 // 作戦：デッキと教えから、次の対戦の考え方を1回だけ考える
@@ -249,7 +276,8 @@ export function recheckPrompt(items, S = {}) {
       "・同じ意味のものは1つにまとめる（あとのほうを same にする）。",
       "・前の受け取り方で合っていれば ok。ちがう・広すぎる・決まりになっていないなら fix にして、正しい中身を lesson に書く。前の決まりが広すぎるなら、場面をしぼる。",
       "・どの場面のことか、どう動いてほしいかが2通り以上に読めて、動きが変わる時だけ ask。聞くのは1つだけ、短く、前の言葉をどう受け取ったかも mean に書く。",
-      "・動きに関係のない感想や、その時だけの返事は none。",
+      "・大きな考え方（その場で一番いい手を選ぶ・決めつけで動かない・先のターンまで考える など）を、「3ターン目までは必ず〜する」のような固定の決まりに変えて受け取っていたら fix にし、think の id で書き直す。質問（なんで？）や不満・念押しを決まりにしていたら none。",
+      "・動きに関係のない感想・質問・その時だけの返事は none（前の受け取り方で決まりになっていれば、その決まりはやめる）。",
     ].join("\n"),
     FORM,
     '答えは JSON だけ：{"items":[{"id":"…","st":"ok|fix|same|ask|none","same":"同じ意味の id（same の時）","mean":"どう受け取ったか（一言）","lesson":教えの中身（fix の時）,"ask":"聞くこと1つ（ask の時）"}]}。読み直す言葉の全部に1つずつ答える。',
@@ -304,28 +332,61 @@ export function cleanLesson(x, o = {}) {
   // 1つの場面の話から「このカードはマナに置いていい」のような広い決まりを作らない：場面が書かれていなければ、そのターンの前後だけにする
   const one = (y) => (y.a === "charge" && y.v > 0 && y.f && y.f.names) || (y.a === "atk" && !y.f && !not.length && !clean(x.when, 60)) || y.a === "hyper";
   if (o.turn && !cond.length && lean.some(one)) cond.push({ k: "turn", op: ">=", v: Math.max(1, o.turn - 1) }, { k: "turn", op: "<=", v: o.turn + 1 });
-  const l = { say: clean(x.say, 90), goal: clean(x.goal, 60), why: clean(x.why, 90), when: clean(x.when, 60), except: clean(x.except, 60), cond, not, lean, ...(x.sure === false ? { sure: false } : {}), ...(x.idea ? { idea: true } : {}) };
-  return l.say || l.why || lean.length ? l : null;
+  const ideas = [...new Set((Array.isArray(x.think) ? x.think : []).map(String).filter((k) => ideaOf(k)))].slice(0, 3);
+  ideas.map(ideaOf).forEach((k) => k.lean && !lean.length && (lean.push(...k.lean), (k.cond || []).forEach((c) => cond.push(c))));
+  const l = { say: clean(x.say, 90), goal: clean(x.goal, 60), why: clean(x.why, 90), when: clean(x.when, 60), except: clean(x.except, 60), cond, not, lean, ...(x.sure === false ? { sure: false } : {}), ...(x.idea ? { idea: true } : {}), ...(ideas.length ? { ideas } : {}) };
+  return l.say || l.why || lean.length || ideas.length ? l : null;
 }
-const jsonOf = (t) => {
+// 答えの文から JSON を取り出す。```の囲み・前後の文・終わりの余分なカンマ・途中で切れた分（閉じていない括弧）は直して読む
+export const jsonOf = (t) => {
+  if (t && typeof t === "object") return t;
   const s = String(t || "");
   const a = s.indexOf("{");
+  if (a < 0) return null;
+  const go = (x) => {
+    try {
+      const j = JSON.parse(x);
+      return j && typeof j === "object" ? j : null;
+    } catch {
+      return null;
+    }
+  };
+  const fix = (x) => x.replace(/,\s*([}\]])/g, "$1");
   const b = s.lastIndexOf("}");
-  try {
-    return a >= 0 && b > a ? JSON.parse(s.slice(a, b + 1)) : null;
-  } catch {
-    return null;
+  const whole = b > a ? go(s.slice(a, b + 1)) || go(fix(s.slice(a, b + 1))) : null;
+  if (whole) return whole;
+  // 最初の { から読み、全部閉じた所か、切れた所まで。切れていたら、最後に区切りのよかった所で閉じる
+  const st = [];
+  let str = false, esc = false, safe = null;
+  for (let i = a; i < s.length; i++) {
+    const c = s[i];
+    if (str) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') str = false;
+      continue;
+    }
+    if (c === '"') str = true;
+    else if (c === "{" || c === "[") st.push(c === "{" ? "}" : "]");
+    else if (c === "}" || c === "]") {
+      st.pop();
+      if (!st.length) return go(fix(s.slice(a, i + 1)));
+      safe = [i + 1, st.slice()];
+    } else if (c === "," && st.length) safe = [i, st.slice()];
   }
+  return safe ? go(fix(s.slice(a, safe[0]) + safe[1].reverse().join(""))) : null;
 };
 export function parseTalk(text, o = {}) {
   const j = jsonOf(text);
   const reply = j && clean(j.reply, 700);
-  if (!reply) return null; // 返事のない答えは使わない（控えの読み方へ）
+  if (!reply) return null; // 返事のない答えは使わない
   return {
     reply,
     view: ["agree", "partly", "disagree", "ask"].includes(j.view) ? j.view : "",
     lessons: (Array.isArray(j.lessons) ? j.lessons : []).map((x) => cleanLesson(x, o)).filter(Boolean).slice(0, 4),
     replace: (Array.isArray(j.replace) ? j.replace : []).map(String).filter((x) => (o.ids || []).includes(x)).slice(0, 8),
+    doubt: (Array.isArray(j.doubt) ? j.doubt : []).map(String).filter((x) => (o.ids || []).includes(x)).slice(0, 6),
+    kind: ["teach", "question", "complaint", "answer", "talk"].includes(j.kind) ? j.kind : "",
     ask: clean(j.ask, 120),
     unknown: clean(j.unknown, 12).replace(/[「」『』《》]/g, ""),
     words: (Array.isArray(j.words) ? j.words : []).map((x) => x && { w: clean(x.w, 12), to: clean(x.to, 16) }).filter((x) => x && x.w && x.to && !/[《》]/.test(x.w + x.to)).slice(0, 3),
@@ -344,7 +405,7 @@ export function parseRecheck(text, o = {}) {
     const r = { st: x.st, mean: clean(x.mean, 120) };
     if (x.st === "fix") {
       r.lesson = cleanLesson(x.lesson, o);
-      if (!r.lesson || !r.lesson.lean.length) return; // 中身のない「わかった」は受け取らない（まだ読めていないまま残す）
+      if (!r.lesson || !(r.lesson.lean.length || (r.lesson.ideas || []).length)) return; // 中身のない「わかった」は受け取らない（まだ読めていないまま残す）
     } else if (x.st === "same") {
       r.same = String(x.same || "");
       if (r.same === id || !(ids.includes(r.same) || (o.knownIds || []).includes(r.same))) return;

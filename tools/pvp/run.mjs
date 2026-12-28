@@ -28,7 +28,8 @@ await enter(A); await enter(B);
 // 本人の画面の枚数と、相手側に見えている枚数
 const see = (p) => p.g.evaluate(() => {
   const q = (s) => document.querySelector(s), n = (z) => document.querySelectorAll(`[data-zone="${z}"] [data-cid]`).length, num = (e, re) => { const m = e && e.innerText.replace(/\s+/g, " ").match(re); return m ? +m[1] : null; };
-  const me = { hand: n("hand"), battle: n("battle"), deck: num(q('[data-zone="deck"]'), /山札 ?(\d+)/), grave: num(q('[data-zone="grave"]'), /墓地 ?(\d+)/), mana: num(q('[data-zone="mana"]'), /\d+ ?\/ ?(\d+)/), shield: num(q('[data-zone="shield"]'), /シールド ?(\d+)|(\d+)/) };
+  const bd = !!q('[data-zone="battle"]'); // 待合画面には盤面がない（12-28）ので、その間は比べない
+  const me = { hand: bd ? n("hand") : null, battle: bd ? n("battle") : null, deck: num(q('[data-zone="deck"]'), /山札 ?(\d+)/), grave: num(q('[data-zone="grave"]'), /墓地 ?(\d+)/), mana: num(q('[data-zone="mana"]'), /\d+ ?\/ ?(\d+)/), shield: num(q('[data-zone="shield"]'), /シールド ?(\d+)|(\d+)/) };
   const all = [...document.querySelectorAll("div,button,span")].filter((e) => e.offsetWidth && !e.closest('[data-zone]:not([data-zone="opp"])')).map((e) => ({ y: ((r, k) => (k === "1" ? -r.right : k === "-1" ? r.left : r.top))(e.getBoundingClientRect(), document.getElementById("root").dataset.rot), t: e.innerText ? e.innerText.replace(/\s+/g, " ").trim() : "" })).filter((x) => x.t.length < 40).sort((a, b) => a.y - b.y);
   const top = (re) => { for (const x of all) { const m = x.t.match(re); if (m) return +m[1]; } return null; };
   const opp = { hand: top(/^手札 ?(\d+)$/), battle: document.querySelectorAll('[data-zone="opp"] .dmCard[data-oppc], [data-zone="opp"] [data-oppc]').length, deck: top(/^山札 ?(\d+)$/), grave: top(/^墓地 ?(\d+)$/), mana: top(/^マナ ?\d+ ?\/ ?(\d+)/), shield: top(/^シールド ?(\d+)( \d+)?$/) };
@@ -46,7 +47,7 @@ const drag = async (p, i, z) => {
   await p.g.mouse.move(a.x + 12, a.y + 26); await p.g.mouse.down(); await p.g.mouse.move(a.x + 12, a.y + 4, { steps: 2 }); await p.g.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 }); await p.g.mouse.up(); await p.g.waitForTimeout(150);
 };
 // 自動の打ち手：マナを置く → 1枚使ってみる → 攻撃できるものは攻撃 → 番を終える。選ぶ画面は、選べる物があれば先に進む答え、なければ使わない
-const ANS = [/^対戦開始$/, /^選ぶ画面へ/, /^確認した/, /^決定(?!（0)/, /^(使う|宣言する)（[1-9]/, /^この効果を処理する/, /^これで使う$/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^おまかせで通す/, /^捨てる$/, /^(残り)?\d+枚まとめて引く/, /^1枚引く/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^何も使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/, /^次へ$/];
+const ANS = [/^対戦開始$/, /^選ぶ画面へ/, /^確認した/, /^決定(?!（0)/, /^(使う|宣言する)（[1-9]/, /^この効果を処理する/, /^これで使う$/, /^このカード（コスト\d+）を選ぶ$/, /^この並びで下に戻す$/, /^相手の山札の上から\d+枚を表向きにしてもらう$/, /^重ねずに出す/, /^召喚する/, /^攻撃を受ける/, /^とどめを受ける/, /^受ける/, /^攻撃を通す/, /^おまかせで通す/, /^おまかせでブレイク/, /^ブレイクする$/, /^捨てる$/, /^(残り)?\d+枚まとめて引く/, /^1枚引く/, /^ダイレクトアタック/, /^攻撃を終える/, /^ブロックしない/, /^選ばない/, /^使わない/, /^何も使わない/, /^今の並びで/, /^やめる（使わない）/, /^この効果を使わない/, /^OK/i, /^しない$/, /^もう一度押す/, /^わかった/, /^キャンセル/, /^自動の処理を中止/, /^次へ$/];
 const bot = async (p) => {
   const L = await btns(p), has = (re) => L.find((x) => re.test(x[1]));
   const seen = L.map((x) => x[1]).join("|"); p.same = seen === p.key ? p.same + 1 : 0; p.key = seen;

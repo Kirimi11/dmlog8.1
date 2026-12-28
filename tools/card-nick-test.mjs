@@ -126,12 +126,12 @@ ok(!/受け取ったよ/.test(m), "正式名で書いた時は、何も足さな
 const none = { ...o, ai: { readKey: async () => "" } };
 reset();
 m = await T.talkCpu("キャディは早めに使って", { ...none, cards: ["キャディ・ビートル"] });
-ok(/キャディ・ビートル/.test(m), "Gemini が使えない時も、正式名のカードとして受け取る");
+ok(m === "" && C.loadChat()[0].hold && C.loadChat()[0].ft === "《キャディ・ビートル》は早めに使って", "Gemini が使えない時も、正式名に直した文で返事待ちに残る");
 const g = T.nickGate("旅路はどう使う？", o);
 ok(C.askAboutCpu(g.text, { keys: [], cards: g.cards, nick: g, noAi: true }) && C.loadChat().slice(-1)[0].user === "旅路はどう使う？", "覚えていることを聞く時も通じる（自分の言葉は書いたまま）");
-let ft = "";
-const dk = await T.talkDeck(["キャディ・ビートル", "単騎連射 マグナム"], "2ターン目にキャディを出す", { ...none, onText: (x) => (ft = x) });
-ok(dk === null && ft === "2ターン目に《キャディ・ビートル》を出す", "デッキの動き方の欄でも、控えの読み方に正式名で渡る");
+const dk = await T.talkDeck(["キャディ・ビートル", "単騎連射 マグナム"], "2ターン目にキャディを出す", none);
+ok(dk.hold && !dk.reply && C.loadChat().slice(-1)[0].ft === "2ターン目に《キャディ・ビートル》を出す" && C.loadChat().slice(-1)[0].deck.length === 2, "デッキの動き方の欄でも、正式名の文で返事待ちに残る");
+reset();
 ok((await T.talkCpu("もっと攻めて", { ...o, db: null })) && T.nickGate("キャディを出す", { cards: ["キャディ・ビートル"], db: null }).text === "《キャディ・ビートル》を出す", "カードデータを読む前でも、デッキのカードの呼び名はわかる");
 const t0 = performance.now();
 for (let k = 0; k < 50; k++) go("旅路とキャディを出して、相手のシールドが2枚以下なら全員で攻撃", D);

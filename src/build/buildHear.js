@@ -1,6 +1,7 @@
 // CPUと構築する（試作）：チャットの聞き取り。軸・レギュレーション・捨ててよい対面・入れたい/使いたくないカード・好みを順に聞く。
 // 答えはまず端末の中で読み（カード名・デッキタイプ・種族・よくある言葉）、読めない抽象的な答えは Gemini（端末のキーがあるとき）に読ませる。
-import { readGeminiKey, callGemini, geminiUsedUp } from "../gemini.js";
+import { askThink } from "../cpuTalk.js";
+import { jsonOf } from "../cpuThink.js";
 import { resolveName } from "./buildGen.js";
 
 export const SLOTS = ["axis", "reg", "discard", "wants"];
@@ -98,9 +99,8 @@ export function parseLocal(text, slot, p, ctx, env, deckNames = []) {
 }
 
 // 抽象的な答えを Gemini で読む（キーがないとき・回数切れは null）
-export async function parseGemini(text, slot, p, env, ctx) {
-  const key = await readGeminiKey();
-  if (!key || (await geminiUsedUp())) return null;
+// out.why：だめだった理由（cpuTalk.js の holdWhy）
+export async function parseGemini(text, slot, p, env, ctx, out0 = {}, ai = {}) {
   const decks = env ? env.decks.map((d) => d.name).join("、") : "";
   const prompt = `あなたはデュエル・マスターズのデッキ構築の聞き取り役です。次のユーザーの答えを読み、JSONだけを返してください。
 聞いた項目：${slot}
@@ -109,8 +109,9 @@ export async function parseGemini(text, slot, p, env, ctx) {
 形：{"axisCards":[カード名],"axisDeck":"デッキタイプ名か空","races":[種族名],"reg":"original|advance|zero|空","discard":[捨ててよい環境デッキ名],"include":[カード名],"exclude":[カード名],"style":{"speed":0か1,"def":0か1,"big":0か1,"colors":0か2か3},"summary":"何を望んでいるかの一言"}
 カード名は正式名だけ。わからない項目は空にする。`;
   try {
-    const raw = await callGemini(key, [{ text: prompt }], 500, { responseMimeType: "application/json" });
-    const j = JSON.parse(String(raw).replace(/^```json|```$/g, "").trim());
+    const raw = await askThink(prompt, { ...ai, accept: (t) => jsonOf(t) }, 1500, out0); // だめなら次の無料モデルへ（会話と同じ）
+    const j = raw && jsonOf(raw);
+    if (!j) return (out0.why = out0.why || "shape"), null;
     const out = { ...p, axis: { ...p.axis }, style: { ...p.style, ...(j.style || {}) } };
     const cards = (j.axisCards || []).map((n) => resolveName(ctx, n)).filter(Boolean);
     if (slot === "axis") {

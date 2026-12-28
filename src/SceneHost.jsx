@@ -1,6 +1,7 @@
 // 決めた盤面から始める対戦の入れ物（2026-12-26）：好きな盤面で練習（一覧・作る画面）と、リプレイの途中からの対戦。
 // 盤面の作り方は src/startScene.js、並べる画面は src/BoardEdit.jsx、対戦の画面はいつもの SoloPlay（DeckAnalysis の中）
 import React, { useEffect, useMemo, useState } from "react";
+import { OnBack } from "./PageBox.jsx";
 import { palette, useCards, useCardText, findCard, LazyFallback, importRetry } from "./cards.jsx";
 import { askBox } from "./askBox.jsx";
 import { loadBoards, editBoards, listReplays } from "./cpuReplay.js";
@@ -78,6 +79,7 @@ export default function SceneHost({ run = null, onRun, onClose }) {
 }
 const Wait = ({ P, t, onClose }) => (
   <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 24, textAlign: "center" }}>
+    <OnBack f={onClose} />
     <div style={{ fontSize: 14, lineHeight: 1.7 }}>{t}</div>
     <button onClick={onClose} style={btn(P)}>やめる</button>
   </div>
