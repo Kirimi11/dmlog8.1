@@ -2,6 +2,33 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## まとめて公開 release-1228c（12-28 午後・戻す版 2b56842e）
+- 入れた物：break-auto・self-fast・split-zones・review-detail・effect-choice・hand-read（下の各項目）。合わせた時に、destOf の deckbottom（山札の上か下に置く4枚で選ぶ画面が落ちる）を直した。くわしくは release-1228c.md
+- 道具：wip/release-1228c/ の scn.mjs（攻撃・選択のからむ場面＋ほかは6件に1件）・brkui.mjs（分ける画面とブレイクの画面）・rvlive.mjs（続きから→決着→振り返り）。画面のボタンの言葉を変えたら、tools/qa/lib.mjs と tools/pvp/run.mjs の言葉も足す
+
+## 選ぶ物がない時は、押さなくてもブレイクまで進む（12-28・枝 claude/break-auto＝main 2b56842e の上・release-1228c）
+- ユーザー12-28：効果の処理が終わっているのに、ボタンを押さないとブレイクが通らない。どのブレイカーでも全部割れるなら聞かない
+- 攻撃する側：①侵略・革命チェンジ・バイオ・T などの後（atkGoKey・atkFreeRef）②シールドを必要な数だけ選んだ時（shFullRef。0.5秒は外せる）③ブレイカー能力（src/brkAsk.js の brkAsk。割れる数か、ブレイクの前後に起きる事がちがう時だけ聞く）
+- 受ける側：④ブロックできない攻撃なのに、ブロッカーがいるだけで止まっていた（defLeft）⑤「かわりに」を使い終わった後（shSaveLeft）。逆に、ガードマンなどを選ぶ前に自動で受けていたのを直した
+- 相手の効果が残っている間に待つ所（break-wait・attack-order）は変えていない。場面 tools/qa/s-brkauto.mjs。くわしくは break-auto.md
+
+## 見えた相手の手札で、メタを出す番をずらす（12-28・枝 claude/hand-read＝main 2b56842e の上・release-1228c）
+- 試し打ち（cpuSim）の相手が、J・O・E・手札からの踏み倒しをせず、メタも何も止めていなかったので、いつ出しても同じに見えていた。src/cpuTiming.js で効果文の形から読んで足し、メタ・除去・ハンデス・守りを「いま・次の番・出さない」で毎回比べる。「改善の提案」flag:timing（ohand も入る）
+- 作った場面では選び方が分かれた。対戦ではジョーカーズ相手240試合で160→161勝、全デッキ359試合で175勝（48.9%±3.3）＝勝率の差なし。テスト cpu-timing。くわしくは hand-read.md
+- 測る時の注意：画面なしの対戦は trainOn が閉じているので、先読みに渡る q.flags は cpuFlags をそのまま見ない（timing だけ別に渡している）。halving・danger・lethal・traps は bench の --test に書いても効かない
+## CPUが効果の中の選択を考えて決める・裏向きのシールドを見ない（12-28・枝 claude/effect-choice＝claude/review-detail deb8676b の上・release-1228c・release-1228c）
+- 強化のスイッチ choice（提案 flag:choice。既定は切）：src/cpuChoice.js（カードの名前は見ない）。chKind で種類（chD 行き先・chM マナに置く・chB 場に出す）→ rankChoice（選んだ後の手札とマナを makePlan で点に）→ 上の4つを先読み（cpuLook.js の kind "fx"）→ decide。操作は SoloPlay の cpuTick の chStep。chH 手札に加える物・chG 捨てる物は、測ると良くならず、まとめた分には入れていない
+- みんなに効く直し：**CPUは自分の裏向きのシールドの中身を見ない**（hidOf。前に手札などで見てからシールドに入った物だけ知っている＝cpuCaesar.js の see を使う r.kn）。ループの部品が山札かシールドかも見分けない（kit2Next の hid・コンボの deckLeft）。新しくシールドを選ぶ所を足す時も hidOf を通す
+- 振り返りの理由は why("next", …)。337組 175→185勝（+10±14）。場面 tools/qa/s-choice（6件）、試験 cpu-choice。くわしくは reports/effect-choice.md
+
+## CPUの振り返りで、効果で選んだ物・理由・くわしい盤面を見る（12-28・枝 claude/review-detail＝claude/page-open fd29af0c の上・未公開）
+- 記録：src/cpuPick.js（pickRec・pickReason）。SoloPlay の pkKeep が効果の手順を決めるたびに keep.pk へ、リプレイの書き手が pk として残す（1戦約1KB・ループで7KBまで）。盤面はリプレイの物を使う（src/reviewDetail.js の loadDetail）。画面は src/ReviewBoard.jsx（PageBox）
+- **CPUが効果で何かを選ぶ所を足したら、比べた候補と点を why(by, 候補, { note }) で渡す**（渡さないと「比べずに選びました」と出る。あとから考えた理由は作らない）。教えるチャット用の文は detailText。テスト review-detail、画面 tools/ui/review-detail-walk.mjs。くわしくは review-detail.md
+
+## カードの行き先が見える選ぶ画面（12-28・枝 claude/split-zones＝claude/release-1228b の上・release-1228c）
+- デドダムなど、見たカードを2か所以上に分ける66枚は、手札・マナ・墓地などの枠に入れてから1回で決める（入れ替え・戻すもできる）。1つずつ選ぶ物も、行き先・決めた分・残りの行き先を出す（見て選ぶ767枚）。src/splitPlan.js・src/SplitView.jsx、SoloPlay の splOf・splRun。手順と動かす順は前のまま。テスト split-test、全カードを動かす道具 split-all。くわしくは split-zones.md
+- **「後の手順」を覚える時は、前からの番号でなく、後ろから数えた番号で**（相手に見せる手順などが間に入る）
+
 ## まとめて公開 release-1228b（12-28 昼・戻す版 3ffc9cc3）
 - 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24・break-count・teach-concepts（teach-concepts-2 e19a936 込み）・page-open（下の各項目）
 - 合わせた時：「攻撃の終わりを待つ数」が break-wait と cpu-all-moves に別々にあった → atkEndLater・atkEndSoonRef の1つに（「続きから」には残さない）。kiriT も matchClear で消す
@@ -660,3 +687,4 @@
 - 12-26（同じ枝）：残りは 37268・34848・46806・45126・37963。くわしくは reports/qa-battle-seal.md。
 - 12-26（枝 claude/qa-fuse-evo の続き・main 11f12f35 を取り込みずみ・release-1228a）：よくある質問の「合体・裏返し」5〜7組目と「進化・下のカード」1〜15組目（場面 s-fuse5〜7・s-evo1〜15）。受け持ちの組の残りは0。直した主な物：リンクしたゴッドは攻撃する時などの能力を全部のカードの分使い「すべて+N」は1回だけ、パワーを固定する効果（tmp の pfix）、爆進ダブル、ギガジョーカー、めくったカードからの EXライフ、相手のクリーチャーが破壊された時の二重、進化元のない進化。くわしくは reports/qa-fuse-evo.md。
 - 12-27（枝 claude/qa-sweep-9・release-1228a）：残りの仕上げ3つ（場面 s-rd28）。自分どうし・相手どうしのバトルでも「かわりにバトルさせてもよい」を聞く（「相手クリーチャーと」の物は聞かない）。効果のバトルの身代わりは、ターン・プレイヤーが先で、1回のバトルに1度だけ。《オラマッハ・ザ・ジョニー》は、捨てられるカードがなくても唱えた側には同じ待ちの窓を出す。《ヨミノ晴明R》がいる時の進化GV・Ω／超無限進化・Ω は、場の進化元を相手が選ぶ。くわしくは reports/qa-sweep.md。
+- 12-28（枝 claude/self-fast・公開待ち）：アプリの自己対戦を、画面なしの係（src/selfSim.js・src/headless/selfWorker.js・tools/self-sim-build.mjs）で待ち時間なしに打つ形にした。1試合55秒→1.8秒、10分で約3→約210試合。画面を開いている間は休まず（「休みながら」と切り替え）、途中で閉じても続きから（src/cpuSelfMark.js）。環境デッキどうしの裏の対戦は、その間ゆずる。cpuPlan.js の計算を減らした（答えは同じ）。実物の iPhone は未確認。くわしくは self-fast.md

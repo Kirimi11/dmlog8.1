@@ -86,7 +86,8 @@ export const KIT2_ACTS = 600; // 1ターンに使う回数の上限（止まら�
 //   opp：{ deck（相手の山札の枚数）, cre（相手のクリーチャーの数） }, cost：{ 名前: 実際のコスト }, kit：{ sparks, lastM, looks, acts, host } }
 // → { id, n, from（hand・mana）, why（spark・untap・bounce・seed）, aim（pearl・blue・none）, host, m（相手の山札＋クリーチャー） } か null。やめる時は { stop: 理由 }
 export function kit2Next(st) {
-  const { b = [], hand = [], m = [], grave = [], deck = [], opp = {}, cost = {} } = st || {};
+  const { b = [], hand = [], m = [], grave = [], deck = [], hid = [], opp = {}, cost = {} } = st || {};
+  const unseen = (n) => deck.includes(n) || hid.includes(n); // hid：裏向きのシールド（中身は見えないので、山札にあるつもりで探す。ひと回り見てもなければ nolook でやめる）
   const k = (st && st.kit) || {};
   const C = { [KIT2.untap]: 1, [KIT2.bounce]: 1, [KIT2.spark]: 8, [KIT2.pearl]: 1, [KIT2.blue]: 1, ...cost };
   const hosts = b.filter((x) => x.n === KIT2.host && x.up !== false);
@@ -100,7 +101,7 @@ export function kit2Next(st) {
   const metric = (opp.deck || 0) + (opp.cre || 0); // スパーク1回ごとに1つ減る（クリーチャーを山札に戻して1枚引く・クリーチャーがなければ1枚引く）
   // 払えるか：マナから実行するカードがアンタップなら、それ自身は払いに使えない
   const pays = (x, need) => free - (x.from === "mana" && !x.tap ? 1 : 0) >= need;
-  const aimNow = () => (grave.includes(KIT2.spark) && onB(KIT2.pearl) ? "pearl" : !inH(KIT2.spark) && deck.includes(KIT2.spark) && onB(KIT2.blue) ? "blue" : "none");
+  const aimNow = () => (grave.includes(KIT2.spark) && onB(KIT2.pearl) ? "pearl" : !inH(KIT2.spark) && unseen(KIT2.spark) && onB(KIT2.blue) ? "blue" : "none");
   // 周の途中：スコーピオンを下に置いた創世竜がある → アトランティス（その創世竜の下へ置き、シンカパワーでその創世竜を手札へ）
   const mid = hosts.find((h) => String(h.id) === String(k.host) && (h.under || []).includes(KIT2.untap));
   if (mid) {
@@ -119,7 +120,7 @@ export function kit2Next(st) {
   if (opp.deck === 0) return { stop: "win" };
   if ((k.sparks || 0) >= KIT2_CAP) return { stop: "cap" };
   const sp = inH(KIT2.spark);
-  const where = sp ? "hand" : grave.includes(KIT2.spark) ? "grave" : deck.includes(KIT2.spark) ? "deck" : null;
+  const where = sp ? "hand" : grave.includes(KIT2.spark) ? "grave" : unseen(KIT2.spark) ? "deck" : null;
   if (!where) return k.sparks ? { stop: "nospark" } : null;
   // 墓地のスパークを山札へ戻す・山札のスパークを探すのに要る部品
   if (where === "grave" && !onB(KIT2.pearl) && !inH(KIT2.pearl)) return k.sparks ? { stop: "nopearl" } : null;

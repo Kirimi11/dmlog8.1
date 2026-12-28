@@ -10,6 +10,10 @@ import { propose } from "./cpuPropose.js";
 import { josekiGame, JO_GAMES } from "./cpuJosekiBg.js"; // 定石
 import { selfHeld, watchTouch } from "./cpuQuiet.js";
 import { selfNowSet, selfNowReset } from "./selfNow.js"; // 「自己対戦中」の表示
+import { simGame, simOk, dropSim } from "./selfSim.js"; // 待ち時間なしの1試合
+import { loadMark, saveMark, clearMark, selfPace } from "./cpuSelfMark.js"; // 続きから・休まず／休みながら
+import { holdWake } from "./wake.js";
+import { rng } from "./headless/rng.js";
 
 export const SELF_EV = "dmlog-cpu-self";
 const st = { run: false, stop: false, why: "", ac: null };
@@ -47,6 +51,8 @@ export function setValueOn(on) {
 // 画面が隠れている間・デッキや対戦の画面を開いている間は休む。Gemini は使わない
 const busyWhy = () => (document.hidden ? "hidden" : window.__dmlogScreen === "deck" || window.__dmlogCsBusy || window.__dmlogRealBusy ? "match" : "");
 // 12-27（電池）：スマホ・タブレットでは、1試合ごとに同じ長さだけ休み（長くて REST_MAX）、始めて RUN_MAX たったら自動で止まる。パソコンは前のまま
+// 12-28（ユーザー「開いている最中に試合数をこなしきれない」）：自己対戦の画面を開いている間（window.__dmlogSelfOpen）は、「休みながら」を選んだ時のほかは休まず、30分でも止まらない。
+// 1試合は画面なしの係（selfSim.js）で待ち時間なしに打つ。画面が隠れた時はその場で止まって待ち、対戦などを始めた時は係を片付けて、同じ種で打ち直す（同じ試合になる）
 export const REST_MAX = 60 * 1000, RUN_MAX = 30 * 60 * 1000;
 export const onPhone = () => { try { return matchMedia("(pointer: coarse)").matches; } catch { return false; } };
 export const restFor = (ms) => Math.max(5000, Math.min(REST_MAX, ms || 0));
@@ -60,23 +66,37 @@ export async function startSelf() {
   Object.assign(st, { run: true, stop: false, why: "" });
   emit();
   let why = "stop";
-  const unwatch = watchTouch(); // 触っている間は休む
-  const phone = onPhone(), t0 = Date.now();
-  let restTo = 0;
+  const unwatch = watchTouch(); // 触っている間は休む（前の形の時だけ。画面なしの係は、触っていてもじゃまをしない）
+  const phone = onPhone();
+  let t0 = Date.now(), restTo = 0, awake = null;
+  const full = () => !phone || (!!window.__dmlogSelfOpen && selfPace() !== "calm");
+  const pace = () => { // 休まず続ける間だけ、画面を点けたままにする（消えると止まるので）
+    const f = full();
+    if (!phone || f) t0 = Date.now(), restTo = 0;
+    if (phone && f && !awake) awake = holdWake(0);
+    else if (!f && awake) awake(), (awake = null);
+    if (!!window.__dmlogSelfOn !== f) (window.__dmlogSelfOn = f ? 1 : 0), emit(); // 環境デッキどうしの裏の対戦（BattleRecord.jsx）は、休まず続けている間はゆずる
+    return f;
+  };
+  pace();
+  const tick = setInterval(pace, 1000);
+  let mark = loadMark(1), seed = 0, fresh = false; // seed：次の1試合の種。続きからの時は、前と同じ種で始める
   try {
-    const { realGame } = await import("./build/buildReal.js");
     // 1試合。休む所になったらやめて、空いたら打ち直す。止めたら null
     const play = async (a, b, o) => {
+      const sd = fresh ? seed : Math.floor(Math.random() * 1e9); // 決めた種で打つのは、1戦の始まりの試合だけ
+      fresh = false;
       for (;;) {
+        const sim = simOk();
         while (busyWhy() && !st.stop) {
           selfNowSet({ why: busyWhy() });
-          await wait(3000);
+          await wait(sim ? 1000 : 3000);
         }
-        while (phone && !st.stop && Date.now() < restTo) { // 電池のための休み
+        while (!pace() && !st.stop && Date.now() < restTo) { // 電池のための休み
           selfNowSet({ rest: 1 });
           await wait(Math.min(1000, Math.max(1, restTo - Date.now())));
         }
-        if (phone && !st.stop && Date.now() - t0 > RUN_MAX) st.stop = true, why = "time";
+        if (!pace() && !st.stop && Date.now() - t0 > RUN_MAX) st.stop = true, why = "time";
         if (st.stop) return null;
         if (busyWhy()) continue; // 休んでいる間に、対戦などを始めた
         selfNowSet({ rest: 0 });
@@ -85,12 +105,13 @@ export async function startSelf() {
         window.__dmlogSelfBusy = 1;
         let k = 0;
         const g0 = Date.now();
-        const t = setInterval(() => (busyWhy() ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた・画面を隠した時はその試合をやめる
+        const t = setInterval(() => (busyWhy() === "match" || (!sim && busyWhy()) ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた時はその試合をやめる（隠れた時は、係は待つだけ）
         try {
-          const r = await realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });
+          const r = sim ? await simGame(a, b, { ...o, seed: sd, signal: ac.signal, paused: () => document.hidden })
+            : await (await import("./build/buildReal.js")).realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });
           if (!ac.signal.aborted) return r;
-        } catch {
-          if (!ac.signal.aborted) return { win: null, why: "エラー" };
+        } catch (e) {
+          if (!ac.signal.aborted && !(e && e.simOff)) return { win: null, why: "エラー" }; // 係が使えない端末では、前の形で打ち直す
         } finally {
           clearInterval(t);
           window.__dmlogSelfBusy = 0;
@@ -100,15 +121,32 @@ export async function startSelf() {
       }
     };
     const say = (x) => (selfNowSet({ ...x, ...(st.stop ? { why: "stopping" } : {}) }), emit());
+    const STEPS = 2 + JO_GAMES; // 1組：振り返りの2戦（席を入れかえ）→ 定石
     while (!st.stop) {
-      const [A, B] = selfPair(envDecks(), myDecks()); // 1組ごとに読むので、新しい週の一覧にも自動で切りかわる
-      for (const me of ["a", "b"]) if (!st.stop) await reviewGame({ A, B, me, play, say, stop: () => st.stop });
-      for (let i = 0; i < JO_GAMES && !st.stop; i++) if (!(await josekiGame({ play, say, stop: () => st.stop, mine: myDecks() }))) break;
+      const [A, B] = mark ? [mark.A, mark.B] : selfPair(envDecks(), myDecks()); // 1組ごとに読むので、新しい週の一覧にも自動で切りかわる
+      for (let i = mark ? mark.i : 0; i < STEPS && !st.stop; i++) {
+        const m = mark && mark.i === i ? mark : { A, B, i, seed: Math.floor(Math.random() * 1e9) };
+        mark = null;
+        saveMark({ ...m, run: 1 });
+        (seed = m.seed), (fresh = !m.rev);
+        const rnd = rng(m.seed + 1);
+        if (i < 2) await reviewGame({ A, B, me: i ? "b" : "a", play, say, stop: () => st.stop, rnd, from: m.rev, keep: (rev) => saveMark({ ...m, rev, run: 1, tries: 0 }) });
+        else if (!(await josekiGame({ play, say, stop: () => st.stop, mine: myDecks(), rnd }))) break;
+      }
+      if (!st.stop) clearMark();
       emit(); // 定石（打ち直しがないので、振り返りの2戦と同じくらいの時間で多く打てる）
     }
-  } catch {
+  } catch (e) {
     why = "error";
+    console.error("自己対戦", e);
+    clearMark(); // 同じ所でまた止まらないように
   }
+  const left = loadMark();
+  if (left) saveMark({ ...left, run: 0, tries: 0 }); // 自分で止めた・30分で止まった：次に「始める」を押した時に続きから
+  clearInterval(tick);
+  if (awake) awake();
+  window.__dmlogSelfOn = 0;
+  dropSim();
   unwatch();
   Object.assign(st, { run: false, why });
   selfNowSet({ on: false, why });
@@ -117,8 +155,9 @@ export async function startSelf() {
 }
 const count = (s) => { const c = s.chk || s.run; return { w: c.w, l: c.l, wl: s.chk ? "確かめの勝ち負け（直しを止めて、直したCPU 対 直す前）" : "直したCPUの勝ち負け（対 直す前）" }; };
 // 1戦打つ → 振り返る → 直す。play・say・stop は上から（試験では作り物を渡す）
-export async function reviewGame({ A, B, me, play, say, stop, flags = cpuFlags(), rnd = Math.random, max = TRY_APP }) {
+export async function reviewGame({ A, B, me, play, say, stop, flags = cpuFlags(), rnd = Math.random, max = TRY_APP, from = null, keep = () => {} }) {
   let s = loadRev();
+  if (from && from.picks) return replay({ A, B, play, say, stop, flags, rnd: Math.random, keep, ...from }); // 続きから：試合は終わっていて、打ち直しの途中
   if (pruneRev(s, [...envDecks(), ...myDecks()])) saveRev(s);
   const old = flags.fix ? savedFixes() : [], D = { a: A, b: B }, side = me === "a" ? "A" : "B";
   if (old.length && !s.chk) s.fixes = s.fixes.filter((f) => !old.some((o) => o.id === f.id)); // もう普段のCPUに入れた直しは、両方が使う
@@ -143,15 +182,21 @@ export async function reviewGame({ A, B, me, play, say, stop, flags = cpuFlags()
   saveRev(s);
   say({ ...count(s), last: r.win ? `${D[r.win].name}の勝ち` : "決着しませんでした", ended: true });
   if (!picks.length || !r.win) return { won, tried: 0 };
+  return replay({ A, B, play, say, stop, flags, rnd, keep, picks, won });
+}
+// off：もう終わった場面の数（続きから）
+async function replay({ A, B, play, say, stop, flags, rnd, keep, picks, won, off = 0 }) {
+  let s = loadRev();
   // 振り返り：選んだ場面から、同じ配りで、元の手と別の手を打ち比べる
-  const [{ stageBoth }, { rng }, { findCard, cardsNow, loadCards }, { gameView }, { REAL_VALUE }] = await Promise.all([import("./headless/stage.js"), import("./headless/rng.js"), import("./cards.jsx"), import("./headless/feat.js"), import("./realValue.js")]);
-  await loadCards();
+  const [{ stageBoth }, { findCard, cardsNow, loadCards }, { gameView }, { REAL_VALUE }] = await Promise.all([import("./headless/stage.js"), import("./cards.jsx"), import("./headless/feat.js"), import("./realValue.js")]);
+  if (!simOk()) await loadCards();
   let tried = 0;
   for (const [i, { side, x, o, j, key, h, full }] of picks.entries()) {
+    keep({ picks: picks.slice(i), won, off: off + i });
     const d = side ? B : A, foe = side ? A : B, w = [], n = Math.floor(rnd() * 1e9);
     for (const q of [o, j]) {
-      say({ phase: `振り返り（${i + 1}/${picks.length}）：${sitText(h.t)}に、${actText(h.k, x.toks[q], h.who)}とどうなるか` });
-      const v = await play(d, foe, { flagsA: flags, flagsB: flags, stage: (wa, wb) => (stageBoth(wa, wb, { ...x, who: x.wid }, q, rng(n), (nm) => findCard(cardsNow(), nm)), true), ...(full ? {} : { depth: LOOK, value: (wa, wb) => winOf(REAL_VALUE, gameView({ S: { a: { w: wa }, b: { w: wb } } }, "a"), 0) }) });
+      say({ phase: `振り返り（${off + i + 1}/${off + picks.length}）：${sitText(h.t)}に、${actText(h.k, x.toks[q], h.who)}とどうなるか` });
+      const v = await play(d, foe, { flagsA: flags, flagsB: flags, stage: (wa, wb) => (stageBoth(wa, wb, { ...x, who: x.wid }, q, rng(n), (nm) => findCard(cardsNow(), nm)), true), sc: { q: { ...x, who: x.wid }, j: q, n }, ...(full ? {} : { depth: LOOK, value: (wa, wb) => winOf(REAL_VALUE, gameView({ S: { a: { w: wa }, b: { w: wb } } }, "a"), 0) }) });
       if (stop() || !v) return { won, tried };
       if (!v.win && v.v == null) break; // 並べられない・決着しない場面は数えない
       w.push(v.v != null ? v.v : v.win === "a" ? 1 : 0);
