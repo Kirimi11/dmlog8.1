@@ -52,7 +52,7 @@ import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
-import { selfHeld } from "./cpuQuiet.js";
+import { selfHeld, opMark } from "./cpuQuiet.js";
 import { denyPick, modePick, modeVal, discWant, numPick, namePick, borrowVal } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
 import { N as CZN, czDeck, czNew, step as czStep, declare as czDeclare, see as czSee } from "./cpuCaesar.js"; // 担当 cpureal：シーザー
 import { GY, gyDeck, gyPlan, gyReady, GY_ATK, gyCastle, gyOrder, gyNext, gyModes, gyFoe, gyFight, gyPut, gyBreak, gyMill, gyWant, gyHold } from "./cpuKit3.js"; // 担当 cpureal：逆転龍神ループ
@@ -3239,6 +3239,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const onceMems = () => [[allyOnceRef, "current"], [dblOnceRef, "current"], [cOnceRef, "current"], [s1Mem.current, "once"], [s5Mem.current, "once"]];
   const change0 = (label0, fn) => {
     chgSeqRef.current++;
+    if (!cpuMode && !cpuFast) opMark(live.current.turn); // 12-28：長いターンの間は、裏の自己対戦を休ませる
     if (/》を[^《]*(?:使う|唱える|召喚)/.test(String(label0 || "").replace(/《[^》]*》で/g, ""))) useSeqRef.current++;
     const ub = { fxB: fxRef.current, pdB: [...pendRef.current] /* 12-26：この配列は後から足されるので、写しておく */, taB: trigAskRef.current, sn: vsSendNRef.current, onB: [...onceRef.current], onM: onceMems().map(([o, k]) => ({ ...(o[k] || {}) })) }; // 12-24：一手戻す用：この操作の前の処理の途中と「各ターンに1度」の記録
     const n = clone(live.current);
@@ -16806,6 +16807,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (IGN_LEFT.size) effs = effs.filter((e) => !(e && (e.kind === "s1" || e.kind === "s5") && IGN_LEFT.has(e.src) && !live.current.z.battle.includes(e.src))); // 12-26 combo
     effs = effs.filter((e) => { const w = e && !e.sumT && IGN_TK.has(e.kind) && e.src != null && live.current.z.battle.includes(e.src) && live.current.cards[e.src]; return !w || !((!sealN(w) && sIg(w)) || (e.kind !== "oppenter" && e.kind !== "entero" && !e.gy /* 「相手の墓地に置かれた時」は、離れた後の状態で見る（44180。「離れた時」とはちがう） */ /* 出た時は、いっしょに離れた後の状態で見る（40250） */ && sIgPre(w))); });
     effs = trigIn(effs);
+    if (effs.some((e) => e && e.onceK)) { // 12-28：「各ターンに1度」がまだ使われずに待っている間の、同じ中身の誘発は1つだけ待つ（使えるのは1回なので）
+      const k1 = (e) => `${e.onceK}|${e.onceV}|${JSON.stringify((e.steps || []).map((y) => y.only || 0))}`, cu = fxRef.current, had = new Set([...((cu && cu.wait) || []), ...pendRef.current].filter((e) => e && e.onceK && !e.onceM).map(k1));
+      effs = effs.filter((e) => { if (!e || !e.onceK) return true; const k = k1(e); if (had.has(k)) return false; had.add(k); return true; });
+    }
     { // 38725：裏返すだけの同じ効果（龍解）が、もう処理中・待機中なら入れない（相手のクリーチャーが破壊された時などで、2回聞いていた）
       const f1 = (e) => (e && (e.steps || []).length === 1 && e.steps[0].k === "flipself" && !e.steps[0].name ? (e.steps[0].src != null ? e.steps[0].src : e.src) : null), cu = fxRef.current, seen = new Set([...(cu ? [cu, ...(cu.wait || [])] : []), ...(pendRef.current || [])].map(f1).filter((v) => v != null));
       effs = effs.filter((e) => { const v = f1(e); if (v == null) return true; if (seen.has(v)) return false; seen.add(v); return true; });
