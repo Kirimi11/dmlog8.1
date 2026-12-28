@@ -4,7 +4,7 @@ const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k] };
 const { blankRev, hypsOf, hypKey, noteGame, pickScenes, addPairs, syncFixes, afterGame, pruneRev, revProposal, logLine, views } = await import("../src/cpuSelfReview.js");
 const { fixPick, fitDeck, tokOf, fixText, adoptFixes, savedFixes } = await import("../src/cpuFix.js");
-const { envPair, selfPair, envDecks } = await import("../src/cpuSelfDecks.js");
+const { envPair, selfPair, envDecks, weights, freshEnv, FRESH_MS } = await import("../src/cpuSelfDecks.js");
 const { cpuSig } = await import("../src/cpuFlags.js");
 const { cleanCloud } = await import("../src/cpuSelfCloud.js");
 const { rng } = await import("../src/headless/rng.js");
@@ -57,6 +57,11 @@ ok(envPair([mine[0]])[1] === mine[0] && selfPair([], mine)[0] === mine[0], "一�
 const tier = (w, n) => (mem.dmlog_tier_samples = JSON.stringify({ week: w, decks: [{ id: "t", archetype: n, rate: 9, cards: [{ n: "x", q: 40 }] }] }));
 tier("1", "先週"); const w1 = envDecks()[0].name; tier("2", "今週");
 ok(w1 === "先週" && envDecks()[0].name === "今週", "新しい週の一覧に、次の組から切りかわる");
+{ const w = weights([{ rate: 30 }, { rate: 9 }, { rate: 0.5 }]); ok(w[0] === 30 && w[1] === 9 && w[2] > 5 && w[2] < 6 && weights([{}, {}]).join() === "1,1", "使用率がごく少ないデッキも、平均の4割までは当たる"); }
+{ let n = 0; const load = async () => void n++, two = () => (mem.dmlog_tier_samples = JSON.stringify({ week: "2", decks: ["甲", "乙"].map((x) => ({ id: x, archetype: x, rate: 9, cards: [{ n: x, q: 40 }] })) })), t = 1e12;
+  delete mem.dmlog_tier_samples; await freshEnv({ load, now: t }); await freshEnv({ load, now: t + 1 }); const none = n;
+  two(); await freshEnv({ load, now: t + 2 }); const has = n; await freshEnv({ load, now: t + 1 + FRESH_MS }); await freshEnv({ load: () => Promise.reject(new Error("x")), now: t + 3 * FRESH_MS }); const q = Date.now(); await freshEnv({ load: () => new Promise(() => {}), now: t + 5 * FRESH_MS, wait: 30 });
+  ok(none === 2 && has === 2 && n === 3 && Date.now() - q < 1000, "一覧がない端末では1組ごとに読みに行き、ある時は6時間ごと。つながらなくても止まらない"); }
 // 本物の処理：記録 → 打ち直し → 直しが次の試合で使われる
 const { newPair } = await import("./headless/match.mjs"), { lookReal } = await import("../src/headless/look.js");
 const K = JSON.parse(fs.readFileSync(new URL("./headless/bench-decks.json", import.meta.url))).decks, P = await newPair("v", { look: false }), Q = await newPair("w", { look: false });

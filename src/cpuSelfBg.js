@@ -5,7 +5,7 @@ import { VALUE_KEY, cleanValue, winOf } from "./cpuValue.js";
 import { cpuFlags } from "./cpuFlags.js";
 import { loadRev, saveRev, pickScenes, noteGame, addPairs, pairText, LOOK, syncFixes, afterGame, addLog, logLine, pruneRev, revProposal, cardNames } from "./cpuSelfReview.js";
 import { savedFixes, fixText, fixMini, sitText, actText } from "./cpuFix.js";
-import { envDecks, selfPair } from "./cpuSelfDecks.js";
+import { envDecks, selfPair, freshEnv } from "./cpuSelfDecks.js";
 import { propose } from "./cpuPropose.js";
 import { josekiGame, JO_GAMES } from "./cpuJosekiBg.js"; // 定石
 import { selfHeld, watchTouch } from "./cpuQuiet.js";
@@ -47,7 +47,7 @@ export function setValueOn(on) {
 }
 // 自己対戦（2026-12-27 ユーザー「一戦ごとに対戦を振り返って…改善した手で試合をするというのを繰り返す」「環境デッキを中心に」）：
 // 本物のカード処理（build/buildReal.js の realGame）で、「直しをためるCPU」と「直す前（今）のCPU」を戦わせ、1戦ごとにいくつかの場面を打ち直して、
-// 結果を何試合分もためて、良くなる手を次の試合から使う（しくみ・決め方は cpuSelfReview.js）。デッキは cpuSelfDecks.js（8割は環境デッキどうし、2割は本人のデッキ 対 環境デッキ）。
+// 結果を何試合分もためて、良くなる手を次の試合から使う（しくみ・決め方は cpuSelfReview.js）。デッキは cpuSelfDecks.js（定石の対戦も合わせて、8割は環境デッキどうし、2割は本人のデッキ 対 環境デッキ）。
 // 画面が隠れている間・デッキや対戦の画面を開いている間は休む。Gemini は使わない
 const busyWhy = () => (document.hidden ? "hidden" : window.__dmlogScreen === "deck" || window.__dmlogCsBusy || window.__dmlogRealBusy ? "match" : "");
 // 12-27（電池）：スマホ・タブレットでは、1試合ごとに同じ長さだけ休み（長くて REST_MAX）、始めて RUN_MAX たったら自動で止まる。パソコンは前のまま
@@ -60,6 +60,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const TRY_APP = 5; // 端末では、1戦ごとに打ち直す場面の数（1場面1組＝元の手と別の手で、その場面から3ターン先まで。直しにした物は最後まで。結果は何試合分もためて決める）
 const myDecks = () => deviceDecks().map((d) => ({ name: d.name, cards: d.cards.map(([n, q]) => ({ n, q })) })).filter((d) => d.cards.reduce((a, c) => a + (+c.q || 0), 0) >= 40);
 export async function startSelf() {
+  if (st.run) return "";
+  if (!envDecks().length) await freshEnv();
   if (st.run) return "";
   if (!envDecks().length && !myDecks().length) return selfNowReset({ why: "nodeck" }), "nodeck";
   selfNowReset({ on: true, phase: "準備しています" });
@@ -123,6 +125,8 @@ export async function startSelf() {
     const say = (x) => (selfNowSet({ ...x, ...(st.stop ? { why: "stopping" } : {}) }), emit());
     const STEPS = 2 + JO_GAMES; // 1組：振り返りの2戦（席を入れかえ）→ 定石
     while (!st.stop) {
+      if (!mark) await freshEnv(); // 新しい週の一覧（つながらなければ今の一覧のまま）
+      if (st.stop) break;
       const [A, B] = mark ? [mark.A, mark.B] : selfPair(envDecks(), myDecks()); // 1組ごとに読むので、新しい週の一覧にも自動で切りかわる
       for (let i = mark ? mark.i : 0; i < STEPS && !st.stop; i++) {
         const m = mark && mark.i === i ? mark : { A, B, i, seed: Math.floor(Math.random() * 1e9) };

@@ -5,6 +5,7 @@ import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { trackOf, isOpen, isCheck, seatJo, nextTry, noteJo, gap, foeParts, LOOK_N, TRY_N } from "../../src/cpuJosekiLearn.js";
 import { joText } from "../../src/cpuJoseki.js";
+import { pickW } from "../../src/cpuSelfDecks.js";
 import { rng } from "../../src/headless/rng.js";
 export const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const tier = () => JSON.parse(fs.readFileSync(path.join(ROOT, "public/tier-lists.json"), "utf8"));
@@ -42,7 +43,7 @@ export async function learnJoseki({ st, decks, focus = decks, minutes = 30, jobs
     if (!x) return null;
     const seed = 100000 + (st.seed = (st.seed || 0) + 1), r = rng(seed), A = x.d;
     let B = x.foe;
-    if (!B) { const rest = decks.filter((d) => d !== A); let v = r() * rest.reduce((a, d) => a + Math.max(1, d.rate), 0); B = rest.find((d) => (v -= Math.max(1, d.rate)) < 0) || rest[0]; }
+    if (!B) B = pickW(decks.filter((d) => d !== A), r);
     const mk = (d, foe, T) => { const y = nextTry(T, r); return { T, y, dn: d.name, foe, jo: seatJo(st, d, x.foe, y.c) }; };
     const p = mk(A, x.foe && x.foe.name, x.T), TB = focus.includes(B) && !x.foe && !isCheck(x.T) ? trackOf(st, B.name) : null, q = TB && ["look", "try"].includes(TB.ph) && TB.ph === x.T.ph ? mk(B, null, TB) : null;
     // 席は半分ずつ入れかえる。先攻は種で決まる

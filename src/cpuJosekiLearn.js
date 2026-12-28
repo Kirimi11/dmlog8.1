@@ -8,6 +8,7 @@
 //     （③だけだと、たくさん試すうちにまぐれで通る物が出る。12-27：③を +7.1% で通ったジョーカーズ→創世竜の対処は、新しい397組で +3.0%±3.7 だった）
 // ベースの答えが出てから、よく当たる相手ごとの対処を同じ②③で学ぶ（st.vs["デッキ＞相手"]。くらべる相手は「ベースだけ」。ベースで勝ち越せなかったデッキは、普段のCPUがベース）
 import { tidy, partKey, joText } from "./cpuJoseki.js";
+import { pickW } from "./cpuSelfDecks.js";
 
 export const JOL_KEY = "dmlog_cpu_joslearn";
 export const blankJol = () => ({ v: 1, n: 0, dk: {}, vs: {}, log: [] });
@@ -195,15 +196,20 @@ export function pruneJol(st, names) {
   for (const k of Object.keys(st.vs)) if (!k.split("＞").every((x) => names.includes(x))) delete st.vs[k], n++;
   return n;
 }
-// 次の試合：今学んでいるデッキを1つずつ進める（終わっていない中で使用率の高い順。ベースの答えが出たデッキは、よく当たる相手 foes 人への対処）
-// mine：本人のデッキ（アプリだけ。環境デッキの分は、閉じている間の自己対戦が多く打てるので、アプリでは本人のデッキを先に）
-export function nextJo(st, decks, rnd = Math.random, foes = 3, mine = []) {
-  const by = decks.slice().sort((a, b) => (b.rate || 0) - (a.rate || 0));
-  for (const A of [...mine, ...by]) {
-    const T = trackOf(st, A.name), others = by.filter((d) => d !== A);
-    if (!others.length) return null;
-    if (isOpen(T)) { let v = rnd() * others.reduce((a, d) => a + Math.max(1, d.rate || 0), 0); const B = others.find((d) => (v -= Math.max(1, d.rate || 0)) < 0) || others[0]; return { A, B, T, foe: null }; }
-    for (const F of others.slice(0, foes)) { const V = trackOf(st, A.name, F.name); if (isOpen(V)) return { A, B: F, T: V, foe: F }; }
+// 次の試合：環境デッキは、終わっていない中で使用率の高い FOCUS 個を同時に進める（使用率の高いほうを多めに。全部を同時に進めると、どれも終わらず、端末の記録も大きくなる）。
+// ベースの答えが出たデッキは、よく当たる相手 foes 人への対処。own：本人のデッキ（アプリだけ）を渡すと、その中から前の順に1つずつ。相手はいつも環境デッキ
+export const FOCUS = 2;
+export function nextJo(st, decks, rnd = Math.random, foes = 3, own = null) {
+  const by = decks.slice().sort((a, b) => (b.rate || 0) - (a.rate || 0)), rest = (A) => by.filter((d) => d !== A);
+  const foeOf = (A) => rest(A).slice(0, foes).find((F) => isOpen(trackOf(st, A.name, F.name)));
+  const l = [];
+  for (const A of own || by) {
+    if (l.length >= (own ? 1 : FOCUS)) break;
+    if (rest(A).length && (isOpen(trackOf(st, A.name)) || foeOf(A))) l.push(A);
   }
-  return null;
+  if (!l.length) return null;
+  const A = l.length > 1 ? pickW(l, rnd) : l[0], T = trackOf(st, A.name);
+  if (isOpen(T)) return { A, B: pickW(rest(A), rnd), T, foe: null };
+  const F = foeOf(A);
+  return { A, B: F, T: trackOf(st, A.name, F.name), foe: F };
 }
