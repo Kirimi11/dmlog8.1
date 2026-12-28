@@ -15,12 +15,12 @@ ok(/sumRef\.current = id/.test(ut) && /finally \{\s*sumRef\.current = sum0/.test
 ok(ut.indexOf("sumRef.current = id") < ut.indexOf("change(`${byFx"), "S・トリガー：sumRef は change（出た時の見張り）より前に立てる");
 ok(/if \(mode === "spell"\) castAdd\(s, turnK\(s\)\)/.test(ut), "S・トリガー・効果で唱えた呪文も castT に数える");
 const sp = body("selfPutOut");
-ok(/if \(x\.sum && x\.to === "battle"\) sumRef\.current = id/.test(sp) && /finally \{\s*sumRef\.current = sum0/.test(sp), "メクレイドなど sum:true で出すクリーチャー：sumRef を立てる");
+ok(/if \(x\.sum && x\.to === "battle"\) sumRef\.current = id/.test(sp) && /finally \{\s*magPaidRef\.current = mp0;\s*sumRef\.current = sum0/.test(sp), "メクレイドなど sum:true で出すクリーチャー：sumRef を立てる");
 const nj = body("ninja");
 ok(/sumRef\.current = h;/.test(nj) && nj.indexOf("sumRef.current = h") < nj.indexOf("change(`ニンジャ"), "ニンジャ・ストライク：召喚として sumRef を立ててから出す");
 ok(/finally \{\s*sumRef\.current = sum0/.test(nj), "ニンジャ・ストライク：終わったら sumRef を元に戻す");
-// stepsFor の sumOnly はいまも sumRef で判定している（判定の場所が変わったらこのテストを直す）
-ok(/!x\.sumOnly \|\| sumRef\.current === id/.test(src), "stepsFor：「召喚によって出た時」は sumRef で判定");
+// stepsFor の sumOnly はsumNow（sumRef か、召喚して出た印）で判定している（判定の場所が変わったらこのテストを直す）
+ok(/!x\.sumOnly \|\| sumNow\(id\)/.test(src) && /const sumNow = \(id\) => sumRef\.current === id \|\| /.test(src), "stepsFor：「召喚によって出た時」は sumRef（と、このターンに召喚して出た印）で判定");
 // 読み取り側：「召喚によって出た時」が sumOnly / d.sum として読まれている（例：天地命動 バラギアラ）
 const texts = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url), "utf8"));
 const names = Object.keys(texts).filter((n) => /召喚によって出た時/.test((texts[n] || [""])[0])).slice(0, 40);

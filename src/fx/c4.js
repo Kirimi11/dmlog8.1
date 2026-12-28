@@ -163,7 +163,11 @@ export function oppEnterC4(card) {
 // logs：今回はじめて見えた相手のログの文。from：出る前のゾーン（相手の盤面の差から。"hand"・"mana"・"grave"・"shield"・"deck" など）
 // 召喚は「《X》を使う」（G・ゼロなどの別の方法も「〜で使う」）・「S・トリガー：《X》を使う」・「ニンジャ・ストライク：《X》をコストを支払わずに召喚」・GR召喚
 // GR召喚はコストを支払ったものとして召喚する（総合ルール 701.30a）。マナはタップしない（仮）
-export function enterHowC4(nm, from, logs, k0) {
+// sm：相手の盤面にある「どう出たか」の印（fx/magnum.js の sumBits。12-28）。あれば記録の文より先に使う（GR召喚・無月の門・キリフダッシュ・まとめて召喚は、文だけでは分からなかった）
+export function enterHowC4(nm, from, logs, k0, sm) {
+  const PUB = ["mana", "grave", "shield"];
+  if (sm & 8) return { summoned: true, free: !!(sm & 2), noTap: !!(sm & 4), fromHand: from === "hand" || (!PUB.includes(from) && !/^(?:gr|hyper)$/.test(from || "") && !(logs || []).some((l) => /^GR召喚/.test(String(l || "")) && String(l).includes(`《${nm}》`))) };
+  if (sm === 0) return { summoned: false, free: true, noTap: true, fromHand: from === "hand" };
   const esc = String(nm).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《${esc}》を(?:((?:[^《》]|《[^》]*》)*?)で)?(使う|コストを支払わずに召喚|コストを支払ったものとして召喚|コストを支払って召喚)`); // 担当 twin：「効果：《X》をコストを支払わずに召喚」（メクレイドなど）も召喚
   const grRe = new RegExp(`GR召喚[：:]?《${esc}》`);
@@ -206,7 +210,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
     const isTama = faces.some((f) => /タマシード/.test(f.t || ""));
     const crNo = isCre ? crSeenD++ : -1; // 並列 D：このターンに相手が出したクリーチャーの何体目か（ctx.crBefore：前の変化までの数）
     const cost = parseInt(oc.k, 10);
-    const how = enterHowC4(e.n, e.from, logs, cost === 0);
+    const how = enterHowC4(e.n, e.from, logs, cost === 0, e.sm);
     for (const me of ctx.mine || []) {
       for (const d of oppEnterC4(me.c)) {
         if (d.what === "cre" && !isCre) continue;
