@@ -325,8 +325,9 @@ for (const n of names) {
     ];
     if (!SUBJ || HCRC) for (const [key, re, f1, f2] of ev) {
       const n0 = ls.filter((l) => re.test(l)).length; if (!n0 || !(isCr(card) || /タマシード|フィールド|城/.test(card.t || ""))) continue;
-      // 同じターンに2回：1回だけ
-      await tryT(key, "battle", null, () => f1(), null, async () => { await tick(200); S().clearUI(); if (S().fxRef.current) S().fxStop(); await tick(100); f2(); await tick(250); }, "*", n0);
+      // 同じターンに2回：1回だけ。1回目は本当に使う（12-28：使わずにやめた時は、使ったことにならない。公式Q&A 41155・44212）
+      const useDraw = async () => { for (let i = 0; i < 6 && S().fxRef.current; i++) { const f = S().fxRef.current, x = (f.steps || [])[f.i || 0]; await act(async () => { if (!x) f.wait && f.wait[0] && S().fxResolve(f.wait[0].key); else if (x.k === "draw") S().fxDo([], x.n); await sleep(30); }); await tick(150); if (x && x.k !== "draw") break; } };
+      await tryT(key, "battle", null, () => f1(), null, async () => { await tick(200); await useDraw(); S().clearUI(); if (S().fxRef.current) S().fxStop(); await tick(100); f2(); await tick(250); }, "*", n0);
       // 同じカードがもう1体：それぞれ1回
       await tryT(key + ":twin", "battle", null, () => f1(), { twin: 1 }, null, "*", n0 * 2);
     }
