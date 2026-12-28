@@ -672,7 +672,7 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
   if (gen) roots.forEach((r) => (cur(r).taught || []).forEach((x) => (usedIds[x.id] = 1)));
 
   const sc = sheet && gen && gen.cands.find((c) => c.id === sheet.id);
-  const sub = { zIndex: 130, height: 88, onClose: () => setSheet(null), P };
+  const sub = { zIndex: 130, onClose: () => setSheet(null), P };
   return (
     <>
       <ChatSheet
@@ -830,7 +830,7 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
         </ChatSheet>
       )}
       {sheet && sheet.k === "pend" && gen && (
-        <ChatSheet {...sub} height={60} title="対戦で確かめ中の案">
+        <ChatSheet {...sub} title="対戦で確かめ中の案">
           {benchNow && <div style={{ fontSize: 12.5, color: P.sub }}>いま：{benchNow}</div>}
           {benchList(gen).map((c) => (
             <div key={c.id} style={card(P)}>
@@ -859,7 +859,7 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
         </ChatSheet>
       )}
       {sheet && sheet.k === "acc" && (
-        <ChatSheet {...sub} height={50} title="構築の精度">
+        <ChatSheet {...sub} title="構築の精度">
           <div style={{ fontSize: 13.5, lineHeight: 1.7 }}>
             聞き取り{acc.sessions}回・出した案{acc.shown}個・選ばれた{acc.picked}個（採用率{pct(acc.pickRate)}）
             <br />
@@ -870,7 +870,7 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
         </ChatSheet>
       )}
       {sheet && sheet.k === "how" && (
-        <ChatSheet {...sub} height={60} title="案の比べ方">
+        <ChatSheet {...sub} title="案の比べ方">
           <div style={{ fontSize: 13.5, lineHeight: 1.75 }}>
             案は、同じ型のCS入賞リスト（今週のサンプル）と、環境で多い3つの相手に同じ数だけ本物のCPU対戦（CPU本体・見えない画面で速く回す）をさせて比べます（1案あたり12〜36試合）。役わりの枚数が崩れず、勝率がはっきり上回ったものだけ出します。
             <br />
@@ -884,7 +884,7 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
         </ChatSheet>
       )}
       {sheet && sheet.k === "owned" && (
-        <ChatSheet {...sub} height={70} title={`持っているカード${ownedN ? `（${ownedN}種）` : ""}`}>
+        <ChatSheet {...sub} title={`持っているカード${ownedN ? `（${ownedN}種）` : ""}`}>
           <div style={{ fontSize: 12.5, color: P.sub, lineHeight: 1.6 }}>「カード名 ×枚数」を1行ずつ貼り付け（デッキリストのコピーでも可）。少しずつ足せます。登録すると、案に「持っていない」印と代わりの候補が出ます。</div>
           <textarea value={ownedText} onChange={(e) => setOwnedText(e.target.value)} aria-label="持っているカードのリスト" rows={8} style={{ width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 12, border: `1px solid ${P.line}`, fontSize: 16, background: P.card, color: P.text, fontFamily: "inherit" }} />
           {note && <div role="status" style={{ fontSize: 12.5 }}>{note}</div>}

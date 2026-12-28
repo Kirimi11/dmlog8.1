@@ -4,6 +4,7 @@
 // 自分のデッキを持った1人を混ぜられる（cs.me。12-27。画面は CsMe.jsx）。
 // 計算は src/csSim.js。相性は画面を開いている間だけ1試合ずつ測る（端末を重くしない。閉じれば止まる）。
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import PageBox from "./PageBox.jsx";
 import { palette, useCards, findCard, normCard } from "./cards.jsx";
 import { readGeminiKey, callGeminiVision, callGemini, geminiErrText } from "./gemini.js";
 import { shrinkImage } from "./shrinkImage.js";
@@ -61,16 +62,19 @@ const BY_HAND = "下の欄に「デッキ名 人数」を1行ずつ貼っても�
 // やり直している間に出す理由
 const WHY = { busy: "混み合っているので", minute: "混み合っているので", quota: "今日の回数を使い切ったので", timeout: "返事が遅いので", net: "通信が切れたので" };
 
+const draft = { text: "", people: 64 }; // 書きかけ（アプリを開いている間だけ）
 export default function CsSim({ onClose, myLists = [], profiles = [], metaShares = [] }) {
   const P = palette();
   const { db } = useCards();
   const [cs, setCs] = useState(() => loadCs());
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
-  const [text, setText] = useState("");
+  const [text, setText0] = useState(draft.text); // 閉じても、書きかけは残す（draft）
+  const setText = (v) => { draft.text = v; setText0(v); };
   const [per, setPer] = useState(() => (cs && cs.per) || 2);
   const [runs, setRuns] = useState(1000);
-  const [people, setPeople] = useState(64); // 週間使用率で回す時の参加人数
+  const [people, setPeople0] = useState(draft.people); // 週間使用率で回す時の参加人数
+  const setPeople = (v) => { draft.people = v; setPeople0(v); };
   const shareWeek = metaShares.reduce((a, e) => (e && e.weekKey > a ? e.weekKey : a), "");
   const [measuring, setMeasuring] = useState(false);
   const [now, setNow] = useState("");
@@ -336,15 +340,10 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
   const btn = (main) => ({ padding: "7px 14px", borderRadius: 16, border: main ? "none" : `1px solid ${P.line}`, background: main ? P.accent : "transparent", color: main ? "#fff" : P.text, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
   const inp = { padding: "4px 6px", borderRadius: 6, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontFamily: "inherit", fontSize: 13 };
   const res = cs && cs.results;
-  if (playOpen && play) return <CsPlay P={P} btn={btn} ev={play} onEv={setPlay} onClose={() => setPlayOpen(false)} />;
+  // 参加中の大会は、この画面の上に重ねて開く（戻った時に、見ていた所のまま）
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, height: "88vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, fontSize: 15 }}>CSシミュレーター</b>
-          <button onClick={onClose} style={btn(false)}>閉じる</button>
-        </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+    <>
+    <PageBox P={P} title="CSシミュレーター" onBack={onClose} attrs={{ "data-cssim": "1" }} bodyStyle={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {play && (
             <div data-csplaynow="1" style={{ ...P2.box, border: `2px solid ${P.accent}`, display: "flex", alignItems: "center", gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
@@ -481,9 +480,9 @@ export default function CsSim({ onClose, myLists = [], profiles = [], metaShares
               )}
             </div>
           )}
-        </div>
-      </div>
+    </PageBox>
       {picking && <MePick P={P} btn={btn} db={db} lists={mine} all={(myLists || []).length} cur={me ? me.id : ""} onPick={(id) => setMe(mine.find((l) => l.id === id))} onClose={() => setPicking(false)} />}
-    </div>
+      {playOpen && play && <CsPlay P={P} btn={btn} ev={play} onEv={setPlay} onClose={() => setPlayOpen(false)} />}
+    </>
   );
 }

@@ -6,6 +6,7 @@ import { abare2P1, suishoAllP1, krisOnP1, krisCostP1, wagenShP1, zeroYonShP1, bi
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import PageBox from "./PageBox.jsx"; // 1つのページとして開く画面
 import { createPortal } from "react-dom";
 import { vw as rvw, vh as rvh, at as ptAt, elAt, rectIn, measureIn, setRotOn, flipDir, canRot } from "./rotate.js"; // 12-25：対戦中の画面の向き
 import { oppTurnSum, cpuSecret } from "./oppTurnSum.js"; // 12-26：相手のターンのまとめ
@@ -982,9 +983,10 @@ const winBtn = (l, go) => <button key={l} data-winbtn={l} onClick={() => go()} s
 const WIN_PAD = ["top", "right", "bottom", "left"].map((k) => `max(8px, var(--sa-${k}, env(safe-area-inset-${k}, 0px)), var(--dmS${k[0].toUpperCase()}, 0px))`).join(" ");
 const WIN_PEEK_B = "calc(max(var(--dmFootH, 0px), var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 10px)";
 
-function Sheet({ onClose, children, P, z = 30, max = "calc(var(--vh, 1vh) * 80)", full = false, peek = false, foot = null /* 12-25：いつも下に見えているボタン（peek の時） */, peekMax = null, win = false }) {
+function Sheet({ onClose, children, P, z = 30, max = "calc(var(--vh, 1vh) * 80)", full = false, peek = false, foot = null /* 12-25：いつも下に見えているボタン（peek の時） */, peekMax = null, win = false, page = "" /* 12-28：題名。1つのページとして開く（PageBox） */, right = null }) {
   // peek：効果・使い方を選ぶ画面。低め（画面の半分ほど）に出し、「盤面を見る」でたたんで盤面を見られるようにする
   const [mini, setMini] = useState(false);
+  if (page) return <PageBox P={P} title={page} onBack={onClose} right={right} z={z}>{children}</PageBox>;
   // full：全画面（CPUと対戦の準備画面）
   if (full)
     return (
@@ -26200,7 +26202,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 12-28（ユーザー「何かの裏に何かを動かすのではなく、ページごとに分けて」）：待合画面・始める前の画面・決めた盤面の用意を待つ画面。
   // 前は、盤面をうしろに置いたまま上に重ねていたので、うしろの盤面の動き（飛ぶカードなど）が上に出た。いまは盤面のページを作らない（盤面の中身は変わらない）
   const flyLayer = flights.length ? (
-    <div data-flylayer="1" style={{ position: "fixed", inset: 0, zIndex: 60, pointerEvents: "none", ...((trigAsk && !trigPeek && !cpuMode) || (cutin && duel && !cutin.ask) || zv ? { display: "none" } : {}) /* 12-25：画面いっぱいの画面の上には、飛ぶカードを重ねない */ }}>
+    <div data-flylayer="1" style={{ position: "fixed", inset: 0, zIndex: 60, pointerEvents: "none", ...((trigAsk && !trigPeek && !cpuMode) || (cutin && duel && !cutin.ask) || zv || showHist || showSet || listView || vsOpen || chatOpen || guide || reviewId ? { display: "none" } : {}) /* 12-25：画面いっぱいの画面の上には、飛ぶカードを重ねない */ }}>
       <style>{flights.map((f) => `[data-cid="${f.id}"]{visibility:hidden}`).join("")}</style>
       {flights.map((f) => (
         <Flight key={f.key} f={f} onDone={() => setFlights((a) => a.filter((x) => x.key !== f.key))} />
@@ -31303,13 +31305,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </div>
               );
               return (
-                <Sheet P={P} onClose={() => setCpuDeckPick(false)} z={52}>
-                  <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
-                    <b style={{ flex: 1 }}>CPUのデッキを選ぶ</b>
-                    <button onClick={() => setCpuDeckPick(false)} style={sbtn(false)}>
-                      閉じる
-                    </button>
-                  </div>
+                <Sheet P={P} page="CPUのデッキを選ぶ" onClose={() => setCpuDeckPick(false)} z={52}>
                   <DeckPickList
                     P={P} sbtn={sbtn} cardDb={cardDb}
                     cur={job.rand ? "rand" : cpuDeck === "mine" && jobName(job) !== (deckName || "デッキ") /* 選んだ後で自分のデッキだけ変えた */ ? "" : cpuDeck}
@@ -31327,13 +31323,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             })()}
             {/* デッキを選び直す */}
             {deckPick && deckChoices && (
-              <Sheet P={P} onClose={() => setDeckPick(false)} z={52}>
-                <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
-                  <b style={{ flex: 1 }}>使うデッキを選ぶ</b>
-                  <button onClick={() => setDeckPick(false)} style={sbtn(false)}>
-                    閉じる
-                  </button>
-                </div>
+              <Sheet P={P} page="使うデッキを選ぶ" onClose={() => setDeckPick(false)} z={52}>
                 <DeckPickList P={P} sbtn={sbtn} cardDb={cardDb} cur={deckId} rows={deckChoices} onPick={(id) => (onPickDeck(id), setDeckPick(false))} onEdit={onEditDeck && ((id) => (setDeckPick(false), onEditDeck(id)))} />
               </Sheet>
             )}
@@ -31400,22 +31390,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
       {/* 対戦：合言葉を入れて部屋に入る */}
       {vsOpen && (
-        <Sheet P={P} onClose={() => setVsOpen(false)} z={40} max="calc(var(--vh, 1vh) * 80)" full={!!(cpuStart && !vs)}>
-          <div style={{ display: "flex", alignItems: "center", marginBottom: 6, gap: 8 }}>
-            {cpuStart && !vs && (
+        <Sheet P={P} page={cpuStart && !vs ? "" : "対戦"} onClose={() => setVsOpen(false)} z={cpuStart && !vs ? 40 : 59} full={!!(cpuStart && !vs)}>
+          {cpuStart && !vs && <div style={{ display: "flex", alignItems: "center", marginBottom: 6, gap: 8 }}>
+            {(
               <button onClick={onExit || (() => setVsOpen(false))} style={sbtn(false)}>
                 もどる
               </button>
             )}
-            <b style={{ flex: 1, ...(cpuStart && !vs ? { textAlign: "center", fontSize: 17 } : {}) }}>{cpuStart && !vs ? "CPUと対戦" : "対戦"}</b>
-            {cpuStart && !vs ? (
+            <b style={{ flex: 1, textAlign: "center", fontSize: 17 }}>CPUと対戦</b>
               <CpuChatButton compact onOpen={() => setChatOpen(true)} style={sbtn(false)} />
-            ) : (
-              <button onClick={() => setVsOpen(false)} style={sbtn(false)}>
-                閉じる
-              </button>
-            )}
-          </div>
+          </div>}
           {!vs ? (
             <>
               {!cpuStart && (<>
@@ -31767,11 +31751,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 対戦：相手のクリーチャーの下のカード（公開情報） */}
       </>}{/* 盤面のページの窓（1）：終わり */}
       {listView && (
-        <Sheet P={P} onClose={() => setListView(false)} z={60}>
-          <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
-            <b style={{ flex: 1 }}>デッキリスト（お互い）</b>
-            <button onClick={() => setListView(false)} style={sbtn(false)}>閉じる</button>
-          </div>
+        <Sheet P={P} page="デッキリスト（お互い）" onClose={() => setListView(false)} z={60}>
           {[
             { who: "あなた", name: deckName || "デッキ", list: (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]), mine: true },
             { who: "相手", ...(cpuJob && cpuLast && cpuJobNow().rand ? { name: cpuLast.name, list: (cpuLast.cards || []).map((x) => [x.n, x.q, cardZone(cardDb ? findCard(cardDb, x.n) : null) === "main" ? 1 : 0]) } /* ランダムな環境デッキ：次のデッキが先に見えないように、終わった対戦の物だけ */ : { name: (oppSnap && oppSnap.dn) || "デッキ", list: oppSnap && Array.isArray(oppSnap.dl) ? oppSnap.dl : null }) },
@@ -32184,7 +32164,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* ログ：自分の操作（ここまで戻せる）と、対戦中は相手の操作も時間順に */}
       {showHist && (
-        <Sheet P={P} onClose={() => setShowHist(false)} z={trigAsk ? 57 : 40}>{/* S・トリガーの宣言中に開いたログは、宣言パネルより前に出す */}
+        <Sheet P={P} page="ログ" onClose={() => setShowHist(false)} z={59}>
           {/* ログを開いているあいだのお知らせ（「画像をダウンロードしました」など）は、うしろの画面ではなくここに出す */}
           {msg && (
             <div role="status" style={{ marginBottom: 6, padding: "6px 10px", borderRadius: 8, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 700 }}>
@@ -32193,7 +32173,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           )}
           {/* 狭い画面（CPU対戦・対戦の幅320px）でボタンの字が「すべ／て」と折れないように、入らないボタンは次の行へ */}
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
-            <b style={{ flex: 1 }}>ログ</b>
             {canReport && (
               <button onClick={() => (setShowHist(false), openReport())} style={sbtn(false, { padding: "4px 10px", whiteSpace: "nowrap" })}>
                 不具合を報告
@@ -32372,7 +32351,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 設定 */}
       {showSet && (
-        <Sheet P={P} onClose={() => setShowSet(false)} z={40} max="calc(var(--vh, 1vh) * 86)">
+        <Sheet P={P} page="メニュー" onClose={() => setShowSet(false)} z={59}>
           {(() => {
             const go = (f) => () => (setShowSet(false), f());
             const row = (id, label, help, first) => ({ P, id, label, help, first, open: setHelp === id, onHelp: () => setSetHelp(setHelp === id ? "" : id) });
@@ -32478,10 +32457,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             );
             return (
               <div data-solomenu="1">
-                <div style={{ display: "flex", alignItems: "center", position: "sticky", top: -12, zIndex: 2, margin: "-12px 0 -8px", padding: "10px 0 6px", background: P.bg }}>
-                  <b style={{ flex: 1, fontSize: 15 }}>メニュー</b>
-                  <button onClick={() => setShowSet(false)} style={sbtn(false)}>閉じる</button>
-                </div>
                 {wide ? <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 18, alignItems: "start" }}><div>{tools}{redo}</div><div>{sets}</div></div> : <>{tools}{sets}{redo}</>}
               </div>
             );

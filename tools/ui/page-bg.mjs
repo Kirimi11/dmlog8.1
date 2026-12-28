@@ -53,12 +53,13 @@ const nav = (t) => press(t, { last: true });
 const home = () => g.getByText("一人回し", { exact: true }).count();
 const back = async () => { // デッキの最初の画面まで戻る
   for (let i = 0; i < 4; i++) {
+    const pb = g.locator("[data-pageback]"); if (await pb.count()) { await pb.last().click({ timeout: 2000 }).catch(() => {}); await g.waitForTimeout(600); if ((await home()) && !(await g.locator('[role="dialog"],[data-page]').count())) return; continue; } // ページ（PageBox）は、その「戻る」で。下の画面の「もどる」を押さない
     for (const t of ["閉じる", "もどる", "戻る"]) { const l = g.getByRole("button", { name: t }).filter({ visible: true }); if (await l.count()) { await l.last().click({ timeout: 2000 }).catch(() => {}); await g.waitForTimeout(500); break; } }
-    if ((await home()) && !(await g.locator('[role="dialog"]').count())) return;
+    if ((await home()) && !(await g.locator('[role="dialog"],[data-page]').count())) return;
   }
 };
 await nav("デッキ");
-await press("CPUの自己対戦"); await press("自己対戦を始める"); await press("閉じる", { last: true });
+await press("CPUの自己対戦"); await press("自己対戦を始める"); await press("戻る", { last: true });
 await g.waitForFunction(() => document.querySelectorAll("iframe").length >= 2, null, { timeout: 40000 }).catch(() => {});
 await g.waitForTimeout(3000);
 ok("自己対戦が裏で動いている", (await frames()).length >= 2, JSON.stringify(await frames()));

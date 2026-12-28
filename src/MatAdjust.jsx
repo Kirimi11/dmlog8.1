@@ -2,6 +2,7 @@
 // 1本指で動かす・2本指で広げる／縮める。つまみでも同じことができる。縦の画面と横の画面は、範囲の形が違うので別々に決める
 // 絵は対戦の画面と同じ matDraw で描く（薄さとカードの仮の並びも重ねる）。保存は playmat.js の matAdjSave（画像の割合で残す）。マットの範囲より小さくはできない（いつもすきまなく埋まる）
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { OnBack } from "./PageBox.jsx";
 import { palette } from "./cards.jsx";
 import { matAdj, matAdjSave, matZone, matFit, matPos, matPrep, matDraw, MAT_MID } from "./playmat.js";
 
@@ -119,6 +120,7 @@ export default function MatAdjust({ pic, veil = 45, onClose }) {
   );
   return (
     <div ref={top} data-matadjust="1" role="dialog" aria-label="位置と大きさ" style={{ position: "fixed", inset: 0, zIndex: 61, display: "flex", flexDirection: wide ? "row" : "column", gap: wide ? 14 : 8, touchAction: "none", overscrollBehavior: "none", background: P.bg, color: P.text, boxSizing: "border-box", padding: `${SA("top", 10)} ${SA("right", 14)} ${SA("bottom", 12)} ${SA("left", 14)}` }}>
+      <OnBack f={onClose} />
       {wide ? <>{stage}<div style={{ width: 268, flexShrink: 0, display: "flex", flexDirection: "column", gap: 8, overflowY: "auto", touchAction: "pan-y" }}>{head}{tabs}{ctl}{note}</div></> : <>{head}{tabs}{stage}{note}{ctl}</>}
     </div>
   );

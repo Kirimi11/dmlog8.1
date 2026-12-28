@@ -1,5 +1,6 @@
 // 観戦する人の画面（12-26）。対戦している2人が許可すると、お互いの手札も見える。見るだけで、対戦には何も送らない。盤面の見せ方はリプレイ（CpuReplay.jsx）と同じ
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { OnBack } from "./PageBox.jsx";
 import { createPortal } from "react-dom";
 import { palette, useCards, findCard, CardZoom } from "./cards.jsx";
 import { Half, Pile, btnOf, REASON } from "./CpuReplay.jsx";
@@ -83,6 +84,7 @@ export default function WatchRoom({ pass, onClose }) {
   const safe = "env(safe-area-inset-", on = st.st === "on";
   return createPortal(
     <div data-watch="screen" style={{ position: "fixed", inset: 0, zIndex: 320, fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif", background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: `${safe}top, 0px) ${safe}right, 0px) ${safe}bottom, 0px) ${safe}left, 0px)` }}>
+      <OnBack f={st.st === "wait" ? leave : onClose} />
       {!on && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", flexShrink: 0 }}>
           <button onClick={st.st === "wait" ? leave : onClose} style={btnOf(P)}>{st.st === "wait" ? "やめる" : "もどる"}</button>
@@ -156,6 +158,7 @@ function Board({ st, log, mv, P, db, still, onLeave }) {
       {land ? <div style={{ flex: 1, minHeight: 0, display: "flex" }}>{board}<div style={{ width: "38%", display: "flex", flexDirection: "column", minHeight: 0, borderLeft: `1px solid ${P.line}` }}>{head}{text}</div></div> : <>{head}{board}{text}</>}
       {effAt && (
         <div onClick={() => setEffAt(null)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end" }}>
+          <OnBack f={() => setEffAt(null)} />
           <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "72%", overflowY: "auto", background: P.bg, borderRadius: "16px 16px 0 0", padding: "12px 14px 20px", boxSizing: "border-box" }}>
             <EffDetail rows={effs} at={effAt} cardOf={card} onZoom={(x) => setZoom({ n: x.n })} onAll={() => setEffAt(true)} P={P} sbtn={(o, x) => btnOf(P, o, x)} who={who} />
             <button onClick={() => setEffAt(null)} style={{ ...btnOf(P), marginTop: 10 }}>閉じる</button>

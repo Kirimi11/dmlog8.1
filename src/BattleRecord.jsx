@@ -69,7 +69,8 @@ import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } 
 import { rangeStat, RangeTabs } from "./ideas/StatRange.jsx"; // 案26
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { profileStats, byMet, MetNote } from "./ideas/profileRecord.jsx"; // 案28
-import { importRetry, useNickBook, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
+import { importRetry, useNickBook, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists, palette } from "./cards.jsx";
+import PageBox, { OnBack } from "./PageBox.jsx"; // 1つのページとして開く画面
 import { HardSection } from "./ideas/HardDecks.jsx"; // 案30
 import { practiceList, wantCpu } from "./ideas/cpuPractice.js"; // 案40
 
@@ -7113,19 +7114,23 @@ export default function BattleRecord() {
       )}
 
       {screen === "deck" && deckOk && (() => {
+        const hubBack = () => {
+          if (deckHub === "vs" && deckVsReady && isFrPass(deckVsPass)) { setDeckVsPass(""); frRoomClear(); setDeckVsReady(false); return setDeckHub("home"); } // フレンド対戦をやめる
+          if (deckHub === "vs" && deckVsReady) return setDeckVsReady(false);
+          setDeckHub("home");
+        };
         // デッキ：最初に「対戦・一人回し・デッキ作成」を大きなボタンで選ぶ
         const back = (
+          <>
+          <OnBack f={hubBack} lv={0} />
           <button
-            onClick={() => {
-              if (deckHub === "vs" && deckVsReady && isFrPass(deckVsPass)) { setDeckVsPass(""); frRoomClear(); setDeckVsReady(false); return setDeckHub("home"); } // フレンド対戦をやめる
-              if (deckHub === "vs" && deckVsReady) return setDeckVsReady(false);
-              setDeckHub("home");
-                    }}
+            onClick={hubBack}
             style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: "6px 10px 6px 4px", marginBottom: 8, border: "none", borderRadius: 8, background: "transparent", color: th("#8a7a5c"), fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
           >
             <ChevronLeft size={18} />
             {deckHub === "vs" && deckVsReady && !isFrPass(deckVsPass) ? "合言葉に戻る" : "もどる"}
           </button>
+          </>
         );
         if (deckHub === "home") {
           // 2026-12-24 画面の整理：遊ぶ・デッキ・CPUに教える の3つに分ける。自己対戦とCSシミュレーターもCPUに教える の中（ユーザー指示。見えるのは trainOk の端末だけ）
@@ -9239,14 +9244,7 @@ export default function BattleRecord() {
         </React.Suspense>
       )}
       {themeOpen && (
-        <div style={styles.modalOverlay} onClick={() => setThemeOpen(false)}>
-          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <span style={styles.modalTitle}>配色を選ぶ</span>
-              <button onClick={() => setThemeOpen(false)} style={styles.closeBtn} aria-label="閉じる">
-                <X size={18} />
-              </button>
-            </div>
+        <PageBox P={palette()} z={50} title={"配色を選ぶ"} onBack={() => setThemeOpen(false)}>
             <div style={{ fontSize: 12, color: th("#8a7a5c"), marginBottom: 10, lineHeight: 1.6 }}>
               タップするとすぐに全体の配色が変わります。選んだ配色はこの端末に保存されます。
             </div>
@@ -9292,23 +9290,11 @@ export default function BattleRecord() {
                 {t.id === themeId && <Check size={16} color={t.c.accent} />}
               </button>
             ))}
-          </div>
-        </div>
+        </PageBox>
       )}
 
       {pointsBreakdownOpen && (
-        <div style={styles.modalOverlay} onClick={() => setPointsBreakdownOpen(false)}>
-          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <span style={styles.modalTitle}>週別ポイント内訳</span>
-              <button
-                onClick={() => setPointsBreakdownOpen(false)}
-                style={styles.closeBtn}
-                aria-label="閉じる"
-              >
-                <X size={18} />
-              </button>
-            </div>
+        <PageBox P={palette()} z={50} title={"週別ポイント内訳"} onBack={() => setPointsBreakdownOpen(false)}>
 
             {periodPoints.length === 0 ? (
               <div style={styles.empty}>まだポイントの記録がありません。</div>
@@ -9345,8 +9331,7 @@ export default function BattleRecord() {
                 </div>
               ))
             )}
-          </div>
-        </div>
+        </PageBox>
       )}
 
       {screen === "home" && (matches || []).length > 0 && !backupBannerDismissed && !cloudWait && (cloudOn ? cloudTrouble : (lastBackupAt == null || backupDaysAgo >= 7)) && (
@@ -11325,16 +11310,7 @@ export default function BattleRecord() {
 
       {/* Add form modal */}
       {showForm && (
-        <div style={styles.modalOverlay} onClick={closeForm}>
-          <div id="dmlog-add-modal" style={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <span style={styles.modalTitle}>
-                {editingId ? "対戦を編集" : batchMode ? "大会の結果をまとめて記録" : liveMode ? `大会中・${liveRound}回戦` : "対戦を記録"}
-              </span>
-              <button onClick={closeForm} style={styles.closeBtn} aria-label="閉じる">
-                <X size={18} />
-              </button>
-            </div>
+        <PageBox P={palette()} z={50} title={editingId ? "対戦を編集" : batchMode ? "大会の結果をまとめて記録" : liveMode ? `大会中・${liveRound}回戦` : "対戦を記録"} onBack={closeForm} maxW={560} bodyId="dmlog-add-modal">
 
             {!editingId && (
               <div style={styles.modeToggleRow}>
@@ -11947,22 +11923,12 @@ export default function BattleRecord() {
                 </button>
               </>
             )}
-          </div>
-        </div>
+        </PageBox>
       )}
 
       {/* Opponent deck profile form modal */}
       {profileForm && (
-        <div style={styles.modalOverlay} onClick={closeProfileForm}>
-          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <span style={styles.modalTitle}>
-                {editingProfileId ? "相手デッキを編集" : "相手デッキを登録"}
-              </span>
-              <button onClick={closeProfileForm} style={styles.closeBtn} aria-label="閉じる">
-                <X size={18} />
-              </button>
-            </div>
+        <PageBox P={palette()} z={50} title={editingProfileId ? "相手デッキを編集" : "相手デッキを登録"} onBack={closeProfileForm} maxW={560}>
 
             <label style={styles.fieldLabel}>大まかなデッキタイプ</label>
             <input
@@ -12155,13 +12121,13 @@ export default function BattleRecord() {
             >
               {editingProfileId ? "更新する" : "登録する"}
             </button>
-          </div>
-        </div>
+        </PageBox>
       )}
 
       {/* Export password PIN modal */}
       {exportPinOpen && (
         <div style={styles.gatePinOverlay}>
+          <OnBack f={() => setExportPinOpen(false)} />
           <button
             onClick={() => setExportPinOpen(false)}
             style={styles.gatePinCloseBtn}
@@ -12309,6 +12275,7 @@ export default function BattleRecord() {
       {/* Photo lightbox */}
       {viewingPhoto && (
         <div style={styles.lightboxOverlay} onClick={() => setViewingPhoto(null)}>
+          <OnBack f={() => setViewingPhoto(null)} />
           <div style={styles.lightboxTop}>
             <button
               onClick={() => {
@@ -13523,7 +13490,7 @@ const baseStyles = {
   lightboxOverlay: {
     position: "fixed",
     inset: 0,
-    background: "rgba(20,17,12,0.92)",
+    background: "#070a14", // うしろの画面は見せない
     display: "flex",
     flexDirection: "column",
     alignItems: "center",

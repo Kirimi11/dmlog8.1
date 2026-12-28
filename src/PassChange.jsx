@@ -1,5 +1,6 @@
 // パスワードを変える（持ち主だけ。サーバーがパスワードを作った機能が対象）：変えたいほうだけ新しいパスワードを2回 → 届いた6桁のコード（1通で両方）→ 変わる。前のパスワードは聞かない
 import React, { useState } from "react";
+import PageBox from "./PageBox.jsx";
 import { palette } from "./cards.jsx";
 import { UNLOCKS } from "./unlockList.js";
 import { startPassChange, finishPassChange } from "./cpuLock.js";
@@ -61,12 +62,7 @@ export default function PassChange({ onClose }) {
   const head = { fontSize: 13.5, fontWeight: 800, margin: "16px 0 7px" };
   const sub = { fontSize: 12, color: P.sub, lineHeight: 1.6 };
   return (
-    <div onClick={busy ? undefined : onClose} style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div role="dialog" aria-label="パスワードを変える" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, maxHeight: "88dvh", overflowY: "auto", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", padding: "14px 16px calc(env(safe-area-inset-bottom, 0px) + 18px)", boxSizing: "border-box" }}>
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <b style={{ flex: 1, fontSize: 17 }}>パスワードを変える</b>
-          <button onClick={onClose} disabled={busy} style={plain}>閉じる</button>
-        </div>
+    <PageBox P={P} title="パスワードを変える" onBack={onClose} busy={busy} maxW={520}>
         {done ? (
           <div style={{ padding: "24px 0 8px", textAlign: "center" }}>
             <div style={{ fontSize: 16, fontWeight: 800 }}>{done}のパスワードを変えました</div>
@@ -97,7 +93,6 @@ export default function PassChange({ onClose }) {
             <button onClick={send} disabled={busy || !want.length} style={main(!busy && want.length > 0)}>{busy ? "送っています…" : "コードを送る"}</button>
           </>
         )}
-      </div>
-    </div>
+    </PageBox>
   );
 }
