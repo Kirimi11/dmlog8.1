@@ -7,8 +7,12 @@ import { askBox } from "./askBox.jsx";
 import { useCpuChat } from "./CpuChat.jsx";
 import { understandDeck, editDeckInfo, resetDeckInfo, deckPlanText, DROLE, DROLE_ORDER, DTYPES } from "./cpuDeck.js";
 import { comboBook, goalLabel, routeLabel, SRC_LABEL } from "./cpuCombo.js";
-import { learnPrinciples, strengthLabel, editPrinciple, teachPrinciple, winPatterns, loadGames } from "./cpuPrinciples.js";
-import { listDemos, forgetTaught, learnReason, teachCpu } from "./cpu.js";
+import { learnPrinciples, strengthLabel, editPrinciple, winPatterns, loadGames } from "./cpuPrinciples.js";
+import { listDemos, forgetTaught } from "./cpu.js";
+import { talkCpu, talkDeck, HOLD_SAY } from "./cpuTalk.js"; // 文で教える欄も、Gemini が考える（12-28）
+import { trainOn } from "./cpuLock.js";
+import { propose } from "./cpuPropose.js";
+import { findCard } from "./cards.jsx";
 import CpuDeckTeach from "./CpuDeckTeach.jsx"; // デッキごとの「CPUへの動き方」（デッキ一覧と同じ欄）
 import { deckMetaList } from "./cpuMeta.js"; // 担当 cpumeta
 
@@ -23,7 +27,9 @@ function TeachBox({ P, ph, onSend }) {
   const [reply, setReply] = useState("");
   const go = () => {
     if (!t.trim()) return;
-    setReply(onSend(t.trim()) || "");
+    const r = onSend(t.trim());
+    if (r && r.then) setReply("考えているよ…"), r.then((x) => setReply(x || HOLD_SAY));
+    else setReply(r || "");
     setT("");
   };
   return (
@@ -208,7 +214,7 @@ export function DeckView({ P, rows, seqs, keys, cards, cardAttr, meKeys, db = nu
           );
         })}
       <Head P={P}>文で教える</Head>
-      <TeachBox P={P} ph="例：《A》を4ターン目に出して《B》でとどめ" onSend={(t) => learnReason(t, { keys, cards, attr: cardAttr, meKeys, deck: { names }, noChat: true })} />
+      <TeachBox P={P} ph="例：《A》を4ターン目に出して《B》でとどめ" onSend={(t) => talkDeck(names, t, { attr: cardAttr, card: (n) => (db ? findCard(db, n) : null), db, ...(trainOn() ? { propose } : {}) }).then((g) => (g && g.reply) || "")} />
       {du.edited && (
         <button
           onClick={async () => {
@@ -258,7 +264,7 @@ function MetaList({ P, rows }) {
 }
 
 // CPUが学んだゲームの考え方
-export function PrincView({ P, keys, cards, cardAttr, meKeys }) {
+export function PrincView({ P, keys, cards, cardAttr, meKeys, db = null }) {
   useCpuChat();
   const [, setN] = useState(0);
   const re = () => setN((n) => n + 1);
@@ -310,9 +316,7 @@ export function PrincView({ P, keys, cards, cardAttr, meKeys }) {
         P={P}
         ph="例：コントロール相手にはむやみにシールドを割らない"
         onSend={(t) => {
-          const got = teachPrinciple(t);
-          if (got.length) return `わかった：\n・${got.map((x) => `${x.label}${x.neg ? "（弱める）" : "（強める）"}`).join("\n・")}`;
-          return teachCpu(t, { keys, cards, attr: cardAttr, meKeys, noChat: true }) || "ありがとう！メモしておくね。";
+          return talkCpu(t, { keys, cards, attr: cardAttr, meKeys, card: (n) => (db ? findCard(db, n) : null), db, scene: null, ...(trainOn() ? { propose } : {}) });
         }}
       />
     </>

@@ -2,11 +2,14 @@
 // デッキ一覧（cards.jsx の DeckBuilder）と、CPU対戦のチャットの「デッキ」（CpuLearn.jsx の DeckView）で使う
 import React, { useEffect, useState } from "react";
 import { askBox } from "./askBox.jsx";
-import { teachDeck, listDeckTeach, dropDeckTeach, answerDeckGuess } from "./cpuDeckTeach.js";
+import { listDeckTeach, dropDeckTeach, answerDeckGuess } from "./cpuDeckTeach.js";
 import { cardAttrs } from "./cpuAnswer.js";
 import { talkDeck, deckLes } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
+import { HoldNote, useTalkWait } from "./TalkHold.jsx"; // Gemini が答えられない時の返事待ち
+import { trainOn } from "./cpuLock.js";
+import { propose } from "./cpuPropose.js";
 import { loadNickEnv } from "./cardNick.js";
-import { forgetTaught } from "./cpu.js";
+import { forgetTaught, loadChat } from "./cpu.js";
 import { lessonLabel, lessonSub } from "./cpuThink.js";
 import { guideOf, learnGuide, GUIDE_EV } from "./cpuGuide.js";
 import { labOn } from "./cpuLock.js";
@@ -77,18 +80,21 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
       window.removeEventListener("storage", f);
     };
   }, []);
+  const talkOpts = { attr: at, card: findC, db, ...(trainOn() ? { propose } : {}) };
+  useTalkWait(talkOpts);
   const list = listDeckTeach(names);
   const send = () => {
     const s = t.trim();
     if (!s) return;
     setT("");
     setLast({ reply: "考えているよ…" });
-    let ft = s; // カードの呼び名を正式名に直した文
-    talkDeck(names, s, { attr: at, card: findC, db, onText: (x) => (ft = x) }).then((g) => {
-      setLast(g || teachDeck(names, ft, { attr: at }));
+    talkDeck(names, s, talkOpts).then((g) => {
+      setLast(g && g.reply ? g : null); // 返事待ちの時は、下に理由を出す
       re();
     });
   };
+  // このデッキの返事待ち
+  const held = loadChat().filter((x) => x.hold && !x.wait && x.deck && x.deck.join() === names.join());
   return (
     <div data-deckteach="1" style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: compact ? 0 : 6 }}>
       {deck && labOn() ? <GuidePanel P={P} deck={deck} names={names} /> : null}
@@ -112,6 +118,12 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
           {last.unk && last.unk.length > 0 && !/よくわからなかった|うまく使えない/.test(last.reply || "") ? `\nここはよくわからなかった：「${last.unk.map((u) => String(u).slice(0, 24)).join("」「")}」（メモしておくね）` : ""}
         </div>
       )}
+      {held.map((q, i) => (
+        <div key={q.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ fontSize: 12.5, color: P.text }}>「{q.user}」</div>
+          <HoldNote P={P} q={q} last={i === held.length - 1} opts={talkOpts} />
+        </div>
+      ))}
       {deckLes(names).map((l) => (
         <div key={l.id} style={{ display: "flex", gap: 6, alignItems: "flex-start", padding: "7px 9px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 12.5, lineHeight: 1.5, color: P.text }}>
           <div style={{ flex: 1, minWidth: 0 }}>

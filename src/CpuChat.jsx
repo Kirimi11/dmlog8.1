@@ -7,14 +7,15 @@ import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, listTaug
 import { metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
 import { understandDeck } from "./cpuDeck.js";
-import { dropAllLater, dropManyLater, answerManyLater, bringLater } from "./cpu.js";
+import { dropAllLater, dropManyLater, bringLater } from "./cpu.js";
 import { useCards, findCard } from "./cards.jsx";
 import { OldLater } from "./ideas/OldLater.jsx"; // 案29
 import { trainOn } from "./cpuLock.js";
 import { propose } from "./cpuPropose.js";
 import { isPlanText } from "./cpuDeckPlan.js"; // デッキの方針の文を見分ける
 import { listNick, learnNick, dropNick, oneCard, nickPend, warmNick, loadNickEnv, NICK_EV, NOT_CARD } from "./cardNick.js"; // カードの呼び名（略称）
-import { talkCpu, talkAnswer, resumeTalk, nickGate, sayInChat } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
+import { talkCpu, talkAnswer, nickGate, sayInChat, HOLD_SAY } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
+import { HoldNote, useTalkWait } from "./TalkHold.jsx"; // Gemini が答えられない時の返事待ち
 import { ChatSheet, Bubble, Chips, InputNote, ChatInput, Empty, pill, reply as replyBtn } from "./ChatKit.jsx"; // CPUと構築すると同じ形
 import { loadRecheck, runRecheck, runReach, recheckAsks, recheckLater, recheckSetLater, recheckDrop, recheckAnswer, RECHECK_EV } from "./cpuRecheck.js"; // 前に教わったことの見直し
 
@@ -310,7 +311,7 @@ function Recheck({ P, opts }) {
     setTxt("");
     setOpen("");
     setSay("考えているよ…");
-    recheckAnswer(x.id, t, opts).then((r) => setSay(r || "ありがとう、覚えておくね。")).catch(() => setSay("うまく考えられなかった。チャットでもう一度教えてね。"));
+    recheckAnswer(x.id, t, opts).then((r) => setSay(r || HOLD_SAY)).catch(() => setSay("うまく考えられなかった。チャットでもう一度教えてね。"));
   };
   if (!asks.length && !later.length && !left && !say) return null;
   return (
@@ -361,8 +362,11 @@ function Later({ P, cards, cardAttr, hide, opts }) {
   const list = listLater().filter((x) => !(hide && hide.has(x.id)));
   const toggle = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const bulkAnswer = () => {
-    const n = answerManyLater([...sel], bulk, { cards, attr: cardAttr });
-    setDone({ q: `${n}件にまとめて答えた`, a: bulk, reply: n ? "まとめて覚えたよ。" : "振り返りはまとめて答えられないので、1つずつ開いてね。" });
+    // それぞれの質問と合わせて考える（まとめて送る。cpuTalk.js）
+    const qs = [...sel].map((x) => bringLater(x)).filter(Boolean);
+    const n = qs.length;
+    Promise.all(qs.map((x) => talkAnswer(x, bulk, opts))).then((r) => n && setDone({ q: `${n}件にまとめて答えた`, a: bulk, reply: r.filter(Boolean).length ? r.filter(Boolean).slice(0, 3).join("\n") : HOLD_SAY }));
+    setDone({ q: `${n}件にまとめて答えた`, a: bulk, reply: n ? "考えているよ…" : "振り返りはまとめて答えられないので、1つずつ開いてね。" });
     setSel(new Set());
     setBulk("");
     setN((x) => x + 1);
@@ -370,10 +374,11 @@ function Later({ P, cards, cardAttr, hide, opts }) {
   const answer = (x, v, t = "") => {
     const lab = (optsOf(x.q).find((o) => o[0] === v) || [])[1] || "";
     // 自由な文の答えは、考える会話へ（cpuTalk.js）
-    const q = !v && t.trim().length >= 8 ? bringLater(x.id) : null;
+    v = v || pickOf(x.q, t);
+    const q = !v && t.trim() ? bringLater(x.id) : null;
     if (q) {
       setDone({ q: x.q.q, a: t, reply: "考えているよ…" });
-      talkAnswer(q, t, opts).then((reply) => setDone({ q: x.q.q, a: t, reply }));
+      talkAnswer(q, t, opts).then((reply) => setDone({ q: x.q.q, a: t, reply: reply || HOLD_SAY }));
     } else setDone({ q: x.q.q, a: t || lab, reply: answerLater(x.id, v, t, { cards, attr: cardAttr }) });
     setOpenId("");
     setTxt("");
@@ -505,9 +510,8 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   const talkOpts = { keys, meKeys, cards, attr: cardAttr, card: (n) => (cardDb ? findCard(cardDb, n) : null), db: cardDb, deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null, ...(trainOn() ? { propose } : {}) };
   const rj = useRecheck();
   const askN = recheckAsks(rj).length;
-  useEffect(() => {
-    resumeTalk({ keys, meKeys, cards, attr: cardAttr });
-  }, []);
+  useTalkWait(talkOpts); // 返事待ちを、答えられる時に進める
+  const lastHold = items.filter((x) => x.hold && !x.wait).slice(-1)[0];
   // カードの呼び名：環境デッキの一覧と、全カードの索引を先に用意しておく（送った時に待たせない）
   useEffect(() => {
     loadNickEnv();
@@ -520,7 +524,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   useEffect(() => {
     if (cardDb && trainOn()) {
       const ro = { cards, card: talkOpts.card, db: cardDb, propose };
-      (rj && rj.done ? Promise.resolve() : runRecheck(ro)).then(() => runReach(ro)); // 動きに届いていない教え・読みちがえた教えを、直した読み方つきで「改善の提案」に出す
+      (rj && rj.done && rj.v2 ? Promise.resolve() : runRecheck(ro)).then(() => runReach(ro)); // 動きに届いていない教え・読みちがえた教えを、直した読み方つきで「改善の提案」に出す
     }
   }, [!!cardDb]);
   const inRef = useRef(null);
@@ -552,9 +556,8 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
       return;
     }
     if (!cur) {
-      // 「？」「どう」「何」などがある文はCPUへの質問（覚えていることを答える）。ほかは教える
-      // 「から」「なら」「てから」などがある、こみいった文は区切って読む（cpuReason.js。予定・コンボはCPUのデッキの理解にも）
-      if (t.trim()) isCpuQuestion(t) && !/よくない|ほうがい|方がい|どう思|べき/.test(t) ? askAboutCpu(t, { keys, cards: o.cards, nick: o.nick }) : talkCpu(t, o); // 教えること・「〜のほうがよくない？」は考える会話へ
+      // 教えることも質問も、考える会話へ（質問には、記録から引いた下書きを添える）。「どう動く予定？」だけは、立てた計画をそのまま答える
+      if (t.trim()) t.trim().length <= 14 && planAnswer(t) ? askAboutCpu(t, { keys, cards: o.cards, nick: o.nick }) : talkCpu(t, o);
       setText("");
       return;
     }
@@ -565,7 +568,8 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
       return;
     }
     // 自由な文の答えは、質問の場面と合わせて考える（短い答え・選択肢はこれまでどおり）
-    if (!v && cur.kind !== "guess" && t.trim().length >= 8) {
+    v = v || pickOf(cur, t);
+    if (!v && cur.kind !== "guess" && t.trim()) {
       talkAnswer(cur, t, o);
       setText("");
       return;
@@ -662,7 +666,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
         </>
       )}
       {view === "deck" && <DeckView P={P} db={cardDb} rows={cpuRows} seqs={seqs} keys={keys} cards={cards} cardAttr={cardAttr} meKeys={meKeys} />}
-      {view === "princ" && <PrincView P={P} keys={keys} cards={cards} cardAttr={cardAttr} meKeys={meKeys} />}
+      {view === "princ" && <PrincView P={P} db={cardDb} keys={keys} cards={cards} cardAttr={cardAttr} meKeys={meKeys} />}
       {view === "chat" && (
         <>
           {askN > 0 && (
@@ -708,7 +712,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
               )}
               {q.a && !mine(q) && q.kind !== "info" && <Bubble P={P} me>{q.text || label(q, q.a) || q.a}</Bubble>}
               {q.skip && !q.a && <div style={{ fontSize: 11.5, color: P.sub, textAlign: "right" }}>{q.muted ? "（似た質問なので、しばらく聞かないことにしました）" : "（答えずに飛ばしました）"}</div>}
-              {q.reply && <Bubble P={P}>{q.reply}</Bubble>}
+              {q.hold && !q.wait ? <HoldNote P={P} q={q} last={lastHold && lastHold.id === q.id} opts={talkOpts} /> : q.reply && <Bubble P={P}>{q.reply}</Bubble>}
             </React.Fragment>
           ))}
         </>
@@ -716,6 +720,8 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     </ChatSheet>
   );
 }
+// 書いた答えが選択肢と同じ言葉なら、その選択肢 → 選択肢の印か ""
+const pickOf = (q, t) => (optsOf(q).find((o) => String(o[1]).replace(/[。！!\s]/g, "") === String(t || "").replace(/[。！!\s]/g, "")) || [])[0] || "";
 const quiet = (P) => ({ border: "none", background: "transparent", color: P.sub, fontSize: 12.5, minHeight: 32, padding: "4px 2px", textDecoration: "underline", textUnderlineOffset: 3, fontFamily: "inherit", cursor: "pointer" });
 
 // メニューのボタンに付ける点（12-25）：CPUからの質問で、まだ答えていないものがある時だけ

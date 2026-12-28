@@ -27,6 +27,8 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, nickCards, jaText, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
+import { knownOf, nextBreaks } from "./cpuKnown.js"; // 12-28：見えている相手の手札をCPUの読みに使う
+import { pubTrack, pubPeek, pubSnap } from "./pubHand.js"; // 12-28：相手から見て中身が分かっている手札・山札
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
 import { flyP1F, allMustAtkCrP1F } from "./fx/p1.js"; // 並列 F：飛行・レッツ・ハンティング・カイザー
 import { underPick, mbMark, mbState, mbMove, mbDead } from "./fx/mbgone.js"; // 12-25：離れたクリーチャーのメテオバーン
@@ -1341,6 +1343,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     lk: st.reveal && st.z.look.length ? st.z.look.map((id) => c(id).n) : undefined, // 公開中の山札のカード（相手も見られる）
     rv: st.rv || undefined, // 最後に公開したカード
     rva: st.rva && st.rva.length ? st.rva : undefined, // 担当 reveal：手札に加える時に見せたカード（この対戦の分。CPUの見えたカードに入れる）
+    ...pubSnap(st), // 12-28：公開の動きで手札・山札にあると分かっているカードの名前（CPUの読みに使う）
     tm: room.tm ? 1 : undefined, // 12-26：臨時で動かしている
     rvs: typeof room.rvs === "number" ? room.rvs : undefined, // 担当 rvwait：相手が見せたカードを自分が「確認した」番号（相手はこれが届くまで続きを待つ）
     turn: st.turn,
@@ -3655,6 +3658,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (toBottom) delete n.toBottom;
     manaViaRef.current = (n.manaVia || []).filter((x) => !n.z.mana.includes(x));
     if (n.manaVia) delete n.manaVia;
+    if (vs) pubTrack(prev, n, { byOpp: !!oppFxRef.current }); // 12-28：見えている手札を覚える（pubHand.js）
     STAT_CACHE.delete(n); // 担当 frev：動かしている途中（革命チェンジで入れ替える前など）に計算した常在効果の結果を残さない（攻撃のパワーが送れず、バトルが「手で処理」になっていた）
     live.current = n;
     setNoCiv(qa5JoeOn(n, oppSnapRef.current)); // 担当 qa6：ジョー星が出た・離れたらすぐ盤面の文明を切りかえる（次の描画を待たない）
@@ -13078,6 +13082,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const dk = m.zone === "deck"; // 常在2：相手の効果であなたの山札（の上から）が見られる
       const names = (dk ? live.current.z.deck.slice(0, m.n || undefined) : m.zone === "shield" ? live.current.z.shield : live.current.z.hand).map((id) => live.current.cards[id].n);
       vsSend({ t: "peeka", names });
+      if (!m.rand && m.zone !== "shield") pubPeek(live.current, dk ? "deck" : "hand", m.n); // 12-28：見せた手札は、相手が覚えている
       if (m.zone === "shield") flash(`相手の《${m.by || "カード"}》の効果で、あなたのシールドが相手に見られました`, 4500);
       else if (dk) flash(`相手の《${m.by || "カード"}》の効果で、あなたの山札${m.n ? `の上から${m.n}枚` : ""}が相手に見られました`, 4500);
       else flash(m.rand ? `相手の《${m.by || "カード"}》の効果で、あなたの手札から見ないで選ばれます` /* 担当 handes2 */ : `相手の《${m.by || "カード"}》の効果で、あなたの手札が相手に見られました`, 4500);
@@ -16989,6 +16994,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!names.length) return;
     s.rv = { k: Math.max(((s.rv && s.rv.k) || 0) + 1, Date.now()), names, by: by || "", hand: 1 };
     s.rva = [...(s.rva || []), ...names].slice(-60);
+    s.khIn = [...(s.khIn || []), ...ids]; // 12-28：pubHand.js
   };
   const handRvOf = (x, s0, ids, src) => revealToHand(x, { lookFrom: s0.lookFrom, text: cardTextOf(s0.cards[src] && s0.cards[src].c), faceUp: x.from === "shield" && ids.every((id) => s0.cards[id] && s0.cards[id].up) }); // 担当 reveal
   const untilLook = (x, s0) => {
@@ -20443,7 +20449,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "pick" && x.to === "reveal") {
       // 担当b：手札のカードを見せる（動かさない。続く「見せたカード1枚につき」で使う）
-      change(`効果：手札の${ids.map((id) => `《${st.cards[id].n}》`).join("")}を見せた`, () => {});
+      change(`効果：手札の${ids.map((id) => `《${st.cards[id].n}》`).join("")}を見せた`, (s) => void (s.khIn = [...(s.khIn || []), ...ids]));
       fxRef.current = { ...fxRef.current, moved: ids };
       return fxNext();
     }
@@ -21682,6 +21688,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     return true;
   };
+  // 12-28：見えている相手の手札を覚えて使うか（「改善の提案」で入れた・そう教わった）。だめなら今までどおり
+  const ohOn = (id = "ohand") => !!cpuFlags().ohand || ((cpuRef.current && cpuRef.current.les) || []).some((l) => (l.ideas || []).includes(id));
+  // 次の相手のターンのブレイク数の並び：見えている手札のスピードアタッカー・革命チェンジなどの分も数える
+  const ohBrk = (l) => { const f = () => l.map((x) => x.b || 1); try { const k = ohOn() && knownOf(oppSnap); return k ? nextBreaks(k, { mana: (oppSnap.mana || []).filter((x) => x && x.n).map((x) => ({ c: oppCard(x.n) })), board: l.map((x) => ({ c: x.n ? oppCard(x.n) : null, b: x.b })), card: oppCard }) : f(); } catch { return f(); } };
   const cpuCtx = () => {
     const r = cpuRef.current;
     const s0 = live.current;
@@ -21796,7 +21806,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const myBrk = myIds.reduce((a, id) => { try { return a + Math.max(1, Math.min(5, +breaksOf(id, s0) || 1)); } catch { return a + 1; } }, 0);
           const oc = ob.filter((x) => x.n && !x.nc);
           const oBrk = oc.reduce((a, x) => a + Math.max(1, Math.min(5, x.b || 1)), 0);
-          const oLeth = oppLethalNext(oc.map((x) => x.b || 1), s0.z.shield.length, s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length);
+          const oLeth = oppLethalNext(ohBrk(oc), s0.z.shield.length, s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length);
           return { myBrk, oBrk, oLeth, ...(vs && vs.first && vs.seat ? { first: vs.first === vs.seat } : {}) };
         } catch {
           return {};
@@ -21804,7 +21814,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       })(),
       // 担当 cpurl：CPUのAI（実験機能の端末で「AIを使う」のとき）。判断は r.rlRec に残し、対戦が終わったら学ぶ（vsFinish）
       ...(cpuFlags().tune ? { tune: r.tune !== undefined ? r.tune : (r.tune = tuneFor(rows.map((x) => x.n))) } : {}), // 担当 cpureal：デッキごとの調整
-      ...(cpuMode && rlOpt().on && loadRL() ? { rl: loadRL(), rlRec: r.rlRec || (r.rlRec = []), olethal: (() => { try { return oppLethalNext(ob.filter((x) => !x.nc).map((x) => x.b || 1), s0.z.shield.length, s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length); } catch { return false; } })() } : {}),
+      ...(cpuMode && rlOpt().on && loadRL() ? { rl: loadRL(), rlRec: r.rlRec || (r.rlRec = []), olethal: (() => { try { return oppLethalNext(ohBrk(ob.filter((x) => !x.nc)), s0.z.shield.length, s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length); } catch { return false; } })() } : {}),
     };
   };
   // 担当 cpurl：Gemini に聞いた回数（1回の対戦で GEM_PER_GAME 回まで。マナ・使うカード・とどめ・手で処理の効果をあわせて）
@@ -22233,6 +22243,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (best) pool = [...best.names].map(on);
       }
       if (!pool.length) pool = [...new Set([...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...ob.map((x) => x.n)].filter(Boolean))].map(on);
+      if (ohOn("count")) { const p2 = pool.filter((n) => (seenN0[n] || 0) < 4); if (p2.length) pool = p2; } // 12-28：もう4枚見えたカードは残っていない
+      const ohK = ohOn() ? knownOf(oppSnap) : null;
+      if (ohK) [...ohK.sure, ...ohK.may.map((x) => x[0]), ...ohK.top, ...ohK.bot].forEach(on);
       const view = {
         me: {
           hand: hand.map(nm),
@@ -22253,7 +22266,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           turn: oppSnap.turn || s0.turn,
           pool,
           // 手読み：前のターンの終わりからある手札の枚数と、手札に加える時に見せたカード（そのあと見えたゾーンに出ていないもの）
-          read: r.oh0 > 0 ? { held: r.oh0, known: (() => { const k = { ...seenN0 }; return (oppSnap.rva || []).filter((n) => n && !(k[n]-- > 0)).map(on); })(), dup: (r.oDup || []).slice(0, 2).map(on) } : null,
+          read: r.oh0 > 0 ? { held: r.oh0, known: (() => { const k = { ...seenN0 }; return (oppSnap.rva || []).filter((n) => n && !(k[n]-- > 0)).map(on); })(), dup: (r.oDup || []).slice(0, 2).map(on), ...(ohK ? { hk: Math.min(r.kh0 || 0, ohK.sure.length) } : {}) } : null,
+          ...(ohK ? { pub: ohK } : {}), // 12-28：もう見えている手札・山札
         },
         used: (r.used || []).slice(),
         cur: "me",
@@ -22851,6 +22865,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.atkMax = null;
       r.used = [];
       r.oh0 = oppSnap ? oppHandN(oppSnap) || 0 : null; // 手読み（担当 cpurl。src/cpuLook.js の dealHidden）：こちらのターンのはじめの相手の手札の枚数
+      r.kh0 = oppSnap ? (oppSnap.kh || []).length : 0; // 12-28：そのうち、もう見えている枚数
       { // 手読み：相手が前のターンにマナに置いたカード（前のこちらのターンのはじめのマナとの差）。かぶったカードは1枚を埋めるので、2枚目を持っていそう
         const om = oppSnap ? (oppSnap.mana || []).map((x) => x && x.n).filter(Boolean) : [];
         const prev = {};
@@ -23171,7 +23186,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       W.ask++;
       const t0 = Date.now();
       // 本物の処理の先読み（12-24・「改善の提案」で入れた時だけ）：大事な場面は、カードの処理をそのまま動かして比べる。答えがなければ簡単な先読み
-      const real = window.__dmlogReal && realLookWhen(key[0], { q, ctx, s0, used: r.used, lethal: ctx.lethal }) ? window.__dmlogReal({ k: key[0], ids, who: key[0] === "a" ? key.split(":")[1] : null, st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: key[0] !== "c" && !!r.charged /* マナに置くカードを比べる時は、まだ置いていない */, used: r.used || [], atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + (key[0] === "a" ? key.split(":")[1] : "")), aim: r.aim || null, ex: r.ex, pol: r.pol }, opp: oppSnap, pool: q.view.opp.pool, known: (q.view.opp.read || {}).known || [], rows: rows.map((x) => ({ n: x.n, q: x.q })) }) : null;
+      const real = window.__dmlogReal && realLookWhen(key[0], { q, ctx, s0, used: r.used, lethal: ctx.lethal }) ? window.__dmlogReal({ k: key[0], ids, who: key[0] === "a" ? key.split(":")[1] : null, st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: key[0] !== "c" && !!r.charged /* マナに置くカードを比べる時は、まだ置いていない */, used: r.used || [], atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + (key[0] === "a" ? key.split(":")[1] : "")), aim: r.aim || null, ex: r.ex, pol: r.pol }, opp: oppSnap, pool: q.view.opp.pool, known: q.view.opp.pub ? [...q.view.opp.pub.sure, ...q.view.opp.pub.may.filter((x) => x[1] >= 0.5).map((x) => x[0])] : (q.view.opp.read || {}).known || [], rows: rows.map((x) => ({ n: x.n, q: x.q })) }) : null;
       if (real) r.wait = Date.now() + 15000;
       (real && window.__dmlogRealOnly ? real.then((a) => (a ? mergeReal(a, null) : null)) : real ? Promise.all([real.catch(() => null), askLook(q)]).then(([a, b]) => (window.__dmlogAudit ? (window.__dmlogAudit(key[0], labels, a, b, s0.turn), b) : mergeReal(a, b))) : askLook(q))
         .then((a) => ((L.ans[key] = a), a && a.n ? W.ans++ : W.none++, (W.ms += Date.now() - t0)))

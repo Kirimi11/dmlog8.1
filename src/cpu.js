@@ -6,6 +6,7 @@
 
 import { tuneAdd, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { metaUseFx, metaChargeFx, metaTaught, metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
+import { ideaLinked } from "./cpuIdeas.js"; // 12-28：考え方の教え
 import { altLine, altAnswer, loadLessons } from "./cpuLesson.js"; // 担当 cpurl：振り返りの「このターンは〜のほうがよくない？」
 import { TEACH_W, leanOf, fromOld, deckFits, HARD, lessonLabel, lessonSub } from "./cpuThink.js"; // 担当 cpurl：教えを目的・理由・場面・例外で持つ
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel, attrMatch, TAG_LABEL } from "./cpuPolicy.js";
@@ -960,7 +961,7 @@ export function loadLes(key, names = null, withUnread = false) {
   const out = new Map();
   [ALL_ME, key].forEach((k) => ((all[k] && all[k].notes && all[k].notes.les) || []).forEach((x) => x && x.id && out.set(x.id, x)));
   const les = [...out.values(), ...loadLessons().map(fromOld)];
-  return les.filter((l) => (withUnread || (l.lean || []).length) && (!names || deckFits(l, names)));
+  return les.filter((l) => (withUnread || (l.lean || []).length || (l.ideas || []).some(ideaLinked)) && (!names || deckFits(l, names)));
 }
 // 言葉の意味（「走る」＝「攻撃する」）。どのCPUにも効くので「自分：すべての対戦」に1つだけ持つ
 export const loadWords = () => { const p = loadProfiles()[ALL_ME]; return ((p && p.notes && p.notes.words) || []).filter((x) => x && x.w && x.to); };
@@ -1228,7 +1229,9 @@ export function loadChat() {
 }
 export function saveChat(a) {
   try {
-    lsSet(CHAT, JSON.stringify(a.slice(-200)), "CPUのチャット"); // 担当 a21
+    // 返事待ち（hold）は、古くても残す
+    const cut = a.length - 200;
+    lsSet(CHAT, JSON.stringify(cut > 0 ? a.filter((x, i) => i >= cut || x.hold) : a), "CPUのチャット"); // 担当 a21
   } catch {
     // ignore
   }
@@ -1451,7 +1454,18 @@ const recallProfs = (keys) => {
   const all = loadProfiles();
   return [...new Set([...(keys || []).filter(Boolean), ALL_ME])].map((k) => all[k]).filter(Boolean);
 };
-// 聞いた文と返事をチャットに残して、返事を返す
+// 記録から引いた答えの下書き（チャットに書かれた質問を Gemini に考えてもらう時に渡す）。質問でなければ ""
+export function recallDraft(text, opts = {}) {
+  const t = String(text || "").trim();
+  if (!isCpuQuestion(t)) return "";
+  try {
+    const r = metaAnswer(t, opts.cards || []) || planAnswer(t) || recallAnswer(t, recallProfs(opts.keys), opts.cards || []);
+    return /まだ何も覚えていない|まだ何も教えてもらっていない/.test(r) ? "" : r;
+  } catch {
+    return "";
+  }
+}
+// 聞いた文と返事をチャットに残して、返事を返す（「覚えていることを聞く」のボタン用。書いた質問は cpuTalk.js の talkCpu へ）
 export function askAboutCpu(text, opts = {}) {
   const t = String(text || "").trim().slice(0, 200);
   if (!t) return "";
@@ -1562,7 +1576,7 @@ export function skipAllChat() {
   return open.length;
 }
 export function clearChat() {
-  saveChat([]);
+  saveChat(loadChat().filter((x) => x.hold || x.wait)); // 返事待ちは残す
 }
 // 質問の選択肢 [値, 表示]（マナに置いたカードの候補があれば、候補のカードを選ぶ）
 export function optsOf(q) {
@@ -1914,8 +1928,9 @@ function answerGuess(a, q, v, text, opts) {
 // 担当 cpurl：Gemini に言いかえてもらった方針を記録に足し、チャットに「こう読んだよ」を出す（cpuTeachAi.js）
 const policyGroup = (a) => (a.k === "atk" ? "stance" : a.k + ":" + (a.tag || a.n || (a.f ? JSON.stringify(a.f) : "")));
 // 直近の会話（Gemini に渡す）・いま覚えている決まり
-export const chatCtx = () =>
+export const chatCtx = (skip = null) =>
   loadChat()
+    .filter((x) => !x.hold && !(skip && (x.wait || skip.has(x.id)))) // 返事待ち・いま考えている行は、会話の記録に入れない
     .slice(-10)
     .flatMap((x) => [x.user ? { who: "user", t: x.ft || x.user } : null, x.reply ? { who: "cpu", t: x.reply } : x.q ? { who: "cpu", t: x.q } : null, x.a && typeof x.a === "string" && !["teach", "query", "order", "info"].includes(x.a) ? { who: "user", t: x.text || x.a } : null])
     .filter(Boolean);
@@ -2253,7 +2268,7 @@ export function listTaught(keys) {
   const seen = new Set();
   ks.forEach((k) => {
     const n = (all[k] && all[k].notes) || {};
-    (n.les || []).forEach((x) => x && x.id && !seen.has(x.id) && (seen.add(x.id), lessons.push({ id: x.id, label: lessonLabel(x), sub: lessonSub(x), at: x.at || 0, unread: !(x.lean || []).length })));
+    (n.les || []).forEach((x) => x && x.id && !seen.has(x.id) && (seen.add(x.id), lessons.push({ id: x.id, label: lessonLabel(x), sub: lessonSub(x), at: x.at || 0, unread: !(x.lean || []).length && !(x.ideas || []).some(ideaLinked) })));
     (n.words || []).forEach((x) => x && x.w && !seen.has("w:" + x.w) && (seen.add("w:" + x.w), lessons.push({ id: "w:" + x.w, label: `言葉：「${x.w}」は「${x.to}」の意味`, sub: "", at: x.at || 0 })));
     (n.policy || []).forEach((x) => x && x.act && !seen.has(x.id) && (seen.add(x.id), policies.push({ id: x.id, label: policyLabel(x), text: x.text || "", act: actLabel(x.act), loose: !!x.loose, src: k, at: x.at || 0 })));
     if ((keys || []).includes(k) || k === ALL_ME)

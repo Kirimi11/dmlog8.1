@@ -67,10 +67,14 @@ export async function geminiUsedUp() {
 export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 // Google 検索つきは、無料では 2.5-flash-lite だけが使える
 export const GEMINI_SEARCH_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash-lite"];
-// CPUに教える会話・振り返り・作戦（cpuTalk.js）だけで使う、よく考えるモデル。どれも無料の枠がある（公式の料金表で 2026-12-24 に確かめた）。
-// 上から順に試し、混雑・回数の上限なら次へ。画像の読み取りなど、ほかの所は GEMINI_MODELS のまま
-export const GEMINI_THINK_MODELS = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"];
+// CPUに教える会話・振り返り・作戦（cpuTalk.js）だけで使うモデル。どれも無料の枠がある。上から順に試し、混雑・回数の上限なら次へ。
+// 上の3つはよく考えるが、無料では1日20回ほど（モデルごとに別）。前はこの3つだけだったので、使い切ると答えが来なくなっていた。
+// 12-28：回数の多い下の4つを足した（flash-lite は1日500回ほど。gemma は無料だけの別の枠）。使えないモデルが混じっていても、飛ばして次へ行く
+export const GEMINI_THINK_MODELS = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it"];
+// 前に教わったことの読み直し（cpuRecheck.js）は、待っている人がいないので、会話でいちばん先に使うモデルの回数を減らさない並びにする
+export const GEMINI_BACK_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-flash-lite", "gemma-4-31b-it"];
 const THINK_ROOM = 4000;
+const THINK_ROOM2 = 16000; // よく考える時（opts.think）。足りないと、考えただけで答えが出ないまま切れる
 // level：考える深さ（呼ぶ側が opts.think で "medium" などを選べる。なければ少なめ）
 const thinkingFor = (model, level) =>
   /^gemini-2\.5/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: level || (/flash-lite/.test(model) ? "minimal" : "low") };
@@ -80,11 +84,46 @@ const WAITS_NEXT = [2500]; // 次のモデル：2回まで
 const KEEP_MS = 10 * 60 * 1000; // うまくいったモデルを先に使い続ける時間（過ぎたらいちばん良いモデルに戻す）
 let working = null; // { model, at }
 const dead = new Set(); // もう使えないモデル（この画面を開いている間）
-const spent = new Map(); // 今日の無料の回数を使い切ったモデル → 日
+const slow = new Map(); // 時間切れになったモデル → いつまで後回しにするか
+// 無料の回数を使い切ったモデル → 日（その日はもう聞かない）か、時刻（1日の上限かどうか分からない断られ方。それまで休む）。
+// 画面を開き直しても覚えておく（毎回、断られるモデルから順に聞き直して待たせない）
+export const GEMINI_SPENT_KEY = "dmlog_gemini_spent";
+const REST_MS = 10 * 60 * 1000;
+let spentMap = null;
+const spentOf = () => {
+  if (spentMap) return spentMap;
+  spentMap = new Map();
+  try {
+    Object.entries(JSON.parse(localStorage.getItem(GEMINI_SPENT_KEY) || "{}") || {}).forEach(([k, v]) => spentMap.set(k, v));
+  } catch {
+    // 読めなければ、はじめから
+  }
+  return spentMap;
+};
+const setSpent = (m, v) => {
+  spentOf().set(m, v);
+  try {
+    localStorage.setItem(GEMINI_SPENT_KEY, JSON.stringify(Object.fromEntries(spentOf())));
+  } catch {
+    // 残せなくても、この画面の間は覚えている
+  }
+};
+const isSpent = (m) => {
+  const v = spentOf().get(m);
+  return typeof v === "number" ? Date.now() < v : !!v && v === geminiDayKey();
+};
+// いま聞けるモデルが1つでもあるか（返事待ちを送り直す時の目安）
+export const geminiOpen = (models = GEMINI_THINK_MODELS) => models.some((m) => !dead.has(m) && !isSpent(m));
 export function resetGeminiState() {
   working = null;
   dead.clear();
-  spent.clear();
+  slow.clear();
+  spentMap = new Map();
+  try {
+    localStorage.removeItem(GEMINI_SPENT_KEY);
+  } catch {
+    // なくてもよい
+  }
 }
 
 // 失敗の種類 → 画面に出す日本語（理由と次にすること）。Error の message はこの文、kind は種類、raw は Gemini の元の文
@@ -105,7 +144,7 @@ export const GEMINI_ERR = {
   model: "Gemini の使えるモデルが見つかりませんでした。アプリの直しが要るので、不具合の報告から知らせてください。",
   bad: "Gemini に送った内容が受け付けられませんでした。別の画像で試してください。",
 };
-const RANK = ["key", "location", "big", "busy", "quota", "minute", "timeout", "net", "truncated", "blocked", "empty", "bad", "model"];
+const RANK = ["key", "location", "big", "busy", "quota", "minute", "timeout", "net", "truncated", "shape", "blocked", "empty", "bad", "model"];
 export function geminiError(kind, raw = "", status) {
   const e = new Error(GEMINI_ERR[kind] || GEMINI_ERR.bad);
   e.kind = kind;
@@ -129,7 +168,8 @@ function kindOf(status, data) {
   if (status === 429) {
     const w = more.match(/"retryDelay":"([\d.]+)s"/);
     const minute = /PerMinute/i.test(more) && !/PerDay/i.test(more) && !/limit: 0\b/.test(msg);
-    return { kind: minute ? "minute" : "quota", wait: w ? +w[1] * 1000 : 0 };
+    const sure = /PerDay|per ?day|daily/i.test(more + msg) || /limit: 0\b/.test(msg); // 今日の上限だと、はっきり分かる
+    return { kind: minute ? "minute" : "quota", sure, wait: w ? +w[1] * 1000 : 0 };
   }
   if (/location is not supported/i.test(msg)) return { kind: "location" };
   if (status === 401 || /api[ _]key/i.test(msg + more)) return { kind: "key" };
@@ -143,7 +183,7 @@ function kindOf(status, data) {
 
 // Gemini を呼ぶ（共通）。→ { text, cand, model }。だめなら geminiError を投げる。
 // opts：models・tools・fetch・sleep（テスト用）・timeout（1回の長さ）・budgetMs（やり直しも入れた全体の長さ）・
-//       onRetry({ kind, n, model, next })：やり直す直前に呼ぶ（n＝何回目か、next＝別のモデルに切り替えた）
+//       accept(text)（この答えでよいか。だめなら次のモデルへ）・onRetry({ kind, n, model, next })：やり直す直前に呼ぶ（n＝何回目か、next＝別のモデルに切り替えた）
 export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig = {}, opts = {}) {
   const doFetch = opts.fetch || fetch;
   const sleep = opts.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -151,11 +191,20 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
   const end = Date.now() + (opts.budgetMs || 150000);
   const list = opts.models || GEMINI_MODELS;
   const own = !opts.models && !opts.tools; // 今日の回数の記録は、ふつうの呼び方だけ
+  const fits = (t) => {
+    if (!opts.accept) return true;
+    try {
+      return !!opts.accept(t);
+    } catch {
+      return false;
+    }
+  };
   const track = !opts.tools; // 回数を使い切ったモデルを覚えて飛ばす（上限はモデルごとに別）。検索つきは別の枠なので覚えない
   const day = geminiDayKey();
-  let models = list.filter((m) => !dead.has(m) && !(track && spent.get(m) === day));
+  let models = list.filter((m) => !dead.has(m) && !(track && isSpent(m)));
+  if (opts.think) models = [...models.filter((m) => !(slow.get(m) > Date.now())), ...models.filter((m) => slow.get(m) > Date.now())]; // さっき時間切れだったモデルは後回し
   if (own && working && Date.now() - working.at < KEEP_MS && models.includes(working.model)) models = [working.model, ...models.filter((m) => m !== working.model)];
-  const errs = list.filter((m) => track && spent.get(m) === day).map(() => geminiError("quota", "", 429));
+  const errs = list.filter((m) => track && isSpent(m)).map(() => geminiError("quota", "", 429));
   const { thinkingConfig: _ignored, ...extra } = extraConfig || {};
   let partial = null; // 途中で切れた答え（どのモデルでもだめなら、これを返して読めたぶんだけ使ってもらう）
   let n = 1;
@@ -165,7 +214,7 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
     const waits = mi === 0 ? WAITS_FIRST : WAITS_NEXT;
     // 受け付けられない設定（400）があれば、外して試す
     const { responseSchema, ...noSchema } = extra;
-    const configs = [{ ...extra, thinkingConfig: thinkingFor(model, opts.think) }, extra, ...(responseSchema ? [noSchema] : [])];
+    const configs = [{ ...extra, thinkingConfig: thinkingFor(model, opts.think) }, extra, ...(responseSchema ? [noSchema] : []), ...(opts.think ? [{}] : [])];
     let ci = 0;
     let wi = 0;
     for (;;) {
@@ -187,7 +236,7 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
             body: JSON.stringify({
               contents: [{ role: "user", parts }],
               ...(opts.tools ? { tools: opts.tools } : {}),
-              generationConfig: { ...configs[ci], maxOutputTokens: maxTokens + THINK_ROOM },
+              generationConfig: { ...configs[ci], maxOutputTokens: maxTokens + (opts.think ? THINK_ROOM2 : THINK_ROOM) },
             }),
             ...(ac ? { signal: ac.signal } : {}),
           });
@@ -206,17 +255,19 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
       clearTimeout(timer);
 
       if (res && res.ok) {
-        // よく考えるモデルは、画像の読み取りの回数の目安（GEMINI_DAILY_LIMIT）に数えない（別のモデルの枠なので）
-        if (opts.tools || GEMINI_MODELS.includes(model)) await bumpGeminiUsage(false);
+        // CPUの会話は、画像の読み取りがいちばん先に使うモデルの分だけ、回数の目安（GEMINI_DAILY_LIMIT）に数える（ほかは別のモデルの枠）
+        if (opts.models && !opts.tools ? model === GEMINI_MODELS[0] : opts.tools || GEMINI_MODELS.includes(model)) await bumpGeminiUsage(false);
         const cand = (data && data.candidates && data.candidates[0]) || {};
         const text = ((cand.content && cand.content.parts) || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
         const why = String(cand.finishReason || "");
-        if (text && why !== "MAX_TOKENS") {
+        if (text && why !== "MAX_TOKENS" && fits(text)) {
           if (own) working = { model, at: working && working.model === model ? working.at : Date.now() };
           return { text, cand, model };
         }
         if (text && (!partial || text.length > partial.text.length)) partial = { text, cand, model };
-        if (why === "MAX_TOKENS") fail = { kind: "truncated" };
+        if (text && why === "MAX_TOKENS" && opts.accept && fits(text)) return partial; // 途中で切れても、読める所まで来ていれば使う
+        if (text && why !== "MAX_TOKENS") fail = { kind: "shape" };
+        else if (why === "MAX_TOKENS") fail = { kind: "truncated" };
         else if ((data && data.promptFeedback && data.promptFeedback.blockReason) || /SAFETY|RECITATION|BLOCK|PROHIBITED/.test(why)) fail = { kind: "blocked" };
         else fail = { kind: "empty" };
       } else if (res) {
@@ -236,9 +287,10 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
         break;
       }
       if (fail.kind === "quota") {
-        if (track) spent.set(model, day);
+        if (track) setSpent(model, fail.sure || !opts.think ? day : Date.now() + REST_MS);
         break;
       }
+      if (fail.kind === "timeout" && opts.think) slow.set(model, Date.now() + REST_MS);
       // 混雑・通信・短い時間の使いすぎ：間をあけて同じモデルでもう一度。それ以外（時間切れ・切れた・空）はすぐ次のモデル
       const again = fail.kind === "busy" || fail.kind === "net" || fail.kind === "minute";
       if (!again || wi >= waits.length || (fail.kind === "net" && typeof navigator !== "undefined" && navigator.onLine === false)) break;
@@ -255,8 +307,8 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
       if (opts.onRetry) opts.onRetry({ kind: lastKind, n, model: models[mi + 1], next: true });
     }
   }
-  if (own && list.every((m) => dead.has(m) || spent.get(m) === day) && list.some((m) => spent.get(m) === day)) await bumpGeminiUsage(true);
-  if (partial) return partial;
+  if (own && list.every((m) => dead.has(m) || isSpent(m)) && list.some(isSpent)) await bumpGeminiUsage(true);
+  if (partial && fits(partial.text)) return partial;
   errs.sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind));
   throw errs[0] || geminiError(models.length ? "timeout" : "model");
 }
