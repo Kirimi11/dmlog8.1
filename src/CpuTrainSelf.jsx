@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import PageBox from "./PageBox.jsx";
 import { palette } from "./cards.jsx";
-import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SELF_EV } from "./cpuSelfBg.js";
+import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SELF_EV, onPhone } from "./cpuSelfBg.js";
+import { loadMark, selfPace, setSelfPace } from "./cpuSelfMark.js"; // 続きから・休み方
 import { listProposals, decide, propose, PROP_EV } from "./cpuPropose.js";
 import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
 import { loadSelf, selfLine } from "./cpuSelfReal.js";
@@ -117,10 +118,14 @@ export default function CpuTrainSelf({ onClose }) {
   const [s, setS] = useState(() => selfState());
   const [sv, setSv] = useState(() => savedValue());
   const [msg, setMsg] = useState("");
+  const [pace, setPace] = useState(() => selfPace());
   useEffect(() => {
     const up = () => (setS(selfState()), setSv(savedValue()));
     window.addEventListener(SELF_EV, up);
-    return () => window.removeEventListener(SELF_EV, up);
+    window.__dmlogSelfOpen = 1; // この画面を開いている間は、休まず続ける（cpuSelfBg.js）
+    const m = loadMark();
+    if (m && m.run && !(m.tries >= 2) && !selfState().run) startSelf(); // 動いている途中でアプリを閉じた：続きから始める
+    return () => { window.__dmlogSelfOpen = 0; window.removeEventListener(SELF_EV, up); };
   }, []);
   const rev = loadRev(), log = [...rev.log].reverse().slice(0, 30);
   const pct = (x) => `${Math.round((x || 0) * 1000) / 10}%`;
@@ -128,14 +133,24 @@ export default function CpuTrainSelf({ onClose }) {
     const r = await startSelf();
     if (r === "nodeck") setMsg("環境デッキの一覧も、40枚のデッキもまだありません。デッキの画面を一度開いてから始めてください。");
   };
+  const phone = onPhone(), more = !s.run && !!loadMark();
+  const paceBtn = (v, t) => (
+    <button key={v} aria-pressed={pace === v} onClick={() => (setSelfPace(v), setPace(v))} style={{ flex: 1, minHeight: 36, borderRadius: 18, border: `1.5px solid ${pace === v ? P.accent : P.line}`, background: pace === v ? P.accent : "transparent", color: pace === v ? "#fff" : P.text, fontSize: 13, fontWeight: pace === v ? 700 : 400, fontFamily: "inherit" }}>{t}</button>
+  );
   const box = { padding: "10px 12px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 13, lineHeight: 1.7 };
   return (
     <PageBox P={P} title="自己対戦と改善の提案" onBack={onClose} bodyStyle={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <SelfNowCard P={P} />
+          {phone && (
+            <div>
+              <div style={{ display: "flex", gap: 8 }}>{paceBtn("full", "休まず続ける")}{paceBtn("calm", "休みながら（電池）")}</div>
+              <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>{pace === "full" ? "この画面を開いている間は休まず進み、画面も点けたままにします。ほかの画面にすると、休みながら（30分まで）になります。" : "1試合ごとに同じくらい休み、30分で自動で止まります。"}</div>
+            </div>
+          )}
           <Proposals P={P} />
           <b style={{ fontSize: 14, marginTop: 6 }}>自己対戦で鍛える</b>
           <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>
-            1戦ごとに、マナ・使うカード・攻撃の場面を5つ選び、別の手ならどうなるかを同じ配りで打ち直します。結果は何試合分もためて、良くなる手が見つかったら次の試合から使います。直したCPUが直す前のCPUに勝ち越したら、上の「改善の提案」に出します。CPUに自動では入れません。デッキは今週の環境デッキどうしが中心で（使用率の高いデッキほど多め）、ときどきあなたのデッキ 対 環境デッキです。デッキや対戦の画面を開いている間と、別のアプリにしている間は休みます。アプリを閉じている間も、環境デッキどうしで1日4回、同じように進みます。スマホでは電池のために、1試合ごとに休み、30分で自動で止まります。
+            1戦ごとに、マナ・使うカード・攻撃の場面を5つ選び、別の手ならどうなるかを同じ配りで打ち直します。結果は何試合分もためて、良くなる手が見つかったら次の試合から使います。直したCPUが直す前のCPUに勝ち越したら、上の「改善の提案」に出します。CPUに自動では入れません。デッキは今週の環境デッキどうしが中心で（使用率の高いデッキほど多め）、ときどきあなたのデッキ 対 環境デッキです。デッキや対戦の画面を開いている間と、別のアプリにしている間は休みます。途中で閉じても、次にこの画面を開くと続きから始まります。アプリを閉じている間も、環境デッキどうしで1日4回、同じように進みます。
           </div>
           <div style={box}>
             <div>これまで<b>{rev.n}戦</b>・使っている直し<b>{rev.fixes.length}件</b>{rev.out ? `（役に立たず外した ${rev.out}件）` : ""}</div>
@@ -145,7 +160,7 @@ export default function CpuTrainSelf({ onClose }) {
           <JosekiList P={P} box={box} />
           <div style={{ display: "flex", gap: 8 }}>
             {!s.run ? (
-              <button onClick={start} style={{ flex: 1, padding: "10px", borderRadius: 20, border: "none", background: P.accent, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit" }}>自己対戦を始める</button>
+              <button onClick={start} style={{ flex: 1, padding: "10px", borderRadius: 20, border: "none", background: P.accent, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit" }}>{more ? "自己対戦を続きから始める" : "自己対戦を始める"}</button>
             ) : (
               <button onClick={() => stopSelf()} style={{ flex: 1, padding: "10px", borderRadius: 20, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 14, fontWeight: 700, fontFamily: "inherit" }}>自己対戦を止める</button>
             )}

@@ -6457,11 +6457,13 @@ export default function BattleRecord() {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 回してよいとき：画面が見えている・デッキの画面（一人回し・対戦・CPU・CPUと構築する）を開いていない・「CPU対戦で相性を測る」が動いていない
     const canRun = () =>
-      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current && !window.__dmlogCsBusy && !window.__dmlogSelfBusy; // CSシミュレーターが測っている間も止める
+      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current && !window.__dmlogCsBusy && !window.__dmlogSelfBusy && !window.__dmlogSelfOn; // 自己対戦を休まず続けている間は、合間にも始めない（1試合1分ほど場所を取り、自己対戦が進まなかった。12-28）。 CSシミュレーターが測っている間も止める
     const onVis = () => {
       if (document.visibilityState !== "visible" && leagueAbort.current) leagueAbort.current.abort();
     };
+    const onSelf = () => { if (window.__dmlogSelfOn && leagueAbort.current) leagueAbort.current.abort(); }; // 自己対戦を始めたら、すぐゆずる
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("dmlog-cpu-self", onSelf);
     (async () => {
       await sleep(20000); // 開いた直後は動かさない（起動を重くしない）
       while (alive) {
@@ -6496,6 +6498,7 @@ export default function BattleRecord() {
       alive = false;
       if (leagueAbort.current) leagueAbort.current.abort();
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("dmlog-cpu-self", onSelf);
       setLeagueNow("");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

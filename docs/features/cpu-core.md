@@ -55,4 +55,9 @@ CPU対戦（実験・自分だけ用）の土台。関係するファイル：sr
   教えてもらった事・動きのくせに逆らう向きへは替えない・試さない（記録の pv＝teachPrior の値）。測った結果（12-27）：2,320戦・打ち直し約1万9千組で直し14件、直しあり・なしは547勝529敗（50.8%±1.1、勝ち越したとは言えない）。1つの判断を別の手に替える直しでは、うまくいっても2%ほど。次に強くするなら、1手ではなく何ターンもの進め方（ループの導入のような形）を替えて測る。
   直すCPUが直す前のCPUに勝ち越す（verdict）→ 直しを止めて数え直す（st.chk）→ もう一度勝ち越したら「改善の提案」（kind "fix"）。入れると dmlog_cpu_fix とスイッチ fix に入り、相性は数え直し。CSシミュレーター・CPUと構築するは直しをためない。
   デッキは cpuSelfDecks.js：8割は今週の環境デッキどうし（使用率の高いデッキほど多い）・2割は本人のデッキ 対 環境デッキ。1組ごとに一覧を読む。端末の記録は dmlog_cpu_selfrev（画面に「見つけた事・直した事」）。
+  速さ・続きから・休み方（2026-12-28 ユーザー「開いている最中に試合数をこなしきれない」）：1試合は、画面なしの係（src/selfSim.js → src/headless/selfWorker.js。Web Worker の中で headless/sim.js の仮の時計を使う）で打つ。前の iframe 2つ（buildReal.js の realGame）は待ち時間がほとんどだったので、およそ20倍以上速い。係のファイルは vite.config.js の selfSim が tools/self-sim-build.mjs（esbuild）で1つにまとめ、自己対戦を始めた時だけ読む。係を読めない端末では realGame に戻る。
+  途中の場面は関数で渡せないので opt.sc（{ q, j, n }）で渡す（realGame 用の stage・value も並べて渡している。片方だけ直さない）。前の試合の物が残らないよう、窓に足す名前は sim.js の go の消す一覧にも足す（__dmlogSim が残って、次の試合の先読みが止まったことがある）。
+  続きから：cpuSelfMark.js（dmlog_cpu_selfmark）にデッキの組・種・残りの場面だけを覚える。種が同じなら同じ試合なので、盤面は残さず打ち直す。乱数は1戦ごとの種から作る rnd を使い、Math.random を足さない（足すと続きが同じにならない）。
+  休み方：自己対戦の画面を開いている間（__dmlogSelfOpen）は休まず、画面も点けたまま。dmlog_cpu_selfpace="calm" の時・ほかの画面の時は前の形（1試合ごとに休み・30分）。休まず続けている間（__dmlogSelfOn）は、環境デッキどうしの裏の対戦（BattleRecord.jsx）がゆずる。
+  テスト tools/self-fast-test.mjs（--web で本物のブラウザ）・cpu-plan-same-test.mjs、速さは tools/perf/selfplay.mjs
   アプリを閉じている間（tools/selfplay/run.mjs）：時間の4割は今までの提案・調整の試し、6割は tools/selfplay/review.mjs で同じ振り返り（環境デッキだけ・土台は強くなった提案を全部入れたCPU）。勝ち越した直しだけ、アプリが形を確かめて提案に出す（cleanWon）。テスト tools/cpu-selfreview-test.mjs

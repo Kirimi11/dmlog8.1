@@ -1,7 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import { keepNames } from "./tools/keep-names.mjs";
+import { buildSelfSim } from "./tools/self-sim-build.mjs";
 
 // 公式カード画像を同じオリジン経由で読む（デッキ画像の書き出しに必要）。本番は vercel.json の rewrites が同じ役割。
 const cardImgProxy = {
@@ -76,10 +78,24 @@ const chunkOf = () => {
   };
 };
 
+// アプリの自己対戦の「画面なしの係」（src/headless/selfWorker.js）：自己対戦を始めた時だけ読む、別の1つのファイル。名前に中身の印を入れるので、中身が同じなら読み直さない
+const APP_VER = (process.env.VERCEL_GIT_COMMIT_SHA || "dev").slice(0, 7);
+const selfSim = () => {
+  let code = "", name = "assets/self-sim.js";
+  return { name: "self-sim",
+    async config(_, { command }) {
+      if (command === "build") (code = await buildSelfSim()), (name = `assets/self-sim-${crypto.createHash("md5").update(code).digest("hex").slice(0, 8)}.js`);
+      return { define: { __SELF_SIM__: JSON.stringify("/" + name) } };
+    },
+    generateBundle() { this.emitFile({ type: "asset", fileName: name, source: code }); },
+    configureServer(s) { s.middlewares.use("/" + name, async (q, r) => { r.setHeader("Content-Type", "text/javascript"); r.end(await buildSelfSim({ names: true, minify: false })); }); },
+  };
+};
+
 export default defineConfig({
   build: { rollupOptions: { output: { manualChunks: chunkOf() } } },
-  plugins: [react(), apiRoom()],
-  define: { __APP_VER__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || "dev").slice(0, 7)) /* 不具合の報告に付ける版の番号 */, __KEEP_NAMES__: JSON.stringify(keepNames(fs.readFileSync(new URL("./src/SoloPlay.jsx", import.meta.url), "utf8"))) /* 続きから：状態の名前 */ },
+  plugins: [react(), apiRoom(), selfSim()],
+  define: { __APP_VER__: JSON.stringify(APP_VER) /* 不具合の報告に付ける版の番号 */, __KEEP_NAMES__: JSON.stringify(keepNames(fs.readFileSync(new URL("./src/SoloPlay.jsx", import.meta.url), "utf8"))) /* 続きから：状態の名前 */ },
   server: { proxy: cardImgProxy },
   preview: { proxy: cardImgProxy },
 });

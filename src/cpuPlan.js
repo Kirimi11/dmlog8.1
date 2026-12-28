@@ -25,10 +25,21 @@ export function civFit(cards, mana) {
   return reqs.every((_, r) => put(r, []));
 }
 
+// civFit と同じ答えを、組み合わせごとに割り当て直さずに出す（12-28。計画は1回に何万通りも確かめるので）：どの文明の組 S でも「S の文明の要る数 ≦ S のどれかを出せるマナの数」なら払える（ホールの定理）
+// bit：文明 → 印（使う文明が BITS 種類より多ければ使わない）
+const BITS = 7;
+const manaCount = (mana, bit, n) => {
+  const t = new Int32Array(1 << n), one = new Int32Array(1 << n);
+  for (const m of mana) { let b = 0; for (const x of m || []) b |= bit.get(x) || 0; if (b) one[b]++; }
+  for (let S = 1; S < t.length; S++) for (let b = 1; b < t.length; b++) if (S & b) t[S] += one[b];
+  return t;
+};
+
 // hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
 // opt：{ dq：デッキの枚数 { 名前: 枚数 }, turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
 const DRAW = { n: null, civ: [], cost: 0, draw: true };
 const COLL = new Intl.Collator(); // localeCompare（ロケールなし）と同じ順
+const skOf = (x) => (x.sk != null ? x.sk : (x.sk = x.steps.map((y) => y.cards.join()).join()));
 // 除去だけのカード（ドロー・マナ加速・ハンデス・クリーチャーではない）
 const remOnly = (c) => !!(c && c.tags && c.tags.removal && !c.tags.creature && !c.tags.draw && !c.tags.boost && !c.tags.handes);
 export function makePlan(hand, mana, charged, opt = {}) {
@@ -68,9 +79,17 @@ export function makePlan(hand, mana, charged, opt = {}) {
     s += (c.cost || 0) * 0.05;
     return s;
   };
+  const HC = Object.keys(combo).length > 0;
+  // 文明の印と、カードごとの要る数
+  const bit = new Map();
+  cards.forEach((c) => (c.civ || []).forEach((x) => bit.has(x) || bit.set(x, 1 << bit.size)));
+  const nb = bit.size, hall = nb <= BITS;
+  const reqOf = new Map(cards.map((c) => [c, (c.civ || []).map((x) => bit.get(x))]));
   // 状態：{ rem: 残りの手札, civ: マナの文明, m: マナの数, steps, score }
+  const B = opt.beam || 6;
   let beam = [{ rem: cards, civ: new Set(civsOfMana), ml: (mana || []).map((x) => x || []), m: (mana || []).length, steps: [], score: 0 }];
   for (let k = 0; k < H; k++) {
+    // 上から B 個だけを持つ（全部を作って並べかえるのと同じ答え。12-28。前は1回に何万個も作り、時間とメモリの多くを使っていた）
     const next = [];
     const disc = [1.3, 0.7, 0.5, 0.4][k] || 0.4; // 先のターンほど軽く。このターンに使えるのに使わないのはいちばん損（そのころには引いたカードも使える）
     beam.forEach((st) => {
@@ -99,13 +118,20 @@ export function makePlan(hand, mana, charged, opt = {}) {
         // 使うカードの組み合わせ（マナの数まで）
         const subs = [[]];
         const sc = [0]; // それぞれの組み合わせのコストの合計（毎回足し直さない）
+        const mc = hall && ok.length ? manaCount(mlNow, bit, nb) : null, rq = [[]]; // rq：組み合わせごとの、要る文明の印
+        const fits = (l) => { for (let S = 1; S < mc.length; S++) { let q = 0; for (let i = 0; i < l.length; i++) if (l[i] & S) q++; if (q > mc[S]) return false; } return true; };
         ok.forEach((c) => {
           const n0 = subs.length;
           for (let i = 0; i < n0 && subs.length < 512; i++) {
             const cost = sc[i] + (c.cost || 0);
             if (cost <= av) {
-              const t = [...subs[i], c];
-              if (civFit(t, mlNow)) subs.push(t), sc.push(cost);
+              if (mc) {
+                const q = rq[i].concat(reqOf.get(c));
+                if (fits(q)) subs.push(subs[i].concat(c)), sc.push(cost), rq.push(q);
+              } else {
+                const t = [...subs[i], c];
+                if (civFit(t, mlNow)) subs.push(t), sc.push(cost);
+              }
             }
           }
         });
@@ -115,9 +141,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
           sub.forEach((c) => (s += worth(c)));
           if (opt.ocr === 0) sub.forEach((c) => remOnly(c) && (s -= (c.cost || 0) * 0.5));
           // 文明が多いカードを同じターンに何枚も使うと、マナの色が足りないことがある：少しだけ下げる
-          const need = new Set(sub.flatMap((x) => x.civ || []));
-          if (need.size > m) s -= 2;
-          sub.forEach((a) => sub.forEach((b) => a !== b && (s += 0.5 * Math.min(3, combo[a.n + "→" + b.n] || 0))));
+          if (m < nb && new Set(sub.flatMap((x) => x.civ || [])).size > m) s -= 2;
+          if (HC) sub.forEach((a) => sub.forEach((b) => a !== b && (s += 0.5 * Math.min(3, combo[a.n + "→" + b.n] || 0))));
           sub.forEach((c) => role(c.n) === "fin" && (s += 0.5));
           // マナ加速は早く使うほど、あとのターンのマナが増える
           sub.forEach((c) => c.tags && c.tags.boost && !c.tags.creature && k < H - 1 && st.m < 8 && (s += 0.5));
@@ -131,15 +156,21 @@ export function makePlan(hand, mana, charged, opt = {}) {
           if (opt.want && ch && !isDraw && opt.want[ch.n] >= turn + k && !st.rem.some((x) => x !== ch && x.n === ch.n)) s -= 3;
           if (ch && !isDraw) s += chargeVal(ch, st.rem) * 0.5;
           else if (isDraw) s -= 0.2; // 引いたカードが要るカードのこともある
+          const score = st.score + s * disc;
+          let at = next.length;
+          if (at >= B && score < next[at - 1].score) return;
+          // 同じ点の並べ方（文字の順）は、同じ点の時だけ文字を作る（並びは前と同じ）
+          let k0 = null;
+          const sk = () => (k0 != null ? k0 : (k0 = [...st.steps.map((y) => y.cards.join()), sub.map((x) => x.n).join()].join()));
+          while (at > 0 && (score > next[at - 1].score || (score === next[at - 1].score && COLL.compare(sk(), skOf(next[at - 1])) < 0))) at--;
+          if (at >= B) return;
           const left = rem.filter((x) => !sub.includes(x));
-          next.push({ rem: left, civ, ml, m, score: st.score + s * disc, steps: [...st.steps, { turn: turn + k, charge: ch && !isDraw ? ch.n : null, chargeId: ch && !isDraw ? ch.id : null, cards: sub.map((x) => x.n), ids: sub.map((x) => x.id), mana: m, used }] });
+          next.splice(at, 0, { rem: left, civ, ml, m, score, steps: [...st.steps, { turn: turn + k, charge: ch && !isDraw ? ch.n : null, chargeId: ch && !isDraw ? ch.id : null, cards: sub.map((x) => x.n), ids: sub.map((x) => x.id), mana: m, used }] });
+          if (next.length > B) next.pop();
         });
       });
     });
-    // 同じ点の並べ方（文字の順）は、比べるたびに文字を作らず、1回だけ作って使い回す（速さ。2026-12-23。並びは同じ）
-    const sk = (x) => (x.sk != null ? x.sk : (x.sk = x.steps.map((y) => y.cards.join()).join()));
-    next.sort((a, b) => b.score - a.score || COLL.compare(sk(a), sk(b)));
-    beam = next.slice(0, opt.beam || 6);
+    beam = next;
   }
   const best = beam[0];
   if (!best) return null;
