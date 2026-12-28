@@ -32,8 +32,8 @@
   使用率OCRと共通・無料枠の回数も共通）→ なければサーバーの api/scan.js（Anthropic。使えるときだけ）の順。
   キーなし・無料枠切れ（429・回数の目安に達した）・通信エラーは絵柄照合の結果のまま理由を出し（FALLBACK）、「Gemini APIキーを登録する」は dmlog-open-gemini-key で設定のキー欄を開く。
   テストは scratchpad の Playwright（Gemini をモック）。
-- 今週の Tier1〜2 のサンプル（デッキ機能を開いた端末ぜんぶ＝12-25〜。Gemini で回し方を学ぶ・改善の提案・図鑑へ入れるのは実験機能の端末だけ。src/tierSamples.js）：毎週月曜 4:41（日本時間）に GitHub Actions（.github/workflows/update-tierlists.yml）が tools/tierlists/update.py で DUEL HUB の「CS 結果」（オリジナル・直近2週の入賞率。
-  Tier1＝10%以上・Tier2＝4%以上・入賞3件以上）から各タイプの順位の高い40枚のリストを取り、カード名を cards.json の名前にそろえて public/tier-lists.json に書く（中身が同じなら書きかえない）。
+- 今週の Tier1〜2 のサンプル（デッキ機能を開いた端末ぜんぶ＝12-25〜。Gemini で回し方を学ぶ・改善の提案・図鑑へ入れるのは実験機能の端末だけ。src/tierSamples.js）：田園補完計画の週間使用率のグラフ（火曜か水曜の 19:41 に枝 meta-data へ）に合わせて、数字が枝に送られるとすぐ（その枝の on-graph.yml が動かす。控えの予定は火・水 20:47）GitHub Actions（.github/workflows/update-tierlists.yml。いつ動くかは update.py の decide()。新しい週のグラフがなければ何もしない・木・金 20:47 はグラフがなくても取り込む控え）が tools/tierlists/update.py で DUEL HUB の「CS 結果」（オリジナル・直近2週の入賞率。
+  Tier1＝10%以上・Tier2＝4%以上・入賞3件以上）から各タイプの主流の形の40枚のリストを、グラフと同じ週（statsWeek・月〜日）の大会から取り（少なければ前の週も）、カード名を cards.json の名前にそろえて public/tier-lists.json に書く（週も中身も同じなら書きかえない）。
   アプリは起動時に週が新しければ localStorage dmlog_tier_samples に取り込み（同じタイプは id tier_<key> のまま置きかえ・外れたタイプは消す。
   自分のデッキ deck_lists は変えない。書き出しには入れない＝取り直せる）、「今週のTier1〜2のサンプルを○件取り込みました」。
   デッキ作成の一覧の下に「サンプル」のまとまり（TierSampleSection。「今すぐ取り込み直す」）、直すときは「自分のデッキとして保存」でコピー（sampleToDeck）。
@@ -65,7 +65,7 @@
 - 2026-12-20 サンプルを相手デッキ図鑑へ（tierSamples.js の syncTierProfiles。
   BattleRecord.jsx が起動時と取り込みのたびに動かす）：同じデッキは tierKey（tier_<key>）で見分け、無ければ名前が同じでカードの無い図鑑のデッキを使い、それも無ければ tierAuto の印で作る。
   中身が変わったら置きかえ。Tier外に落ちたら tierOut（自動で作ったものは図鑑に出さない・消さない。「Tier外に落ちたサンプルも見る」で出せる）。
-  週の区切りは tier-lists.json の更新（月曜 4:41）。テストは tierlists-test。
+  週の区切りは tier-lists.json の更新（火〜木の夜に週1回）。テストは tierlists-test。
 - 2026-12-20 使用率の貼り付け取り込み（src/metaPaste.js・BattleRecord.jsx の applyMetaPaste）：外部の使用率データに「田園補完計画の記事を貼り付けて読み込む」。
   記事「オリジナルCS入賞数ランキング」の「入賞数N位(件、%) ・デッキ(内訳)」を読み、期間の月曜の週に登録（何週分でも・母数1のデッキは入れない・件数と母数で割合を確かめる）。
   デッキ名は guessDeckName で今の名前に寄せ（図鑑の別名→前に取り込んだ記事名 src→内訳の型をつけた名前→頭・終わりの一致）、行に src（記事の名前）を残して次から同じ名前に。

@@ -28,6 +28,15 @@ const j1 = r1.value.decks.find((d) => d.id === "tier_jokers");
 ok(j1 && j1.sample === true && j1.name === "【サンプル】Tier1 JOKERS" && j1.format === "original" && j1.week === "2026-12-14" && j1.src === "https://example.com/t", "サンプルの印・名前・フォーマット・元のURL");
 ok(r1.value.decks[0].tier === 1, "Tier1 が先");
 
+// どの週のリストか（使用率のグラフと同じ週）
+{
+  const inW = { ...deck("a", 1, 20, A), from: { place: "優勝", date: "12/26(土)", inWeek: true } };
+  const outW = { ...deck("b", 2, 5, B), from: { place: "優勝", date: "12/20(日)", inWeek: false } };
+  const v = buildTier({ week: "2026-12-29", statsWeek: "2026-12-21", statsPeriod: "12/21〜12/27", decks: [inW, outW] }, { week: "", decks: [] }).value;
+  ok(v.statsWeek === "2026-12-21" && v.statsPeriod === "12/21〜12/27" && !/その前後/.test(v.decks[0].memo) && /この週に合うリストがない/.test(v.decks[1].memo), "サンプルに週を残し、週の外のリストには一言付ける");
+  ok(r1.value.statsPeriod === "", "週の印がない前のファイルもそのまま読める");
+}
+
 // 自分で並べた順は、中身が同じなら残す
 r1.value.decks[0].order = ["カードB", "カードA"];
 const A2 = [{ n: "カードA", q: 3 }, { n: "カードB", q: 36 }, { n: "カードD", q: 1 }];

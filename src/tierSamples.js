@@ -1,7 +1,7 @@
 // 今週の Tier1〜2 のサンプルデッキ（デッキ機能を開いた端末ぜんぶ。2026-12-25〜。前は実験機能の端末だけ）
 // みんな同じ public/tier-lists.json を読むだけ。Gemini で回し方を学ぶのと、改善の提案・相手デッキ図鑑へ入れるのは、今までどおり実験機能の端末だけ
 import { labOn } from "./cpuLock.js";
-// public/tier-lists.json（週に1回 GitHub Actions の tools/tierlists/update.py が DUEL HUB の CS 結果から作る）を読み、
+// public/tier-lists.json（週に1回、使用率のグラフが入った夜に GitHub Actions の tools/tierlists/update.py が DUEL HUB の CS 結果から作る）を読み、
 // 端末の localStorage「dmlog_tier_samples」に置く。自分のデッキ（deck_lists）とは別に置き、自分のデッキは変えない。
 // - 同じデッキタイプ（key）は同じ id「tier_<key>」のまま中身だけ新しくする（置きかえ）。Tier1〜2 から外れたタイプは消す。
 // - サンプルを直して保存すると、自分のデッキとしてコピーを作る（sampleToDeck。サンプル自体は次の週も更新される）。
@@ -65,7 +65,7 @@ export function buildTier(data, prev, now = new Date().toISOString()) {
         format: (data && data.format) || "original",
         // 中身が同じなら、自分で並べた順（order）は残す
         ...(same && p.order && p.order.length ? { order: p.order } : {}),
-        memo: `${d.archetype}（CS入賞率 ${d.rate}%・Tier${d.tier}）。${[f.place, f.tournament, f.date].filter(Boolean).join(" ")} のリスト`,
+        memo: `${d.archetype}（CS入賞率 ${d.rate}%・Tier${d.tier}）。${[f.place, f.tournament, f.date].filter(Boolean).join(" ")} のリスト${data && data.statsPeriod && f.inWeek === false ? "（この週に合うリストがないので、その前後のもの）" : ""}`,
         sample: true,
         tier: d.tier,
         archetype: d.archetype,
@@ -78,7 +78,7 @@ export function buildTier(data, prev, now = new Date().toISOString()) {
     .sort((a, b) => a.tier - b.tier || b.rate - a.rate);
   const keep = new Set(decks.map((d) => d.id));
   const removed = [...old.keys()].filter((id) => !keep.has(id));
-  return { value: { week: (data && data.week) || "", source: (data && data.source) || null, decks }, added, updated, removed };
+  return { value: { week: (data && data.week) || "", statsWeek: (data && data.statsWeek) || "", statsPeriod: (data && data.statsPeriod) || "", source: (data && data.source) || null, decks }, added, updated, removed };
 }
 
 // 付け方を変えたら上げる（前の版で付けたサンプルも付け直す）
@@ -201,7 +201,7 @@ export function sampleToDeck(s, patch = {}, newId = () => `dl_${Date.now()}_${Ma
 //   なければ新しく作る（tierAuto の印。自分で作ったものと見分ける）。
 // - 中身が変わったら新しいリストに置きかえる。
 // - Tier1〜2 から外れたら tierOut の印を付け、自動で作ったもの（tierAuto）は図鑑に出さない（消さない。対戦の記録・メモ・写真は残る）。
-//   次の週にまた入れば印を外して出す。取り込みは毎週（GitHub Actions が月曜 4:41 に tier-lists.json を作り、アプリを開いた時に週が新しければ取り込む）。
+//   次の週にまた入れば印を外して出す。取り込みは毎週（GitHub Actions が、使用率のグラフの入る火〜木の夜に tier-lists.json を作り、アプリを開いた時に週が新しければ取り込む）。
 export function syncTierProfiles(profiles, tier, newId = () => `dp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`) {
   const list = Array.isArray(profiles) ? profiles : [];
   const decks = ((tier && tier.decks) || []).filter((d) => d && d.id && Array.isArray(d.cards) && d.cards.length);

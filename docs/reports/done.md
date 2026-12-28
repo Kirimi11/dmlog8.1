@@ -6,6 +6,8 @@
 - 原因：裏の自己対戦ではなく、待合画面のうしろに置いてあった自分の盤面。相手の《滅亡の起源 零無》の「ゲーム開始時、もう1枚引く」が始まる前に働き、引いたカードが待合画面の上を飛んだ
 - 直し：SoloPlay の cover（待合画面・始める前の画面・決めた盤面の用意待ち）の間は、盤面のページとその窓を作らない。零無の1枚は、お互いにこの対戦に入ってから（読み直しの後にもう1回引くのも直した）。裏のCPUの画面は src/bgMute.js で振動・音・画面の点けたまま・確認の窓を止める。待合画面のCPUのデッキの枚数はメインだけ数える
 - **新しい窓や演出を SoloPlay に足す時は「盤面のページ」の囲み（!cover）の中に置く**。テスト page-split、全部のページをブラウザで見る道具 tools/ui/page-bg.mjs（tab・deck・match を同時に流せる）
+## サンプルリストの更新を、使用率のグラフと同じ時・同じ週に（12-28・枝 claude/samples-sync＝claude/release-1228a e4b465e の上・公開前）
+- update-tierlists.yml：月曜 4:41 をやめ、使用率の数字が枝 meta-data に送られた時（その枝の on-graph.yml）と、控えの火・水 20:47（枝 meta-data に前の週のグラフがあり、サンプルがまだその週でない時だけ）と木・金 20:47（グラフなしでも）。tools/tierlists/update.py の decide()・week_days()、tier-lists.json に statsWeek・statsPeriod。サンプルリストのタブに週を出す。Tier の入賞率は直近2週のまま。レポート samples-sync.md
 
 ## まとめて公開 release-1228a（12-28 朝7時・戻す版 473449f2）
 - 入れた物：trigger-face・block-screen・joseki-2・term-book・learn-backup・deck-plan（teach-reach 込み）（下の各項目）

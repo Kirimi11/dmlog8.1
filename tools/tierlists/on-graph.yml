@@ -1,0 +1,21 @@
+# 枝 meta-data に使用率の新しい週が送られたら、すぐサンプルリストの更新（main の update-tierlists.yml）を動かす。
+# このファイルは main では動かない。枝 meta-data の .github/workflows/on-graph.yml に同じ物を置いて使う（直したら両方）。
+name: グラフが入ったらサンプルリストも更新
+
+on:
+  push:
+    branches: [meta-data]
+    paths: [meta-shares.json]
+
+permissions:
+  actions: write
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: サンプルリストの更新を動かす（取り込むかどうかは update.py が決める）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update-tierlists.yml --repo "$GITHUB_REPOSITORY" --ref main -f when=graph

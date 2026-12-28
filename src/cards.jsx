@@ -2607,7 +2607,8 @@ function TierSampleSection({ styles, tier, db, pickMode, mode, open, setOpen, bu
       {open && (
         <>
           <div style={{ fontSize: 11.5, color: T("#8a7a5c"), margin: "4px 0 8px", lineHeight: 1.5 }}>
-            {samples.length ? `${tier.week} 取り込み・${src.name || "DUEL HUB"}${src.period ? `（${src.period}）` : ""}のCS入賞から。毎週新しいリストに置きかわります。` : "まだ取り込んでいません。"}
+            {samples.length > 0 && tier.statsPeriod && <div data-testid="tier-week" style={{ fontSize: 13, fontWeight: 700, color: T("#5a4e38") }}>{tier.statsPeriod} の週のリスト</div>}
+            {samples.length ? `${tier.week} 取り込み・${src.name || "DUEL HUB"}のCS入賞から${src.period ? `（入賞率は${src.period}）` : ""}。毎週、使用率のグラフと同じ週のリストに置きかわります。` : "まだ取り込んでいません。"}
             {!pickMode && samples.length > 0 && "直して使うときは「自分のデッキとして保存」。"}
           </div>
           {!pickMode && (

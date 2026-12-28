@@ -1,11 +1,20 @@
-# 今週の Tier1〜2 のサンプル：週に1回、DUEL HUB の CS 結果（オリジナル）から Tier1〜2 のデッキリストを取り込み、
-# 変わっていれば public/tier-lists.json だけをコミットする（Vercel が自動で公開し直す。アプリは実験機能を開いた端末だけ取り込む）
+# 今週の Tier1〜2 のサンプル：田園補完計画の週間使用率のグラフが枝 meta-data に入るのに合わせて、週に1回だけ、DUEL HUB の CS 結果（オリジナル）から Tier1〜2 のデッキリストを取り込み、
+# 変わっていれば public/tier-lists.json だけをコミットする（Vercel が自動で公開し直す。アプリはデッキ機能を開いた端末が取り込む）
+# グラフは火曜（記事がまだなら水曜）の 19:41 に取り込む。枝 meta-data に数字が送られると、その枝の .github/workflows/on-graph.yml（控え：tools/tierlists/on-graph.yml）がすぐこれを when=graph で動かす。
+# 下の予定は、それが動かなかった時の控え（GitHub の予定は2〜5時間遅れたり、飛ばされたりする）。取り込むかどうかは update.py の decide() が決め、いらない日は DUEL HUB にもつながず何もコミットしない
 name: Tier1〜2のサンプルの更新
 
 on:
   schedule:
-    - cron: "41 19 * * 0" # 毎週月曜 4:41（日本時間）。週末の CS の結果が出そろったあと
-  workflow_dispatch:
+    - cron: "47 11 * * 2,3" # 火・水 20:47（日本時間）。前の週のグラフが入っていて、サンプルがまだその週でない時だけ
+    - cron: "47 11 * * 4,5" # 木・金 20:47。グラフの記事が出なかった週の控え（サンプルがまだその週でない時だけ）
+  workflow_dispatch: # 手動（force）はいつでも取り込む
+    inputs:
+      when:
+        description: "graph＝新しい週のグラフがある時だけ／fallback＝サンプルがまだその週でない時／force＝いつでも"
+        type: choice
+        options: [force, graph, fallback]
+        default: force
 
 permissions:
   contents: write
@@ -25,9 +34,7 @@ jobs:
           python-version: "3.12"
       - name: 名前そろえのテスト
         run: python tools/tierlists/update.py --selftest
-      - name: Tier1〜2 のリストを取り込む
-        run: python tools/tierlists/update.py
-      # 田園補完計画の週間使用率：アプリは枝 meta-data を直に読む。ここでは読めない時の控えを、同じ1回の公開に乗せるだけ（src/metaAuto.js）
+      # 田園補完計画の週間使用率：どの週まで入ったかを見る。アプリは枝 meta-data を直に読むので、public のほうは読めない時の控え（同じ1回の公開に乗せるだけ。src/metaAuto.js）
       - name: 週間使用率の控えを、枝 meta-data から写す
         continue-on-error: true
         run: |
@@ -35,6 +42,11 @@ jobs:
           git show FETCH_HEAD:meta-shares.json > /tmp/meta-shares.json
           python -c "import json; assert len(json.load(open('/tmp/meta-shares.json', encoding='utf8'))['weeks']) >= 1"
           cp /tmp/meta-shares.json public/meta-shares.json
+      # 予定が遅れて動いても曜日を取りちがえないよう、どの予定で動いたか（github.event.schedule）で決める
+      - name: Tier1〜2 のリストを取り込む（新しい週の時だけ）
+        env:
+          WHEN: ${{ github.event_name != 'schedule' && (inputs.when || 'force') || github.event.schedule == '47 11 * * 4,5' && 'fallback' || 'graph' }}
+        run: python tools/tierlists/update.py --when "$WHEN" --meta /tmp/meta-shares.json
       - name: 変わっていればコミット（public/tier-lists.json と控えだけ）
         run: |
           # 控えだけが変わった週は公開しない（アプリは枝を直に読むので、次に Tier のリストが変わる時でよい）
@@ -47,5 +59,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Tier1〜2のサンプルを自動更新"
-          git pull --rebase
-          git push
+          # 夜の公開と重なって push が負けたら、取り直してもう一度
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 10
+          done
+          exit 1
