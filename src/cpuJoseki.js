@@ -35,10 +35,10 @@ import { TRAITS } from "./cpuMeta.js";
 export const JO_KEY = "dmlog_cpu_joseki"; // 「改善の提案」で入れた定石 { list:[定石], at }
 export const KEEP_T = 6, MANA_T = 5;
 const n1 = (n) => String(n || "").split("／")[0];
-export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || ""].join("|");
+export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || "", ...(p.if ? ["?" + p.if] : []), ...(p.o ? ["o"] : [])].join("|");
 // 同じ所を決める部品どうし（keep・mana・go・wait・after は同じカード、race・hold は攻め方）
-const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip"].includes(p.k) ? p.k + ":" + (p.n || p.m || (p.k === "strip" && p.l[0]) || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
-const clash = (a, b) => slot(a) === slot(b) || (a.n && a.n === b.n && ((a.k === "mana" && (b.k === "keep" || b.k === "go")) || (b.k === "mana" && (a.k === "keep" || a.k === "go")) || (a.k === "go" && (b.k === "wait" || b.k === "after")) || (b.k === "go" && (a.k === "wait" || a.k === "after"))));
+const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip", "open", "last"].includes(p.k) ? p.k + ":" + (p.n || p.m || (p.k === "strip" && p.l[0]) || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
+const clash = (a, b) => (a.if || "") === (b.if || "") && ( slot(a) === slot(b) || (a.n && a.n === b.n && ((a.k === "mana" && (b.k === "keep" || b.k === "go")) || (b.k === "mana" && (a.k === "keep" || a.k === "go")) || (a.k === "go" && (b.k === "wait" || b.k === "after")) || (b.k === "go" && (a.k === "wait" || a.k === "after")))));
 // 先に書いた物を優先して、食いちがう部品を落とす
 export const tidy = (l) => l.reduce((o, p) => (o.some((q) => clash(p, q)) ? o : [...o, p]), []);
 
@@ -59,6 +59,21 @@ export function partsNow(jo, foe, seen = [], decks = []) {
   const v = (jo.vs || []).find((x) => (x.dn && !x.d ? S.some((n) => n.includes(x.dn)) || (top.length > 0 && top.every((d) => is(d, x.dn))) : foe && fitDeck(x.d, [...foe.names])));
   return v ? tidy([...v.c, ...jo.c]) : jo.c;
 }
+// 条件つきの部品：{ …部品, if:"rush" }＝相手のデッキの性質（cpuMeta.js の TRAITS）が強い時だけ、"!rush"＝強くない時だけ使う。性質は見えたカードと推定から毎回見直すので、外れたら途中で切り替わる
+// tr：{ 性質:0〜1 }（まだ分からない時は null＝条件つきは使わない）。条件に合った物を、いつもの物より先にする
+export function whenNow(ps, tr) {
+  if (!(ps || []).some((p) => p.if)) return ps;
+  const ok = (w) => !!tr && (w[0] === "!" ? !((tr[w.slice(1)] || 0) >= 0.5) : (tr[w] || 0) >= 0.5);
+  return tidy([...ps.filter((p) => p.if && ok(p.if)), ...ps.filter((p) => !p.if)].map((p) => (p.if ? { ...p, if: undefined } : p)));
+}
+// 候補の部品（o:1＝自分で見つけた組み合わせ）：目標ではなく、選べる手の1つ（2026-12-28 ユーザー「あくまでゴールじゃなくて、そのタクが強い時はそれを取ればいいけど、他のタクが強い場合はそっちを取る」）。
+// 毎番見直す：殴れば勝てる・次の相手の番に負けそう・要るカードがもう残っていない時は使わない。s：{ lethal, danger, left(カード名)＝場・手札・見えていない所に残っている枚数 }
+export function optNow(ps, s) {
+  if (!(ps || []).some((p) => p.o)) return ps;
+  const dead = (p) => [p.n, p.m, ...(p.l || [])].some((n) => n && s.left(n) <= 0);
+  return ps.filter((p) => !p.o || !(s.lethal || s.danger || dead(p)));
+}
+export const OPT_V = 0.3; // 候補の部品だけが選んだ手に足す点（ふつうの部品は1＝勝つ見込み10%分）。ほかの手とほぼ互角の時だけ、組に向かう
 // 貼った方針（plan）は、毎週の入れ替えで少し変わったデッキにも合わせる：半分以上が同じで、方針の軸のカードが全部入っているか
 const CORE = ["stand", "spare", "grow", "feed"];
 export function fitPlan(j, names) {
@@ -169,7 +184,23 @@ export function joStrip(ps, names) {
   }
   return "";
 }
-export function joUse(ps, st, names, cur, risk = false) {
+// open（安く情報が増える手を先に。見えた札で次を決める）：n＝マナから安く使えるカード、l＝見えたら前に進む札、m＝その時に使うカード
+// 今の番に n をマナから先に使うか。st.mana・st.battle・free（使えるマナ）・costOf(名前)・k（n を今使うコスト）。使った後も m の分のマナが残る時だけ（m が手札にない時は見ない）
+export function joOpen(ps, st, x) {
+  const p = (ps || []).find((q) => q.k === "open" && q.n === x.n);
+  return !!p && x.k <= 1 && (!st.hand.includes(p.m) || x.free - x.k >= x.costOf(p.m));
+}
+// 開いた後：見えた札（st.seen）に l があれば m を使う。なければ、m をもう1体立てる方針は押さない（ほかの手と先読みでくらべる）
+const opened = (ps, st) => { const p = st.seen && ps.find((q) => q.k === "open" && q.n === st.openN); return p ? { p, hit: p.l.some((n) => st.seen.includes(n)) } : null; };
+export function joUse(ps0, st, names, cur, risk = false) {
+  const op = opened(ps0, st), ps = op && !op.hit ? ps0.filter((p) => !(p.k === "stand" && p.n === op.p.m && st.battle.includes(p.n))) : ps0;
+  if (op && op.hit && names.includes(op.p.m)) return op.p.m;
+  // last（相手の次の番を止める札 n を、この番のうちに張って返す）：先に安く見られる札 l を使う（両方のマナがある時だけ）。ほかにもっと良い手があるかは、先読みがくらべる
+  const la = ps.find((p) => p.k === "last" && !st.battle.includes(p.n) && names.includes(p.n));
+  if (la) {
+    const a = la.l.find((n) => names.includes(n) && !(st.now || []).includes(n) && st.free - st.costOf(n) >= st.costOf(la.n));
+    return a || la.n;
+  }
   const ch = cur && st.foeMeta && ps.find((p) => p.k === "cheap" && p.m === cur && names.includes(p.n));
   if (ch) return ch.n;
   const sd = ps.find((p) => p.k === "stand" && names.includes(p.n) && cnt(st.battle, p.n) < (p.t || 1));
@@ -236,10 +267,14 @@ export function adoptJoseki(data, now = Date.now()) {
 
 // 普通の言葉で
 export function partText(p) {
+  if (p.o) return `（候補の1つ。ほかの手のほうが強ければ、そちら）${partText({ ...p, o: undefined })}`;
+  if (p.if) { const no = p.if[0] === "!", m = no ? p.if.slice(1) : p.if; return `相手が「${TRAITS[m] || m}」デッキ${no ? "でない" : "の"}時は、${partText({ ...p, if: undefined })}`; }
   const n = `《${n1(p.n)}》`;
   if (p.k === "feed") return `${n}が場にいる間は、シールドを増やすカードを先に使う`;
   if (p.k === "meta") return `${p.t}ターン目までは、今の相手にいちばん刺さるカードを先に使い、マナに置かない`;
   const ls = (l) => l.map((x) => `《${n1(x)}》`).join("→");
+  if (p.k === "open") return `マナの${n}を1マナ以下で使えるなら、手札のカードより先に使う。${p.l.map((x) => `《${n1(x)}》`).join("か")}が見えたら《${n1(p.m)}》を使う`;
+  if (p.k === "last") return `${n}が場になければ、この番のうちに張ってから相手に返す。${p.l.length ? `マナが足りれば、先に${p.l.map((x) => `《${n1(x)}》`).join("か")}で見えるカードを増やす。` : ""}もっと良い手があれば、そちら`;
   if (p.k === "seek") return `${n}が場にいて、${p.l.map((x) => `《${n1(x)}》`).join("か")}が足りない間は、少ないマナで山札を多く見られるカードから使って探す`;
   if (p.k === "burst") return `とどめに足りる打点より${p.t}点多く攻撃できるようになったら、全員で攻撃する。それまでは相手プレイヤーを攻撃しない`;
   if (p.k === "cover") return `${n}の下にカードを入れて、除去されにくい形で番を返す`;

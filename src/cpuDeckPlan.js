@@ -12,11 +12,11 @@ import { hashStr, mergePlans } from "./importMerge.js";
 export { mergePlans };
 
 export const PLAN_KEY = "dmlog_cpu_dplan";
-const KINDS = ["keep", "mana", "go", "wait", "after", "race", "hold", "stop", "first", "stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip"];
-const LISTS = ["until", "toss", "pull", "seek", "strip"]; // カードを何枚でも並べる部品
-const NAMED = ["keep", "mana", "go", "wait", "after", "first", "stand", "spare", "grow", "feed", "pref", "cheap", "seek", "cover"];
+const KINDS = ["keep", "mana", "go", "wait", "after", "race", "hold", "stop", "first", "stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip", "open", "last"];
+const LISTS = ["until", "toss", "pull", "seek", "strip", "open", "last"]; // カードを何枚でも並べる部品
+const NAMED = ["keep", "mana", "go", "wait", "after", "first", "stand", "spare", "grow", "feed", "pref", "cheap", "seek", "cover", "open", "last"];
 const NUMBERED = ["wait", "race", "hold", "stop", "stand", "spare", "grow", "meta", "pref", "press", "burst", "strip"];
-const okPart = (p) => !!p && KINDS.includes(p.k) && (!NAMED.includes(p.k) || !!p.n) && (!NUMBERED.includes(p.k) || p.t > 0) && (p.k !== "after" || !!p.m) && (!["pref", "press"].includes(p.k) || !!TRAITS[p.m]) && (p.k !== "cheap" || !!p.m) && (!LISTS.includes(p.k) || (Array.isArray(p.l) && p.l.length > 0));
+const okPart = (p) => !!p && (!p.if || !!TRAITS[p.if.replace("!", "")]) && KINDS.includes(p.k) && (!NAMED.includes(p.k) || !!p.n) && (!NUMBERED.includes(p.k) || p.t > 0) && (!["after", "open"].includes(p.k) || !!p.m) && (!["pref", "press"].includes(p.k) || !!TRAITS[p.m]) && (p.k !== "cheap" || !!p.m) && (!LISTS.includes(p.k) || (Array.isArray(p.l) && p.l.length > 0));
 const okPlan = (p) => !!p && typeof p.id === "string" && Array.isArray(p.d) && p.d.length >= 5 && Array.isArray(p.c) && p.c.length > 0 && p.c.every(okPart) && (p.vs || []).every((v) => v && v.dn && Array.isArray(v.c) && v.c.length > 0 && v.c.every(okPart));
 
 // ---- 貼りつける文 ----
@@ -26,7 +26,7 @@ const lines = (t) => String(t || "").normalize("NFC").split(/\r?\n/).map((x) => 
 const mark = (l) => hashStr(l.join("\n")).slice(0, 6);
 export const isPlanText = (t) => String(t || "").includes(HEAD);
 export function planToText(p) {
-  const one = (x) => (LISTS.includes(x.k) ? [x.k, ...(x.k === "seek" ? [x.n] : x.k === "strip" ? [x.t] : []), ...x.l] : [x.k, x.n || "", x.m || "", x.t || ""]).join("|").replace(/\|+$/, "");
+  const one = (x) => (x.if ? `?${x.if}|` : "") + (x.o ? "+|" : "") + (LISTS.includes(x.k) ? [x.k, ...(x.k === "seek" || x.k === "last" ? [x.n] : x.k === "strip" ? [x.t] : x.k === "open" ? [x.n, x.m] : []), ...x.l] : [x.k, x.n || "", x.m || "", x.t || ""]).join("|").replace(/\|+$/, "");
   const l = lines([HEAD + p.dn, p.say || "", MOVE, ...p.c.map(one), ...(p.vs || []).flatMap((v) => [`${FOE}${v.dn}》`, ...v.c.map(one)]), DECK, ...p.d].join("\n"));
   return [...l, END + mark(l)].join("\n");
 }
@@ -39,8 +39,11 @@ export function readPlanText(t) {
   const l = all.slice(a, b), mv = l.indexOf(MOVE), dk = l.indexOf(DECK);
   if (mark(l) !== all[b].slice(END.length).trim() || mv < 0 || dk < mv) return { error: "文の一部が抜けているか、変わっています。もう一度全部コピーして貼り直してください。" };
   const part = (x) => {
+    if (x.startsWith("+|")) return { ...part(x.slice(2)), o: 1 }; // 候補の1つ
+    if (x[0] === "?") { const i = x.indexOf("|"); return { ...part(x.slice(i + 1)), if: x.slice(1, i) }; } // 条件つき：?性質|種類|…
     const [k, ...r] = x.split("|");
-    if (k === "seek") return { k, n: r[0], l: r.slice(1).filter(Boolean) };
+    if (k === "seek" || k === "last") return { k, n: r[0], l: r.slice(1).filter(Boolean) };
+    if (k === "open") return { k, n: r[0], m: r[1], l: r.slice(2).filter(Boolean) };
     if (k === "strip") return { k, l: r.slice(1).filter(Boolean), t: +r[0] || 0 };
     if (LISTS.includes(k)) return { k, l: r.filter(Boolean) };
     return { k, ...(r[0] ? { n: r[0] } : {}), ...(r[1] ? { m: r[1] } : {}), ...(+r[2] ? { t: +r[2] } : {}) };
