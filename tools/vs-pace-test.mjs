@@ -26,7 +26,7 @@ B.set({ battle: ["アクア・ガード"], shield: 5 }); await T.run(30); // ブ
   ok(`長く止まった後の攻撃が、相手に ${((C.now - t) / 1000).toFixed(1)}秒で届く`, !!B.st().oppAtk && C.now - t <= 3000, C.now - t);
   await T.run(40); ok("相手が40秒考えている間、待っている", !!B.st().oppAtk && B.z().shield.length === 5);
   const [a] = await polls(10); ok(`返事を待っている間は、1.3秒より延びない（10秒で${a}回）`, a >= 7, a);
-  const n0 = B.z().shield.length; for (let i = 0; i < 40 && B.st().oppAtk; i++) { B.click(/^(攻撃を受ける|ブロックしない|おまかせで通す|確認した|使わない|手札に加える|決定(?!（0))/); A.click(/^(おまかせ|決定(?!（0))/); await T.run(0.3); }
+  const n0 = B.z().shield.length; for (let i = 0; i < 40 && B.st().oppAtk; i++) { B.click(/^(攻撃を受ける|ブロックしない|おまかせで通す|おまかせでブレイク|確認した|使わない|手札に加える|決定(?!（0))/); A.click(/^(おまかせ|決定(?!（0))/); await T.run(0.3); }
   const t2 = C.now, wait = () => !/選んでいます|待って|考え中/.test(A.txt()); const done = await T.run(12, wait);
   ok(`答え終わった後、攻撃した人の画面が ${((C.now - t2) / 1000).toFixed(1)}秒で進む`, done && C.now - t2 <= 2600 && B.z().shield.length === n0 - 1, [C.now - t2, B.bs(), A.txt().slice(0, 300)]); }
 await T.run(30);

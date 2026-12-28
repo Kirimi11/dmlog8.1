@@ -22,7 +22,7 @@ const put = (P, o) => P.S().change("点検：盤面を決める", (s) => {
 const id = (P, n) => Object.values(P.st().cards).filter((c) => c.n === n && Object.values(P.z()).some((q) => q.includes(c.id))).map((c) => c.id);
 const labs = (P, h0) => P.S().hist.entries.slice(h0).map((e) => e.label);
 const cut = (P) => P.w.document.querySelectorAll("[data-declcut]")[0];
-const YES = /^(攻撃を受ける|おまかせで通す|攻撃を通す|確認した|わかった|宣言する（|使う（[1-9]|決定(?!（0)|する$)/, NO = /^(使わない|選ばない|しない|ブロックしない)/;
+const YES = /^(攻撃を受ける|おまかせで通す|おまかせでブレイク|攻撃を通す|確認した|わかった|宣言する（|使う（[1-9]|決定(?!（0)|する$)/, NO = /^(使わない|選ばない|しない|ブロックしない)/;
 // 宣言の画面が出た回数・中のカードを数えながら進める
 const watch = () => { const w = { a: 0, b: 0, big: { a: 0, b: 0 }, small: { a: 0, b: 0 }, was: {}, txt: {} }; w.look = () => { for (const P of [A, B]) { if (!P) continue; const c = cut(P), t = P.w.document.querySelectorAll("[data-trigcut]")[0]; if (c && !w.was[P.k]) { w[P.k]++; w.txt[P.k] = c.textContent; } w.was[P.k] = !!c; if (t && !w.was["t" + P.k]) w.big[P.k]++; w.was["t" + P.k] = !!t; const g = P.w.document.querySelectorAll("[data-bigplay]")[0]; if (g && !w.was["g" + P.k] && !c) w.small[P.k]++; w.was["g" + P.k] = !!g; } }; return w; };
 const scene = async (name, o) => {

@@ -8,6 +8,15 @@
 - **新しい窓や演出を SoloPlay に足す時は「盤面のページ」の囲み（!cover）の中に置く**。テスト page-split、全部のページをブラウザで見る道具 tools/ui/page-bg.mjs（tab・deck・match を同時に流せる）
 ## サンプルリストの更新を、使用率のグラフと同じ時・同じ週に（12-28・枝 claude/samples-sync＝claude/release-1228a e4b465e の上・公開前）
 - update-tierlists.yml：月曜 4:41 をやめ、使用率の数字が枝 meta-data に送られた時（その枝の on-graph.yml）と、控えの火・水 20:47（枝 meta-data に前の週のグラフがあり、サンプルがまだその週でない時だけ）と木・金 20:47（グラフなしでも）。tools/tierlists/update.py の decide()・week_days()、tier-lists.json に statsWeek・statsPeriod。サンプルリストのタブに週を出す。Tier の入賞率は直近2週のまま。レポート samples-sync.md
+## シールドを選ぶのを、相手の効果とブロックのあとにした（12-28・枝 claude/attack-order＝claude/break-wait 8e6aebda の上・未公開）
+- 前は攻撃側が選んだ後に、相手の「攻撃する時」・ニンジャ・ストライク・ブロックをしていた。公式（総合ルール 507〜509、Q&A 37325）どおり、ブロックされないと決まってから選ぶ（知らせ shq→sha、印 sq。古い版の相手とは前の順番）。
+- claude/break-wait で入った「自己対戦の2試合目が1ターン目で止まる」も直した（src/versus.js の vsJoin）。break-wait だけ出す時も一緒に入れる。くわしくは attack-order.md
+
+## 効果の処理が全部終わってから、シールドを選べるようにした（12-28・枝 claude/break-wait＝claude/release-1228a e4b465e の上・未公開）
+- 原因：自分の盤面が動いてから、相手の画面に届いて相手の効果（ハッター・ルピアなど）が始まるまでの1〜2秒、「残っている効果はない」と見えていた → 相手の場に、こちらの動きを見ている能力がある時だけ、相手に聞いて（stq・盤面の印 sq → actack）、片づくまで次へ進まない。src/fx/stepgate.js、SoloPlay の stlNeed・stlTick・stqWatch。**「次へ進んでよいか」は atkOppBusy・actGateNow・turnOppWait を通す**（シールド選び・攻撃を通す・次の攻撃・ターンの終わり・はじめのドロー）。見ている能力がなければ何も送らず、すぐ開く。返事がなければ6秒で待つのをやめる
+- 同じ種類：バトルの結果で相手の「破壊された時」「バトルに勝った時」が残っている間（atkres の bz → trigdone）、「攻撃の終わりに」の前の0.1秒（atkEndSoon）、攻撃の中止・終わりを知らせた後（force）、まだ待機に入れていない効果があるのにターンを渡す（lateHold）。「処理し終えた」の知らせは、最後の盤面を送ってから出す（snapLate）
+- 待っている間に押した攻撃・ターン終了は覚えておき、何も起きなければそのまま続ける（stlLater）。CPUの支払いの画面が出ている間も聞く（聞かないとCPUが止まる。cpu-resume2 で分かる）
+- useRef・useState は1行に1つ（keep-names が名前を読めず「続きから」ができなくなる）。試験：場面 tools/qa/s-wait、早く開いた所を数える道具 tools/qa/flash.mjs（OFF でずらす）、tools/stepgate-test.mjs。くわしくは reports/break-wait.md
 
 ## まとめて公開 release-1228a（12-28 朝7時・戻す版 473449f2）
 - 入れた物：trigger-face・block-screen・joseki-2・term-book・learn-backup・deck-plan（teach-reach 込み）（下の各項目）

@@ -94,7 +94,7 @@ has(/!WAIT_STEP_K\.has\(y\.k\)/, "「手順 N/M」に相手を待つ手順を数
 has(/const WAIT_STEP_K = new Set\(\["oppwait", "atkwait", "atkdecl"\]\)/, "待つだけの手順");
 has(/const sqW = sqWrap\(fx\.steps, fx\.i, \(\) => vsOact\(h2rq \? \{ \.\.\.x, rq: h2rq \} : x/, "ハンデスの置き換え待ち（rq）と相手の処理待ち（sq）を両方付ける");
 has(/fx\.steps\[fx\.i\]\.k === "oppwait"\)\)\) \{/, "CPUは効果の途中で相手を待つ間は動かない");
-has(/if \(vs && \(\(!myFx && \(turnHoldRef\.current \|\| \(drawRef\.current && osWaitRef\.current\)\)\)/, "CPUは相手を待っている間は動かない");
+has(/if \(vs && \(\(!myFx && s0\.oppAtk && s0\.oppAtk\.shq && !s0\.oppAtk\.shA\)[^\n]{0,60}\|\| \(!myFx && \(turnHoldRef\.current \|\| \(drawRef\.current && osWaitRef\.current\)\)\)/, "CPUは相手を待っている間は動かない");
 has(/if \(vs && oeWaitRef\.current && turnOppWait\(\)\) \{\s*turnHoldOn\("oppend"\)/, "「ターン目へ」を押しても相手のターンの終わりの効果を待つ");
 has(/r\.aq && vsSend\(\{ t: "actack", aq: r\.aq \}\)/, "「処理した」で相手に知らせる");
 has(/if \(m\.aq && cpuMode\) vsSend\(\{ t: "actack", aq: m\.aq \}\)/, "CPUは手で処理する効果をすぐ知らせる（止まらない）");
@@ -111,8 +111,8 @@ ok(actGate({ kind: "use", req: true }).go && actGate({ kind: "charge", req: true
 ok(!mainAckTag({ t: "act" }, false, () => "x").aq, "相手のターン中（S・トリガーで送る効果など）は付けない（相手の画面で処理中として待たれる）");
 ok(!mainAckTag({ t: "act", aq: "a1" }, true, () => "x").aq && !mainAckTag({ t: "turn" }, true, () => "x").aq, "番号付き・効果以外には付けない");
 has(/const useAny = \(id, skipAlt, battle\) => \{\s*if \(actHold\("use"\)\) return;/, "召喚・唱える・「使う」へのドラッグを止める");
-has(/const attack_ = \(id, target, tidx(?:, mzOk)?\) => \{\s*if \(actHold\("atk"\)\) return;/, "攻撃（ドラッグ・CPU）を止める");
-has(/const endTurn = \(\) => \{\s*if \(st\.turn > 0 && !st\.ended && actHold\("end"\)\) return;/, "ターン終了を止める");
+has(/const attack_ = \(id, target, tidx(?:, mzOk)?\) => \{\s*if \(actHold\("atk", /, "攻撃（ドラッグ・CPU）を止める");
+has(/const endTurn = \(\) => \{\s*if \(st\.turn > 0 && !st\.ended && actHold\("end", /, "ターン終了を止める");
 has(/const draw_ = \(n = 1\) => \{\s*if \(actHold\("draw"\)\) return;/, "ドローのボタンを止める");
 has(/if \(!why && actHold\("charge"\)\) return null;/, "マナチャージを止める");
 ok((src.match(/chargeGo\(/g) || []).length === 1 && (src.match(/if \(!handMove\(\[sel\], "mana"/g) || []).length === 2 && /handMove\(\[id\], to,/.test(src), "マナに置くボタン・ドラッグのどれも、同じ1か所（moveGate）で止める");
@@ -126,13 +126,13 @@ has(/mainAckRef\.current\.pend\[m\.aq\]/, "actack で自分のターン中に送
 has(/data-actwait="1"/, "相手の処理を待っている帯");
 has(/onClick=\{actSkipWait\}/, "帯に「待たずに進める」");
 has(/data-actwaitbtn="1"/, "効果の処理中はターン終了ボタンのかわりに押せない表示");
-has(/ids\.forEach\(\(id, k\) => setTimeout\(\(\) => atkEndRef\.current && atkEndRef\.current\(id\)/, "待たずに進めたら、S・トリガーを待っていた攻撃の終わりも進める");
+has(/ids\.forEach\(\(id, k\) => atkEndSoon\(id, 100/, "待たずに進めたら、S・トリガーを待っていた攻撃の終わりも進める");
 // ターンのはじめのドロー：効果がすべて終わるのを見張ってから
 has(/drawWatchRef\.current = setInterval\(\(\) => \{[\s\S]{0,400}calm = actLocalBusy\(\) \? 0 : calm \+ 1;\s*if \(calm < 2\) return;/, "ドローは自分の効果（あとから待機に入る効果も）が少しの間なにも残っていないのを見てから");
 has(/const startWaiting = \(\) => !!drawRef\.current;/, "ドローするまでは「ターン終了」を押せない");
 has(/const startPh = !!drawRef\.current && kind !== "draw"/, "ドローするまでは召喚・攻撃・マナチャージもしない");
 has(/zoroBack \|\| \[\]\)\.length > 0\); \/\/ 担当 turnwait/, "ゾロ・ア・スタートで出す「出た時」もドローの前");
-has(/\(drawRef\.current && myIdle\) \|\| \(vsTurn === "me" && !s0\.atk && myIdle && actOppBusy\(\)\)/, "CPUもドローを待つ・相手の処理を待つ");
+has(/\(drawRef\.current && myIdle\) \|\| \(vsTurn === "me" && myIdle && \(\(!s0\.atk && actOppBusy\(\)\) \|\| \(!busyRef\.current && stlNeed\(\)\)\)\)/, "CPUもドローを待つ・相手の処理を待つ");
 // ブロック後、バトルの前に「ブロックした時」「ブロックされた時」
 has(/vsSend\(\{ t: "blkq", q, blocked: nm \}\)/, "ブロックしたら相手に「ブロックされた時」を処理してもらう");
 has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| \(waitNow\(\) - at > TURN_ACK_MAX && !oppLive\(\)\)\)/, "自分の「ブロックした時」と相手の返事（blkqa）を待ってからバトル");
