@@ -4528,6 +4528,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     try { o.run(); } finally { M.ak = null; }
     if (!cpuMode && !M.depth && M.n === n0 && (M.auto || macHum()) && (live.current !== s0 || fxRef.current || pendRef.current.length)) { M.ops.push({ ...op, n: ++M.n }); choiceRef.current++; }
   };
+  // 12-28：解除・エスケープなどの「離れるかわりに」は、離れていない。攻撃は続く（公式Q&A 36037。中断の印 nc:2 を消す）
+  const atkStay = (s, id) => { if (s.atk && s.atk.id === id && s.atk.nc === 2) s.atk = { ...s.atk, nc: undefined }; const w = vsWaitRef.current; if (w && w.id === id && w.nc === 2) vsWaitRef.current = { ...w, nc: undefined }; };
   // ── 12-26：進行不能（抜けられない強制のくり返し）を止める（src/stuckLoop.js）。「選ぶ」所があった数を数える ──
   const stuckRef = useRef(null, NK);
   const choiceRef = useRef(0); // 自分が選んだ数（相手には盤面といっしょに cn で送る）
@@ -5790,8 +5792,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (d.mArm && n.z.mana.filter((x) => n.cards[x] && n.cards[x].c && civsOf(n.cards[x].c).includes(d.mArm.civ)).length < d.mArm.n) return; // 中途半端の点検 C：マナ武装（夢幻大帝ネロ・ソムニス）
         const hits = left.filter((x) => {
           if (d.destroy && to(x) !== "grave") return false;
-          if (x === w) return d.self || !d.other;
-          if (left.includes(w)) return false; // 12-25：同時に離れた時は、自分が離れた分だけ（総合ルール 603.5c・公式Q&A 43290・45582・40650）
+          if (x === w && prev.cards[w] && prev.cards[w].aura != null) return !d.other && matchFilter(d.f, (prev.cards[prev.cards[w].aura] || {}).c || n.cards[w].c); // オーラ：付いているクリーチャーごと離れた
+          if (x === w && (d.self || d.other)) return !!d.self; // 12-28：「自分のドラゴンが破壊された時」は、自分もドラゴンの時だけ（下で種族・コストなどを見る。《チェシャ・ルピア》が1枚で戻り続けていた）
+          if (x !== w && left.includes(w)) return false; // 12-25：同時に離れた時は、自分が離れた分だけ（総合ルール 603.5c・公式Q&A 43290・45582・40650）
           return matchFilter(d.f, (prev.z.battle.includes(x) && prev.cards[x] && linkC(prev, x, null, prev.cards[x].c, true) /* 40117・40116：リンクしていたゴッドは、全部の特性とコストの合計で見る */) || n.cards[x].c); // Q&A 40398：離れる直前の種族・文明で見る（ザンテツが足した種族など）
         });
         if (!hits.length) return;
@@ -18165,7 +18168,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 担当 matakanarazu：自動で出す（「このカードを出す」・ベンゾの「クリーチャー側を出す」・ニンジャ・チェンジなど）も、手で「する」を押した時と同じ出し方で「出た時」を使う
         if (sc && !x.noEtb) { if (zoneOf(s0, x.src) === "battle") return []; const nO = { summon: !!x.sum }; if (nioNeed([x.src], nO).length) return [{ ...x, nioIds: [x.src], nioO: nO }]; return selfPutOut(x.src, x, null); }
         // エスケープなど（noEtb）：墓地へ行かずにバトルゾーンに残る（「出た時」は使わない）
-        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(`効果：《${sc.n}》はバトルゾーンに残る`, (s) => { place(s, x.src, "battle", { ...(x.tap ? { tap: true } : {}), ...(x.sum ? { summon: true } : {}) }); if (x.on != null && s.z.battle.includes(x.src) && s.z.battle.includes(x.on)) { const at = s.z.battle.indexOf(x.on), h = s.cards[x.on]; tuckInto(s, x.on, x.src); s.cards[x.on] = { ...s.cards[x.on], bt: h.bt }; s.z.battle = s.z.battle.filter((b) => b !== x.src); s.z.battle.splice(at, 0, x.src); for (const g of s.z.battle) for (const k of ["cross", "aura"]) if (s.cards[g][k] === x.on) s.cards[g] = { ...s.cards[g], [k]: x.src }; if (s.atk && s.atk.id === x.on) s.atk = { ...s.atk, id: x.src }; } if (x.bt0 != null && s.z.battle.includes(x.src)) s.cards[x.src] = { ...s.cards[x.src], bt: x.bt0 }; });
+        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(`効果：《${sc.n}》はバトルゾーンに残る`, (s) => { place(s, x.src, "battle", { ...(x.tap ? { tap: true } : {}), ...(x.sum ? { summon: true } : {}) }); atkStay(s, x.src); if (x.on != null && s.z.battle.includes(x.src) && s.z.battle.includes(x.on)) { const at = s.z.battle.indexOf(x.on), h = s.cards[x.on]; tuckInto(s, x.on, x.src); s.cards[x.on] = { ...s.cards[x.on], bt: h.bt }; s.z.battle = s.z.battle.filter((b) => b !== x.src); s.z.battle.splice(at, 0, x.src); for (const g of s.z.battle) for (const k of ["cross", "aura"]) if (s.cards[g][k] === x.on) s.cards[g] = { ...s.cards[g], [k]: x.src }; if (s.atk && s.atk.id === x.on) s.atk = { ...s.atk, id: x.src }; } if (x.bt0 != null && s.z.battle.includes(x.src)) s.cards[x.src] = { ...s.cards[x.src], bt: x.bt0 }; });
         return [];
       }
       case "usecard": {
@@ -18455,7 +18458,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             s.cards[c] = { ...s.cards[c], noEnt: 1, ...(x.tap ? { tap: true } : {}), ...(x.bt0 != null ? { bt: x.bt0 } : {}) }; // 37760：残っただけで、新しく出たのではない
           });
           s.cards[x.src] = { ...s.cards[x.src], ...(uc.flipFrom ? { n: uc.flipFrom.n, c: uc.flipFrom.c } : {}), flipFrom: null, cells: null, under: (s.cards[x.src].under || []).filter((u) => !x.cells.includes(u)) };
-          x.cells.forEach((c) => (s.cards[c] = { ...s.cards[c], under: [] }));
+          x.cells.forEach((c) => (s.cards[c] = { ...s.cards[c], under: [] })); atkStay(s, x.src);
         });
         return [];
       }
@@ -18473,7 +18476,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (other && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle")
           change(`${x.label || "解除"}：《${jc.n}》はバトルゾーンを離れるかわりに《${other.n}》に裏返る`, (s) => {
             place(s, x.src, "battle", { force: true, noRepl: true, tap: !!x.tap }); // 36415：離れなかっただけなので、「出せない」効果では止まらない
-            s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: null, noEnt: 1, ...(x.tap ? { tap: true } : {}), ...(x.bt0 != null ? { bt: x.bt0 } : {}) };
+            s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: null, noEnt: 1, ...(x.tap ? { tap: true } : {}), ...(x.bt0 != null ? { bt: x.bt0 } : {}) }; atkStay(s, x.src);
           });
         return [];
       }
