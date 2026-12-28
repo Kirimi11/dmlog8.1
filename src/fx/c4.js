@@ -112,6 +112,7 @@ export function oppEnterC4(card) {
       if (/^相手の[「｢]このクリーチャーが出た時[」｣]で始まる能力を持つクリーチャーが出た時、/.test(l)) (etb = true), (l = l.replace(/^相手の[「｢]このクリーチャーが出た時[」｣]で始まる能力を持つクリーチャーが出た時、/, "相手のクリーチャーが出た時、"));
       const evoO = /^相手の進化クリーチャーがバトルゾーンに出た時、/.test(l); // 全カード点検 gc：ガウルザガンタ
       if (evoO) l = l.replace(/^相手の進化クリーチャー/, "相手のクリーチャー");
+      { const r2 = l.match(/^革命\d[^相]{1,2}相手のクリーチャーが(?:バトルゾーンに)?出た時、自分のシールドが(\d)つ以下なら、そのクリーチャーをタップする。$/); if (r2) { out.push({ what: "cre", how: null, shMax: +r2[1], body: "相手のクリーチャーを1体選び、タップする。", that: true, text: l0 }); continue; } } // 12-28：《革命龍 スターリースカイ》（前は何も起きなかった）
       if (BATUDA_FC.test(l)) { out.push({ what: "cre", how: null, min2: true, batuda: true, body: "", text: l0 }); continue; } // 全カード点検 fc：《罰打の妖精》
       const m = l.match(/^(?:(相手|自分)のターン(?:中)?に?、?)?(?:(相手|自分)のマナゾーン(?:にある|の)カードの枚数よりコストが大きい)?(相手の、?)?(?:コスト(\d+)以下の)?(多色)?(クリーチャー|エレメント)(または、?タマシード)?が、?(.*?)(?:バトルゾーンに)?出た時、(.+)$/);
       if (!m) continue;
@@ -217,6 +218,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (d.what === "creTama" && !isCre && !isTama) continue;
         if (d.turn && (d.turn === "opp") !== (e.eo != null ? !e.eo : !!ctx.oppTurn)) continue; // eo：出た時のターン（1＝出した側から見て相手のターン）。Q&A 39854
         if (d.max != null && !(cost <= d.max)) continue;
+        if (d.shMax != null && !(ctx.mySh <= d.shMax)) continue;
         if (d.first && (crNo < 0 || (ctx.crBefore || 0) + crNo !== 0)) continue; // 並列 D：そのターン最初のクリーチャー
         if (d.min2 && (crNo < 0 || (ctx.crBefore || 0) + crNo < 1)) continue; // 全カード点検 fc：このターン2体目以降
         if (d.evoO && !/進化/.test(oc.t || "")) continue; // 全カード点検 gc
@@ -234,7 +236,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (!steps.length || hasMan(steps)) continue;
         if (d.that) {
           const y = steps[0];
-          steps = [{ ...y, f: { name: r0b ? r0b.n : e.n }, cond: `《${e.n}》`, text: String(y.text || "").replace(/^相手のクリーチャーを1体(?:まで)?選(?:び|んでもよい)、?(?:。)?/, `出た《${e.n}》を`).replace(/その選んだクリーチャー/, `《${e.n}》`) }, ...steps.slice(1)];
+          steps = [{ ...y, noSel: 1, f: { name: r0b ? r0b.n : e.n }, cond: `《${e.n}》`, text: String(y.text || "").replace(/^相手のクリーチャーを1体(?:まで)?選(?:び|んでもよい)、?(?:。)?/, `出た《${e.n}》を`).replace(/その選んだクリーチャー/, `《${e.n}》`) }, ...steps.slice(1)];
         }
         if (d.tb) steps = [{ ...steps[0], to: "none", bottom: false, special: "c7", rop: "topbot", text: `出た《${e.n}》を、持ち主が山札の上か下に置く` }];
         out.push({ w: me.w, n: me.n, name: e.n, steps });
