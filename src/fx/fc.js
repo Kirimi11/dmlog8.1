@@ -624,7 +624,7 @@ export function hyperEnterFC(prev, n) {
 export const BATUDA_FC = /^相手の、このターン2体目以降のクリーチャーが出た時、このクリーチャーをマナゾーンに置いてもよい。そうしたら、相手のそのクリーチャーを持ち主のマナゾーンに置く。?$/;
 export const batudaFC = (name) => [
   { k: "self", to: "mana", bottom: false, tap: false, may: true, text: "このクリーチャーをマナゾーンに置いてもよい" },
-  { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "mana", f: { name }, tapf: null, cond: `《${name}》`, ifPrev: true, text: `出た《${name}》を持ち主のマナゾーンに置く` },
+  { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "mana", noSel: 1, f: { name }, tapf: null, cond: `《${name}》`, ifPrev: true, text: `出た《${name}》を持ち主のマナゾーンに置く` },
 ];
 
 // raceadd の対象（tg：self・last・all・種族の言葉。なければ全部）

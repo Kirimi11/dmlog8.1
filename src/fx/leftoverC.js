@@ -54,7 +54,8 @@ export function ncOkC(x) {
 // Q&A 42539（12-26）：条件を満たさず、いまクリーチャーではないタマシード/クリーチャー（《深淵の支配者 ジャシン》など。写しの nc）は「クリーチャーではないカード」
 export const ncCard = (o, c) => (c && o && o.nc && !o.sl && /タマシード/.test(c.t || "") && /クリーチャー/.test(c.t || "") ? { ...c, t: "タマシード", p: "" } : c);
 // 「パワー（コスト）が一番小さい／大きい」相手のカード：いちばんの物だけ残す（パワーは相手の画面で計算した今のパワー o.p）
-export const extNoSelC = (x) => !!(x && x.f && (x.f.pext || x.f.cext) && x.who !== "opp" && !/選/.test(String(x.text || "")));
+// 12-28：「そのクリーチャーを破壊する」のように、決まった1体へ働く効果も選んでいない（《魔誕音像スカルテット》など。noSel は、そのクリーチャーの名前を入れる所で付ける。atkNow・atkTgt＝いま攻撃している・攻撃されているクリーチャー）
+export const extNoSelC = (x) => !!(x && x.who !== "opp" && (x.noSel || ((x.atkNow || x.atkTgt || (x.f && (x.f.pext || x.f.cext))) && !/選/.test(String(x.text || "")))));
 export function extKeepC(f, l, at, cost) {
   const v = l.map((i) => { const o = at(i); return f.pext ? (o && typeof o === "object" ? o.p : null) : cost(i); });
   if (!l.length || v.some((y) => y == null)) return l;

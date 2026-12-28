@@ -2519,9 +2519,14 @@ function sealSentence(t) {
     ];
   return null;
 }
+// 12-28：「〜を1体、〜コストを支払わずに召喚する（してもよい）」と書いてあるのに「出す」と読んだ物に、召喚の印（sum）を付ける（《騎士のコード オルタナティブ》など16枚）
+function sumMark(s0, steps) {
+  if (!Array.isArray(steps) || !/コストを支払わずに[^。]{0,16}召喚(?:する|してもよい)。?$/.test(String(s0 || "").normalize("NFKC").trim())) return steps;
+  return steps.map((x) => (x && x.k === "pick" && x.to === "battle" && !x.sum ? { ...x, sum: true } : x));
+}
 function parseSentence(s0, ctx) { // 全カード点検 fa：決まった文を先に読み、落ちていた印を足す（src/fx/fa.js）
   if (/^【GAR】/.test(String(s0 || "").trim())) return (parseSentence(String(s0).trim().slice(5), ctx) || []).map((x) => ({ ...x, ifRoot: true })); // 全カード点検 ga：「そうしたら、A。その後、B」の B
-  return postHA(s0, sentHA(s0, ctx) || postHB(s0, postGA(s0, postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx)), ctx)), ctx); // ha：src/fx/ha.js・hb：src/fx/hb.js
+  return sumMark(s0, postHA(s0, sentHA(s0, ctx) || postHB(s0, postGA(s0, postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx)), ctx)), ctx)); // ha：src/fx/ha.js・hb：src/fx/hb.js
 }
 function parseSentenceX(s0, ctx) {
   s0 = String(s0 || "").replace(/^(\s*)このクリーチャーをバトルゾーンから(?=(?:自分の)?超次元ゾーンに置く。?\s*$)/, "$1このクリーチャーを"); // Q&A 48123
@@ -2779,7 +2784,7 @@ function parseSentenceCore(s0, ctx) {
   // 跳次元召喚N（文の中に出てくるもの）
   {
     const jm = s.match(/^【JUMP:(\d+)】/);
-    if (jm) return [{ k: "pick", from: "hyper", n: 1, may: true, to: "battle", f: { type: "クリーチャー", max: +jm[1], civMana: true }, cond: `コスト${jm[1]}以下で、文明がすべて自分のマナゾーンにあるクリーチャー（跳次元召喚）` }];
+    if (jm) return [{ k: "pick", from: "hyper", n: 1, may: true, to: "battle", sum: true, paid: "as", f: { type: "クリーチャー", max: +jm[1], civMana: true }, cond: `コスト${jm[1]}以下で、文明がすべて自分のマナゾーンにあるクリーチャー（跳次元召喚）` }];
   }
   // 覚醒・龍解：「〈条件〉なら、このクリーチャーを裏返す」。読める条件は盤面で、読めない条件は答えてもらう
   {
@@ -3075,7 +3080,7 @@ function parseSentenceCore(s0, ctx) {
     if (/^【PHXUNDER】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "sel", f: { type: "クリーチャー", word: "フェニックス" }, cond: "墓地のクリーチャーを下に置くフェニックス・クリーチャー（1/2体目）" }, { k: "pick", from: "grave", n: 99, upTo: true, may: true, ifPrev: true, to: "under", hostMoved: true, f: { type: "クリーチャー" }, cond: "選んだフェニックスの下に置く墓地のクリーチャー" }, { k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "sel", f: { type: "クリーチャー", word: "フェニックス" }, cond: "墓地のクリーチャーを下に置くフェニックス・クリーチャー（2/2体目）" }, { k: "pick", from: "grave", n: 99, upTo: true, may: true, ifPrev: true, to: "under", hostMoved: true, f: { type: "クリーチャー" }, cond: "選んだフェニックスの下に置く墓地のクリーチャー" }]; // 続き8：運命の決闘（フェニックス1体ずつ、2体まで）
     if (/^【UNDERMOVE】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "sel", f: { other: true, any: [{ type: "クリーチャー", word: "NEO" }, { evo: true, type: "進化" }] }, cond: "下のカードを移す自分の他のNEOクリーチャーか進化クリーチャー" }, { k: "pick", from: "under", host: "self", n: 99, upTo: true, may: true, ifPrev: true, to: "under", hostMoved: true, f: {}, cond: "選んだクリーチャーの下に移すカード" }]; // 続き8：～海獣戦車～
     if (/^【UNDERTHATSELF】。?$/.test(s)) return [{ k: "pick", from: "grave", n: 1, upTo: false, may: true, to: "under", host: "that", bottom: false, tap: false, onlySrc: true, f: {}, cond: "このクリーチャー（出たクリーチャーの下に置く）" }]; // 続き8：～脅威の盾～
-    if ((q = s.match(/^【GRLOOK:(\d+):(\d+)】。?$/))) return [{ k: "look", n: +q[1], zone: "gr", open: true, text: `超GRの上から${q[1]}枚を表向きにする` }, { k: "pick", from: "look", n: 99, upTo: true, may: true, to: "battle", sumMax: +q[2], f: { type: "クリーチャー" }, cond: `表向きにしたGRクリーチャー（コストの合計${q[2]}以下）` }, { k: "rest", to: "deck", bottom: true, text: "残りを超GRの一番下に置く" }]; // 続き8：烈王“轟怒”飛流投
+    if ((q = s.match(/^【GRLOOK:(\d+):(\d+)】。?$/))) return [{ k: "look", n: +q[1], zone: "gr", open: true, text: `超GRの上から${q[1]}枚を表向きにする` }, { k: "pick", from: "look", n: 99, upTo: true, may: true, to: "battle", sum: true, paid: "as", sumMax: +q[2], f: { type: "クリーチャー" }, cond: `表向きにしたGRクリーチャー（コストの合計${q[2]}以下）` }, { k: "rest", to: "deck", bottom: true, text: "残りを超GRの一番下に置く" }]; // 続き8：烈王“轟怒”飛流投
     if (/^【SHIYO】。?$/.test(s)) return [{ k: "modes", n: 1, text: "各プレイヤーがマナゾーンのカードを1枚ずつ選び、それらを裏向きにするか選ぶ", options: [{ text: "裏向きにする（自分と相手がマナゾーンのカードを1枚ずつ選ぶ）", steps: [{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "flip", f: {}, cond: "裏向きにする自分のマナゾーンのカード" }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "flip", f: {}, cond: "裏向きにするマナゾーンのカード" }], text: "相手の画面で相手が：自身のマナゾーンのカードを1枚選び、裏向きにする" }] }, { text: "裏向きにしない", steps: [] }] }]; // 続き8：「師よ、これが私の感謝の結晶だ！」（選ぶのは裏向きにする時だけ）
     if ((q = s.match(/^【EVOTHAT:(\d+)】。?$/))) return [{ k: "pick", from: "grave", n: 1, upTo: true, may: true, to: "battle", evoOnThat: true, f: { max: +q[1], evo: true, type: "進化" }, cond: `コスト${q[1]}以下の進化クリーチャー（出たタマシードの上に置く：進化できるものを選ぶ）` }]; // 続き8：ウシミツ童子
     if (/^【IZATERA】。?$/.test(s)) return [{ k: "pick", from: "hand", from2: "mana", n: 1, upTo: true, may: false, to: "battle", evoOnSrc: true, f: { any: [{ type: "進化" }, { word: "NEO" }], dynMax: "mana" }, cond: "マナゾーンの枚数以下のコストのクリーチャー（このクリーチャーの上に置く：進化できるものを選ぶ）" }]; // 続き8：蒼狼の王妃 イザナミテラス
@@ -3120,7 +3125,7 @@ function parseSentenceCore(s0, ctx) {
       const faces = F.map(([label, tx]) => ({ label, steps: parseBody(tx) }));
       return Array.from({ length: +q[2] }, () => ({ k: "fxa", op: "gacha", name: q[1], faces, text: `${q[1]}・ガチャを回して、その能力を使う` }));
     }
-    if ((q = s.match(/^跳次元召喚(\d+)(する|してもよい)。?$/))) return [{ k: "pick", from: "hyper", n: 1, upTo: false, may: q[2] === "してもよい", to: "battle", sum: true, f: { type: "クリーチャー", max: +q[1] }, cond: `コスト${q[1]}以下で、その文明がすべて自分のマナゾーンにあるクリーチャー（跳次元召喚）` }]; // 続き5：芸魔龍虎 ディメイジン
+    if ((q = s.match(/^跳次元召喚(\d+)(する|してもよい)。?$/))) return [{ k: "pick", from: "hyper", n: 1, upTo: false, may: q[2] === "してもよい", to: "battle", sum: true, paid: "as" /* 12-28：跳次元召喚は「コストを支払ったものとして召喚」 */, f: { type: "クリーチャー", max: +q[1] }, cond: `コスト${q[1]}以下で、その文明がすべて自分のマナゾーンにあるクリーチャー（跳次元召喚）` }]; // 続き5：芸魔龍虎 ディメイジン
     if (/^相手プレイヤーに握手を求める。?$/.test(s)) return [{ k: "note", text: "（相手に握手を求める：ゲームの処理はありません）" }]; // 続き5：新時代の幕明け
     if ((q = s.match(/^(種族|文明)を1つ選ぶ。?$/))) {
       ctx.chooseW = q[1];
@@ -3993,7 +3998,7 @@ function parseBodyRaw(text) {
     return [{ k: "oact", who: "me", zone: "battle", n, upTo: n > 1, may: true, to: "tap", frz: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `相手のクリーチャーを${n > 1 ? `${n}体まで` : "1体"}選び、タップする（${n > 1 ? "ダブル・" : ""}フリーズ：次の相手のターンのはじめにアンタップされない）` }];
   }
   // 跳次元召喚N：超次元ゾーンから、コストN以下で文明がすべてマナゾーンにあるクリーチャーを召喚してもよい
-  if ((m = t.match(/^(?:(?:こうして出さなければ|そうしたら|そうした場合|その後)、)?【JUMP:(\d+)】/))) return [{ k: "pick", from: "hyper", n: 1, may: true, to: "battle", f: { type: "クリーチャー", max: +m[1], civMana: true }, cond: `コスト${m[1]}以下で、文明がすべて自分のマナゾーンにあるクリーチャー（跳次元召喚）` }];
+  if ((m = t.match(/^(?:(?:こうして出さなければ|そうしたら|そうした場合|その後)、)?【JUMP:(\d+)】/))) return [{ k: "pick", from: "hyper", n: 1, may: true, to: "battle", sum: true, paid: "as", f: { type: "クリーチャー", max: +m[1], civMana: true }, cond: `コスト${m[1]}以下で、文明がすべて自分のマナゾーンにあるクリーチャー（跳次元召喚）` }];
 
   // 「〜1つにつき、次の能力を1回」：rep の手順（数えてから、続く手順をその回数くり返す）
   if ((m = t.match(/^【REP:([a-z]+):([^】]*)】/))) {
@@ -4023,7 +4028,7 @@ function parseBodyRaw(text) {
   // 終極宣言：アビス・クリーチャーを墓地・マナゾーンから出す（出た時の能力は使わず、このターン相手プレイヤーを攻撃できる）
   if ((m = t.match(/^【SHUU:(\d+):(\d)】/))) {
     const noEtb = m[2] === "1";
-    const p = (from) => ({ k: "pick", from, n: +m[1], upTo: true, may: true, to: "battle", f: { type: "クリーチャー", word: "アビス" }, cond: `アビス・クリーチャー（${from === "grave" ? "墓地" : "マナゾーン"}から）`, noEtb, mark: noEtb ? "shuu" : undefined });
+    const p = (from) => ({ k: "pick", from, n: +m[1], upTo: true, may: true, to: "battle", f: { type: "クリーチャー", word: "アビス" }, cond: `アビス・クリーチャー（${from === "grave" ? "墓地" : "マナゾーン"}から）`, noEtb, mark: noEtb ? "shuu" : undefined, ...(noEtb ? { sum: true } : {}) /* 12-28：「コストを支払わずに召喚してもよい」 */ });
     if (+m[1] < 99) return [{ ...p("grave"), from2: "mana", cond: "アビス・クリーチャー（墓地とマナゾーンから合計）" }, ...parseBody(t.slice(m[0].length))]; // 全カード点検 gc：シス＝魔＝シャルは合計3体まで（公式Q&A 44211）
     return [p("grave"), p("mana"), ...parseBody(t.slice(m[0].length))];
   }
@@ -6268,8 +6273,8 @@ export function entryMetas(card) {
       .replace(/^相手が、?(?:バトルゾーンに)?クリーチャーを(?:バトルゾーンに)?出す時、/, "相手のクリーチャーが出る時、")
       .replace(/^相手が、?(?:バトルゾーンに)?([ァ-ヶー・]{2,16})を(?:バトルゾーンに)?出す時、/, "相手の$1のクリーチャーが出る時、")
       .replace(/^(?:プレイヤー|いずれかのプレイヤー)が召喚以外の方法でクリーチャーを(?:バトルゾーンに)?出す時、/, "クリーチャーが召喚以外の方法で出る時、")
-      // 担当 常在2：「相手がマナゾーンのカードをタップせずにクリーチャーを出す時」（モモキング -旅丸-）→ 召喚以外の方法で出る時（コスト0の召喚は見ていない）
-      .replace(/^(相手のターン中に、)?相手が、?マナゾーンのカードをタップせずに(?:バトルゾーンに)?クリーチャーを(?:バトルゾーンに)?出す時、相手はかわりにそのクリーチャーを(墓地|マナゾーン)に置く。?$/, (a, t, z) => `${t || ""}相手のクリーチャーが召喚以外の方法で出る時、かわりに${z}に置く。`)
+      // 「相手がマナゾーンのカードをタップせずにクリーチャーを出す時」（モモキング -旅丸-）：召喚以外か、マナをタップしない召喚（S・トリガー・ニンジャ・ストライクなど）。12-28：前は「召喚以外の方法で出る時」と同じに読んでいた
+      .replace(/^(相手のターン中に、)?相手が、?マナゾーンのカードをタップせずに(?:バトルゾーンに)?クリーチャーを(?:バトルゾーンに)?出す時、相手はかわりにそのクリーチャーを(墓地|マナゾーン)に置く。?$/, (a, t, z) => `${t || ""}相手のクリーチャーがタップせずに出る時、かわりに${z}に置く。`)
       // 担当 常在2：このターン3体目以降（ベイビー「刃鬼」・マンハッタンの心絵・リツイーギョ）→【3体目】
       .replace(/^相手の、?このターン(\d+)体目以降のクリーチャーが出る時、そのクリーチャーはかわりに持ち主の(墓地|マナゾーン)に置かれる。?$/, (a, n, z) => `【${n}体目】相手のクリーチャーが出る時、かわりに${z}に置く。`)
       .replace(/^(相手のターン中に、)?相手のクリーチャーが出る時、そのターン、相手の他のクリーチャーが(\d+)体以上出ていれば、相手はかわりにそのクリーチャーを(墓地|マナゾーン)に置く。?$/, (a, t, n, z) => `【${+n + 1}体目】${t || ""}相手のクリーチャーが出る時、かわりに${z}に置く。`)
@@ -6289,6 +6294,8 @@ export function entryMetas(card) {
     l = l.replace(/^(相手のターン中に、)?相手が、?コストを支払わずにクリーチャーを(?:バトルゾーンに)?出す時、/, "$1相手のクリーチャーがコストを支払わずに出る時、").replace(/^((?:相手のターン中に、)?相手のクリーチャーがコストを支払わずに出る時、)相手はそのクリーチャーを出すかわりに/, "$1相手はかわりにそのクリーチャーを");
     const notPaid = /クリーチャーがコストを支払わずに(?:バトルゾーンに)?出る時/.test(l);
     if (notPaid) l = l.replace(/クリーチャーがコストを支払わずに(?:バトルゾーンに)?出る時/, "クリーチャーが出る時");
+    const noTap = /クリーチャーがタップせずに出る時/.test(l); // 12-28
+    if (noTap) l = l.replace("クリーチャーがタップせずに出る時", "クリーチャーが出る時");
     const notSum = /クリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時/.test(l);
     if (notSum) l = l.replace(/クリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時/, "クリーチャーが出る時");
     // 「業流」の頂 ゾロ・ア・スタート：相手のターンに相手のクリーチャーが超次元ゾーン以外から出る時、かわりに相手の超次元ゾーンへ。次の相手のターンのはじめに出す（公式Q&A 2026.6.12）
@@ -6304,7 +6311,7 @@ export function entryMetas(card) {
     const [, once, turn, cond0, dest0, destH] = m || [...m2, "山札の下"];
     const dest = destH || dest0;
     let cond = cond0;
-    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : dest === "手札" ? "hand" : "mana", ...(m2 ? { after: true, bottom: true } : {}), ...(notSum ? { notSum: true } : {}), ...(notPaid ? { notPaid: true } : {}), ...(notHand ? { notHand: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
+    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : dest === "手札" ? "hand" : "mana", ...(m2 ? { after: true, bottom: true } : {}), ...(notSum ? { notSum: true } : {}), ...(noTap ? { noTap: true } : {}), ...(notPaid ? { notPaid: true } : {}), ...(notHand ? { notHand: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
     if (/マナゾーン(?:にある|の)?カードの枚数よりコストが大きい/.test(cond)) {
       r.costGtMana = true;
       if (/相手のマナゾーン/.test(cond)) r.owner = "opp";

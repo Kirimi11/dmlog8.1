@@ -112,6 +112,7 @@ export function oppEnterC4(card) {
       if (/^相手の[「｢]このクリーチャーが出た時[」｣]で始まる能力を持つクリーチャーが出た時、/.test(l)) (etb = true), (l = l.replace(/^相手の[「｢]このクリーチャーが出た時[」｣]で始まる能力を持つクリーチャーが出た時、/, "相手のクリーチャーが出た時、"));
       const evoO = /^相手の進化クリーチャーがバトルゾーンに出た時、/.test(l); // 全カード点検 gc：ガウルザガンタ
       if (evoO) l = l.replace(/^相手の進化クリーチャー/, "相手のクリーチャー");
+      { const r2 = l.match(/^革命\d[^相]{1,2}相手のクリーチャーが(?:バトルゾーンに)?出た時、自分のシールドが(\d)つ以下なら、そのクリーチャーをタップする。$/); if (r2) { out.push({ what: "cre", how: null, shMax: +r2[1], body: "相手のクリーチャーを1体選び、タップする。", that: true, text: l0 }); continue; } } // 12-28：《革命龍 スターリースカイ》（前は何も起きなかった）
       if (BATUDA_FC.test(l)) { out.push({ what: "cre", how: null, min2: true, batuda: true, body: "", text: l0 }); continue; } // 全カード点検 fc：《罰打の妖精》
       const m = l.match(/^(?:(相手|自分)のターン(?:中)?に?、?)?(?:(相手|自分)のマナゾーン(?:にある|の)カードの枚数よりコストが大きい)?(相手の、?)?(?:コスト(\d+)以下の)?(多色)?(クリーチャー|エレメント)(または、?タマシード)?が、?(.*?)(?:バトルゾーンに)?出た時、(.+)$/);
       if (!m) continue;
@@ -163,7 +164,11 @@ export function oppEnterC4(card) {
 // logs：今回はじめて見えた相手のログの文。from：出る前のゾーン（相手の盤面の差から。"hand"・"mana"・"grave"・"shield"・"deck" など）
 // 召喚は「《X》を使う」（G・ゼロなどの別の方法も「〜で使う」）・「S・トリガー：《X》を使う」・「ニンジャ・ストライク：《X》をコストを支払わずに召喚」・GR召喚
 // GR召喚はコストを支払ったものとして召喚する（総合ルール 701.30a）。マナはタップしない（仮）
-export function enterHowC4(nm, from, logs, k0) {
+// sm：相手の盤面にある「どう出たか」の印（fx/magnum.js の sumBits。12-28）。あれば記録の文より先に使う（GR召喚・無月の門・キリフダッシュ・まとめて召喚は、文だけでは分からなかった）
+export function enterHowC4(nm, from, logs, k0, sm) {
+  const PUB = ["mana", "grave", "shield"];
+  if (sm & 8) return { summoned: true, free: !!(sm & 2), noTap: !!(sm & 4), fromHand: from === "hand" || (!PUB.includes(from) && !/^(?:gr|hyper)$/.test(from || "") && !(logs || []).some((l) => /^GR召喚/.test(String(l || "")) && String(l).includes(`《${nm}》`))) };
+  if (sm === 0) return { summoned: false, free: true, noTap: true, fromHand: from === "hand" };
   const esc = String(nm).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《${esc}》を(?:((?:[^《》]|《[^》]*》)*?)で)?(使う|コストを支払わずに召喚|コストを支払ったものとして召喚|コストを支払って召喚)`); // 担当 twin：「効果：《X》をコストを支払わずに召喚」（メクレイドなど）も召喚
   const grRe = new RegExp(`GR召喚[：:]?《${esc}》`);
@@ -206,13 +211,14 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
     const isTama = faces.some((f) => /タマシード/.test(f.t || ""));
     const crNo = isCre ? crSeenD++ : -1; // 並列 D：このターンに相手が出したクリーチャーの何体目か（ctx.crBefore：前の変化までの数）
     const cost = parseInt(oc.k, 10);
-    const how = enterHowC4(e.n, e.from, logs, cost === 0);
+    const how = enterHowC4(e.n, e.from, logs, cost === 0, e.sm);
     for (const me of ctx.mine || []) {
       for (const d of oppEnterC4(me.c)) {
         if (d.what === "cre" && !isCre) continue;
         if (d.what === "creTama" && !isCre && !isTama) continue;
         if (d.turn && (d.turn === "opp") !== (e.eo != null ? !e.eo : !!ctx.oppTurn)) continue; // eo：出た時のターン（1＝出した側から見て相手のターン）。Q&A 39854
         if (d.max != null && !(cost <= d.max)) continue;
+        if (d.shMax != null && !(ctx.mySh <= d.shMax)) continue;
         if (d.first && (crNo < 0 || (ctx.crBefore || 0) + crNo !== 0)) continue; // 並列 D：そのターン最初のクリーチャー
         if (d.min2 && (crNo < 0 || (ctx.crBefore || 0) + crNo < 1)) continue; // 全カード点検 fc：このターン2体目以降
         if (d.evoO && !/進化/.test(oc.t || "")) continue; // 全カード点検 gc
@@ -230,7 +236,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (!steps.length || hasMan(steps)) continue;
         if (d.that) {
           const y = steps[0];
-          steps = [{ ...y, f: { name: r0b ? r0b.n : e.n }, cond: `《${e.n}》`, text: String(y.text || "").replace(/^相手のクリーチャーを1体(?:まで)?選(?:び|んでもよい)、?(?:。)?/, `出た《${e.n}》を`).replace(/その選んだクリーチャー/, `《${e.n}》`) }, ...steps.slice(1)];
+          steps = [{ ...y, noSel: 1, f: { name: r0b ? r0b.n : e.n }, cond: `《${e.n}》`, text: String(y.text || "").replace(/^相手のクリーチャーを1体(?:まで)?選(?:び|んでもよい)、?(?:。)?/, `出た《${e.n}》を`).replace(/その選んだクリーチャー/, `《${e.n}》`) }, ...steps.slice(1)];
         }
         if (d.tb) steps = [{ ...steps[0], to: "none", bottom: false, special: "c7", rop: "topbot", text: `出た《${e.n}》を、持ち主が山札の上か下に置く` }];
         out.push({ w: me.w, n: me.n, name: e.n, steps });
