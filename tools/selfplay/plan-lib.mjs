@@ -10,10 +10,10 @@ import * as D from "../../src/cpuPlanDraft.js";
 export const LOOK_G = 160, TRY_G = 1200, CHECK_G = 320;
 export const blankPlan = (dn, seed) => ({ dn, seed, ph: "look", base: [], tps: [], tries: [], pairs: [] });
 const wc = (d) => ({ ...d, cards: d.cards.map((x) => ({ ...x, c: lookup(x.n) })) }), slim = (d) => ({ name: d.name, cards: d.cards.map(({ n, q }) => ({ n, q })) });
-// 練習の質：同じ相手との試合のうち、使ったカードがほとんど同じ（8割以上）だった組の割合。高いほど、同じような試合のくり返し
+// 練習の質：同じ相手との試合どうしで、使ったカードが重なっていた割合の平均（0〜1）。高いほど、同じような試合のくり返し
 export function sameness(base) {
   let s = 0, n = 0;
-  for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) { const a = base[i], b = base[j]; if (a.f !== b.f || !a.o.length || !b.o.length) continue; const c = a.o.filter((x) => b.o.some((y) => y[0] === x[0])).length; n++; if (c / (a.o.length + b.o.length - c) >= 0.8) s++; }
+  for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) { const a = base[i], b = base[j]; if (a.f !== b.f || !a.o.length || !b.o.length) continue; const c = a.o.filter((x) => b.o.some((y) => y[0] === x[0])).length; n++; s += c / (a.o.length + b.o.length - c); }
   return n ? s / n : 0;
 }
 // 使ったカード（9ターン目まで・はじめて使った順）。[デッキの中の番号, ターン]
@@ -53,7 +53,7 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
     st.same = Math.round(sameness(st.base) * 100);
     st.ph = "try";
     save();
-    say(`【${me.name}】ふつう ${st.base.reduce((s, g) => s + g.w, 0)}/${st.base.length}・似た試合の割合 ${st.same}%・案 ${st.B.length}束：${st.B.map((b) => b.id).join("、")}`);
+    say(`【${me.name}】ふつう ${st.base.reduce((s, g) => s + g.w, 0)}/${st.base.length}・試合どうしの重なり ${st.same}%・案 ${st.B.length}束：${st.B.map((b) => b.id).join("、")}`);
   }
   if (st.ph === "try") {
     // 途中（3割・6割）で、増えた記録からもう一度案を作り、新しい束だけ足す
