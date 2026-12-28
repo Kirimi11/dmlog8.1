@@ -241,7 +241,7 @@ import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shi
 import { boardSigLoose, loopResOk, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { sgOf, reuseSteps, blinkOk, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, lpCount, lpDrop, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
 import { packOps, refOf, findRef, findRefs, LONE, lapOps, lapBad, lapParts, missParts, deckText, tapDiff, tapFree, tgtOf, oneStep, actKind, onlyDiscard, hasDiscard, isAtkLap, hinder, opText, stopList, RANDOM_ZONES, MAC_MAX } from "./loopMacro.js"; import { MacBar, LoopStart, PartPlan } from "./LoopMacroUI.jsx"; // 12-25：1周の手順を覚えて、本物の処理で進める
-import { manaSteady, searchOk, deckSee, nextLap } from "./loopProve.js"; import { loopShow, atomsOf, addAtoms, doneText, tailPay, explainOf, explainText, flipEx, safeEx } from "./loopShow.js"; import { LoopRows, LoopStartBoard, LoopResult, LoopSteps, LoopTold, LoopChoose, LoopSum } from "./LoopShowUI.jsx"; // 12-28：ループで得られる結果
+import { manaSteady, searchOk, deckSee, nextLap } from "./loopProve.js"; import DeckArr from "./LoopArrUI.jsx"; import { arrKind, arrange } from "./deckArr.js"; import { loopShow, atomsOf, addAtoms, doneText, tailPay, explainOf, explainText, flipEx, safeEx } from "./loopShow.js"; import { LoopRows, LoopStartBoard, LoopResult, LoopSteps, LoopTold, LoopChoose, LoopSum } from "./LoopShowUI.jsx"; // 12-28：ループで得られる結果
 import { StockPlan, BulkAsk, BulkBar, NumPlan, DropAsk } from "./LoopStockUI.jsx"; import { NUM_ALL, numAdd, numNorm, numSize, numSteps, numOnly, numHas, costNum } from "./numSet.js"; // 12-25
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { canPayMana, payFits, onlyWay, gyakuSum } from "./manaPay.js"; // 12-27：逆転撃・クロスで、タップするマナを選ぶ
@@ -1479,6 +1479,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // bulkRef：まとめて使っている途中 { key, name, items:[{ x, xn, n, all }], inUse, snaps, script }（bulkUI はその見せ方）、useRecRef：いま処理している効果で選んだ答え
   const [stockPlan, setStockPlan] = useState(null, NK);
   const [bulkAsk, setBulkAsk] = useState(null, NK);
+  const [arrAsk, setArrAsk] = useState(null, NK); // 12-28：山札を並べる画面 { L, from }
   const [loopSum, setLoopSum] = useState(null, NK); // 12-28：選びながら回したループの、引いた物と捨てた物の一覧
   const [loopTold, setLoopTold] = useState(null, NK); // 12-28：相手が行ったループの説明（始まりの盤面・得られる結果・回数）。閉じるまで出す
   const [numPlan, setNumPlan] = useState(null, NK); // 12-25：数字をまとめて宣言する画面 { from:"hit"|"done"|"fx", name, max, v, d }
@@ -4005,7 +4006,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!vs && L.oppD) s.opp = Math.max(0, (s.opp || 0) + L.oppD * more);
       if (L.keep != null) untapFinish(s, L.keep); // 担当 untaploop：最終盤面＝選んだマナ1枚だけタップ、ほかのマナはアンタップ
       if (L.tapf && L.tapf.length) tapFree(s, L.tapf, more); // 12-25：手順に関係しないカードの向きも、くり返した後と同じに
-      if (more > 0 && L.srch && L.srch.ok) s.z.deck = swOff(s, shuffle(s.z.deck)); // 12-28：好きなだけめくった後の並びは分からないので、切り直した形
+      if (more > 0 && L.srch && L.srch.ok && (L.srch.names || []).length) s.z.deck = swOff(s, shuffle(s.z.deck)); // 12-28：好きなだけめくった後の並びは分からないので、切り直した形
       if (L.ctr) ctrAdd(s, L.ctr, more); // 12-25：「このターンに唱えた呪文の数」などの回数も、くり返した分だけ足す
     });
     const one = !cpuMode && !!vs && more > 0 && (oneNow(L.acts) || oneTact(L)), acts = one ? [] : L.acts || []; // 12-25：手札を捨てさせるなど、相手側の「かわりに」が起きうる効果は、かけ算でまとめず1回ずつ送る（actsStep）
@@ -4079,7 +4080,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const loopS = (L) => {
     if (!L) return null;
     const s0 = live.current, o = vs ? oppSnap : null, cnt = (z) => (o && Array.isArray(o[z]) ? o[z].length : o && typeof o[z] === "number" ? o[z] : null), cre = o && Array.isArray(o.battle) ? o.battle.filter((b) => b && b.n && isCreature(oppCard(b.n) || {})).length : null;
-    return loopShow(L, { free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, total: s0.z.mana.length, need: L.untap ? loopNeed(L) : [], have: stockMap(stockNow()), label: stockAbil,
+    return loopShow(L, { deck: s0.z.deck.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, total: s0.z.mana.length, need: L.untap ? loopNeed(L) : [], have: stockMap(stockNow()), label: stockAbil,
       opp: o ? { deck: cnt("deck"), hand: cnt("hand"), shield: cnt("shield"), cre } : null });
   };
   // 行う前の説明（始まりの盤面・得られる結果）。相手にも同じ物を送る
@@ -4635,6 +4636,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (nx.ok && out.srch && !out.srch.ok) out.srch = null; // 並びを知っている・山札を全部見る
       if (nx.dk) out.parts.dk = nx.dk;
       out.net = nx.net || null;
+      const rs = (loopRef.current.rests || []).filter((x) => x.q > a.q && x.q <= b.q), pi = pl.flatMap((x) => x.l.map((y) => y.id)); // 12-28：1周で1回だけ「上から何枚か見て、何も取らず、好きな順で下へ」で、ほかに山札が動かない：何回でもできるなら、山札を並べかえられる
+      if (nx.ok && nx.left == null && rs.length === 1 && rs[0].ids.length > 0 && pi.length === rs[0].ids.length && pi.every((i) => rs[0].ids.includes(i)) && a.s.z.deck.length === b.s.z.deck.length && b.s.z.deck.slice(-rs[0].ids.length).every((i) => rs[0].ids.includes(i))) out.arr = { k: rs[0].ids.length, all: rs[0].ids.length === a.s.z.deck.length };
       out.nx = nx;
     }
     out.tact = (loopRef.current.tacts || []).filter((y) => y.m > a.m && y.m <= b.m);
@@ -5039,12 +5042,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ループの宣言の画面・「このループを行う」に足すボタン
   const hasAny = (L) => !!(L && (L.ops || []).some((o) => o.any));
+  // 12-28：山札を並べかえる（src/deckArr.js）。相手には、並べかえたことと枚数だけ
+  const arrOk = (L) => !!(L && L.arr && !cpuMode && !L.diff && !L.ng && !(L.res && !L.res.ok) && arrKind(live.current.z.deck.length, L.arr.k) !== "none");
+  const arrGo = (pick) => {
+    const A = arrAsk;
+    setArrAsk(null);
+    if (!A) return;
+    if (A.from === "hit") loopDeclare(((loopHit && loopHit.done) || 1) + 1); else loopDoRun(1);
+    const d = arrange(live.current.z.deck, A.L.arr.k, pick), n = pick.length;
+    if (!d) return flash("その順には並べられません", 3500);
+    change(`ループで、山札を並べかえた（${d.length}枚。上から${n}枚を選んだ）`, (s) => void (s.z.deck = d));
+    loopRef.current.kd = new Set(d); // 何周もして全部見たので、中身も並びも知っている
+    if (vs) vsSend({ t: "loop", kind: "stock", say: 1, times: 1, text: `ループで、山札（${d.length}枚）を並べかえました`, k: 1, n: 0, acts: [], res: "", name: A.L.name || "" });
+    flash(`山札の上から${n}枚を、選んだ順にしました`, 4500);
+  };
   const macRowBtns = (L, from) => {
     if (cpuMode || !L || !L.ops || L.diff || (L.atk && (L.gain || []).length)) return null; // ためる形の攻撃のループは、回数で宣言する
     const step = L.drift || L.atk || L.tgt || oneNow(L.acts), bad = L.res && !L.res.ok && !(L.res.left > 0);
     return (
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
         {hasAny(L) && !bad && <LoopChoose P={P} sbtn={sbtn} max={L.res && L.res.cap ? L.res.left : null} deck={live.current.z.deck.length} grave={live.current.z.grave.length} names={[...new Set(Object.values(live.current.cards).map((c) => c && c.n).filter(Boolean))]} word={opText((L.ops || []).find((o) => o.any))} onGo={(pol, stopAt, n) => macGo(L, true, n, { pol, stopAt })} />}
+        {arrOk(L) && <button data-arr="1" onClick={() => setArrAsk({ L, from })} style={sbtn(true, { minHeight: 44 })}>山札を並べる</button>}
         {step && !hasAny(L) && !bad && <button data-macgo="1" onClick={() => macGo(L, false)} style={sbtn(true, { minHeight: 44 })}>1周ずつ回す</button>}
         {step && !hasAny(L) && !bad && <button data-maccont="1" onClick={() => macGo(L, true)} style={sbtn(false, { minHeight: 44 })}>続けて回す（やめるまで）</button>}
         {!bad && <button data-part="1" onClick={() => setPartPlan({ L, from })} style={sbtn(false, { minHeight: 44 })}>途中まで進める</button>}
@@ -9222,7 +9240,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     [setF, setTrigAsk, setPay, setEvo, setMulti, setAltPick, setAltUse, setUseChoice, setGyakuPay, setDemoQ, setDemoSum, setHyPick, setStackFor, setOshv, setSeeView, setWaitSel, setFaceAsk, setVsPeek, setVsS7, setVsGtop, setVsPick, setNioW, setNioQ, setOppUnder, setOppMark, setOppPick, setOppPlay, setOppMove, setZv, setBrkShow, setBlkMul, setBrkPre, setAtkHold, setCutin, setReplN, setTurnBanner, setTmpAsk, setLoopHit, setLoopDone, setLoopAsk, setPartPlan, setMacUI, setStockPlan, setBulkAsk, setNumPlan, setDropAsk, setBulkUI].forEach((f) => f(null));
     [setLoopMarked, setLoopPanel, setBrkWaitLong, setTmpMv].forEach((f) => f(false));
     [setPicked, setLookOrd, setProved].forEach((f) => f([]));
-    setLoopTold(null); setLoopSum(null);
+    setLoopTold(null); setLoopSum(null); setArrAsk(null);
     setDcAsk("");
     setSqLong("");
     setRsOpen(false);
@@ -17884,6 +17902,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 「こうして墓地に置いたカード以下のコスト」で使う（覚悟の決闘）
         const fm = fxRef.current, mkC = x.markCost || (x.to === "grave" && fm && !fm.h2 && (fm.steps || []).slice((fm.i || 0) + 1).some((y) => y && (y.maxLast || y.sameCost) && !y.h2last)); // Q&A 43960：《ドンドン火噴くナウ》は、残りを墓地に置いたのに「捨てたカードがない」になっていた
         if (mkC) fxRef.current = { ...fxRef.current, lastCost: Math.max(...ids.map((id) => costNum(s0.cards[id].c.k))), h2: null }; // 担当 handes2：前に捨てたカードより、いま墓地に置いたカードを使う
+        if (x.to === "deck" && x.bottom && !x.shuffle && x.ordered !== false) noteRest(ids);
         change(`効果：残り${ids.length}枚を${x.shuffle ? "シャッフルして" : ""}${s0.lookFrom === "gr" && x.to === "deck" ? (x.bottom ? "超GRの下" : "超GRの上") : toLabel(x)}へ`, (s) => {
           if (x.to === "mana" && ids.length === 1) s.rest1 = ids[0]; // Q&A 41163：「もう1枚をマナゾーンに置く。そのカードが〜なら」（MAXジョーカーズ）
           const back = x.shuffle ? shuffle(ids) : ids;
@@ -21593,12 +21612,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 担当 orderwait：相手が見せたカードを確認している間か（その間は、順番を決めても山札に戻さない）
   const ordHold = () => { const rk = cpuMode ? "" : rvHoldKey(); return rk.startsWith("rvm:") && !(rk in sqPendRef.current) ? rk : ""; };
+  const noteRest = (ids) => { const L = loopRef.current; if (!cpuMode && live.current.lookFrom !== "gr") (L.rests = (L.rests || []).slice(-200)).push({ q: L.q + 1, ids: ids.slice() }); }; // 12-28：好きな順序で山札の下に置いた札（山札の並べかえ。src/deckArr.js）
   const fxOrder = (x, ids) => {
     if (ordHold()) { // 順番だけ決めておく。確認が終わったら下の見張りが戻す
       const cur = fxRef.current, steps = cur.steps.slice();
       steps[cur.i] = { ...x, ordOk: ids.slice() };
       return setF({ ...cur, steps, sel: ids.slice() });
     }
+    if (x.bottom) noteRest(live.current.z.look.slice());
     returnOrdered(ids, x.bottom, "効果：残り");
     fxNext();
   };
@@ -30434,6 +30455,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
       {loopTold && !cpuMode && !optOn && !trigAsk && !loopAsk && !loopHit && !loopPanel && <LoopTold ex={loopTold} P={P} sbtn={sbtn} pic={loopPic} onClose={() => setLoopTold(null)} style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: BAR_T, maxHeight: `min(${BAR_H}, 62vh)`, maxWidth: 560, margin: "0 auto", zIndex: 43 }} />}
+      {arrAsk && <DeckArr deck={st.z.deck} cards={st.cards} k={arrAsk.L.arr.k} P={P} sbtn={sbtn} onGo={arrGo} onClose={() => setArrAsk(null)} style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: SAFE_T, maxHeight: "calc(var(--vh, 1dvh) * 100 - 24px)", maxWidth: 620, margin: "0 auto", zIndex: 60 }} />}
       {loopSum && !macUI && !cpuMode && <LoopSum X={loopSum} P={P} sbtn={sbtn} onClose={() => setLoopSum(null)} style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: BAR_T, maxHeight: `min(${BAR_H}, 62vh)`, maxWidth: 560, margin: "0 auto", zIndex: 43 }} />}
       {macUI && <MacBar M={macUI} P={P} sbtn={sbtn} onStop={() => (macRef.current.run && macRef.current.run.mode === "acts" ? void (macRef.current.run.stop = true) : macStop(`${macUI.macro ? "マクロ" : "ループ"}をやめました。今の盤面から続けられます`))} onMore={() => macAgain()} onGo={() => macAgain(true)} onPol={(k) => { const R = macRef.current.run; if (R) (R.pol = k), (R.idle = 0), R.ui === "human" && (R.ui = "run"), macShow(), macKick(80); }} />}
       {loopPanel && !macUI && <LoopStart rows={loopMarked ? nestRows() : loopAll()} P={P} sbtn={sbtn} onNew={!loopMarked && !loopHit && st.z.battle.length > 0 && !(vs && vsTurn !== "me" && !(fx && (fx.wait || []).length)) ? () => (setLoopPanel(false), loopMarkStart()) : null} show={loopS} exOf={loopEx} pic={loopPic} onGo={loopGo} onDel={loopDel} onClose={() => setLoopPanel(false)} />}

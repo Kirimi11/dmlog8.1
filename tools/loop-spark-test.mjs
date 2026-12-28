@@ -64,6 +64,21 @@ const want = process.argv[2], CASE = {
     ok("もう1周が最後まで進む", K.A.names("hand").includes(SC) && K.A.names("hand").includes(AT) && /1周/.test(S().hist.entries.map((e) => e.label).join() + K.A.bs()), K.A.bs().slice(0, 300));
     return K;
   },
+  // 5：何も取らずに山札を3枚ずつ見て下に置く1周 → 山札を好きな順に
+  async 5() {
+    for (const n of [7, 6]) {
+      const K = await kit(`sp5${n}`), W = ["予言者クルト", "ブラッディ・イヤリング", "ボルカニック・アロー", "デーモン・ハンド", "ホーリー・スパーク", "スパイラル・ゲート", "ナチュラル・トラップ"].slice(0, n); await K.board({ deck: W }); const h = K.so()[0], { A, S, q } = K;
+      await K.begin(); await K.use(SC, 1, ["自然"], "creature", h); await K.use(AT, 1, ["水"], "creature", h, GB); const L = await K.end(), t = (q("[data-loophead]")[0] || {}).textContent || "";
+      ok(`山札${n}枚：3枚ずつ見る1周を、並べかえのループと認める`, L && L.arr && L.arr.k === 3 && !L.ng, L && { d: L.diff, ng: L.ng, r: L.res, a: L.arr, u: L.untap });
+      ok(n % 3 ? "見出し：山札を好きな順に並べられる" : "★3の倍数：組の中だけ", n % 3 ? /山札を好きな順に並べられる/.test(t) : /3枚ずつの組の中だけ/.test(t), t);
+      q("[data-arr]")[0].click(); await K.T.run(0.3); const d0 = A.names("deck"), card = (m) => q(`[data-arrcard="${m}"]`)[0];
+      card(d0[4]).click(); await K.T.run(0.2);
+      if (n % 3) { card(d0[0]).click(); await K.T.run(0.2); q("[data-arrgo]")[0].click(); await K.T.run(1); ok("選んだ順に上へ。残りはそのまま", A.names("deck").join() === [d0[4], d0[0], d0[1], d0[2], d0[3], d0[5], d0[6]].join(), [d0, A.names("deck")]); }
+      else ok("★ちがう組の札は選べない", card(d0[0]).disabled && !card(d0[3]).disabled && !card(d0[5]).disabled);
+      if (n % 3) { await K.T.run(1); const l = K.B.S().hist.entries.map((e) => e.label).filter((x) => /並べかえ/.test(x)); ok("★相手には、並べかえたことと枚数だけ", l.some((x) => /山札（7枚）を並べかえました/.test(x)) && !W.some((m) => l.join().includes(m)), l); }
+    }
+    return { T: { P: { errs: [] } } };
+  },
 };
 for (const k of Object.keys(CASE)) if (!want || want === k) { const K = await CASE[k](); ok(`${k}：エラーなし`, !K.T.P.errs.length, K.T.P.errs.map(String).slice(0, 3)); }
 console.log(ng ? `NG ${ng}` : "ALL OK");

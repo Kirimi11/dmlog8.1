@@ -4,6 +4,7 @@
 //   1周ごとに増えるループ：「《ロマイオン》の『コスト8以下の呪文を唱える』効果 ＋1」と、回数を選んだ時の合計
 // L：loopHit／loopDone／保存したループ、E：いまの盤面 { free（アンタップのマナ）, total, need（最後に使うカードの文明）, opp:{ deck, hand, shield, cre } か null, have（待機の数 { key: n }）, label(e) }
 
+import { arrHead } from "./deckArr.js";
 const strip = (t) => String(t || "").replace(/[（(]任意[）)]/g, "").replace(/。$/, "").trim();
 const short = (t, n = 34) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
@@ -98,6 +99,7 @@ export function loopShow(L, E = {}) {
   });
   // 4) 数字の宣言
   [...new Set((L.decls ? L.decls.map((d) => d.name) : L.declN || []).filter(Boolean))].forEach((n) => heads.push(`《${n}》で、好きな数字を全部宣言できる`));
+  if (L.arr) { const t = arrHead(E.deck != null ? E.deck : 0, L.arr.k); if (t) heads.push(t); }
   // 5) 盤面にも待機にも出ない回数（このターンに唱えた数など）
   const C = ctrRows(L.ctr);
   // 6) 1周ごとに枚数が変わる物（関係ない札が動くだけの1周）
