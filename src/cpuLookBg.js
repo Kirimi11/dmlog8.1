@@ -6,6 +6,7 @@ export const LOOK_MS = 450; // 1つの判断にかける時間の目安（ミリ
 export const LOOK_K = 4; // 比べる候補の数
 let W = null;
 let seq = 0;
+export const resetLook = () => { if (wait.size) kill(); seq = 0; }; // 画面なしの対戦で、前の対戦の回数が次の対戦の乱数に残らないように（同じ配りなら同じ対戦になる）。係は使い回す（毎回作り直すと、画面なしでは前の係が残り、1試合で約25MBずつ増えた）
 const sent = new Set();
 const wait = new Map();
 // Worker を止める（時間切れ・エラー：計算を続けていると次の質問が後ろに並ぶので、作り直す。カードも送り直す）

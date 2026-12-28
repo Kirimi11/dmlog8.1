@@ -30,7 +30,8 @@ export function gatesOf(txt) {
       return;
     }
     if (/^相手の[^、。]*クリーチャーは[^。]*タップして出る/.test(s) && !/このターン/.test(s)) return void out.push({ k: "slow", turn: "any" });
-    if (!/クリーチャーが出(?:る|た)時|クリーチャーを出(?:す|した)時|クリーチャーを[^。]*出せない/.test(s) || /このクリーチャーが出|自分の[^。、]{0,20}クリーチャーが出|このターン|選/.test(s)) return;
+    const alt = !/クリーチャーが出(?:る|た)時/.test(s) && /クリーチャーが[^。、]{1,12}(?:方法で|から)出(?:る|た)時/.test(s); // 「クリーチャーが召喚以外の方法で出る時」：flag:field の時だけ数える
+    if (!alt && !/クリーチャーが出(?:る|た)時|クリーチャーを出(?:す|した)時|クリーチャーを[^。]*出せない/.test(s) || /このクリーチャーが出|自分の[^。、]{0,20}クリーチャーが出|このターン|選/.test(s)) return;
     const opp = /相手/.test(s);
     if (!opp) return;
     const to = /かわりに|相手はそれを|持ち主/.test(s) ? (/マナゾーンに置/.test(s) ? "mana" : /山札の下に置/.test(s) ? "deck" : /墓地に置|破壊/.test(s) ? "grave" : /手札に/.test(s) ? "hand" : "") : /出せない/.test(s) ? "no" : "";
@@ -39,10 +40,12 @@ export function gatesOf(txt) {
     const k = /マナゾーン[^。]*(?:枚数|数)より[^。]*コスト[^。]*大きい/.test(s) ? "over" : /コストを支払わずに|召喚以外/.test(s) ? "free" : /手札以外/.test(s) ? "nonhand" : turn === "own" && to !== "no" ? "all" : "";
     if (!k) return;
     const m = s.match(/コスト(\d+)以下/);
-    out.push({ k, turn, to, ...(m ? { max: +m[1] } : {}) });
+    out.push({ k, turn, to, ...(m ? { max: +m[1] } : {}), ...(alt ? { f: 1 } : {}) });
   });
   return out;
 }
+// 場に残っている間、相手のカードが離れる先を変える（「バトルゾーンにある相手のカードが離れる時、かわりに〜」）→ 革命チェンジは手札に戻せないので失敗する（公式Q&A 42489）
+export const stopSwap = (txt) => /バトルゾーンにある相手の(?:カード|クリーチャー|エレメント)が離れる時、かわりに[^。]*(?:マナゾーン|墓地|山札|シールド)/.test(clean(txt));
 // 出た時（呪文なら唱えた時）に、手札・マナ・墓地・山札の上から出す → { from, n, top?, who, sa?, back?（ターンの終わりに山札の下へ） }
 export function putOf(txt, spell) {
   for (const l of clean(txt).split("\n")) {
@@ -109,6 +112,12 @@ export function timeCard(c, creature, spell) {
     if (ee) out.end = ee;
     const y = copyOf(txt);
     if (y) out.copy = y;
+  }
+  // 場に残るカード（タマシード・城・フィールドなど）のメタと、革命チェンジを止めるカード（flag:field の時だけ使う）
+  if (!spell) {
+    const g = creature ? [] : gatesOf(c.e || ab).map((x) => ({ ...x, f: 1 }));
+    if (stopSwap(c.e || ab)) g.push({ k: "swap", turn: "any", to: "no", f: 1 });
+    if (g.length) out.gate = [...(out.gate || []), ...g];
   }
   // 出た時（呪文なら唱えた時）に起きる分だけの文。相手を止める文・ずっと効く文は「出た時の除去・マナ加速」に数えない
   out.on = creature ? clean(c.e || ab).split("\n").filter((l) => /このクリーチャーが(?:バトルゾーンに)?出た時/.test(l)).join("\n") : clean(txt);
