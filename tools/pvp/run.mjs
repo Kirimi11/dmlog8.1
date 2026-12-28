@@ -89,7 +89,8 @@ const WT = !!arg("watch", ""), C = WT ? await person(br, S.url, { name: "C", dec
 const toRoom = async () => { const g = C.g; await g.locator("button", { hasText: /^デッキ$/ }).last().click(); await g.waitForTimeout(400); await g.locator("text=人と対戦").first().click(); await g.waitForTimeout(500); await g.locator('input[placeholder^="合言葉"]').first().fill("jidou-test-" + seed); await g.locator('[data-watch="open"]').click(); await g.waitForTimeout(1200); };
 const press1 = (p, t) => p.g.evaluate((t) => { const b = [...document.querySelectorAll("button")].find((x) => x.offsetWidth && x.innerText.trim() === t); if (b) b.click(); return !!b; }, t);
 const onW = () => C.g.evaluate(() => !!document.querySelector('[data-watch="now"]'));
-const seeW = () => C.g.evaluate(() => { const o = {}; for (const k of ["a", "b"]) { const t = (z) => { const e = document.querySelector(`[data-rz="${k}${z}"]`); return e ? +(e.innerText.match(/(\d+)\s*$/) || [])[1] : null; }, bz = document.querySelector(`[data-rz="${k}battle"]`); if (!bz) return null; const half = bz.parentElement; o[k] = { battle: bz.querySelectorAll('[data-rc]').length - bz.querySelectorAll('span > [data-rc]').length, mana: t("mana"), shield: t("shield"), grave: t("grave"), hand: +(half.innerText.match(/手札\s*(\d+)/) || [])[1], deck: +(half.innerText.match(/山札\s*(\d+)/) || [])[1] }; } return o; });
+// look：効果で見ているカード。本人の画面は山札に数え、観戦の画面は山札の横に分けて出す
+const seeW = () => C.g.evaluate(() => { const o = {}; for (const k of ["a", "b"]) { const t = (z) => { const e = document.querySelector(`[data-rz="${k}${z}"]`); return e ? +(e.innerText.match(/(\d+)\s*$/) || [])[1] : null; }, bz = document.querySelector(`[data-rz="${k}battle"]`); if (!bz) return null; const half = bz.parentElement; o[k] = { battle: bz.querySelectorAll('[data-rc]').length - bz.querySelectorAll('span > [data-rc]').length, mana: t("mana"), shield: t("shield"), grave: t("grave"), hand: +(half.innerText.match(/手札\s*(\d+)/) || [])[1], deck: +(half.innerText.match(/山札\s*(\d+)/) || [])[1], look: [...half.querySelectorAll("span")].filter((e) => e.innerText === "見ている").reduce((x, e) => x + e.parentElement.querySelectorAll("[data-rc]").length, 0) }; } return o; });
 const W = { step: 0, chk: 0, bad: [] };
 const watchTick = async (T) => { // T：いまのターン。quiet な時だけ数を比べる
   if (!WT) return;
@@ -127,7 +128,7 @@ while (Date.now() - t0 < LIM) {
     }
   }
   if (WT && W.step >= 2 && Date.now() - moved > 4200 && sig !== W.sig && Date.now() > S.net.down + 12000) { // 観戦の画面の枚数が、本人の画面と同じか
-    W.sig = sig; const w = await seeW(); if (w) { W.chk++; for (const [k, me] of [["a", va.me], ["b", vb.me]]) for (const z of Object.keys(w[k])) if (me[z] != null && !Number.isNaN(w[k][z]) && me[z] !== w[k][z]) W.bad.push(`${k} ${z} ${me[z]}と${w[k][z]}（${va.turn}ターン目）`); }
+    W.sig = sig; const w = await seeW(); if (w) { W.chk++; for (const [k, me] of [["a", va.me], ["b", vb.me]]) for (const z of Object.keys(w[k])) if (me[z] != null && !Number.isNaN(w[k][z]) && me[z] !== w[k][z] && !(z === "deck" && me[z] === w[k][z] + w[k].look)) W.bad.push(`${k} ${z} ${me[z]}と${w[k][z]}（${va.turn}ターン目）`); }
   }
   await watchTick(Math.max(+va.turn, +vb.turn));
   if ((!WT || W.step >= 2) && !cut && Math.max(+va.turn, +vb.turn) >= 2) { cut = 1; S.net.down = Date.now() + 3000; }
