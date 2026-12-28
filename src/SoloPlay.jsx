@@ -120,6 +120,7 @@ import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク
 import { pickLabel, pickOf, pickTell, pickSel, pickSay, PICK_TITLE } from "./pickTell.js";
 import { PickShow } from "./BattleFx.jsx";
 import { useNotice, outSt, moveMs, textMs, PLAY_MS, Z_MOVE, Z_CAND, Z_NOTE } from "./noticeTime.js"; // 12-28：動きと知らせの重なりの順番・出しておく長さ
+import { effLine } from "./effLine.js"; // 12-29：いま処理している能力の文
 import { askBox, askTap } from "./askBox.jsx";
 import { useWake, STILL_MS } from "./wake.js";
 import Dots from "./Dots.jsx"; // 考え中の点
@@ -9562,7 +9563,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // ムゲンクライム：自分のクリーチャーをN体タップし、コストを支払って、手札または墓地から召喚する
         if (zNow !== "hand" && zNow !== "grave") continue;
         if (st.z.battle.filter((x) => x !== id && !st.cards[x].tap && isCreature(st.cards[x].c)).length < a.n) continue;
-        out.push({ key: "mugen", zp: zNow !== "hand" /* 担当 zonepay2 */, spell: isSpell(c) /* Q&A 39136：呪文のムゲンクライム（夢罪放免・夢幻の無）。前は使っても唱えられず、墓地に行っていた */, cost: a.cost, title: `ムゲンクライム${a.n}（コスト${a.cost}）`, note: `クリーチャーを${a.n}体タップして${zNow === "grave" ? "墓地から" : ""}${isSpell(c) ? "唱える" : "召喚"}`, free: false, run: () => startAlt(id, { act: "tap", from: "battle", n: a.n, untapped: true, f: { type: "クリーチャー" }, what: "クリーチャー", spell: isSpell(c), payCost: a.cost, payLabel: "ムゲンクライム" }) });
+        out.push({ key: "mugen", zp: zNow !== "hand" /* 担当 zonepay2 */, spell: isSpell(c) /* Q&A 39136：呪文のムゲンクライム（夢罪放免・夢幻の無）。前は使っても唱えられず、墓地に行っていた */, cost: a.cost, title: `ムゲンクライム${a.n}（コスト${a.cost}）`, note: `クリーチャーを${a.n}体タップして${zNow === "grave" ? "墓地から" : ""}${isSpell(c) ? "唱える" : "召喚"}`, free: false, run: () => startAlt(id, { act: "tap", from: "battle", n: a.n, untapped: true, f: { type: "クリーチャー" }, what: "クリーチャー", spell: isSpell(c), payCost: a.cost, payCivs: wCivs(a.civs) /* Q&A 41548：与えられた「ムゲンクライム[闇(3)]」は、もとの文明に関わらず闇だけを払う */, payLabel: "ムゲンクライム" }) });
         continue;
       }
       if (a.k === "fushigi") {
@@ -15840,7 +15841,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const zeroUp = (reds, on) => reds.some((r) => (r.type !== "toggle" || on[r.key]) && r.red > 0 && r.src != null && st.cards[r.src] && /コストは0以下には?ならない/.test(String((st.cards[r.src].c || {}).e || "").normalize("NFKC").replace(/\s+/g, "")));
   const payInfo = (pay, st = live.current) => {
     const c = st.cards[pay.id];
-    const base = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costFor(c.c, pay.mode)) || 0;
+    const base = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costFor(pay.alt && pay.alt.side ? swapC(c.c) : c.c /* 12-29：両面が呪文のカード（《超次元エナジー・ホール／超次元サプライズ・ホール》など4枚）は、選んだ面のコスト */, pay.mode)) || 0;
     const reds = pay.reds || [];
     let red = pay.manual && redHandOk() ? pay.manual : 0;
     let inc = 0; // 担当 s3：増えるコスト（red が負の行）
@@ -16045,7 +16046,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       queue([mkEff(id, live.current.cards[id].n, [{ k: "modes", n: 1, text: `《${live.current.cards[id].n}》の使い方を選ぶ`, options: [...os.map((y) => ({ text: y.title, steps: [{ k: "fxa", op: "payAnyRun", id, key: y.key, text: y.title }] })), { text: "使わない", steps: [] }] }], "payany")]);
     }, 100);
   };
-  const payQuitCell = (id) => { const c = live.current.cards[id]; if (c && c.c && c.c._cell) change(`《${c.c._sw.n}》を元に戻す`, (s) => (s.cards[id] = { ...s.cards[id], n: c.c._sw.n, c: c.c._sw })); };
+  const payQuitCell = (id) => { const c = live.current.cards[id]; if (c && c.c && (c.c._cell || (c.c._fc2 && zoneOf(live.current, id) === "hand") /* 12-29：もう1つの面で使おうとして、払えなかった・やめた時も */)) change(`《${c.c._sw.n}》を元に戻す`, (s) => (s.cards[id] = { ...s.cards[id], n: c.c._sw.n, c: c.c._sw })); };
   const payQuit = () => { // 支払いをやめる（合体させた呪文は、元のセルに戻す）
     if (pay && st.cards[pay.id]) payQuitCell(pay.id);
     setPay(null);
@@ -16502,7 +16503,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ムゲンクライム・フシギバース：マナのコストも払えるか（タップする・マナに置くクリーチャーを選んだ後は pc＝そのコスト）
   const altPayStop = (id, a, pc, reds) => {
     if (!opt.payMana || !(pc > 0)) return "";
-    try { return payStop({ id, mode: a.spell ? "spell" : "creature", alt: { label: a.payLabel, cost: pc }, reds, on: Object.fromEntries(reds.filter((r) => r.type === "toggle").map((r) => [r.key, r.on])), sel: [], chosen: [], manual: 0 }); } catch { return ""; }
+    try { return payStop({ id, mode: a.spell ? "spell" : "creature", alt: { label: a.payLabel, cost: pc, ...(a.payCivs ? { civs: a.payCivs } : {}) }, reds, on: Object.fromEntries(reds.filter((r) => r.type === "toggle").map((r) => [r.key, r.on])), sel: [], chosen: [], manual: 0 }); } catch { return ""; }
   };
   const startAlt_ = (id, a, resume) => {
     const from = zoneOf(live.current, id);
@@ -16600,7 +16601,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // ムゲンクライム・フシギバース：マナのコストも払って召喚する
     const pc = a.fushigi ? Math.max(a.fushigi.min, a.fushigi.cost - fuK(s0, chosen[0])) : a.payCost;
     if (pc != null) {
-      const alt = { label: a.payLabel, cost: pc };
+      const alt = { label: a.payLabel, cost: pc, ...(a.payCivs ? { civs: a.payCivs } : {}) };
       const toP = a.spell ? spellTo(s0.cards[id].c) : "battle", modeP = a.spell ? "spell" : "creature"; // Q&A 39136：呪文のムゲンクライム
       // 担当 zonepay2：ムゲンクライム・フシギバースのマナのコストにも、ふつうの軽減を入れる（前は軽減の行が空だった）
       // （公式Q&A 2020.9.11《コッコ・ルピア》・2020.3.27《一番隊 ルグンドド》・2021.10.22《流星のガイアッシュ・カイザー》・2022.9.16《アビスベル＝ジャシン帝》）
@@ -16713,17 +16714,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 268：効果で得た「〜時、〜」（tmp の kws にある文）を、その時に使う
   const tmpTrigEffs = (s0, id, re, kind) => (s0 && s0.cards[id] ? (s0.tmp || []).filter((t) => t.id === id).flatMap((t) => t.kws || []).map((k) => String(k).match(re)).filter(Boolean).map((m) => (/^【各ターン1度】/.test(m[1]) ? [{ k: "if", c: { cx: { once: `fb${kind}` } }, text: "このターンはじめて", g: 6.2e8 }, ...parseBody(m[1].slice(8)).map((y) => ({ ...y, ig: 6.2e8 }))] /* 全カード点検 fb：ドラヴィ圧鬼の巻 */ : parseBody(m[1]))).filter((st) => st.length && !st.some((y) => y.k === "manual" || y.k === "note")).map((st) => mkEff(id, s0.cards[id].n, st.map((y) => ({ ...y, src: id })), kind)) : []);
   // 見やすさの案 1：効果の待機・処理の画面に出す「いま処理している能力の文」（カードの文の1行。見つからなければ null）
-  const EFF_KEY = { creature: /出た時|召喚した時/, attack: /攻撃する時/, block: /ブロックした時/, start: /ターンのはじめ/, end: /ターンの終わり/, brk: /ブレイクした時/, atkend: /攻撃の終わり/, destroyo: /破壊された時/, leave: /離れた時|離れる時/, discard: /捨てた時|捨てられた時/, castme: /唱えた時/ };
-  const effLineOf = (card, e) => {
-    if (!card || !card.c || !e) return null;
-    const ls = [card.c, ...(card.c.b || [])].flatMap((f) => String((f && f.e) || "").normalize("NFKC").split("\n")).map((l) => l.replace(/[(（][^)）]*[)）]/g, "").trim()).filter((l) => l && !/^(?:W・|T・|Q・)?ブレイカー$|^ブロッカー$|^スピードアタッカー$/.test(l));
-    if (!ls.length) return null;
-    if (e.kind === "spell") return ls.length === 1 ? ls[0] : null;
-    const y = (e.steps || []).find((x) => x && (x.text || x.cond) && x.k !== "finish");
-    const key = y ? String(y.text || y.cond).normalize("NFKC").replace(/[。、\s]/g, "").slice(0, 8) : "";
-    const hit = (key && ls.find((l) => l.replace(/[。、\s]/g, "").includes(key))) || (EFF_KEY[e.kind] && ls.find((l) => EFF_KEY[e.kind].test(l)));
-    return hit ? (hit.length > 90 ? hit.slice(0, 90) + "…" : hit) : null;
-  };
+  const effLineOf = (card, e) => (card && card.c ? effLine(card.c, e) : null);
   // Q&A 45444：「バラバラエティN：各ターンの終わりに〜」は、コストの条件を満たしている間だけ持つ能力。誘発した時に条件を満たしているかで決める（満たしていなければ誘発しない。誘発したあとで数が変わっても関係ない）
   // Q&A 42519：「〜あれば、このクリーチャーが攻撃する時、〜」（シビルカウント5 など、条件が「〜時」より前にある能力）も、誘発した時に条件を見る。「攻撃する時、〜あれば、〜」は解決する時に見る
   const condHeld = (e, tx) => {
@@ -23025,7 +23016,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const myIdle = !fx && !pendRef.current.length && !trigAskRef.current && !vsReqs.length;
     // 12-24：両方の画面に効果が出ていると、お互いに相手を待ったまま止まっていた（テレスコ＝テレスとザロスト）。自分の効果（選ぶ・待機）が出ている時は、待たずに処理する
     const myFx = !!fx && ((fx.steps && fx.steps.length > 0) || (fx.wait || []).length > 0);
-    if (vs && ((!myFx && s0.oppAtk && s0.oppAtk.shq && !s0.oppAtk.shA) /* 12-28：人がブレイクするシールドを選んでいる */ || (!myFx && (turnHoldRef.current || (drawRef.current && osWaitRef.current))) || (drawRef.current && myIdle) || (vsTurn === "me" && myIdle && ((!s0.atk && actOppBusy()) || (!busyRef.current && stlNeed()))) || (fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait"))) {
+    if (vs && ((!myFx && s0.oppAtk && s0.oppAtk.shq && !s0.oppAtk.shA) /* 12-28：人がブレイクするシールドを選んでいる */ || (!myFx && (turnHoldRef.current || (drawRef.current && osWaitRef.current))) || (drawRef.current && myIdle) || (vsTurn === "me" && myIdle && ((!s0.atk && actOppBusy()) || (!busyRef.current && stlNeed()))) || (fx && fx.steps && fx.steps[fx.i] && ["oppwait", "h2wait" /* 12-29：捨てさせた結果を待っている間も。相手（人）が選んでいて10秒をこえると、CPUが効果をやめていた */].includes(fx.steps[fx.i].k)))) {
       r.same = 0;
       r.since = now;
       r.last = "";
@@ -23095,7 +23086,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return true;
     };
     // 同じ画面のまま動けないときは、やめる・閉じるで抜ける
-    const sig = JSON.stringify([!!fx && fx.key, fx && fx.i, !!pay, !!evo, s0.turn, s0.z.hand.length, s0.z.battle.length, !!s0.atk, !!s0.oppAtk, (fx && fx.sel) || []]);
+    const sig = JSON.stringify([!!fx && fx.key, fx && fx.i, ((fx && fx.steps && fx.steps[fx.i]) || {}).k /* 12-29：待つ手順が、同じ番号のまま選ぶ手順に変わる */, !!pay, !!evo, s0.turn, s0.z.hand.length, s0.z.battle.length, !!s0.atk, !!s0.oppAtk, (fx && fx.sel) || []]);
     r.same = sig === r.last ? r.same + 1 : 0;
     if (cpuFast && window.__dmlogBtn && sig !== r.last) { const B = window.__dmlogBtn, wh = `${vsTurn === "me" ? "自" : "相"}${fx ? "効" : s0.atk ? "攻" : s0.oppAtk ? "受" : pay ? "払" : ""}`; new Set(btns().map((y) => `${wh}|${y.t.replace(/《[^》]*》/g, "《》").replace(/\d+/g, "0").slice(0, 22)}`)).forEach((k) => ((B[k] = B[k] || [0, 0])[0]++)); r.btnW = wh; } // 測る用：出たボタンと押したボタン
     if (sig !== r.last || !r.since) r.since = now;
@@ -23325,10 +23316,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (czD && !pay && !evo && !vsWait && czStep(r.cz, { eatk: () => s0.z.battle.filter((id) => s0.cards[id].n === CZN.E && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id))).length, tk: `${s0.turn}${vsTurn}`, s: s0, fx, ax: fx && fx.steps && fx.steps[fx.i], me: vsTurn === "me", busy: !!s0.atk || !!s0.oppAtk || !opt.auto || !!s0.ended, opp: oppSnap, text: (n) => { const c = oppCard(n); return c ? [c, ...(c.b || [])].map((f) => String((f && f.e) || "")).join("\n") : ""; }, btns, press, els: (q) => [...document.querySelectorAll(q)].filter((d) => d.offsetParent !== null), setFx, fxResolve, fxStop, useAny, pause, playable: (id) => { const fr = s0.z.mana.filter((m) => !s0.cards[m].tap); const md = isSpell(s0.cards[id].c) ? "spell" : "creature"; let k = costOf(s0.cards[id].c); try { const reds = redsFor(id, md), on = {}; reds.forEach((q) => q.type === "toggle" && (on[q.key] = 1)); k = payInfo({ id, mode: md, reds, on, sel: [], manual: 0 }).cost; } catch (e) {} return k <= fr.length && civsOf(s0.cards[id].c).every((v) => fr.some((m) => mCivs(s0, m).includes(v))); } })) return;
     // 担当 cpureal：「いずれかのマナゾーンから1枚選び、山札の上に置く」（コラプス・ウェーブ）で、自分のマナを戻していた：相手にマナがあれば、自分のは選ばずに相手のを選ぶ
     { const ax = fx && fx.steps && fx.steps[fx.i], nx = ax && fx.steps[fx.i + 1]; if (ax && ax.k === "pick" && ax.from === "mana" && ax.may && ax.to !== "battle" && nx && nx.k === "oact" && nx.elsePrev && nx.zone === "mana" && nx.to === ax.to && !(fx.sel || []).length && oppSnap && (Array.isArray(oppSnap.mana) ? oppSnap.mana.length : +oppSnap.mana || 0) > 0 && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(300); }
+    // 12-29：攻撃がもう中止されている時は、「〜してもよい。そうしたら、攻撃を中止する」（《切札混成 光隼 蒼斬丸》が2体いる時の2つ目など）を使わない。前は手札をむだに捨てていた
+    { const ax = fx && fx.steps && fx.steps[fx.i], nx = ax && fx.steps[fx.i + 1]; if (vs && ax && ax.may && nx && nx.k === "fxc8" && nx.op === "oppAtkStop" && !s0.oppAtk && !(fx.sel || []).length && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(300); }
     if (gyOn() && fx && !pay && !evo && !s0.oppAtk && !vsWait && gyFx()) return;
     // 効果の処理
     // 複数の効果が待機：覚えた順番（先に処理しがちなカード）で選ぶ
-    if (fx && fx.settle) return;
+    if (fx && fx.settle) return void (r.same = 0); // 12-29：盤面が落ち着くのを待っている間は「同じ画面が続いた」に数えない（数えると、選ぶ時にはもう6回をこえていて、1体も選ばずに効果をやめていた。ハンプティ・ルピアの2つ目）
     if (fx && !fx.steps.length && fx.wait.length) {
       const kw = kitOn() ? kitWaitRank : () => 0; // 担当 sousei：創世竜ループ中は「下に置く」を先に
       const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => (b.sba ? 1 : 0) - (a.sba ? 1 : 0) || kw(a) - kw(b) || cpuDeclRank(a) - cpuDeclRank(b) /* 担当 strig */ || fxScore(prof, b.name) - fxScore(prof, a.name))[0]; // 封印を外す（状況起因処理）がいちばん先
@@ -23691,6 +23684,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         // 担当 cpureal：「好きな数捨ててもよい。こうして捨てたカード1枚につき、相手の〜を破壊する」（ブランドなど）：選べる相手がいなければ捨てない
         if (!gain && (x.may || x.upTo) && x.from === "hand" && to === "grave" && fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "oact" && fx.steps[fx.i + 1].zone === "battle" && fx.steps[fx.i + 1].dynN && fx.steps[fx.i + 1].dynN.moved && !(+oppLegalC(fx.steps[fx.i + 1], oppSnap, oppCard, isCreature, matchFilter) > 0)) return -70;
+        // 12-29：「自分の〜を1枚破壊してもよい。そうしたら、〜を1枚、自分の墓地から出す」（《アトランティスの海幻》など）：出せる物が墓地になく、破壊する物自身も出し直せないなら、使わない
+        { const nx = fx.steps[fx.i + 1]; if (!gain && x.may && x.from === "battle" && nx && nx.k === "pick" && nx.from === to && nx.to === "battle" && nx.f && ["grave", "mana"].includes(to) && ![cc, ...(s0.z[to] || []).map((i) => s0.cards[i])].some((y) => y && y.c && matchFilter(nx.f, y.c))) return -70; }
         // 担当 cpureal：捨てたカードの「出た時」を使える（旅路など）なら、使って得になるカードを捨てる（「改善の提案」で入れた時）
         if (cpuFlags().bdisc && !gain && x.from === "hand" && to === "grave" && fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "borrow" && fx.steps[fx.i + 1].ref === "prev" && matchFilter(fx.steps[fx.i + 1].f || {}, cc.c)) {
           const q = modeQ(), b = Math.max(0, ...usableCip(cc.c).map((ab) => borrowVal(ab.text, q, borrowHits(ab, id))));

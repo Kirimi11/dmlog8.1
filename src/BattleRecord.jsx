@@ -15,7 +15,7 @@ import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.j
 import { recentFirst } from "./ideas/recentNames.js"; // 案5
 import { PreTour } from "./ideas/PreTour.jsx"; // 案48
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
-import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
+import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, setLeagueHook, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
 import { SameAsLast } from "./ideas/SameAsLast.jsx"; // 案6
 import FriendHost from "./friend/FriendHost.jsx"; // 12-27：フレンド
 import { isFrPass, useFriend, frRoomClear } from "./friend/client.js";
@@ -6463,13 +6463,19 @@ export default function BattleRecord() {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 回してよいとき：画面が見えている・デッキの画面（一人回し・対戦・CPU・CPUと構築する）を開いていない・「CPU対戦で相性を測る」が動いていない
     const canRun = () =>
-      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current && !window.__dmlogCsBusy && !window.__dmlogSelfBusy && !window.__dmlogSelfOn; // 自己対戦を休まず続けている間は、合間にも始めない（1試合1分ほど場所を取り、自己対戦が進まなかった。12-28）。 CSシミュレーターが測っている間も止める
+      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current && !window.__dmlogCsBusy && !window.__dmlogSelfBusy && !window.__dmlogSelfOn; // 自己対戦が動いている間は始めない（1試合1分ほど場所を取り、自己対戦が進まなかった。12-28）。代わりに、自己対戦の側が合間に進める（selfLeagueGame。12-29）。 CSシミュレーターが測っている間も止める
     const onVis = () => {
       if (document.visibilityState !== "visible" && leagueAbort.current) leagueAbort.current.abort();
     };
     const onSelf = () => { if (window.__dmlogSelfOn && leagueAbort.current) leagueAbort.current.abort(); }; // 自己対戦を始めたら、すぐゆずる
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("dmlog-cpu-self", onSelf);
+    const next = () => nextLeagueJob(refreshLeague(loadLeague(), leagueOppsRef.current, deckSig), leagueOppsRef.current);
+    const add = (job, win) => {
+      saveLeague(addLeagueGame(refreshLeague(loadLeague(), leagueOppsRef.current, deckSig), job.a.key, job.b.key, win));
+      setLeagueVer((v) => v + 1);
+    };
+    setLeagueHook({ next, done: add, now: (job) => setLeagueNow(job ? `${job.a.archetype} 対 ${job.b.archetype}` : "") }); // 自己対戦が動いている間は、自己対戦の合間に進める
     (async () => {
       await sleep(20000); // 開いた直後は動かさない（起動を重くしない）
       while (alive) {
@@ -6477,8 +6483,7 @@ export default function BattleRecord() {
           await sleep(5000);
           continue;
         }
-        const opps = leagueOppsRef.current;
-        const job = nextLeagueJob(refreshLeague(loadLeague(), opps, deckSig), opps);
+        const job = next();
         if (!job) break;
         setLeagueNow(`${job.a.archetype} 対 ${job.b.archetype}`);
         const ac = new AbortController();
@@ -6493,15 +6498,13 @@ export default function BattleRecord() {
         if (!alive) break;
         setLeagueNow("");
         // 途中で止めた試合（画面を閉じた・デッキの画面を開いた）は数えない
-        if (r && !ac.signal.aborted) {
-          saveLeague(addLeagueGame(refreshLeague(loadLeague(), opps, deckSig), job.a.key, job.b.key, r.win));
-          setLeagueVer((v) => v + 1);
-        }
+        if (r && !ac.signal.aborted) add(job, r.win);
         await sleep(15000); // 1試合ごとに少し休む（端末を重くしない）
       }
     })();
     return () => {
       alive = false;
+      setLeagueHook(null);
       if (leagueAbort.current) leagueAbort.current.abort();
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("dmlog-cpu-self", onSelf);
@@ -9735,7 +9738,7 @@ export default function BattleRecord() {
                 </div>
               )}
               <div style={styles.recoNote}>
-                今週のCS入賞リストどうしを、アプリを開いている間（デッキの画面以外）に1試合ずつCPUで戦わせます。結果は上の相性の見込みに入り、試合が貯まるほど重く効きます。
+                今週のCS入賞リストどうしを、アプリを開いている間（デッキの画面以外）に1試合ずつCPUで戦わせます。自己対戦が動いている間は、その合間に進めます。結果は上の相性の見込みに入り、試合が貯まるほど重く効きます。
               </div>
               <button onClick={toggleLeague} style={styles.viewWeeklyBtn}>
                 {leagueOn ? "裏のCPU対戦を止める" : "裏のCPU対戦を再開する"}

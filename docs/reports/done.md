@@ -2,6 +2,19 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 見回り2回目：環境デッキの対戦の記録から（12-29・枝 claude/patrol-1229b＝65831ba9 の上・まだ公開していない・patrol-1229b.md）
+- 460試合で、支払い6,571回・効果302種類を文とくらべた。食いちがい・エラー・止まりは0
+- 「パワーN以下の相手を選ぶ」は今のパワーで見る（強化された相手だけの時に止まっていた。oppLegalC・s-pow）
+- 処理中の画面の能力の文が、ちがう行になるカードを直した（126 → 13。src/effLine.js・effline-test）
+- CPUのむだ2つ（止まった攻撃をまた止める・出す物がないのに自分を破壊）
+- 効果の見せ方の案5つは effect-show-ideas.md（作っていない）
+
+## 手の空いた時間の見回り（12-29・枝 claude/patrol-1229＝main 19b37486 の上・12-29 夜の版に入れる・patrol-1229.md）
+- 選ぶ物がないのに続きが動く形を直した（《邪爪の魔法陣》《斬隠オロチ》《転生プログラム》《母なる大地》《アゲアゲ・マイコー》など）。「選ぶ。その相手は〜」の続きは ifPrev（そうしたら）で止める。場面 s-noobj
+- CPUの係の r.same（同じ画面が続いた回数）は、待っている間は 0 にもどす（oppwait・h2wait・settle）。もどさないと、選ぶ番に6回をこえていて何も選ばず、効果をやめる（《ハンプティ・ルピア》）。待つ手順を足す時は、CPUの「待っている間は何もしない」の行にも足す
+- 自己対戦の間は、環境デッキどうしの相性を自己対戦の側が1組に1試合ずつ進める（envLeague.js の selfLeagueGame・setLeagueHook）。BattleRecord 側は動かない（__dmlogSelfOn）
+- 払い方の見回りの道具 tools/qa/scan-pay.mjs（base・self・ally・alt）。与えられたムゲンクライムの文明（41548）と、両面が呪文のツインパクトの下の面のコスト（payInfo）を直した。支払いや軽減をさわったら base と alt を流す
+
 ## ループの手順書とCPU（12-28・枝 claude/loop-cpu＝loops-web-2 79817290 の上・公開待ち・loop-cpu.md）
 - ループの場面（tools/loops-web）87個のうち84個を、同じ形の手順書 public/cpu-loops.json に自動で書き出す（tools/loops-web/book.mjs → cpu-run.mjs の CHECK=1）。盤面がそろうとCPUが記録・判定・「行う」まで自分で回す（src/cpuBook.js、SoloPlay の bookStep）
 - CPUだけで回し切れるのは、部品だけの盤面で71/83、関係ないカードもある盤面で65/83。回し切れない12個は印（ng）を付けて使わせない。「回すだけ」では環境デッキの勝ち負けは変わらない（創世竜ループ64試合で同じ）
@@ -776,3 +789,4 @@
 - 12-28（枝 claude/plan-open・1229a の上・公開待ち。claude/plan-self をふくむ）：方針の新しい部品 `open`（先に見てから決める）と `last`（ほかに良い手がなければ止める札を張る。弱い重み joSoft）。マナの色の逆算（src/cpuCiv.js・flag civ）、先読みで場のタマシード・城と革命チェンジ止めを数える（flag field）、余るマナで見るカードを使う（flag dig）、ループの1枚だけの部品を守る（flag lp・partKeep）。前の3つは1つの提案 flag:civ、lp は flag:lp。相手1つだけの練習の段階 foe（tools/selfplay/plan-lib.mjs・plan-learn の --foe）。創世竜ループの宣言のあと相手の山札が残ったら、待ってからもう1周（kit2Step の K.redo）。画面なしの対戦は、同じ種なら完全に同じ試合になった（cpuLookBg.js の resetLook。先読みの係は使い回す。作り直すと1試合25MBずつ増える）。テスト tools/cpu-civ-test.mjs
 - 12-28（枝 claude/plan-open の続き・公開待ち）：マナの置き順（src/cpuCurve.js・flag curve）＝今の番から3つ先の番まで「置く・使う」を並べ、マナ加速を早く使えるようになる時だけ置く札を替える。448組で232→242（+2.2%±2.5）。全部の番に広げた形は232→222、いちばん良い札を先読みから守る形は108→100で、どちらも外した。早い番に加速を使わずに終える手は、試し打ちではっきり良い時だけ。空撃ち（src/cpuEmpty.js・flag empty）＝相手の場に選べるカードがない破壊などだけの呪文を、使えるカードに数えない（ツインパクトは呪文面だけ外す。唱えた時に働くカード・墓地を数えるカードがあれば今までどおり）。112試合で13回→1回、勝率は同じ。測る時は tools/selfplay/run.mjs の WEAK に新しい提案を入れてから（入れないと、くらべる側にも入る）。テスト tools/cpu-curve-test.mjs
 - 12-29（枝 claude/release-1229d・公開待ち）：move-behind・drag-pay・loop-cpu・plan-open をまとめた版。確かめで直した物：CPUが手順書のループを回している時、お互いの待機で止まる（macStep の obAt）／ループの自動の支払いが多色の文明を数えていない（macExec の pay）／使い始めた宣言は取りやめない（dcNo、46958・46959）／払うと続かない手順書2つに ng。くわしくは reports/release-1229d.md。
+- 12-29（枝 claude/release-1229e・公開待ち）：見回り2回ぶん（patrol-1229・patrol-1229b）だけの版。確かめで直したのは turnwait-test の書き方だけ。くわしくは reports/release-1229e.md。

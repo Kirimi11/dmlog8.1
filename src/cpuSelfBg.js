@@ -8,6 +8,7 @@ import { loadRev, saveRev, pickScenes, noteGame, addPairs, pairText, LOOK, syncF
 import { savedFixes, fixText, fixMini, sitText, actText } from "./cpuFix.js";
 import { envDecks, selfPair, freshEnv } from "./cpuSelfDecks.js";
 import { propose } from "./cpuPropose.js";
+import { selfLeagueGame } from "./envLeague.js"; // 環境デッキどうしの相性を測る対戦（1組に1試合）
 import { josekiGame, JO_GAMES } from "./cpuJosekiBg.js"; // 定石
 import { selfHeld, watchTouch, inMatch, longTurn } from "./cpuQuiet.js";
 import { selfNowSet, selfNowReset } from "./selfNow.js"; // 「自己対戦中」の表示
@@ -93,7 +94,7 @@ export async function startSelf(auto = false) {
     const lit = phone && f && !!window.__dmlogSelfOpen;
     if (lit && !awake) awake = holdWake(0);
     else if (!lit && awake) awake(), (awake = null);
-    if (!!window.__dmlogSelfOn !== f) (window.__dmlogSelfOn = f ? 1 : 0), emit(); // 環境デッキどうしの裏の対戦（BattleRecord.jsx）は、休まず続けている間はゆずる
+    if (!window.__dmlogSelfOn) (window.__dmlogSelfOn = 1), emit(); // 環境デッキどうしの裏の対戦（BattleRecord.jsx）は、動いている間はゆずる（休みの間も。代わりに、下の1組ごとに1試合ずつ進める）
     return f;
   };
   pace();
@@ -139,7 +140,7 @@ export async function startSelf(auto = false) {
       }
     };
     const say = (x) => (selfNowSet({ ...x, ...(st.stop ? { why: "stopping" } : {}) }), emit());
-    const STEPS = 3 + JO_GAMES; // 最後の1試合はループの盤面を作る練習（cpuBookBg.js。全体の1割まで）。 1組：振り返りの2戦（席を入れかえ）→ 定石
+    const STEPS = 4 + JO_GAMES; // 後ろの2試合は、ループの盤面を作る練習（cpuBookBg.js。全体の1割まで）と、環境デッキどうしの相性を測る対戦（envLeague.js。残っている組がなければ飛ばす）。 1組：振り返りの2戦（席を入れかえ）→ 定石
     while (!st.stop) {
       if (!mark) await freshEnv(); // 新しい週の一覧（つながらなければ今の一覧のまま）
       if (st.stop) break;
@@ -152,6 +153,7 @@ export async function startSelf(auto = false) {
         const rnd = rng(m.seed + 1);
         if (i < 2) await reviewGame({ A, B, me: i ? "b" : "a", play, say, stop: () => st.stop, rnd, from: m.rev, keep: (rev) => saveMark({ ...m, rev, run: 1, tries: 0 }) });
         else if (i < 2 + JO_GAMES) await josekiGame({ play, say, stop: () => st.stop, mine: myDecks(), rnd });
+        else if (i === STEPS - 1) await selfLeagueGame({ play, say, stop: () => st.stop, flags: cpuFlags() });
         else await bookGame({ play, say, stop: () => st.stop, mine: myDecks(), rnd });
       }
       if (!st.stop) clearMark();
