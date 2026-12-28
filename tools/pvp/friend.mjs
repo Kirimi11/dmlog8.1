@@ -51,7 +51,7 @@ try {
     ok(await see(b, '[data-friend="req"]', 65000), "申請が届く"); await shot(b, "2-申請が届いた-横"); await wide(b, "フレンドの画面（横）"); await wide(a, "フレンドの画面（縦）");
     await click(b, /^承認する$/); ok(await see(b, '[data-friend-row="ゆうた"]'), "承認した側の一覧に出る"); ok(await see(a, '[data-friend="toast"]', 45000), "フレンドになった知らせ"); ok(await see(a, '[data-friend-row="たろう"]', 5000), "申請した側の一覧にも出る");
     await a.g.waitForFunction(() => /オンライン/.test(document.querySelector("[data-friend-row]").innerText), null, { timeout: 30000 }); await shot(a, "2-一覧"); await shot(b, "2-一覧-横");
-    await click(b, /^閉じる$/); await invite(a, b, "たろう", "ゆうた");
+    await click(b, /^戻る$/); await invite(a, b, "たろう", "ゆうた");
     await menu(a); ok(!(await a.g.locator('[data-menu="friend"]').count()), "もうフレンドの部屋には、申請のボタンを出さない"); await a.g.keyboard.press("Escape"); await a.g.reload(); await a.g.waitForTimeout(2500);
     await openF(a); await shot(a, "7-部屋に戻る"); await click(a, /^部屋に戻る$/); await pick(a); ok(await a.g.waitForFunction(() => /続きから再開/.test(document.body.innerText), null, { timeout: 15000 }).then(() => true, () => false), "読み直しても、部屋に戻って続きから");
     ok(await resign(a, b), "決着まで進む");
@@ -78,13 +78,13 @@ try {
     await click(a, /^部屋を出る$/); await a.g.locator('[data-ask="ok"]').click(); await openF(a); ok((await names(a)).join() === "たろう", "一覧に入っている");
   }
   if (part === 3) {
-    const a = await P("A", 440, 956, 1), b = await P("B", 956, 440, 2), { ca } = await register(a, b, "ゆうた", "たろう"); await see(b, '[data-friend="req"]', 65000); await click(b, /^承認する$/); await see(a, '[data-friend-row="たろう"]'); await click(b, /^閉じる$/); await click(a, /^閉じる$/);
+    const a = await P("A", 440, 956, 1), b = await P("B", 956, 440, 2), { ca } = await register(a, b, "ゆうた", "たろう"); await see(b, '[data-friend="req"]', 65000); await click(b, /^承認する$/); await see(a, '[data-friend-row="たろう"]'); await click(b, /^戻る$/); await click(a, /^戻る$/);
     const sc = await a.g.evaluate(() => localStorage.getItem("dmlog_sync_code")), d = await P("D", 440, 956, 3);
-    const cd = await openF(d); await setName(d, "新しい端末"); ok(cd !== ca, "新しい端末には、別のコードがもうある"); await click(d, /^閉じる$/);
+    const cd = await openF(d); await setName(d, "新しい端末"); ok(cd !== ca, "新しい端末には、別のコードがもうある"); await click(d, /^戻る$/);
     await click(d, /^引き継ぎ・書き出し・容量/); await click(d, /別の端末のコードを入れる/); await d.g.fill('[aria-label="引き継ぎコード"]', sc); await shot(d, "p3-引き継ぎ"); await click(d, /^このコードにする$/);
     ok(await see(d, '[data-friend="choose"]', 40000), "どちらのコードを使うか聞く"); const t = await text(d, '[data-friend="choose"]'); ok(t.includes(ca) && t.includes(cd), "2つのコードが見える", t); await shot(d, "p3-選ぶ"); await wide(d, "選ぶ窓");
     await d.g.click('[data-friend="use-key"]'); await d.g.waitForTimeout(1500); ok((await openF(d)) === ca && (await names(d)).join() === "たろう", "同じフレンドコードとフレンドが続く", await names(d)); await shot(d, "p3-引き継いだ後");
-    ok((await openF(a)) === ca, "前の端末も同じコードのまま"); await click(a, /^閉じる$/); await d.g.waitForTimeout(1000);
+    ok((await openF(a)) === ca, "前の端末も同じコードのまま"); await click(a, /^戻る$/); await d.g.waitForTimeout(1000);
     await invite(d, b, "たろう", "ゆうた"); ok(!(await a.g.locator("text=対戦に使うデッキを選ぶ").count()), "前の端末は、勝手に部屋へ動かない"); ok(await resign(d, b), "新しい端末で決着まで");
     const st = await d.g.evaluate(() => JSON.stringify(localStorage)), key = await d.g.evaluate(async (c) => { const x = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("dmlog-friend:" + c)); return [...new Uint8Array(x)].map((y) => y.toString(16).padStart(2, "0")).join(""); }, sc);
     ok(!JSON.stringify([...globalThis.__dmlogFriends, ...globalThis.__dmlogRooms, ...globalThis.__dmlogSync]).includes(key) && !(await d.g.locator("body").innerText()).includes(key) && !st.includes(key), "本人の印は、置き場・画面・端末の保存に出ない");

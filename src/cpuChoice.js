@@ -37,7 +37,8 @@ export function stateVal(hand, mana, charged, free, opt = {}) {
   // 計画に入らなかった手札も、少しだけ値打ちがある（相手に合わせて選べる・次に引く物と組み合わせる）
   // 余るマナも、これから引くカードに使えるので少し数える（手札だけで考えると、マナを増やす得が小さく見える）
   const left = p ? p.steps.reduce((a, x, k) => a + (k ? Math.min(3, Math.max(0, x.mana - x.used)) * (k < 3 ? 1 : 0.6) : 0), 0) : 0;
-  return (p ? p.score : 0) + Math.min(6, hand.length) * 0.3 + left * (opt.left != null ? opt.left : CH_L);
+  const nx = p ? p.steps[free != null ? 1 : 0] : null;
+  return { v: (p ? p.score : 0) + Math.min(6, hand.length) * 0.3 + left * (opt.left != null ? opt.left : CH_L), nx: nx ? nx.cards : [] };
 }
 // 候補 l（[{ id, card, to, from, bonus }]。card が null＝選ばない）に、選んだ後の点 v をつけて、よい順に返す
 export function rankChoice(l, st, opt = {}) {
@@ -50,12 +51,13 @@ export function rankChoice(l, st, opt = {}) {
       if (x.to === "hand") h = [...h, x.card];
       if (x.to === "mana") { const tap = x.tap || (x.card.civ || []).length > 1; (m = [...m, { id: x.id, civ: x.card.civ || [], tap }]), f != null && !tap && f++; }
     }
-    return { ...x, v: stateVal(h, m.map((y) => y.civ), charged, f, opt) + (x.bonus || 0) };
+    const r = stateVal(h, m.map((y) => y.civ), charged, f, opt);
+    return { ...x, v: r.v + (x.bonus || 0), nx: r.nx.filter((n) => n && n !== "？") };
   }).sort((a, b) => b.v - a.v);
 }
-// 先読みの答え a と計画の点から決める → 番号
+// 先読みの答え a と計画の点から決める → { i: 番号, s: それぞれの点（計画の点の単位） }
 export function decide(l, a, w = CH_W) {
-  if (!a || !a.n || !Array.isArray(a.rate)) return 0;
+  if (!a || !a.n || !Array.isArray(a.rate)) return { i: 0, s: l.map((x) => x.v) };
   const s = l.map((x, i) => (a.rate[i] || 0) + (Array.isArray(a.prog) ? AIM_LAM * (a.prog[i] || 0) : 0) + w * (x.v - l[0].v) + (i ? 0 : 0.5 / a.n));
-  return s.reduce((m, x, i) => (x > s[m] ? i : m), 0);
+  return { i: s.reduce((m, x, i) => (x > s[m] ? i : m), 0), s: s.map((x) => x / Math.max(w, 1e-3)) };
 }

@@ -3,13 +3,15 @@
 // 「あとでにする」でためて、チャットとは別の「振り返り」の画面（ReviewScreen）で答える。データは cpuReview.js。
 import React, { useEffect, useRef, useState } from "react";
 import { askBox } from "./askBox.jsx";
-import { palette, useCards, findCard } from "./cards.jsx";
+import { palette, useCards, findCard, CardZoom } from "./cards.jsx";
 import { cpuFlags } from "./cpuFlags.js";
 import { trainOn } from "./cpuLock.js";
 import { propose } from "./cpuPropose.js";
 import { turningPoints, reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
 import { stockReview } from "./cpu.js";
 import { loadNickEnv } from "./cardNick.js"; // カードの呼び名（略称）
+import { loadDetail, detailText } from "./reviewDetail.js"; // 12-28：くわしい盤面・効果で選んだ物
+import ReviewBoard, { PickCard } from "./ReviewBoard.jsx";
 import { ChatSheet, Bubble, ChatInput, Empty, pill } from "./ChatKit.jsx"; // チャットと同じ形
 import { talkTurn, talkCpu, thinkPlan } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話・作戦
 
@@ -63,7 +65,20 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const [talk, setTalk] = useState({}); // ターンごとの話し合い { t: [{ who, t }] }
   const [stocked, setStocked] = useState(false);
   const [plan, setPlan] = useState(""); // 作戦（次の対戦の考え方）
+  // 12-28：同じ対戦のリプレイから、1手ごとの盤面と、効果で選んだ物を読む（undefined：読んでいる、null：残っていない）
+  const [D, setD] = useState(undefined);
+  const [boardAt, setBoardAt] = useState(-1); // くわしい盤面のページで見せる手
+  const [zoomN, setZoomN] = useState("");
+  const [morePk, setMorePk] = useState(-1); // 全部見せるターン
   const alive = useRef(true);
+  useEffect(() => {
+    let on = true;
+    const get = () => loadDetail(G).then((d) => on && setD(d));
+    if (!G) return void setD(null);
+    get();
+    const t = G.end && Date.now() - G.end < 20000 ? setTimeout(get, 2500) : 0; // 対戦のすぐ後は、リプレイを書き終えるのが少し後
+    return () => { on = false; clearTimeout(t); };
+  }, [G && G.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => ((alive.current = true), () => { alive.current = false; }), []);
   const makePlan = async () => {
     setPlan("考えているよ…");
@@ -83,7 +98,7 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
     if (!t || !T) return;
     const t0 = T.t;
     const say = (m) => alive.current && setTalk((o) => ({ ...o, [t0]: [...(o[t0] || []).filter((x) => !x.wait), { who: "cpu", t: m }] }));
-    talkTurn(G, T, th[t0] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, db: cardDb, ...(trainOn() ? { propose } : {}), onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null })
+    talkTurn(G, T, th[t0] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, db: cardDb, detail: detailText(D, t0, cardOf), ...(trainOn() ? { propose } : {}), onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null })
       .then((r) => say(r || "うまく考えられなかった。もう一度送ってみてね。"))
       .catch(() => say("うまく考えられなかった。もう一度送ってみてね。"));
     markReview(G.id, { done: Date.now(), stock: 0 });
@@ -99,6 +114,7 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const picks = ths.filter((e) => e.cands && e.cands.length > 1);
   // 見直すとよいターン（持ち主が「改善の提案」で入れた時だけ）
   const tps = cpuFlags().review ? turningPoints(G, th) : [];
+  const dT = D && T ? D.turns[T.t] : null, pks = dT ? dT.picks : []; // このターンに効果で選んだ物
   const menu = [
     G && !stocked && { label: "あとでにする", desc: "「振り返り」の一覧に残して閉じます", onClick: stock },
     trainOn() && G && G.end && turns.length > 0 && { label: "次の作戦を考える", desc: "この対戦と教えから、次の対戦の考え方を出します", disabled: plan === "考えているよ…", onClick: () => (setTi(turns.length - 1), makePlan()) },
@@ -127,6 +143,7 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
           </div>
           {tps.length > 0 && <div style={{ fontSize: 12, color: P.sub }}>見直すとよいターン：{tps.map((p) => `${p.t}ターン目（勝率 ${p.from}%→${p.to}%）`).join("、")}</div>}
           <Board P={P} s={T.snap} />
+          {dT ? <button data-review="board" onClick={() => setBoardAt(dT.from)} style={pill(P, false, { alignSelf: "flex-start", minHeight: 44, color: P.accent, borderColor: P.accent })}>盤面をくわしく見る</button> : D === null ? <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.5 }}>くわしい盤面と効果で選んだカードは、リプレイが残っている対戦だけで見られます。</div> : null}
           <Bubble P={P} sub={`した事：${(T.acts || []).length ? T.acts.map(actText).join("、") : "なし"}`}>
             {aim ? <>狙いは<b>{aim.aim.text}</b>{aim.aim.why ? `（${aim.aim.why}）` : ""}{(aim.aim.plan || []).length ? <div style={{ fontSize: 12, color: P.sub }}>計画：{aim.aim.plan.join(" → ")}</div> : null}</> : "このターンの狙いは残っていないよ。"}
             {picks.length > 0 && (
@@ -140,6 +157,13 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
               </details>
             )}
           </Bubble>
+          {pks.length > 0 && (
+            <div data-review="picks" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <b style={{ fontSize: 13 }}>効果で選んだ物（{pks.length}）</b>
+              {(morePk === T.t ? pks : pks.slice(0, 4)).map(({ i, p }, k) => <PickCard key={`${T.t}:${k}`} P={P} p={p} card={cardOf} onZoom={setZoomN} onBoard={() => setBoardAt(i)} />)}
+              {pks.length > 4 && morePk !== T.t && <button onClick={() => setMorePk(T.t)} style={pill(P, false, { minHeight: 44 })}>ほか{pks.length - 4}件も見る</button>}
+            </div>
+          )}
           {ti === turns.length - 1 && plan && <Bubble P={P} sub="次の作戦">{plan}</Bubble>}
           {(talk[T.t] || []).map((m, i) => (
             <Bubble key={i} P={P} me={m.who === "you"}>
@@ -148,6 +172,8 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
           ))}
         </>
       )}
+      {boardAt >= 0 && D && <ReviewBoard P={P} D={D} at={boardAt} card={cardOf} onClose={() => setBoardAt(-1)} />}
+      {zoomN && <CardZoom card={cardOf(zoomN)} name={zoomN} onClose={() => setZoomN("")} />}
     </ChatSheet>
   );
 }

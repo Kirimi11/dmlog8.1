@@ -1,6 +1,7 @@
 // CPU対戦のリプレイの画面（2026-12-24）：覚えた対戦の一覧と、止める・1つ進む・1つ戻る・早送り。データは src/cpuReplay.js
 // 見せるだけ：効果の処理は動かさず、書いてある盤面を順に並べる。記録・途中の対戦には触らない
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { OnBack } from "./PageBox.jsx";
 import { askBox } from "./askBox.jsx";
 import { createPortal } from "react-dom";
 import { palette, useCards, findCard, CardImage, CardZoom } from "./cards.jsx";
@@ -9,7 +10,7 @@ import { plEffects } from "./plEff.js";
 import { EffTags, EffDetail } from "./EffTags.jsx";
 import { sceneFromReplay, seenNames, deckFit, turnsPoints } from "./startScene.js";
 import { askStart, openScene } from "./sceneGo.js";
-import DeckPick, { Bottom } from "./DeckPick.jsx";
+import DeckPick, { PickPage } from "./DeckPick.jsx";
 import { labOn } from "./cpuLock.js";
 import { loadOdd, canOdd, markOdd, unmarkOdd, exportOdd } from "./cpuOdd.js";
 
@@ -54,6 +55,7 @@ export default function CpuReplay({ list, onList, onClose, start = null /* 開�
   const rows = [...list].sort((a, b) => (b.fav || 0) - (a.fav || 0) || b.at - a.at);
   return createPortal(
     <div data-replay="screen" style={{ position: "fixed", inset: 0, zIndex: 320 /* 対戦の画面（300）より上 */, fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif", background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: `${safe}top, 0px) ${safe}right, 0px) ${safe}bottom, 0px) ${safe}left, 0px)` }}>
+      <OnBack f={back} />
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", flexShrink: 0 }}>
         <button onClick={back} style={btnOf(P)}>{on ? "一覧" : "もどる"}</button>
         <b style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: on ? 12.5 : 17, lineHeight: 1.35, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{on ? `${on.m.me || "あなた"} 対 ${on.m.cpu || foe(on.m)}` : oddView ? "これは変にした手" : "リプレイ"}</b>
@@ -256,6 +258,7 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
       {land ? <div style={{ flex: 1, minHeight: 0, display: "flex" }}>{board}<div style={{ width: "38%", display: "flex", flexDirection: "column", minHeight: 0, borderLeft: `1px solid ${P.line}` }}>{text}{ctl}</div></div> : <>{board}{text}{ctl}</>}
       {effAt && (
         <div onClick={() => setEffAt(null)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end" }}>
+          <OnBack f={() => setEffAt(null)} />
           <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "72%", overflowY: "auto", background: P.bg, borderRadius: "16px 16px 0 0", padding: `12px 14px calc(${safe}bottom, 0px) + 16px)`, boxSizing: "border-box" }}>
             <EffDetail rows={effs} at={effAt} cardOf={card} onZoom={(x) => setZoom({ n: x.n })} onAll={() => setEffAt(true)} P={P} sbtn={(o, x) => btnOf(P, o, x)} />
             <button onClick={() => setEffAt(null)} style={{ ...btnOf(P), marginTop: 10 }}>閉じる</button>
@@ -263,7 +266,7 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
         </div>
       )}
       {ptsOn && (
-        <Bottom P={P} title="勝率の見込みが大きく動いた手" onClose={() => setPtsOn(false)}>
+        <PickPage P={P} title="勝率の見込みが大きく動いた手" onClose={() => setPtsOn(false)}>
           <div style={{ fontSize: 12.5, color: P.sub, lineHeight: 1.6, marginBottom: 8 }}>数字は、対戦中のCPUが見込んだ「CPUが勝つ割合」です。</div>
           {pts.map((x) => (
             <button key={x.i} data-replay="point" onClick={() => { go(x.i); setPtsOn(false); }} style={{ display: "block", width: "100%", minHeight: 58, padding: "8px 12px", marginBottom: 8, borderRadius: 12, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
@@ -271,7 +274,7 @@ function Player({ m, R, at = 0, db, P, odd, onOdd }) {
               <span style={{ display: "block", fontSize: 13.5, marginTop: 2 }}>{x.pick || steps[x.i].l}</span>
             </button>
           ))}
-        </Bottom>
+        </PickPage>
       )}
       {need && (() => {
         const w = need.me ? "me" : "cpu", seen = seenNames(R, m, w === "me" ? steps.length - 1 : need.k, w);
@@ -344,6 +347,7 @@ export function Pile({ ctx, s, side, k, onClose }) {
   const { P } = ctx;
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "flex-end" }}>
+      <OnBack f={onClose} />
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "72%", overflowY: "auto", background: P.bg, borderRadius: "16px 16px 0 0", padding: `12px 12px calc(${safe}bottom, 0px) + 16px)`, boxSizing: "border-box" }}>
         <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}><b style={{ flex: 1, fontSize: 15 }}>{side === "a" ? ctx.me || "あなた" : ctx.foe}の{PN[k]}（{s.z[k].length}）</b><button onClick={onClose} style={btnOf(P)}>閉じる</button></div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{s.z[k].map((id) => <Card key={id} ctx={ctx} s={s} side={side} id={id} w={62} />)}</div>

@@ -1,4 +1,5 @@
 import React from "react";
+import { OnBack } from "../PageBox.jsx";
 import { createPortal } from "react-dom";
 import { monthSum } from "./monthSum.js";
 // 案42：月のまとめを1枚の絵にする。出す先（X など）は本人が選ぶ。相手の名前は入れない
@@ -68,7 +69,8 @@ export function MonthCard({ month, matches, points, styles }) {
       <button onClick={make} style={{ ...styles.addMatchToTournamentBtn, minHeight: 44, margin: "10px 0" }}>{mo + 1}月のまとめを絵にする</button>
       {err && <div role="alert" style={styles.hintText}>絵を作れませんでした。もう一度押してください。</div>}
       {out && createPortal(
-        <div role="dialog" aria-label="月のまとめの絵" onClick={() => setOut(null)} style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.88)", display: "flex", flexDirection: "column", gap: 10, padding: "calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px)" }}>
+        <div role="dialog" aria-label="月のまとめの絵" onClick={() => setOut(null)} style={{ position: "fixed", inset: 0, zIndex: 300, background: "#070a14", display: "flex", flexDirection: "column", gap: 10, padding: "calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px)" }}>
+          <OnBack f={() => setOut(null)} />
           <div style={{ flex: 1, minHeight: 0, display: "flex", justifyContent: "center", alignItems: "center" }}>
             <img src={out.url} alt={`${y}年${mo + 1}月のまとめ`} onClick={(e) => e.stopPropagation()} style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 6 }} />
           </div>

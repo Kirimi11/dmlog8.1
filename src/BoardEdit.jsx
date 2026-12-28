@@ -1,12 +1,13 @@
 // 好きな盤面で練習：お互いの盤面を並べる画面（2026-12-26 ユーザーの依頼）。指で押すだけで、置く・動かす・重ねる・封印する
 // 盤面（board）の形は src/startScene.js（側・カード）。始めるのは SceneHost.jsx
 import React, { useEffect, useMemo, useState } from "react";
+import { OnBack } from "./PageBox.jsx";
 import { vw, vh } from "./rotate.js";
 import { CardImage, CardZoom, findCard, normCard, nickCards } from "./cards.jsx";
 import { cardZone } from "./deckrules.js";
 import { flipName, hyperPair } from "./effects.js";
 import { turnsOf, boardStop } from "./startScene.js";
-import DeckPick, { Bottom, btn } from "./DeckPick.jsx";
+import DeckPick, { Bottom, PickPage, btn } from "./DeckPick.jsx";
 
 const ZL = [["battle", "バトルゾーン"], ["hand", "手札"], ["mana", "マナ"], ["shield", "シールド"], ["grave", "墓地"], ["top", "山札の上"], ["abyss", "深淵"]];
 const ZT = Object.fromEntries(ZL);
@@ -94,6 +95,7 @@ export default function BoardEdit({ P, db, board, msg, onStart, onBack }) {
   const go = async (f) => { if (busy) return; setBusy(true); try { await f(b); } finally { setBusy(false); } };
   return (
     <div data-scene="edit" style={{ position: "fixed", inset: 0, zIndex: 310, background: P.bg, color: P.text, display: "flex", flexDirection: "column", boxSizing: "border-box", padding: "calc(var(--sa-top, env(safe-area-inset-top, 0px))) calc(var(--sa-right, env(safe-area-inset-right, 0px))) 0 calc(var(--sa-left, env(safe-area-inset-left, 0px)))" }}>
+      <OnBack f={() => go(onBack)} />
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", flexShrink: 0 }}>
         <button onClick={() => go(onBack)} style={btn(P)}>もどる</button>
         <input value={b.name} onChange={(e) => setB((x) => ({ ...x, name: e.target.value.slice(0, 40) }))} placeholder="盤面の名前" aria-label="盤面の名前" style={{ flex: 1, minWidth: 0, minHeight: 44, boxSizing: "border-box", padding: "0 12px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 16, fontWeight: 700, fontFamily: "inherit" }} />
@@ -159,13 +161,13 @@ function Adder({ P, db, side, z, under, onAdd, onClose }) {
     </button>
   );
   return (
-    <Bottom P={P} title={under ? "下に入れるカード" : `${ZT[z]}に置くカード`} onClose={onClose} tall>
+    <PickPage P={P} title={under ? "下に入れるカード" : `${ZT[z]}に置くカード`} onClose={onClose}>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前でさがす（デッキにないカードも）" aria-label="カードをさがす" style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", marginBottom: 6, borderRadius: 10, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
       <div style={{ fontSize: 12, color: P.sub, marginBottom: 8 }}>押すたびに1枚ずつ置きます。右上の数字は、もう並べた枚数です。</div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 10px" }}>{inDeck.map((x) => cell(x.c, x.q - (used[x.n] || 0) - (x.of ? used[x.of] || 0 : 0), x.n))}</div>
       {more.length > 0 && <><div style={{ fontSize: 12.5, fontWeight: 800, margin: "12px 0 6px" }}>デッキにないカード</div><div style={{ display: "flex", flexWrap: "wrap", gap: "8px 10px" }}>{more.map((c) => cell(c, null, c.n))}</div></>}
       {!inDeck.length && !more.length && <div style={{ fontSize: 13, color: P.sub }}>見つかりません</div>}
-    </Bottom>
+    </PickPage>
   );
 }
 

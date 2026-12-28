@@ -1,5 +1,6 @@
 // 自分でプレイして参加するCSの画面（12-27）：試合の間のページ・結果のページと、対戦の画面を開く所。進み方は csPlay.js、対戦はいつものCPU対戦（DeckAnalysis → SoloPlay の scene.cs）
 import React, { useEffect, useMemo, useState } from "react";
+import { OnBack, BackBtn } from "./PageBox.jsx";
 import { useCards, useCardText, findCard, LazyFallback, importRetry } from "./cards.jsx";
 import { deckRows } from "./startScene.js";
 import { loadKeep } from "./cpuKeep.js";
@@ -68,8 +69,9 @@ export default function CsPlay({ P, btn, ev, onEv, onClose }) {
     <div data-csplay={done ? "done" : "wait"} style={{ position: "fixed", inset: 0, zIndex: 120, background: P.bg, color: P.text, overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 12px) max(12px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 20px) max(12px, env(safe-area-inset-left, 0px))", boxSizing: "border-box" }}>
       <div style={{ maxWidth: 560, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <OnBack f={onClose} />
+          <BackBtn P={P} onClick={onClose} />
           <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflowWrap: "anywhere" }}>{ev.name}</b>
-          <button onClick={onClose} style={btn(false)}>閉じる</button>
         </div>
         {msg && <div role="alert" style={{ fontSize: 12.5, color: "#b5432e" }}>{msg}</div>}
         <div style={{ ...box, border: `2px solid ${P.accent}` }}>

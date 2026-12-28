@@ -2,6 +2,15 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## CPUの振り返りで、効果で選んだ物・理由・くわしい盤面を見る（12-28・枝 claude/review-detail＝claude/page-open fd29af0c の上・未公開）
+- 記録：src/cpuPick.js（pickRec・pickReason）。SoloPlay の pkKeep が効果の手順を決めるたびに keep.pk へ、リプレイの書き手が pk として残す（1戦約1KB・ループで7KBまで）。盤面はリプレイの物を使う（src/reviewDetail.js の loadDetail）。画面は src/ReviewBoard.jsx（PageBox）
+- **CPUが効果で何かを選ぶ所を足したら、比べた候補と点を why(by, 候補, { note }) で渡す**（渡さないと「比べずに選びました」と出る。あとから考えた理由は作らない）。教えるチャット用の文は detailText。テスト review-detail、画面 tools/ui/review-detail-walk.mjs。くわしくは review-detail.md
+
+## 部分的な窓をやめて、1つのページで開く（12-28・枝 claude/page-open＝claude/release-1228b 6a3924b8 の上・未公開）
+- 機能の画面は src/PageBox.jsx（画面いっぱい・題名・戻る）。端末の「戻る」は src/pageBack.js の useBack／OnBack（開いているページを履歴に積み、上から1つずつ閉じる）
+- **新しい機能の画面は PageBox で開く**。窓でよいのは、短い確認と、盤面を見ながら使う窓だけ。テスト page-open が数える。ブラウザで見る道具 tools/ui/page-open.mjs（a・b・c・d を同時に流せる）。くわしくは page-open.md
+
+## 待合画面などのうしろで盤面を動かさない（12-28・枝 claude/page-split＝release-1228a e4b465e の上・12-28 22時の反映向け）
 ## まとめて公開 release-1228b（12-28 昼・戻す版 3ffc9cc3）
 - 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24（下の各項目）
 - 合わせた時：「攻撃の終わりを待つ数」が break-wait と cpu-all-moves に別々にあった → atkEndLater・atkEndSoonRef の1つに（「続きから」には残さない）。kiriT も matchClear で消す

@@ -1,6 +1,7 @@
 // 自己対戦と改善の提案の画面（持ち主だけ。2026-12-22〜。12-24 から本物のカード処理：cpuSelfReal.js）
 // 今のCPUに勝ち越した時だけ、この端末のCPUの先読みで使う（cpuSelfBg.js）。
 import React, { useEffect, useState } from "react";
+import PageBox from "./PageBox.jsx";
 import { palette } from "./cards.jsx";
 import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SELF_EV } from "./cpuSelfBg.js";
 import { listProposals, decide, propose, PROP_EV } from "./cpuPropose.js";
@@ -129,16 +130,8 @@ export default function CpuTrainSelf({ onClose }) {
   };
   const box = { padding: "10px 12px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 13, lineHeight: 1.7 };
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "80vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, fontSize: 15 }}>自己対戦と改善の提案</b>
-          <button onClick={onClose} style={{ padding: "5px 12px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>閉じる</button>
-        </div>
-        <div style={{ padding: "10px 12px 8px" }}>
+    <PageBox P={P} title="自己対戦と改善の提案" onBack={onClose} bodyStyle={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <SelfNowCard P={P} />
-        </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: "12px", display: "flex", flexDirection: "column", gap: 10 }}>
           <Proposals P={P} />
           <b style={{ fontSize: 14, marginTop: 6 }}>自己対戦で鍛える</b>
           <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>
@@ -169,8 +162,6 @@ export default function CpuTrainSelf({ onClose }) {
               )}
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </PageBox>
   );
 }
