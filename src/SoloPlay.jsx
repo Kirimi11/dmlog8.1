@@ -1982,6 +1982,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const hum = !cpuMode || demoShow; // 12-27：人が見る画面。お手本で前に出したCPUの画面も、自分の画面と同じ見せ方にする
   const tate = !!opt.simple && !yoko && hum; // 12-25：縦画面の並び（場のカードを大きく、相手の数字を押しやすく）。見せ方は横画面と同じ
   // 12-25：画面の向きのボタンが効くのは対戦中だけ。勝ち負けが決まったら（投了・切断も）端末の向きに戻す
+  const cover = !cpuMode && !splash && (vs ? vsPhase === "lobby" : !!scene || (!!cpuStart && labOn())); // 盤面ではないページを見せている（くわしくは下の flyLayer の所）
   const inGame = !cpuMode && shown && (vs ? vsPhase === "game" && !vsResult : !cpuStart && st.turn > 0 && !st.win);
   useLayoutEffect(() => { setRotOn(inGame); }, [inGame]);
   useWake(inGame, vs && !cpuRoomAny() ? 0 : STILL_MS); // 12-26：対戦中と一人回しの間は、画面を点けたままにする。12-27：CPU対戦と一人回しは、10分触らなければ離す（人との対戦は離さない）
@@ -2080,6 +2081,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vs, vsPhase, vsReady, oppSnap, gameNo]);
+  // 相手の《滅亡の起源 零無》：ゲーム開始時、相手（自分）はもう1枚カードを引く（ゲームごとに1回）。
+  // 12-28：お互いにこの対戦に入ってから（前は、待合画面に相手の盤面が届いた時にも、うしろの盤面で引いて、そのカードが待合画面の上を飛んでいた）
+  useEffect(() => {
+    if (!vs || vsPhase !== "game" || zmDrewRef.current || !zmDrawRef.current || !oppSnap || oppSnap.ph !== "game" || (oppSnap.g || 0) !== gameNo) return;
+    if (!Array.isArray(oppSnap.battle) || !oppSnap.battle.some((b) => b && b.n === "滅亡の起源 零無")) return;
+    zmDrewRef.current = true;
+    zmDrawRef.current();
+  }, [vs, vsPhase, oppSnap, gameNo]);
   // 対戦が始まったら盤面をいちばん上から見せる（待合画面でスクロールした分がうしろの盤面に残るため）
   useEffect(() => {
     if (vs && vsPhase === "game") window.scrollTo(0, 0);
@@ -2276,11 +2285,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
             if (atkFlNowRef.current) atkFlNowRef.current(r.opp); // 36039：裏返った攻撃クリーチャーは、一緒に届いた「処理が終わった」の知らせより先に反映する
             setNoCiv(qa5JoeOn(live.current, r.opp)); // 担当 qa6：相手のジョー星
-            // 相手の《滅亡の起源 零無》：ゲーム開始時、相手（自分）はもう1枚カードを引く（ゲームごとに1回）
-            if (!zmDrewRef.current && Array.isArray(r.opp.battle) && r.opp.battle.some((b) => b && b.n === "滅亡の起源 零無") && zmDrawRef.current) {
-              zmDrewRef.current = true;
-              zmDrawRef.current();
-            }
             // 公開ゾーンに入った・公開ゾーンから出たカードを、しばらく表示する（使ったカードとして出すものは除く）
             if (!oppPrevRef.current || oppPrevRef.current.v !== r.opp.v) {
               const prevSnap = oppPrevRef.current;
@@ -12514,6 +12518,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             setVsReady(false);
             readyRef.current = false;
             setGameNo(sv.g);
+            zmDrewRef.current = true; // 続きからなので、《滅亡の起源 零無》の「ゲーム開始時」は済んでいる
             setVsPhase("game");
             setVsTurn(sv.turn || null);
             passAfterRef.current = !!(sv.pa && sv.turn === "me" && sv.e.st.ended); // 12-26：ターンの終わりの効果を選んでいる間に読み直したら、番を渡す所から（前は、お互いに「相手のターン」のまま止まった）
@@ -25667,6 +25672,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表裏が変わるとき（シールド・山札へ／から）は途中で裏返る。元に戻す・まとめて大量に動くときは出さない
   useLayoutEffect(() => {
     if (cpuMode) return; // 見えないCPUの画面では飛ばさないので、場所も測らない
+    if (cover) { // 盤面のページを出していない間は、何も飛ばさない。次に出した時は、そこから新しく覚える
+      flyRef.current = { ...flyRef.current, st: null, zones: null, idx: null, rects: new Map(), zr: {}, up: new Map(), osN: 0, osR: null };
+      if (flights.length) setFlights([]);
+      if (shards) setShards(null);
+      if (disc) setDisc(null);
+      return;
+    }
     const F = flyRef.current;
     // 傾いたカード（手札の扇）は、外枠ではなく本当の大きさと傾きを使う（外枠の中心＝カードの中心）
     const rectOfEl = (el) => {
@@ -25764,6 +25776,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ["deck", "grave", "mana", "hand", "shield", "battle", "hyper", "gr", "look"].forEach((k) => (F.zr[k] = zoneRect(k)));
     F.up = new Map(Object.keys(st.cards).map((id) => [id, st.cards[id].up !== false]));
   });
+  // 12-28（ユーザー「何かの裏に何かを動かすのではなく、ページごとに分けて」）：待合画面・始める前の画面・決めた盤面の用意を待つ画面。
+  // 前は、盤面をうしろに置いたまま上に重ねていたので、うしろの盤面の動き（飛ぶカードなど）が上に出た。いまは盤面のページを作らない（盤面の中身は変わらない）
   const flyLayer = flights.length ? (
     <div data-flylayer="1" style={{ position: "fixed", inset: 0, zIndex: 60, pointerEvents: "none", ...((trigAsk && !trigPeek && !cpuMode) || (cutin && duel && !cutin.ask) || zv ? { display: "none" } : {}) /* 12-25：画面いっぱいの画面の上には、飛ぶカードを重ねない */ }}>
       <style>{flights.map((f) => `[data-cid="${f.id}"]{visibility:hidden}`).join("")}</style>
@@ -25775,6 +25789,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   return (
     <div ref={rootEl} onClickCapture={tapGuard} style={{ ...(yoko ? { height: "100%", overflow: "hidden" } : { minHeight: "100%" }), boxSizing: "border-box", color: P.text, ...(mats.bg ? { background: mats.bg } : {}), "--dmTopB": `${topB}px`, "--dmFootH": `${footH}px`, "--dmSafeB": "0px", padding: yoko ? `calc(var(--dmDemoH, 0px) + max(4px, var(--sa-top, env(safe-area-inset-top, 0px)), var(--dmST, 0px))) max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) max(4px, var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))` : `calc(var(--dmDemoH, 0px) + 6px) max(12px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px)) ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + (opt.simple ? 8 : 16)}px max(12px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))`, ...(opt.simple ? { display: "flex", flexDirection: "column" } : {}) }}>
       <style>{boardCss}</style>
+      {!cover && <>{/* 盤面のページ（ここから「盤面のページ：終わり」まで）。待合画面・始める前の画面では作らない */}
       {flyLayer}
       {/* 上：ターンと履歴・設定 */}
       {!(opt.simple && wide) && <div ref={topEl} style={tate ? { position: "relative", ...(czDark ? { opacity: 0.28 } : {}) } : undefined}>{topBar()}</div>}
@@ -30497,6 +30512,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
 
+      </>}{/* 盤面のページ：終わり */}
+
       {vs && !cpuMode && watch.length > 0 && <WatchBox list={watch} seat={vs.seat} P={P} onAns={watchAns} open={watchOpen} setOpen={setWatchOpen} />}
       {frAsk && frHuman && <Sheet P={P} onClose={() => setFrAsk(false)} z={60}><FriendAskBox P={P} room={vs.room} seat={vs.seat} r={frR} onClose={() => setFrAsk(false)} flash={flash} /></Sheet>}
       {osumAll && osum.lines.length > 0 && (
@@ -30703,7 +30720,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         try {
                           const j = JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null") || {};
                           if (j.rand) return cpuSame && cpuLast ? `さっきと同じ：${cpuLast.name}` : <>{RAND_NAME}<br />{RAND_HINT}</>;
-                          const n = (j.cards || []).reduce((a, x) => a + (+x.q || 0), 0);
+                          const n = (j.cards || []).reduce((a, x) => { const c = oppCard(x.n); return a + (c && cardZone(c) !== "main" ? 0 : +x.q || 0); }, 0); // 自分の側と同じ数え方（超次元・GR などは数えない）
                           return `${String(j.deckName || "").replace(/^CPU：/, "") || "デッキ"}（${n}枚）`;
                         } catch {
                           return "\u00a0";
@@ -31157,6 +31174,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 対戦：相手が山札から公開した（表向きにした）カードを確認する */}
       {/* 担当 rvwait（ユーザーの依頼 12-21）：この確認は処理中として扱う。下の処理パネルがあっても先に出し、「確認した」を押すまで自分の効果の続き・次の行動を止める（相手も確認が届くまで待つ）。 */}
       {/* 前はパネルがあるあいだは隠していた（《アリス・ルピア》の公開で《アドミラル・アレグル》の任意のドローが押せなかったため）。いまは先に確認してからパネルへ進む */}
+      {!cover && <>{/* 盤面のページの窓（1） */}
       {vs && hum && rvUnseen(oppSnap, rvSeen) && (() => {
         const rv = oppSnap.rv, by = rv.by ? `《${rv.by}》` : "", go = () => setRvSeen(rv.k);
         const L = rv.hand ? rv.names.map((n) => ({ n })) : rvWhere(rv.names || oppSnap.lk || [], oppSnap);
@@ -31294,6 +31312,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* 対戦：相手のクリーチャーの下のカード（公開情報） */}
+      </>}{/* 盤面のページの窓（1）：終わり */}
       {listView && (
         <Sheet P={P} onClose={() => setListView(false)} z={60}>
           <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
@@ -31344,6 +31363,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </Sheet>
       )}
       {guide && <MarkGuide P={P} now={marksNow()} onClose={() => setGuide(false)} />}
+      {!cover && <>{/* 盤面のページの窓（2） */}
       {oppMark && (
         <Sheet P={P} onClose={() => setOppMark(null)} z={30}>
           <div data-oppmark="1" style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
@@ -31387,6 +31407,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </Sheet>
       )}
 
+      </>}{/* 盤面のページの窓（2）：終わり */}
       {/* 無操作の警告 */}
       {vs && idleLeft != null && (
         <Sheet P={P} onClose={() => {}} z={60}>
@@ -31399,6 +31420,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </button>
         </Sheet>
       )}
+      {!cover && <>{/* 盤面のページの窓（3） */}
       {/* 逆転撃のコストを支払えない時（次の自分のターンのはじめ） */}
       {gyakuPay && (
         <Sheet peek win={hum} P={P} onClose={() => {}} z={45}>
@@ -32013,6 +32035,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           })()}
         </Sheet>
       )}
+      </>}{/* 盤面のページの窓（3）：終わり */}
     </div>
   );
 }
