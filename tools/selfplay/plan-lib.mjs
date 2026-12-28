@@ -9,6 +9,7 @@ import { foeTraits } from "../../src/cpuMeta.js";
 import { gauss } from "../../src/cpuJosekiLearn.js";
 import * as D from "../../src/cpuPlanDraft.js";
 export const LOOK_G = 160, TRY_G = 600, CHECK_G = 320, SURE_G = 480, RACE = [[48, 5], [112, 3], [232, 1]]; // RACE：[何組目まで, 残す数]
+export const FOE_RACE = [[24, 5], [64, 2], [140, 1]], FOE_CHECK = 200; // 相手1つだけの練習：[何組目まで, 残す数]・確かめの組
 export const blankPlan = (dn, seed) => ({ dn, seed, ph: "look", base: [], tps: [], tries: [], pairs: [] });
 const wc = (d) => ({ ...d, cards: d.cards.map((x) => ({ ...x, c: lookup(x.n) })) }), slim = (d) => ({ name: d.name, cards: d.cards.map(({ n, q }) => ({ n, q })) });
 // 練習の質：同じ相手との試合どうしで、使ったカードが重なっていた割合の平均（0〜1）。高いほど、同じような試合のくり返し
@@ -37,7 +38,7 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
     let v = r0() * w.reduce((s, x) => s + x, 0);
     return foes[Math.max(0, w.findIndex((x) => (v -= x) < 0))];
   };
-  const job = (seed, f, first, c, x = {}) => ({ id: `${seed}${x.arm || ""}`, seed, first: first ? "a" : "b", a: slim(me), b: slim(f.d), look: true, rec: !!x.rec, tp: o.tp !== false, flags, tier: T, jo: c && c.length ? { a: { id: "t", dn: me.name, d: names, c, vs: [] } } : {}, x: { ...x, f, first } });
+  const job = (seed, f, first, c, x = {}) => ({ id: `${seed}${x.arm || ""}`, seed, first: first ? "a" : "b", a: slim(me), b: slim(f.d), look: true, rec: !!x.rec, tp: o.tp !== false, flags, tier: T, jo: (c && c.length) || x.vs ? { a: { id: "t", dn: me.name, d: names, c: c || [], vs: x.vs ? [{ dn: f.name, d: f.d.cards.map((y) => y.n), c: x.vs }] : [] } } : {}, x: { ...x, f, first } });
   const run = async (total, done, mk, on, one) => {
     let n = done, k = 0;
     const q = [];
@@ -45,6 +46,8 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
     save();
   };
   const left = () => Date.now() < end;
+  // いつもの方針の答えが出たら、いちばん負けている相手1つだけの練習へ（st.main：いつもの方針の答え）
+  const toFoe = () => { if (o.foe === 0) return; st.main = st.ph; st.ph = "foe"; };
   if (st.ph === "look") {
     await run(nL, st.base.length, (i) => job(st.seed + (st.sn = (st.sn || 0) + 1), foeOf(), i % 2 === 0, null, { rec: 1 }), (m, J, w) => {
       (m.tp || []).forEach((x) => st.tps.push({ f: J.x.f.name, ...x }));
@@ -99,6 +102,7 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
     if (st.tries.length < nT * 0.95 && !left()) return st;
     st.c = D.join(aimPs(), st.res.c);
     st.ph = st.c.length ? "check" : "none";
+    if (st.ph === "none") toFoe();
     save();
   }
   if (st.ph === "check") {
@@ -121,6 +125,7 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
     }
     const z = x.se ? x.m / x.se : 0, more = z > 0.8 && z <= 2.2; // どちらとも言えない：決めた形と「なし」だけで、もう一度別の配りで続ける
     Object.assign(st, { aw: x.a, an: x.n, bw: x.b, bn: x.n, ph: more ? "sure" : z > 2.2 ? "good" : "none" });
+    if (!more) toFoe();
     st.p1 = { n: x.n, m: x.m, se: x.se };
     save();
     say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : st.ph === "sure" ? "増えていそう（続けて確かめる）" : "はっきりしない"}：${x.b} → ${x.a}（${x.n}組）${st.chase ? `・組を考えた試合 ${st.chase.n}（負け ${st.chase.l}）。組に向かった ${st.chase.o}回・ほかの手を選んだ ${st.chase.on}回` : ""}`);
@@ -132,15 +137,52 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
     if (st.pairs2.length < n2 * 0.95 && !left()) return st;
     const x = pairStat(st.pairs2), y = st.p1, m = (x.m * x.n + y.m * y.n) / (x.n + y.n), se = Math.sqrt((x.se * x.n) ** 2 + (y.se * y.n) ** 2) / (x.n + y.n);
     Object.assign(st, { aw: st.aw + x.a, an: st.an + x.n, bw: st.bw + x.b, bn: st.bn + x.n, ph: x.m > 0 && m > 2.2 * se ? "good" : "none" }); // 2回見るので、線は少し高く
+    toFoe();
     save();
     say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : "はっきりしない"}：続き ${x.b} → ${x.a}（${x.n}組）・合わせて ${st.bw} → ${st.aw}（${st.an}組 ${(m * 100).toFixed(1)}%±${(se * 196).toFixed(1)}）`);
+  }
+  // ④ 相手を1つに決めた練習：平均で選ぶと消える「この相手にだけ効く動き」を探す。同じ配りの勝ち抜き → 別の配りで確かめ
+  if (st.ph === "foe") {
+    const base = st.main === "good" ? st.c : [], done = st.vs || (st.vs = {}), G = [...st.base, ...st.tries, ...st.pairs.map((p) => ({ f: p.f, w: p.b }))];
+    if (!st.fo) {
+      const v = foes.filter((f) => !done[f.name] && (!o.foe || f.name.startsWith(o.foe))).map((f) => { const l = G.filter((g) => g.f === f.name), w = l.reduce((a, g) => a + g.w, 0); return { f, v: Math.sqrt(Math.max(1, f.rate)) * (l.length - w + 2) / (l.length + 4) }; }).sort((a, b) => b.v - a.v)[0];
+      if (!v) return (st.ph = st.main), save(), st;
+      const names1 = (g) => g.f === v.f.name, R = [...st.base, ...st.tries].filter((g) => g.o && names1(g)), m = R.reduce((a, g) => a + g.w, 0) / Math.max(1, R.length);
+      st.fo = { f: v.f.name, A: D.foeDraft(me.cards, wc(v.f.d), R.map((g) => { const u = g.o.map(([i, t]) => [names[i], t]); return { won: g.w, res: g.w - m, used: u.map((x) => x[0]), o: u }; }), st.tps.filter(names1)), r: 0, w: {}, p: [] };
+      st.fo.live = st.fo.A.map((_, i) => i);
+      say(`【${me.name}】${v.f.name}だけの練習。案：${st.fo.A.map((x) => x.id).join("、")}`);
+    }
+    const R = st.fo, f = F(R.f), plan = o.foeRace ?? FOE_RACE, sd = st.seed + 850000 + foes.indexOf(f) * 1000;
+    while (R.r < plan.length && R.live.length) {
+      const [to, keep] = plan[R.r], arms = [-1, ...R.live], todo = [], has = (a, i) => R.w[a] && R.w[a][i] != null;
+      for (let i = 0; i < to; i++) for (const a of arms) if (!has(a, i)) todo.push([i, a]);
+      await run(todo.length, 0, (k) => { const [i, a] = todo[k]; return job(sd + i, f, i % 2 === 0, base, { i, arm: a, ...(a < 0 ? {} : { vs: R.A[a].ps }) }); }, (m, J, w) => { (R.w[J.x.arm] = R.w[J.x.arm] || [])[J.x.i] = w; });
+      if (!left() && todo.some(([i, a]) => !has(a, i))) return st;
+      const g = (a) => { let s = 0, n = 0; for (let i = 0; i < to; i++) if (has(a, i) && has(-1, i)) (s += R.w[a][i] - R.w[-1][i]), n++; return s / Math.max(1, n); };
+      R.live = R.live.map((a) => [a, g(a)]).sort((x, y) => y[1] - x[1]).slice(0, keep).filter(([, v]) => v > 0).map(([a]) => a);
+      R.r++;
+      say(`${f.name}だけ ${to}組：${R.live.map((a) => `${R.A[a].id} ${(g(a) * 100).toFixed(1)}%`).join("、") || "残らず"}`);
+      save();
+    }
+    const won = R.live[0], n2 = o.foeCheck ?? FOE_CHECK;
+    if (won != null) {
+      const half = new Map();
+      await run(n2, R.p.length, () => { const i = (R.pn = (R.pn || 0) + 1), s = sd + 500 + i; return ["b", "a"].map((arm) => job(s, f, i % 2 === 0, base, { arm, i, ...(arm === "a" ? { vs: R.A[won].ps } : {}) })); }, (m, J, v) => { const h = { ...half.get(J.x.i), [J.x.arm]: v }; half.set(J.x.i, h); if (h.a != null && h.b != null) half.delete(J.x.i), R.p.push({ f: f.name, a: h.a, b: h.b }); });
+      if (R.p.length < n2 * 0.95 && !left()) return st;
+    }
+    const x = pairStat(R.p), ok = won != null && x.m > 2.2 * x.se && x.n > 20;
+    done[f.name] = { ph: ok ? "good" : "none", c: ok ? R.A[won].ps : [], id: won != null ? R.A[won].id : "", aw: x.a, an: x.n, bw: x.b, bn: x.n };
+    say(`【${me.name}】${f.name}だけの対処${won != null ? `「${R.A[won].id}」` : ""}：${won == null ? "残らず" : `${x.b} → ${x.a}（${x.n}組）${ok ? "勝ちが増えた" : "はっきりしない"}`}`);
+    delete st.fo;
+    st.ph = st.main;
+    save();
   }
   return st;
 }
 // 自動で回す時：次に練習するデッキ。途中のデッキ → まだのデッキ（使用率の高い順。リストが4種類以上変わったデッキもやり直す）→ 前に差が出なかったデッキを、回数の少ない順に（4回まで。別の配りで）
 const sigOf = (d) => d.cards.map((c) => c.n).sort(), same4 = (a, d) => { const b = sigOf(d); return a.filter((n) => !b.includes(n)).length < 4; };
 export function nextPlan(all, decks) {
-  const L = decks.slice().sort((a, b) => b.rate - a.rate), open = (s) => ["look", "aim", "try", "check", "sure"].includes(s.ph), mk = (d, r) => ({ me: d, st: { ...blankPlan(d.name, 3e8 + (L.indexOf(d) * 7 + r) * 1e6), cs: sigOf(d), r } });
+  const L = decks.slice().sort((a, b) => b.rate - a.rate), open = (s) => ["look", "aim", "try", "check", "sure", "foe"].includes(s.ph), mk = (d, r) => ({ me: d, st: { ...blankPlan(d.name, 3e8 + (L.indexOf(d) * 7 + r) * 1e6), cs: sigOf(d), r, ...(all[d.name] && all[d.name].vs ? { vs: all[d.name].vs } : {}) } });
   Object.keys(all).forEach((k) => { const d = L.find((x) => x.name === k); if (!d || !same4(all[k].cs || [], d)) delete all[k]; });
   const o = L.find((d) => all[d.name] && open(all[d.name]));
   if (o) return { me: o, st: all[o.name] };
@@ -149,5 +191,5 @@ export function nextPlan(all, decks) {
   const z = L.filter((d) => all[d.name].ph === "none" && (all[d.name].r || 0) < 3).sort((a, b) => (all[a.name].r || 0) - (all[b.name].r || 0))[0];
   return z ? mk(z, (all[z.name].r || 0) + 1) : null;
 }
-export const slimPlan = ({ dn, ph, c, aw = 0, an = 0, bw = 0, bn = 0, same = 0, cs, r = 0 }) => ({ dn, ph, c: c || [], aw, an, bw, bn, same, cs, r });
-export const planGoods = (all) => Object.values(all || {}).filter((s) => s.ph === "good").map(({ dn, c, aw, an, bw, bn }) => ({ dn, foe: "", c, aw, an, bw, bn }));
+export const slimPlan = ({ dn, ph, c, aw = 0, an = 0, bw = 0, bn = 0, same = 0, cs, r = 0, vs }) => ({ dn, ph, c: c || [], aw, an, bw, bn, same, cs, r, ...(vs ? { vs } : {}) });
+export const planGoods = (all) => Object.values(all || {}).flatMap((s) => [...(s.ph === "good" ? [["", s]] : []), ...Object.entries(s.vs || {}).filter(([, v]) => v.ph === "good")].map(([foe, { c, aw, an, bw, bn }]) => ({ dn: s.dn, foe, c, aw, an, bw, bn })));

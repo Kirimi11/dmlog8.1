@@ -180,7 +180,7 @@ export function joProposal(T, d, foe = null, where = "") {
 }
 // 閉じている間の自己対戦（tools/selfplay/run.mjs）が置く結果のうち、形の合う物だけ（文はアプリの側で作る）→ [{ dn, foe, c, aw, an, bw, bn }]
 const okS = (x) => typeof x === "string" && x.length > 0 && x.length <= 60, okI = (x) => Number.isInteger(x) && x >= 0 && x < 1e6;
-const PK = { stand: "nt", spare: "nt", grow: "nt", feed: "n", seek: "nl", pref: "nmt", press: "mt", pull: "l", toss: "l" }; // 自分で気づいた方針の部品（cpuPlanDraft.js）
+const PK = { stand: "nt", spare: "nt", grow: "nt", feed: "n", seek: "nl", pref: "nmt", press: "mt", pull: "l", toss: "l", last: "nl" }; // 自分で気づいた方針の部品（cpuPlanDraft.js）
 const okIf = (w) => w == null || (typeof w === "string" && /^!?[a-z]{2,6}$/.test(w)), okL = (l) => Array.isArray(l) && l.length > 0 && l.length <= 8 && l.every(okS);
 const okP = (p) => p && okIf(p.if) && (PK[p.k] ? PK[p.k].split("").every((k) => (k === "l" ? okL(p.l) : k === "t" ? okI(p.t) : okS(p[k]))) : ["keep", "mana", "go", "wait", "after", "race", "hold", "stop", "first"].includes(p.k) && (["race", "hold", "stop"].includes(p.k) ? p.n == null : okS(p.n)) && (p.k === "after" ? okS(p.m) : p.m == null) && (["wait", "race", "hold", "stop"].includes(p.k) ? okI(p.t) : p.t == null));
 export const goods = (st) => [...Object.entries(st.dk).map(([dn, T]) => [dn, "", T]), ...Object.entries(st.vs).map(([k, T]) => [...k.split("＞"), T])].filter(([, , T]) => T.ph === "good").map(([dn, foe, { c, aw, an, bw, bn }]) => ({ dn, foe, c, aw, an, bw, bn }));

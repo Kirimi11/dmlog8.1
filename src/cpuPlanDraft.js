@@ -5,6 +5,8 @@
 // 前に効かなかった形（1手ずつの直し・カードを使う順だけ・ずっと攻める／待つ）は案に入れない。結果は reports/joseki.md・self-review.md
 import { cardTags } from "./cpuPolicy.js";
 import { classifyMeta, metaHits, foeTraits, TRAITS } from "./cpuMeta.js";
+import { gatesOf, stopSwap } from "./cpuTiming.js";
+import { swapOf } from "./cpuKnown.js";
 import { blr0, blrAdd, blrView } from "./cpuJosekiLearn.js";
 
 const txt = (c) => [c, ...(c.b || [])].map((f) => [(f.a || []).join(" "), f.e || ""].join("\n")).join("\n").normalize("NFKC").replace(/\([^)]*\)/g, "");
@@ -70,6 +72,21 @@ export function aims(deck, foes, games = []) {
   if (mt.length > 1) out.push({ id: "相手に刺さるカードで止める", ps: mt });
   out.push({ id: "早く並べて詰める", ps: [...get("早出し:").slice(0, 3), { k: "press", m: "thin", t: 4 }] });
   return out.filter((b) => b.ps.length);
+}
+// 相手1つだけへの対処の案（plan-lib.mjs の foe）：平均では見えない「この相手にだけ効く動き」を探す。foe：相手のデッキ、games・tps：その相手との試合だけ
+export function foeDraft(deck, foe, games = [], tps = []) {
+  const L = deck.filter((x) => x.c), out = [], put = (id, ps) => ps.length && !out.some((b) => b.id === id) && out.push({ id, ps }), h = metaHits(L, foe.cards).cards, F = foe.cards.filter((x) => x.c);
+  const rev = F.reduce((s, x) => s + ((swapOf(txt(x.c)) || {}).k === "rev" ? x.q : 0), 0), see = L.filter((x) => cost(x.c) <= 2 && /山札の上から\d+枚を(?:見|表向き)/.test(txt(x.c))).sort((a, b) => b.q - a.q).slice(0, 1).map((x) => x.n);
+  // 相手の決め手を止めるカード：この番のうちに置いてから返す（先に安く見られるなら見る）
+  const stop = L.filter((x) => !isSpell(x.c) && cost(x.c) <= 4).map((x) => ({ x, v: Math.max((h[x.n] || {}).hit || 0, rev >= 2 && stopSwap(txt(x.c)) ? 0.6 : 0, gatesOf(txt(x.c)).length ? (h[x.n] || {}).hit || 0 : 0) })).filter((y) => y.v >= 0.3).sort((a, b) => b.v - a.v).slice(0, 3).map((y) => y.x.n);
+  const last = (n) => ({ k: "last", n, l: see.filter((m) => m !== n) });
+  stop.forEach((n) => put(`止める:${n}`, [last(n), { k: "spare", n, t: 1 }]));
+  if (stop.length > 1) put("止める物を重ねる", stop.slice(0, 2).flatMap((n) => [last(n), { k: "spare", n, t: 1 }]));
+  aims(deck, [foe], games).slice(0, 4).forEach((b) => put(b.id, b.ps));
+  draft(deck, [foe], games, tps).filter((b) => /^(分かれ目|早出し|構える|探す)/.test(b.id)).slice(0, 6).forEach((b) => put(b.id, b.ps.map(({ if: _, ...p }) => p)));
+  put("早く詰める", [{ k: "race", t: 6 }]);
+  put("詰めるのを待つ", [{ k: "hold", t: 5 }]);
+  return out.slice(0, 12);
 }
 // tps：負けた試合の分かれ目で別の手を試した結果 [{ k:"u"（使う）|"c"（マナに置く）, over:選んだカード, alt:[{ to, d:勝つ見込みの差 }] }]
 export function draft(deck, foes, games = [], tps = []) {

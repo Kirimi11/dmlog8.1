@@ -22979,7 +22979,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         me: {
           hand: hand.map(nm),
           mana: s0.z.mana.map((id) => ({ n: nm(id), tap: !!s0.cards[id].tap })).filter((x) => x.n),
-          board: board.map((id) => ({ n: nm(id), tap: !!s0.cards[id].tap, sick: isCreature(s0.cards[id].c) && sickOf(id) && !plHaste(id), p: (bs[id] || {}).power || 0, b: isCreature(s0.cards[id].c) ? brkOf(id) : 0 })),
+          board: board.map((id) => ({ n: nm(id), tap: !!s0.cards[id].tap, sick: isCreature(s0.cards[id].c) && sickOf(id) && !plHaste(id), p: (bs[id] || {}).power || 0, b: isCreature(s0.cards[id].c) ? brkOf(id) : 0 })).concat(cpuFlags().field ? s0.z.shield.filter((id) => s0.cards[id].up && s0.cards[id].c && /城/.test(s0.cards[id].c.t || "")).map((id) => ({ n: nm(id), tap: false, sick: true, p: 0, b: 0 })) : []), // 表向きの城も、場に残るメタとして数える
           shield: s0.z.shield.map(nm),
           deck: s0.z.deck.map(nm),
           grave: s0.z.grave.map(nm),
@@ -22988,7 +22988,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         opp: {
           hand: oppHandN(oppSnap) || 0,
           mana: (oppSnap.mana || []).filter((x) => x && x.n).map((x) => ({ n: on(x.n), tap: !!x.tap })),
-          board: ob.map((x) => ({ n: on(x.n), tap: !!x.tap, p: x.p || 0, b: x.b || 1 })),
+          board: ob.map((x) => ({ n: on(x.n), tap: !!x.tap, p: x.p || 0, b: x.b || 1 })).concat(cpuFlags().field && Array.isArray(oppSnap.shield) ? oppSnap.shield.filter((n) => n && typeof n === "string" && /城/.test((oppCard(n) || {}).t || "")).map((n) => ({ n: on(n), tap: false, p: 0, b: 0 })) : []),
           shield: Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5,
           deck: typeof oppSnap.deck === "number" ? oppSnap.deck : 25,
           grave: (oppSnap.grave || []).filter(Boolean).map(on),
@@ -23003,7 +23003,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       };
       // 担当 cpurl：自己対戦で鍛えた形勢の判断（持ち主の端末だけ・今のCPUに勝ち越した時だけ。cpuSelfBg.js）
       const vm = trainOn() ? activeValue() : null;
-      const fl = trainOn() ? cpuFlags() : cpuFlags().timing ? { timing: 1 } : null;
+      const fl = trainOn() ? cpuFlags() : cpuFlags().timing ? { timing: 1, ...(cpuFlags().field ? { field: 1 } : {}) } : null;
       return { ids: { hand, board, ob }, q: { view, cards, model, n: LOOK_N, ms: LOOK_MS, ...(vm ? { value: vm, depth: 2, n: 64 } : {}), ...(fl && Object.keys(fl).length ? { flags: fl } : {}), meOpt: { deckCtx: r.dctx || null, roles: (r.dctx && r.dctx.roles) || {} }, aim: r.aim ? { k: r.aim.k, fin: r.aim.fin, finCost: r.aim.finCost, pieces: r.aim.pieces } : null } };
     };
     if (fx) {
@@ -24008,7 +24008,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const joV = !joPs || window.__dmlogJoV === 0 ? 0 : window.__dmlogJoV || 1;
     // 候補の部品（組み合わせ。cpuJoseki.js の optNow）：今の盤面で目指してよい時だけ入れる。候補だけが選んだ手は、小さい点で先読みと比べる
     const joOpt = !!joPs && joPs.some((p) => p.o), joBase = joOpt ? joPs.filter((p) => !p.o) : joPs, joAll = joOpt ? optNow(joPs, { lethal: !!ctx.lethal, danger: !!ctx.olethal, left: (n) => Object.keys(s0.cards).filter((id) => s0.cards[id] && s0.cards[id].n === n).length - [...s0.z.grave, ...s0.z.mana].filter((id) => s0.cards[id] && s0.cards[id].n === n).length }) : joPs;
-    const joPri = (p, on, w = 1) => (on && joV ? { ...(p || {}), v: Math.min(2, ((p && p.v) || 0) + joV * w), why: (p && p.why) || "デッキの方針" } : p);
+    const joPri = (p, on, w = 1) => (on && joV ? { ...(p || {}), v: Math.min(2, ((p && p.v) || 0) + joV * w), ...(cpuFlags().xsh ? {} : { j: ((p && p.j) || 0) + joV * w }), why: (p && p.why) || "デッキの方針" } : p);
     const rlKeep = () => (Array.isArray(ctx.rlRec) ? ctx.rlRec.length : -1);
     const rlBack = (n) => n >= 0 && Array.isArray(ctx.rlRec) && ctx.rlRec.length > n && ctx.rlRec.splice(n);
     const lookSay = (text, a) => (window.__dmlogCpuLook && window.__dmlogCpuLook.chg++, 0) || change(`CPU（先読み）：${text}（試しに打った勝率 ${Math.round(a.rate[0] * 100)}%→${Math.round(a.rate[a.best] * 100)}%）`, () => {});
@@ -24026,12 +24026,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cb = (() => {
         if (!cpuFlags().civ || rk.length < 2 || kitOn() || teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) return null;
         try {
-          const rl = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles && r.dctx.roles[n]) || "", W = { fin: 4, key: 2.5, combo: 2.5 };
-          const g = civCharge(rk.map((x) => x.c), 0, { m: s0.z.mana.map((m) => mCivs(s0, m)), free: free.length, rest: [...s0.z.deck, ...s0.z.shield].map((id) => civsOf(s0.cards[id].c)), w: (c) => 1 + 0.5 * Math.min(8, c.cost || 0) + (W[rl(c.n)] || 0) });
-          return g && { id: rk[g.j].c.id, g: g.g, civ: g.civ };
+          const rl = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles && r.dctx.roles[n]) || "", W = { fin: 4, key: 2.5, combo: 2.5 }, main = new Set((joPs || []).filter((p) => p.k === "stand").map((p) => p.n)), part = new Set([...((r.combo && r.combo.pieces) || []), ...((r.aim && r.aim.fin) || [])]); // 主役：方針で立てるカード・コンボの部品・切り札
+          const g = civCharge(rk.map((x) => x.c), 0, { m: s0.z.mana.map((m) => mCivs(s0, m)), free: free.length, rest: [...s0.z.deck, ...s0.z.shield].map((id) => civsOf(s0.cards[id].c)), w: (c) => 1 + 0.5 * Math.min(8, c.cost || 0) + (main.has(c.n) ? 5 : Math.max(W[rl(c.n)] || 0, part.has(c.n) ? 2.5 : 0)) });
+          return g && { id: rk[g.j].c.id, n: rk[g.j].c.n, g: g.g, civ: g.civ };
         } catch { return null; }
       })();
-      const toCb = () => { const x = cb && rk.find((y) => y.c.id === cb.id); if (x && x !== rk[0]) rk.splice(rk.indexOf(x), 1), rk.unshift(x); };
+      const toCb = () => { const x = cb && rk.find((y) => y.c.n === cb.n); if (x && x !== rk[0]) rk.splice(rk.indexOf(x), 1), rk.unshift(x); };
       // 担当 cpurl：先読み。ふつうの点が上から5点以内の候補（同じ名前は1枚）を比べる（教えたこと・コンボのパーツなどで大きく下げた候補は入れない）
       let looked = false;
       if (rk.length > 1 && lookOk() && !teachHard("charge", rk.map((x) => x.c), prof, ctx)) {
@@ -24040,12 +24040,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cand = rk.filter((x) => (x === rk[0] || (Math.max(x.s, x.s - (x.tl || 0) + Math.min(0, rk[0].tl || 0)) >= rk[0].s - 5 && !pieces.includes(x.c.n)) || (window.__dmlogRealOnly && window.__dmlogReal)) && !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, LOOK_K);
         const jl = joV && !kitOn() ? rk.filter((x) => +(teachPrior("charge", x.c, prof, ctx, pf).v || 0).toFixed(2) >= +(teachPrior("charge", rk[0].c, prof, ctx, pf).v || 0).toFixed(2)) : [], ji = jl.length ? joCharge(joAll, joSt(), jl.map((x) => x.c.n)) : 0, jc = ji > 0 ? jl[ji] : null, jw = joOpt && jc && joCharge(joBase, joSt(), jl.map((x) => x.c.n)) !== ji ? OPT_V : 1;
         if (jc && !cand.some((x) => x.c.n === jc.c.n)) cand.push(jc);
-        if (cb && !cand.some((x) => x.c.id === cb.id)) { const x = rk.find((y) => y.c.id === cb.id); cand.splice(0, cand.length, ...cand.filter((y) => y.c.n !== x.c.n), x); }
+        if (cb && !cand.some((x) => x.c.n === cb.n)) cand.push(rk.find((y) => y.c.n === cb.n));
         if (cand.length > 1) {
           const lp = lookPick("c" + s0.turn + ":" + hand.join(","), cand.map((x) => x.c.id), () => {
             const L = lookView(ctx.rl);
             return L && { ...L.q, kind: "charge", opts: cand.map((x) => ((i) => (i < 0 ? null : i))(L.ids.hand.indexOf(x.c.id))) };
-          }, cand.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), cand.map((x) => { const p = joPri(teachPrior("charge", x.c, prof, ctx, pf), !!jc && x.c.n === jc.c.n, jw); return cb && x.c.id === cb.id ? { ...(p || {}), v: Math.min(2, ((p && p.v) || 0) + 1), why: (p && p.why) || "次の番に出す札の色" } : p; }));
+          }, cand.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), cand.map((x) => { const p = joPri(teachPrior("charge", x.c, prof, ctx, pf), !!jc && !cb && x.c.n === jc.c.n, jw); return cb && x.c.n === cb.n ? { ...(p || {}), v: Math.min(2, ((p && p.v) || 0) + 1), j: ((p && p.j) || 0) + 1, why: (p && p.why) || "次の番に出す札の色" } : p; }));
           if (lp && lp.wait) return rlBack(rl0), (r.charged = false), true;
           if (lp) {
             looked = true;
@@ -24060,6 +24060,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           }
         }
       }
+      const cbOn = cb && (!looked || (rk[0] && rk[0].c.n === cb.n)); // 先読みがほかの手をはっきり選んだ時は、逆算を使わない
       // 担当 cpurl：迷ったら Gemini に聞く（聞いているあいだは待つ）。先読みで決めたときは聞かない
       const gp = rk.length && !looked ? gemPick("charge", rk.map((x) => x.c), "c" + s0.turn + ":" + hand.join(",")) : null;
       if (gp && gp.wait) return (r.charged = false), true;
@@ -24074,10 +24075,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (cpuFlags().pair) {
           const nH = s0.z.battle.concat(s0.z.hand).filter((x) => s0.cards[x].n === KIT2.host).length;
           const hold = (n) => (n === KIT2.host && nH <= 2) || n === KIT2.spark;
-          if (rk.length && hold(rk[0].c.n) && !(cb && looked && rk[0].c.id === cb.id)) { const o = rk.find((x) => !hold(x.c.n)); if (o) rk.splice(rk.indexOf(o), 1), rk.unshift(o); }
+          if (rk.length && hold(rk[0].c.n)) { const o = rk.find((x) => !hold(x.c.n)); if (o) rk.splice(rk.indexOf(o), 1), rk.unshift(o); }
         }
       }
-      const cbOn = cb && (!looked || rk[0].c.id === cb.id);
 
       if (gyD) {
         const gs = gySt(), hold = (n) => gyHold(gs, n, "mana");
@@ -24091,7 +24091,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (joPs && rk.length && !kitOn() && !teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) { // 定石：先に置くカード・残すカード（教えに逆らう向きへは替えない）
         const pv = (x) => +(teachPrior("charge", x.c, prof, ctx, pf).v || 0).toFixed(2), l = rk.filter((x) => pv(x) >= pv(rk[0])), j = joCharge(joBase, joSt(), l.map((x) => x.c.n));
         if (j < 0) return joHit("c"), false;
-        if (l[j] && l[j] !== rk[0] && !(joV && looked) && !(cbOn && rk[0].c.id === cb.id)) joHit("c"), rk.splice(rk.indexOf(l[j]), 1), rk.unshift(l[j]);
+        if (l[j] && l[j] !== rk[0] && !(joV && looked) && !(cbOn && rk[0].c.n === cb.n)) joHit("c"), rk.splice(rk.indexOf(l[j]), 1), rk.unshift(l[j]);
       }
       if (drv && rk.length > 1) { const nm = [...new Set(rk.map((x) => x.c.n))], j = drv("c", nm, s0, { ...drvC(), r: { ...drvC().r, charged: false } }); if (j < 0) return pause(50), true; if (j) { const x = rk.find((y) => y.c.n === nm[j]); rk.splice(rk.indexOf(x), 1), rk.unshift(x); } }
       let c = rk.length ? rk[0].c : null;
@@ -24113,7 +24113,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // ignore
       }
       hand.forEach((id) => id !== c.id && metaSay(s0.cards[id].n, "keep")); // 担当 cpumeta：刺さるメタカードはマナに置かずに残した
-      trace("charge", c.n, { ...(cb ? { cb: [s0.cards[cb.id].n, cb.g, cb.civ.join(""), looked ? 1 : 0] } : {}), hi: hand.map(info).map((x) => ({ n: x.n, k: x.cost, pl: x.playable, civ: x.civ, tg: Object.keys(x.tags || {}).filter((k) => x.tags[k]), nc: x.newCiv })), mciv: s0.z.mana.map((m) => mCivs(s0, m)), rk: rk.slice(0, 4).map((x) => [x.c.n, x.s]), plan: r.plan && r.plan.text });
+      trace("charge", c.n, { ...(cb ? { cb: [cb.n, cb.g, cb.civ.join(""), looked ? 1 : 0] } : {}), hi: hand.map(info).map((x) => ({ n: x.n, k: x.cost, pl: x.playable, civ: x.civ, tg: Object.keys(x.tags || {}).filter((k) => x.tags[k]), nc: x.newCiv })), mciv: s0.z.mana.map((m) => mCivs(s0, m)), rk: rk.slice(0, 4).map((x) => [x.c.n, x.s]), plan: r.plan && r.plan.text });
       if (r.planKnown) r.planKnown.delete(c.id); // 自分で動かしたカードは、計画の立て直しに数えない
       move(c.id, "mana", { chg: 1, tap: civsOf(s0.cards[c.id].c._cvOrg || s0.cards[c.id].c).length > 1 });
       pause(900);
