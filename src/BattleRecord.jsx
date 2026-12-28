@@ -64,6 +64,7 @@ import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードの�
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
 import { swipeX } from "./ideas/swipe.js"; // 案33
 import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js"; // 田園補完計画の週間使用率を、毎週自動で足す
+import { startTalkWait } from "./talkWait.js";
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } from "./gemini.js";
 import { rangeStat, RangeTabs } from "./ideas/StatRange.jsx"; // 案26
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
@@ -2480,6 +2481,8 @@ export default function BattleRecord() {
     return () => { window.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
   }, []);
   useEffect(() => { setFabHidden(false); }, [screen]);
+  // CPUとの会話の返事待ち（Gemini が答えられなかった言葉）があれば、答えられる時に返事をもらう（12-28）
+  useEffect(() => startTalkWait(), []);
   // デッキタブ：最初は「対戦・一人回し・デッキ作成」を選ぶ画面（"home"）。デッキ作成の中はリスト／カード検索
   const [deckHub, setDeckHub] = useState("home");
   // 12-26：決めた盤面から始める対戦（リプレイの「ここからCPUと対戦」・好きな盤面で練習。SceneHost.jsx）

@@ -28,6 +28,7 @@
   ログ「CPUの判断：相手は呪文が多いので《X》を先に出す」（1回の対戦でカードごとに1回）、今の判断は dmlog_cpu_meta（一時データ。
   書き出しに入れない）に残し、チャットの「このメタは刺さる？」「なぜ《X》を出した？」に metaAnswer が答え（cpu.js の askAboutCpu）、チャットの「デッキ」にメタカードと刺さり度（CpuLearn.jsx の MetaList）。
   テストは node tools/cpu-meta-test.mjs。
+- **12-28 から：会話は Gemini だけが考える**。答えられない時は「返事待ち」（チャットの行の hold:{at,why,n,bad}）にして、返事も教えも作らない。流れ：talkCpu／talkAnswer／talkDeck → 行に wait → drain（1つずつ順番・5つまでまとめる）→ think（talkPrompt か talkManyPrompt）→ settle（覚える・やめる・提案）。だめなら hold。自動で聞き直すのは 30秒・2分・10分・30分あけて、回数切れなら回数が戻ってから。理由の文は HOLD_WHY。下の「控え」の説明は tools/local-talk.mjs（テスト用）の話
 - 教えを考える会話（2026-12-24）：チャットの「教える」・質問への自由な答え・振り返り・デッキの「CPUへの動き方」は、Gemini が主役で考える（src/cpuTalk.js の talkCpu・talkAnswer・talkTurn・talkDeck。1つの言葉に1回）。
   渡すもの：場面の盤面・カードの文・候補と勝率・会話・今までの教え・本人が前から頼んでいる考え方と裁定（src/cpuThink.js の HOUSE・RULINGS。新しい頼みごとはここにも足す）。モデルは gemini.js の GEMINI_THINK_MODELS（どれも無料の枠）。
   教えは { goal, why, when, except, cond, not, lean } の形で notes.les に置き、leanOf が場面の合い具合で「寄せる点」にする。使えない時は localTalk（dissect・readLocal）、それでも読めない所だけ今までの teachCpu・learnReason。

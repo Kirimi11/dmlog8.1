@@ -29,6 +29,14 @@
 - useRef・useState は1行に1つ（keep-names が名前を読めず「続きから」ができなくなる）。試験：場面 tools/qa/s-wait、早く開いた所を数える道具 tools/qa/flash.mjs（OFF でずらす）、tools/stepgate-test.mjs。くわしくは reports/break-wait.md
 
 ## デッキの方針の部品を増やす・山札切れの自滅を直す（12-28・枝 claude/deck-plan-2＝release-1228a の上・release-1228b）
+## CPUとの会話は Gemini だけで考える・返事待ち／見えた相手の手札を覚える（12-28・枝 claude/teach-concepts＝claude/deck-plan-2 94bede24 の上）
+- **控えの読み方（型の読み取り）の返事は、アプリからやめた**（ユーザー12-28）。Gemini が答えられない時は返事を作らず、何も覚えず、チャットの行に hold（返事待ち）を残す。答えられる時に、送った順に5つまでまとめて1回で聞く（cpuTalk.js の drain・watchTalk、画面は TalkHold.jsx、アプリ全体は talkWait.js）。前の読み方は tools/local-talk.mjs（部品のテスト用。アプリでは使わない）
+- 答えが来なかった原因：会話で使うモデルが、無料で1日20回ほどの3つだけ。失敗の理由も捨てていた。→ GEMINI_THINK_MODELS を7つに・形のくずれた答えは次のモデルへ（opts.accept）・使い切ったモデルは端末に覚えて飛ばす・出力の枠を広げる・切れた JSON も読む（jsonOf）。**本物の Gemini では試していない**
+- 頼み方：質問・不満を教えにしない（kind）、大きな考え方を固定の決まりに変えない（think の id。cpuIdeas.js の13個）、食いちがう前の決まりは doubt →「改善の提案」でやめる案。Gemini が読んだ教えは by:"ai"。印のない物は cpuRecheck.js（v2）が Gemini で読み直して提案に出す
+- 見えた相手の手札（強化のスイッチ ohand・提案 flag:ohand・「相手の手札を覚えて」と教わった時）：pubHand.js が記録、cpuKnown.js が使い道。のぞき見なし。720試合で353勝（49%±2.4）＝勝率は変わらない
+- テスト：cpu-hold・cpu-ideas・pub-hand・場面 tools/qa/s-pubhand。くわしくは reports/teach-concepts.md
+
+## デッキの方針の部品を増やす・山札切れの自滅を直す（12-28・枝 claude/deck-plan-2＝release-1228a の上・12-28 22時の候補）
 - 方針の部品（cpuJoseki.js）：seek（足りないカードを、少ないマナで山札を多く見られるカードから探す）・cover・burst・press・cheap・toss・pull・strip（相手の手札を見て捨てさせる物。「その中が N 枚以下の時だけ」が書ける）と、相手ごとの《相手：名前》。効果で場に出すカードも方針の好みで選ぶ（joPut）。中身はコードに書かない
 - 全部のCPU：①相手の山札が0枚で「負けない」効果だけで残っている時は、何もせずにターンを終える（使い続けて先に自分が山札切れで負けていた）②山札が必ず減る枚数（deckDrain）に EXライフ と「上から1枚目を」を足した ③山札が少ない時は、シンカパワーで山札が減るタマシードを下に置かない
 - 方針は先読みを消さず、「寄せる点」（教えと同じ重み）で合わせて決める（SoloPlay の joPri・joU。window.__dmlogJoV=0 で前の形）。測る時は先読みあり（newPair の look: true）で比べる。先読みなしだけで測ると、効き目が大きく出すぎた

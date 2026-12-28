@@ -52,10 +52,19 @@ export function readWeight(rd, c) {
   return castable ? (rd.eps != null ? rd.eps : READ_EPS) : 1;
 }
 // 相手の見えないカード（並びは自由）から、手札・シールド・山札を作る。手札の held 枚は手読みの重みで選び、のこりはふつうに混ぜる
-export function dealHidden(cards, nh, ns, rd, rng) {
+// pub（cpuKnown.js の knownOf）：もう見えている手札・山札。手札は必ず入れ、見込みだけの物はその割合で入れ、山札の分は手札・シールドに入れない
+export function dealHidden(cards, nh, ns, rd, rng, pub = null) {
   const rest = shuffle(cards.slice(), rng);
   const hand = [];
-  const held = rd ? Math.min(nh, rd.held || 0) : 0;
+  const top = [], bot = [];
+  if (pub) {
+    const take = (n) => { const i = rest.findIndex((x) => x.c.n === n); return i < 0 ? null : rest.splice(i, 1)[0]; };
+    pub.sure.forEach((n) => { const x = hand.length < nh && take(n); if (x) hand.push({ ...x, pub: 1 }); });
+    pub.may.forEach(([n, p]) => { const x = hand.length < nh && rng() < p && take(n); if (x) hand.push({ ...x, pub: 1 }); });
+    pub.top.forEach((n) => { const x = take(n); if (x) top.push(x); });
+    pub.bot.forEach((n) => { const x = take(n); if (x) bot.push(x); });
+  }
+  const held = rd ? Math.min(nh - hand.length, Math.max(0, (rd.held || 0) - (pub ? rd.hk || 0 : 0))) : 0;
   for (let i = 0; i < held && rest.length; i++) {
     const w = rest.map((c) => readWeight(rd, c.c));
     let t = rng() * w.reduce((a, b) => a + b, 0);
@@ -64,7 +73,10 @@ export function dealHidden(cards, nh, ns, rd, rng) {
     hand.push(rest.splice(j, 1)[0]);
   }
   while (hand.length < nh && rest.length) hand.push(rest.shift());
-  return { hand, shield: rest.splice(0, ns), deck: rest };
+  const shield = rest.splice(0, ns);
+  if (!pub) return { hand, shield, deck: rest };
+  bot.forEach((x) => rest.splice(Math.floor(rng() * (rest.length + 1)), 0, x)); // 何枚目かまでは決めない
+  return { hand, shield, deck: [...top, ...rest] };
 }
 // 盤面（練習の対戦の G）から、相手 o の手読みの材料を作る。held：こちらのターンのはじめの相手の手札の枚数（null なら読まない）
 export function readOf(G, o, held) {
@@ -93,7 +105,7 @@ export function cloneFor(G, me, rng, opt = {}) {
     }
     const op = opt.opool ? opt.opool(b, rng) : [...b.hand, ...b.deck, ...b.shield];
     const nd = b.deck.length;
-    const d = dealHidden(op, b.hand.length, b.shield.length, opt.read || null, rng);
+    const d = dealHidden(op, b.hand.length, b.shield.length, opt.read || null, rng, opt.pub || null);
     b.hand = d.hand;
     b.shield = d.shield;
     b.deck = d.deck.slice(0, nd);
@@ -126,6 +138,7 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
     const rng = mulberry(s0);
     Math.random = rng;
     const H = cloneFor(G, me, rng, look);
+    if (look.pub) H.opt = { ...(H.opt || {}), pub: 1 };
     if ("traps" in look) H.opt = { ...(H.opt || {}), traps: !!look.traps };
     // 相手の動きの予測（look.oppModel があれば相手はその重み。oppOpt.prof で相手のくせ）
     H.agents = [0, 1].map((i) => makeAgent(i !== me && "oppModel" in look ? look.oppModel : look.model || null, agentOpt(i)));
@@ -432,6 +445,7 @@ export function simFromView(view, cards) {
   const me = side(view.me, true);
   const op = side(view.opp, false);
   // 相手の手札・シールド・山札は、枚数だけ読んだデッキのカード（混ぜなおす時に入れかわる）
+  const pub = view.opp.pub || null;
   const pool = (view.opp.pool || []).length ? view.opp.pool : (view.me.deck || []).concat(view.me.hand || []);
   const pick = (i) => card(pool[i % pool.length]);
   let k = 0;
@@ -444,6 +458,12 @@ export function simFromView(view, cards) {
   const need = (b) => b.hand.length + b.shield.length + b.deck.length;
   const opool = (b, rng) => {
     const out = pool.map((n) => card(n));
+    // 見えている手札・山札のカードが、読んだデッキに足りなければ足す
+    if (pub) {
+      const have = {};
+      out.forEach((x) => (have[x.c.n] = (have[x.c.n] || 0) + 1));
+      [...pub.sure, ...pub.may.map((x) => x[0]), ...pub.top, ...pub.bot].forEach((n) => (have[n] > 0 ? have[n]-- : out.push(card(n))));
+    }
     while (out.length < need(b)) out.push(card(pool[Math.floor(rng() * pool.length)]));
     return out;
   };
@@ -451,16 +471,16 @@ export function simFromView(view, cards) {
   // view.opp.read：{ held: こちらのターンのはじめの相手の手札の枚数, known: [手札に加える時に見せたカード], dup: [前のターンにマナに置いたカード] }。あいていたマナ・文明は盤面から
   const r0 = view.opp.read;
   const rd = r0 && r0.held > 0 ? readOf(G, 1, r0.held) : null;
-  const read = rd ? { ...rd, known: (r0.known || []).filter((n) => pool.includes(n)), dup: (r0.dup || []).filter((n) => pool.includes(n)), eps: READ_EPS_REAL } : null;
-  return { G, opool, read };
+  const read = rd ? { ...rd, known: (r0.known || []).filter((n) => pool.includes(n)), dup: (r0.dup || []).filter((n) => pool.includes(n)), eps: READ_EPS_REAL, ...(pub ? { hk: r0.hk || 0 } : {}) } : null;
+  return { G, opool, read, pub };
 }
 // 本物の対戦の判断。kind：charge（opts＝手札の番号の並び。0番がふつうの手）／use（手札の番号、-1＝使わない）／
 // atk（a＝攻撃するクリーチャーのバトルゾーンの番号、opts＝"pl"・相手のクリーチャーの番号・-1＝攻撃しない）
 // 返り値 { best（opts の番号）, rate: [勝率…], n }
 export function lookDecide(q) {
-  const { G, opool, read } = simFromView(q.view, q.cards || {});
+  const { G, opool, read, pub } = simFromView(q.view, q.cards || {});
   const me = 0;
-  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, read, meOpt: q.meOpt || {}, oppOpt: {}, aim: q.aim || null, ...(q.value ? { value: q.value, depth: q.depth || 1 } : {}) };
+  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, read, meOpt: q.meOpt || {}, oppOpt: {}, aim: q.aim || null, ...(pub ? { pub } : {}), ...(q.value ? { value: q.value, depth: q.depth || 1 } : {}) };
   // 「改善の提案」で入れた強化（cpuFlags.js。持ち主だけ）
   const F = q.flags || {};
   if (F.traps) look.traps = true;

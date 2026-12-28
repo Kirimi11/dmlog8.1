@@ -18,7 +18,7 @@ const flag = (c) => (c.tap ? 1 : 0) + (c.up ? 2 : 0) + (c.hy ? 4 : 0) + (c.frz ?
 export const effBrief = (l) => JSON.stringify((l || []).slice(0, 12).map((x) => [x.w, x.t, x.s || "", x.u || "", x.c || "", x.g ? 1 : 0]));
 export const effOpen = (e) => { try { return JSON.parse(e || "[]").map(([w, t, s, u, c, g]) => ({ w, t, s, u: u || null, c, ...(g ? { g: 1 } : {}) })); } catch { return []; } };
 // 12-26（リプレイの途中から始める：startScene.js）：盤面の細かい状態。q：カード { id: 文 }（出たターン・封印など）、x：盤面（使った回数・このターンだけの効果など）{ 名前: 文 }。見せる所では使わない
-const QNO = new Set(["id", "n", "c", "tap", "up", "under", "hp", "btAt", "art", "hy", "frz"]), XNO = new Set(["cards", "z", "atk", "oppAtk", "rv", "rva", "reveal", "lookFrom", "lookUp", "opp", "win", "atkHold"]);
+const QNO = new Set(["id", "n", "c", "tap", "up", "under", "hp", "btAt", "art", "hy", "frz"]), XNO = new Set(["cards", "z", "atk", "oppAtk", "rv", "rva", "kh", "kd", "khIn", "reveal", "lookFrom", "lookUp", "opp", "win", "atkHold"]);
 const thin = (k, v) => (v && typeof v === "object" && typeof v.n === "string" && typeof v.t === "string" && ("e" in v || "k" in v || "civ" in v) ? { $c: v.n } : v); // カードの中身は名前だけ
 const extra = (o, no) => { const r = {}; for (const k in o) if (!no.has(k) && o[k] != null && o[k] !== false && typeof o[k] !== "function" && !(Array.isArray(o[k]) && !o[k].length)) r[k] = o[k]; return r; };
 const str = (v) => { try { const t = JSON.stringify(v, thin); return t && t.length < 4000 ? t : ""; } catch { return ""; } };

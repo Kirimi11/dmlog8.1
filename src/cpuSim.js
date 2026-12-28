@@ -7,6 +7,7 @@ import { rankCharge, pickUse, attackEdge, blockEdge, aggression, worthHit, suici
 import { cardTags } from "./cpuPolicy.js";
 import { makePlan } from "./cpuPlan.js";
 import { ttTags } from "./cpuTopTier.js";
+import { swapOf, swapOk } from "./cpuKnown.js";
 
 const num = (x) => {
   const m = String(x == null ? "" : x).match(/\d+/);
@@ -60,6 +61,8 @@ export function simCard(c) {
     drawN: dn.length ? Math.max(...dn) : 1,
     notMain: NOT_MAIN.test(t),
     trap: trapOf(ab),
+    ...((s) => (s ? { swap: s } : {}))(creature && swapOf(txt)),
+    race: (c.r || []).join("/"),
     hold: HOLD.test(ab), // 手読み（cpuLook.js の readWeight）：相手のターン・攻撃の時に手札から使うので、わざと持っておくカード
   };
 }
@@ -185,6 +188,19 @@ export const readyOf = (G, p) => G.P[p].board.filter((x) => x.c.creature && !x.t
 export function resolveAttack(G, p, a, d, bk, more) {
   const o = 1 - p;
   a.tap = true;
+  // 見えている手札（pub。cpuKnown.js）の革命チェンジ・侵略：入れ替わったほうが打点が増える時に使う
+  if (G.opt && G.opt.pub && G.agents && !a.sw) {
+    const S = G.P[p], h = S.hand.filter((x) => x.pub && x.c.swap && x.c.brk >= a.c.brk && x.c.cost > a.c.cost && swapOk(x.c.swap, a.c)).sort((x, y) => y.c.brk - x.c.brk)[0];
+    if (h && S.board.includes(a)) {
+      const x = { ...h, tap: true, sick: false, sw: 1 };
+      S.hand.splice(S.hand.indexOf(h), 1);
+      S.board.splice(S.board.indexOf(a), 1, x);
+      if (h.c.swap.k === "rev") S.hand.push({ id: a.id, c: a.c, pub: 1 });
+      else S.grave.push(a);
+      effect(G, p, x);
+      a = x;
+    }
+  }
   if (G.opt && G.opt.traps) {
     trapsOnAttack(G, o, a);
     if (G.winner != null || !G.P[p].board.includes(a)) return; // 逆転撃などで攻撃したクリーチャーがいなくなった

@@ -10,8 +10,10 @@ import { propose } from "./cpuPropose.js";
 import { turningPoints, reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
 import { stockReview } from "./cpu.js";
 import { loadNickEnv } from "./cardNick.js"; // カードの呼び名（略称）
+import { HoldNote, useTalkWait } from "./TalkHold.jsx"; // Gemini が答えられない時の返事待ち
+import { useCpuChat } from "./CpuChat.jsx";
 import { ChatSheet, Bubble, ChatInput, Empty, pill } from "./ChatKit.jsx"; // チャットと同じ形
-import { talkTurn, talkCpu, thinkPlan } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話・作戦
+import { talkTurn, talkCpu, thinkPlan, HOLD_SAY } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話・作戦
 
 const sn = (n) => String(n || "").split("／")[0];
 
@@ -60,7 +62,10 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   }, []);
   const [ti, setTi] = useState(0);
   const [txt, setTxt] = useState("");
-  const [talk, setTalk] = useState({}); // ターンごとの話し合い { t: [{ who, t }] }
+  // ターンごとの話し合い：チャットの行のうち、この対戦のそのターンの物（閉じて開き直しても残る）
+  const chat = useCpuChat();
+  const rowsOf = (t) => (G ? chat.filter((x) => x.pos && x.pos.g === G.id && x.pos.t === t && x.user) : []);
+  const lastHold = chat.filter((x) => x.hold && !x.wait).slice(-1)[0];
   const [stocked, setStocked] = useState(false);
   const [plan, setPlan] = useState(""); // 作戦（次の対戦の考え方）
   const alive = useRef(true);
@@ -78,16 +83,13 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   };
   const turns = (G && G.turns) || [];
   const T = turns[Math.min(ti, Math.max(0, turns.length - 1))];
+  const talkOpts = { keys, meKeys, cards, attr: cardAttr, card: cardOf, db: cardDb, ...(trainOn() ? { propose } : {}) };
+  useTalkWait(talkOpts);
   const send = () => {
     const t = txt.trim();
     if (!t || !T) return;
-    const t0 = T.t;
-    const say = (m) => alive.current && setTalk((o) => ({ ...o, [t0]: [...(o[t0] || []).filter((x) => !x.wait), { who: "cpu", t: m }] }));
-    talkTurn(G, T, th[t0] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, db: cardDb, ...(trainOn() ? { propose } : {}), onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null })
-      .then((r) => say(r || "うまく考えられなかった。もう一度送ってみてね。"))
-      .catch(() => say("うまく考えられなかった。もう一度送ってみてね。"));
+    talkTurn(G, T, th[T.t] || [], t, { ...talkOpts, onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null }).catch(() => {});
     markReview(G.id, { done: Date.now(), stock: 0 });
-    setTalk((o) => ({ ...o, [T.t]: [...(o[T.t] || []), { who: "you", t }, { who: "cpu", t: "考えているよ…", wait: 1 }] }));
     setTxt("");
   };
   const stock = () => {
@@ -111,7 +113,7 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
       sub={G && G.end ? `CPUの${G.cpuWin ? "勝ち" : "負け"}` : ""}
       onClose={onClose}
       menu={menu}
-      scrollKey={(talk[T && T.t] || []).length ? `${T.t}:${talk[T.t].length}:${talk[T.t].slice(-1)[0].t}` : null}
+      scrollKey={T && rowsOf(T.t).length ? `${T.t}:${rowsOf(T.t).length}:${rowsOf(T.t).slice(-1)[0].reply || "hold"}` : null}
       foot={turns.length ? <ChatInput P={P} value={txt} onChange={setTxt} onSend={send} label="このターンへのアドバイス" placeholder={`${T.t}ターン目に教える・「なぜ？」`} /> : null}
     >
       {!turns.length ? (
@@ -121,7 +123,7 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
           <div style={{ flexShrink: 0, display: "flex", gap: 6, overflowX: "auto", margin: "-4px -12px 0", padding: "0 12px 2px" }}>
             {turns.map((x, i) => (
               <button key={i} onClick={() => setTi(i)} aria-label={`${x.t}ターン目`} aria-pressed={i === ti} style={pill(P, i === ti, { flexShrink: 0 })}>
-                {x.t}ターン目{(talk[x.t] || []).length ? "・話した" : ""}{tps.some((p) => p.t === x.t) ? "・見直す" : ""}
+                {x.t}ターン目{rowsOf(x.t).length ? "・話した" : ""}{tps.some((p) => p.t === x.t) ? "・見直す" : ""}
               </button>
             ))}
           </div>
@@ -141,10 +143,11 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
             )}
           </Bubble>
           {ti === turns.length - 1 && plan && <Bubble P={P} sub="次の作戦">{plan}</Bubble>}
-          {(talk[T.t] || []).map((m, i) => (
-            <Bubble key={i} P={P} me={m.who === "you"}>
-              {m.t}
-            </Bubble>
+          {rowsOf(T.t).map((q) => (
+            <React.Fragment key={q.id}>
+              <Bubble P={P} me>{q.user}</Bubble>
+              {q.hold && !q.wait ? <HoldNote P={P} q={q} last={lastHold && lastHold.id === q.id} opts={talkOpts} /> : q.reply ? <Bubble P={P}>{q.reply}</Bubble> : null}
+            </React.Fragment>
           ))}
         </>
       )}
@@ -170,7 +173,7 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
     const ids = [...sel];
     setMsg("CPU：考えているよ…");
     talkCpu(bulk, { keys, meKeys, cards, attr: cardAttr, card: (n) => (bulkDb ? findCard(bulkDb, n) : null), db: bulkDb, noAsk: true, scene: null, ...(trainOn() ? { propose } : {}) })
-      .then((r) => (ids.forEach((x) => markReview(x, { done: Date.now(), stock: 0 })), setMsg(`CPU：${r || "覚えたよ。"}`), re()))
+      .then((r) => (ids.forEach((x) => markReview(x, { done: Date.now(), stock: 0 })), setMsg(r ? `CPU：${r}` : HOLD_SAY), re()))
       .catch(() => setMsg("CPU：うまく考えられなかった。もう一度送ってみてね。"));
     setSel(new Set());
     setBulk("");

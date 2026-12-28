@@ -3,6 +3,7 @@
 const { lookup } = await import("./cpu-rl/common.mjs");
 const C = await import("../src/cpu.js");
 const T = await import("../src/cpuTalk.js");
+const LT = await import("./local-talk.mjs"); // 前の控えの読み方（アプリからは外した。型の読み取りの部品のテスト用）
 const K = await import("../src/cpuThink.js");
 const R = await import("../src/cpuReach.js");
 const H = await import("../src/cpuRecheck.js");
@@ -35,7 +36,7 @@ ok(lean1(rd(`このターンは《${D}》をマナに置いた方が、《${B}�
 const snap = (t) => ({ t, hand: cards.map((n) => ({ n })), mana: t, free: t, bz: [{ n: A, p: 3000 }], ob: [], sh: 5, osh: 4 });
 const Ts = [2, 3, 4].map((t) => ({ t, snap: snap(t), acts: [{ a: "use", n: B }] }));
 const G = { id: "g1", at: Date.now(), end: Date.now(), upd: Date.now(), turns: Ts, cpuWin: false };
-const say = (x, t = 4, o = {}) => T.talkTurn(G, Ts.find((y) => y.t === t), [], x, { keys: [], cards, card: lookup, ai: noAi, ...o });
+const say = (x, t = 4, o = {}) => (o.ai && o.ai !== noAi ? T.talkTurn : LT.turnLocal)(G, Ts.find((y) => y.t === t), [], x, { keys: [], cards, card: lookup, ai: noAi, ...o });
 const wait = () => new Promise((f) => setTimeout(f, 4));
 reset();
 r = await say("走るってのは攻撃するって意味だよ");
@@ -59,9 +60,9 @@ r = await say("ちがう", 2);
 ok(les().length === 1 && les()[0].unread && /やめたよ/.test(r) && /どう動けば/.test(r), "「ちがう」：直前の受け取り方をやめて、1つだけ聞く");
 reset();
 V.saveReviews ? V.saveReviews([G]) : localStorage.setItem(V.REVIEW_KEY || "dmlog_cpu_reviews", JSON.stringify([G]));
-C.saveChat([{ id: "w1", at: 1, kind: "teach", user: `なんで《${A}》で攻撃しなかったの？`, a: "teach", reply: "考えているよ…", wait: Date.now() - 200000, pos: { g: "g1", t: 4 } }]);
-T.resumeTalk({ cards });
-ok(les().length === 1 && les()[0].cond.length === 2, "画面を閉じて止まった話も、その場面の教えとして受け取る");
+C.saveChat([{ id: "w1", at: 1, kind: "teach", user: `ここは《${A}》で攻撃してほしかった`, a: "teach", reply: "考えているよ…", wait: Date.now() - 200000, pos: { g: "g1", t: 4 } }]);
+await T.pumpTalk({ cards, card: lookup, ai: { readKey: async () => "k", readUsage: async () => ({ count: 0 }), call: async () => JSON.stringify({ reply: "うん。", lessons: [{ say: "", when: "", lean: [{ a: "atk", v: 2 }] }] }) } }, true);
+ok(les().length === 1 && les()[0].cond.length === 2 && les()[0].by === "ai" && C.loadChat()[0].reply.startsWith("うん。"), "画面を閉じて止まった話も、あとでその場面の話として返事をする");
 
 // ---- ③ Gemini に渡すもの ----
 reset();
@@ -81,11 +82,11 @@ r1 = await say("手札を全部使うってこと", 4, { ai: noAi });
 ok(C.loadWords().map((x) => x.w + "=" + x.to).join() === "モグモグ=手札を全部使う" && /覚えたよ/.test(r1) && !/どういう意味/.test(r1), "答えを意味として覚え、元の話を読み直す（また聞かない）");
 reset();
 const log2 = [];
-const ai2 = { readKey: async () => "k", readUsage: async () => ({ count: 0 }), call: async (k, p) => (log2.push(p[0].text), JSON.stringify(log2.length === 1 ? { reply: "教えて。", lessons: [], unknown: "むにむに" } : { reply: "それなら攻撃するね。", lessons: [{ say: "", when: "", lean: [{ a: "atk", v: 2 }] }] })) };
+const ai2 = { readKey: async () => "k", readUsage: async () => ({ count: 0 }), call: async (k, p) => (log2.push(p[0].text), JSON.stringify(log2.length === 1 ? { reply: "教えて。", lessons: [], unknown: "むにむに" } : { reply: "それなら攻撃するね。", words: [{ w: "むにむに", to: "手札を整える" }], lessons: [{ say: "", when: "", lean: [{ a: "atk", v: 2 }] }] })) };
 r1 = await say("ここはむにむにしてから殴る", 4, { ai: ai2 });
 ok(r1 === "「むにむに」ってどういう意味？" && log2.length === 1, "Gemini が知らない言葉も、同じ1回のお願いの中で聞く");
 r1 = await say("手札を整えるって意味だよ", 4, { ai: ai2 });
-ok(log2.length === 2 && /むにむに＝手札を整える/.test(log2[1]) && /ここはむにむにしてから殴る/.test(log2[1]) && les().filter((l) => !l.unread).length === 1 && !les().some((l) => l.unread), "答えのあと、意味をつけて元の話を読み直す（お願いは1回だけ）");
+ok(log2.length === 2 && /「むにむに」の意味を聞いた/.test(log2[1]) && C.loadWords().some((x) => x.w === "むにむに") && /ここはむにむにしてから殴る/.test(log2[1]) && les().filter((l) => !l.unread).length === 1 && !les().some((l) => l.unread), "答えのあと、意味をつけて元の話を読み直す（お願いは1回だけ）");
 reset();
 r1 = await say("ここは「ケア」が大事", 4, { ai: noAi });
 ok(!/どういう意味/.test(r1), "用語集にある言葉は聞かない");
@@ -113,14 +114,17 @@ C.addLes([C.ALL_ME], [
 const info = (at) => ({ id: "i" + at, at, kind: "info", qk: "info:review:" + at, q: `（振り返り）5ターン目、手札《${A}》、マナ4。`, a: "info" });
 C.saveChat([info(999), ...les().slice(0, 1).map((l) => ({ id: "c1", at: 1000, ans: 1000, kind: "teach", user: l.src, a: "teach", reply: "?" })), info(1999), { id: "c2", at: 2000, ans: 2000, kind: "teach", user: les()[1].src, a: "teach", reply: "?" }, info(2999), { id: "c3", at: 3000, ans: 3000, kind: "teach", user: les()[2].src, a: "teach", reply: "?" }]);
 const before = JSON.stringify(les());
-const n = await H.runReach({ cards, propose: P0.propose, ai: noAi });
+ok((await H.runReach({ cards, propose: P0.propose, ai: noAi })) === 0 && !P0.openProposals().length, "Gemini が使えない時は、言葉の型だけの読み直しを提案しない");
+const aiR = { readKey: async () => "k", readUsage: async () => ({ count: 0 }), call: async (k, p) => ((aiR.t = p[0].text), JSON.stringify({ items: [{ id: "a1", st: "fix", mean: "攻撃してほしかった", lesson: { why: "得の方が大きいから", cond: [{ k: "turn", op: ">=", v: 4 }, { k: "turn", op: "<=", v: 6 }], lean: [{ a: "atk", v: 1.6, f: { names: [A] } }] } }, { id: "a2", st: "none", mean: "言葉の説明" }] })) };
+const n = await H.runReach({ cards, propose: P0.propose, ai: aiR });
+ok(/言葉の型だけで読むと/.test(aiR.t), "言葉の型だけで読んだ結果は、手がかりとして渡す");
 const ps = P0.openProposals();
 ok(n === 2 && ps.length === 2 && JSON.stringify(les()) === before, "読みちがえた教えは、勝手に変えずに提案する（同じ動きに行き着く物は1つに）");
 const pa = ps.find((p) => p.data.lessons.length), pw = ps.find((p) => !p.data.lessons.length);
 ok(pa.data.drop.join() === "a1,a3" && lean1(pa.data.lessons[0]) === `atk+${A}` && pa.data.lessons[0].cond.map((c) => c.v).join() === "4,6" && /前の受け取り方/.test(pa.ev), "直した読み方・前の受け取り方・場面を書く");
 ok(pw.data.drop.join() === "a2" && pw.data.words[0].w === "走る", "言葉の説明は、決まりをやめて言葉にする提案");
 P0.decide(pw.id, false);
-ok((await H.runReach({ cards, propose: P0.propose, ai: noAi })) <= 1 && P0.openProposals().length === 1, "「入れない」にした物は、もう出さない");
+ok((await H.runReach({ cards, propose: P0.propose, ai: aiR })) <= 1 && P0.openProposals().length === 1, "「入れない」にした物は、もう出さない");
 
 // ---- ⑤ 手選びに効く ----
 const ctx = (l) => ({ turn: 4, board: 1, oboard: 0, oblk: 0, shield: 5, oshield: 4, hand: 3, ohand: 3, les: l });
