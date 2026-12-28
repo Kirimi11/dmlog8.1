@@ -77,7 +77,7 @@ import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上�
 import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
 import { classifyMeta } from "./cpuMeta.js";
 import { usePlans } from "./cpuDeckPlan.js"; // デッキの方針（全部の機能を開放した端末だけ）
-import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joPut, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
+import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joPut, whenNow, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
 import { envDecks } from "./cpuSelfDecks.js";
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
@@ -21870,10 +21870,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const jo = (() => { if (r.joD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; const nm = [...new Set(l.map((x) => x && x.n).filter(Boolean))]; r.joD = pickJoseki(window.__dmlogJo || [...(cpuFast ? [] : usePlans()), ...(cpuFlags().joseki ? savedJoseki() : [])], nm); } return r.joD; })();
     const joPs = (() => {
       if (!jo) return null;
-      if (!(jo.vs || []).length) return jo.c;
+      if (!(jo.vs || []).length) return whenNow(jo.c, r.meta && r.meta.traits);
       const sn = seenOfSnap(oppSnap), k = new Set(sn).size;
       if (!r.joF || r.joF.k !== k) { const f = readFoe(sn, (r.joK = r.joK && r.joK.length ? r.joK : envDecks().map((d) => ({ dn: d.name, names: new Set(d.cards.map((c) => c.n)) })))); r.joF = { k, ps: partsNow(jo, f, sn, r.joK), f: f && f.dn }; if (f && r.joSay !== f.dn && (jo.vs || []).some((v) => v.d && fitDeck(v.d, [...f.names]))) (r.joSay = f.dn), change(`CPU：相手は「${f.dn}」と読んで、対処を足した`, () => {}); }
-      return r.joF.ps;
+      return whenNow(r.joF.ps, r.meta && r.meta.traits);
     })();
     if (jo && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));
     const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { t: s0.turn, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]), boost: joPs.some((p) => p.k === "grow") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && cardTags(s0.cards[id].c).boost).map((id) => s0.cards[id].n)) : null, shieldUp: joPs.some((p) => p.k === "feed") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && /シールド化する|シールド化しても|（G城は/.test(String(s0.cards[id].c.e || ""))).map((id) => s0.cards[id].n)) : null, hit: (n) => { try { return ctx.meta.cards[n].hit || 0; } catch { return 0; } }, trait: (k) => { try { return ctx.meta.traits[k] || 0; } catch { return 0; } }, foeMeta: joPs.some((p) => p.k === "cheap") && ((oppSnap && oppSnap.battle) || []).some((y) => y && y.c && classifyMeta(y.c).length > 0), /* ctx がまだない所（はじめの選び）でも呼ばれる */ civ: (n) => { const c = Object.values(s0.cards).find((x) => x && x.n === n && x.c); return (c && c.c.c) || []; }, ...(joPs.some((p) => p.k === "seek" || p.k === "cover") ? joLookSt() : {}) }; };

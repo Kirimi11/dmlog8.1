@@ -16,7 +16,7 @@ const KINDS = ["keep", "mana", "go", "wait", "after", "race", "hold", "stop", "f
 const LISTS = ["until", "toss", "pull", "seek", "strip"]; // カードを何枚でも並べる部品
 const NAMED = ["keep", "mana", "go", "wait", "after", "first", "stand", "spare", "grow", "feed", "pref", "cheap", "seek", "cover"];
 const NUMBERED = ["wait", "race", "hold", "stop", "stand", "spare", "grow", "meta", "pref", "press", "burst", "strip"];
-const okPart = (p) => !!p && KINDS.includes(p.k) && (!NAMED.includes(p.k) || !!p.n) && (!NUMBERED.includes(p.k) || p.t > 0) && (p.k !== "after" || !!p.m) && (!["pref", "press"].includes(p.k) || !!TRAITS[p.m]) && (p.k !== "cheap" || !!p.m) && (!LISTS.includes(p.k) || (Array.isArray(p.l) && p.l.length > 0));
+const okPart = (p) => !!p && (!p.if || !!TRAITS[p.if.replace("!", "")]) && KINDS.includes(p.k) && (!NAMED.includes(p.k) || !!p.n) && (!NUMBERED.includes(p.k) || p.t > 0) && (p.k !== "after" || !!p.m) && (!["pref", "press"].includes(p.k) || !!TRAITS[p.m]) && (p.k !== "cheap" || !!p.m) && (!LISTS.includes(p.k) || (Array.isArray(p.l) && p.l.length > 0));
 const okPlan = (p) => !!p && typeof p.id === "string" && Array.isArray(p.d) && p.d.length >= 5 && Array.isArray(p.c) && p.c.length > 0 && p.c.every(okPart) && (p.vs || []).every((v) => v && v.dn && Array.isArray(v.c) && v.c.length > 0 && v.c.every(okPart));
 
 // ---- 貼りつける文 ----
@@ -26,7 +26,7 @@ const lines = (t) => String(t || "").normalize("NFC").split(/\r?\n/).map((x) => 
 const mark = (l) => hashStr(l.join("\n")).slice(0, 6);
 export const isPlanText = (t) => String(t || "").includes(HEAD);
 export function planToText(p) {
-  const one = (x) => (LISTS.includes(x.k) ? [x.k, ...(x.k === "seek" ? [x.n] : x.k === "strip" ? [x.t] : []), ...x.l] : [x.k, x.n || "", x.m || "", x.t || ""]).join("|").replace(/\|+$/, "");
+  const one = (x) => (x.if ? `?${x.if}|` : "") + (LISTS.includes(x.k) ? [x.k, ...(x.k === "seek" ? [x.n] : x.k === "strip" ? [x.t] : []), ...x.l] : [x.k, x.n || "", x.m || "", x.t || ""]).join("|").replace(/\|+$/, "");
   const l = lines([HEAD + p.dn, p.say || "", MOVE, ...p.c.map(one), ...(p.vs || []).flatMap((v) => [`${FOE}${v.dn}》`, ...v.c.map(one)]), DECK, ...p.d].join("\n"));
   return [...l, END + mark(l)].join("\n");
 }
@@ -39,6 +39,7 @@ export function readPlanText(t) {
   const l = all.slice(a, b), mv = l.indexOf(MOVE), dk = l.indexOf(DECK);
   if (mark(l) !== all[b].slice(END.length).trim() || mv < 0 || dk < mv) return { error: "文の一部が抜けているか、変わっています。もう一度全部コピーして貼り直してください。" };
   const part = (x) => {
+    if (x[0] === "?") { const i = x.indexOf("|"); return { ...part(x.slice(i + 1)), if: x.slice(1, i) }; } // 条件つき：?性質|種類|…
     const [k, ...r] = x.split("|");
     if (k === "seek") return { k, n: r[0], l: r.slice(1).filter(Boolean) };
     if (k === "strip") return { k, l: r.slice(1).filter(Boolean), t: +r[0] || 0 };

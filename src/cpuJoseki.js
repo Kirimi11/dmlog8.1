@@ -35,10 +35,10 @@ import { TRAITS } from "./cpuMeta.js";
 export const JO_KEY = "dmlog_cpu_joseki"; // 「改善の提案」で入れた定石 { list:[定石], at }
 export const KEEP_T = 6, MANA_T = 5;
 const n1 = (n) => String(n || "").split("／")[0];
-export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || ""].join("|");
+export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || "", ...(p.if ? ["?" + p.if] : [])].join("|");
 // 同じ所を決める部品どうし（keep・mana・go・wait・after は同じカード、race・hold は攻め方）
 const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip"].includes(p.k) ? p.k + ":" + (p.n || p.m || (p.k === "strip" && p.l[0]) || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
-const clash = (a, b) => slot(a) === slot(b) || (a.n && a.n === b.n && ((a.k === "mana" && (b.k === "keep" || b.k === "go")) || (b.k === "mana" && (a.k === "keep" || a.k === "go")) || (a.k === "go" && (b.k === "wait" || b.k === "after")) || (b.k === "go" && (a.k === "wait" || a.k === "after"))));
+const clash = (a, b) => (a.if || "") === (b.if || "") && ( slot(a) === slot(b) || (a.n && a.n === b.n && ((a.k === "mana" && (b.k === "keep" || b.k === "go")) || (b.k === "mana" && (a.k === "keep" || a.k === "go")) || (a.k === "go" && (b.k === "wait" || b.k === "after")) || (b.k === "go" && (a.k === "wait" || a.k === "after")))));
 // 先に書いた物を優先して、食いちがう部品を落とす
 export const tidy = (l) => l.reduce((o, p) => (o.some((q) => clash(p, q)) ? o : [...o, p]), []);
 
@@ -58,6 +58,13 @@ export function partsNow(jo, foe, seen = [], decks = []) {
   const is = (d, dn) => String(d.dn).includes(dn) || [...d.names].some((n) => n.includes(dn));
   const v = (jo.vs || []).find((x) => (x.dn && !x.d ? S.some((n) => n.includes(x.dn)) || (top.length > 0 && top.every((d) => is(d, x.dn))) : foe && fitDeck(x.d, [...foe.names])));
   return v ? tidy([...v.c, ...jo.c]) : jo.c;
+}
+// 条件つきの部品：{ …部品, if:"rush" }＝相手のデッキの性質（cpuMeta.js の TRAITS）が強い時だけ、"!rush"＝強くない時だけ使う。性質は見えたカードと推定から毎回見直すので、外れたら途中で切り替わる
+// tr：{ 性質:0〜1 }（まだ分からない時は null＝条件つきは使わない）。条件に合った物を、いつもの物より先にする
+export function whenNow(ps, tr) {
+  if (!(ps || []).some((p) => p.if)) return ps;
+  const ok = (w) => !!tr && (w[0] === "!" ? !((tr[w.slice(1)] || 0) >= 0.5) : (tr[w] || 0) >= 0.5);
+  return tidy([...ps.filter((p) => p.if && ok(p.if)), ...ps.filter((p) => !p.if)].map((p) => (p.if ? { ...p, if: undefined } : p)));
 }
 // 貼った方針（plan）は、毎週の入れ替えで少し変わったデッキにも合わせる：半分以上が同じで、方針の軸のカードが全部入っているか
 const CORE = ["stand", "spare", "grow", "feed"];
@@ -236,6 +243,7 @@ export function adoptJoseki(data, now = Date.now()) {
 
 // 普通の言葉で
 export function partText(p) {
+  if (p.if) { const no = p.if[0] === "!", m = no ? p.if.slice(1) : p.if; return `相手が「${TRAITS[m] || m}」デッキ${no ? "でない" : "の"}時は、${partText({ ...p, if: undefined })}`; }
   const n = `《${n1(p.n)}》`;
   if (p.k === "feed") return `${n}が場にいる間は、シールドを増やすカードを先に使う`;
   if (p.k === "meta") return `${p.t}ターン目までは、今の相手にいちばん刺さるカードを先に使い、マナに置かない`;
