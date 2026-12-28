@@ -1,4 +1,4 @@
-// page-open.mjs の順番：画面の名前と開き方
+// page-open.mjs の順番：画面の名前と開き方（a 記録・設定　b デッキ　c 対戦　d 持ち主だけの画面など）
 export default async ({ g, press, page, back, tab, ok, wait, st, part }) => {
   const has = (t) => g.getByText(t, { exact: true }).filter({ visible: true }).count();
   if (part("a")) { // 記録・分析・設定
@@ -55,5 +55,20 @@ export default async ({ g, press, page, back, tab, ok, wait, st, part }) => {
     await g.screenshot({ path: `${process.argv[2]}/ask-${process.argv[3] || "tate"}.png` });
     await back(); ok("もう一度「戻る」は「やめる」と同じ・盤面は残る", !(await g.locator("[data-askbox]").count()) && (await g.locator("[data-cid]").count()) > 3);
     await back(); await g.locator('[data-ask="ok"]').click(); await wait(1500); ok("「閉じる」で閉じる", !(await g.locator("[data-cid]").count()));
+  }
+  if (part("d")) { // 持ち主だけの画面・記録の中・その他
+    await g.evaluate(() => { for (const k of ["deck", "lab", "build", "train"]) localStorage.setItem("dmlog_unlock_" + k, "test"); }); await g.reload(); await wait(1800); // この試験の中だけの印
+    await page("記録をまとめて直す", "まとめて直す");
+    await tab("設定");
+    await page("届いた報告", async () => { await g.getByText("届いた報告", { exact: true }).last().evaluate((e) => e.closest("button").click()); await wait(1200); });
+    await page("パスワードを変える", async () => { await g.getByText("パスワードを変える", { exact: true }).last().evaluate((e) => e.closest("button").click()); await wait(800); });
+    await tab("デッキ");
+    await page("デッキの方針", async () => { await g.getByText("デッキの方針", { exact: true }).last().evaluate((e) => e.closest("button").click()); await wait(800); });
+    await press("好きな盤面で練習"); await press("新しい盤面を作る"); await wait(1200);
+    await page("盤面に置くカード", async () => { const l = g.locator("button").filter({ visible: true, hasText: /足す|置く|＋|\+/ }); if (!(await l.count())) return false; await l.first().evaluate((e) => e.click()); await wait(600); });
+    await back(); await wait(400); await back(); await wait(400);
+    if (!(await has("CSシミュレーター"))) await tab("デッキ");
+    await press("CSシミュレーター"); await g.locator("[data-cssim] textarea").first().fill("ジョーカーズ 40\nレッドゾーン 24"); await press("この内容で始める"); await wait(2500);
+    await g.screenshot({ path: `${process.argv[2]}/cs-${process.argv[3] || "tate"}.png` });
   }
 };

@@ -1,5 +1,5 @@
 // 12-28：機能の画面が「1つのページ」として開くか、全部の画面を本物のブラウザで見る（部分的な窓・うしろが見える窓になっていないか、端末の「戻る」で閉じるか）
-// 使い方：npx vite build のあと  PW=/tmp/pw node tools/ui/page-open.mjs <絵を残すフォルダ> [yoko|tate] [a|b|c]（3つ目は一部だけ。別々に同時に流せる）
+// 使い方：npx vite build のあと  PW=/tmp/pw node tools/ui/page-open.mjs <絵を残すフォルダ> [yoko|tate] [a|b|c|d]（3つ目は一部だけ。別々に同時に流せる）
 // 新しい機能の画面を足したら、下の WALK に開き方を1行足す
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
 const R = new URL("../..", import.meta.url).pathname, D = process.env.DIST || path.join(R, "dist"), OUT = process.argv[2] || "/tmp/page-open", yoko = process.argv[3] === "yoko";
