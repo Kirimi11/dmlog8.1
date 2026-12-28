@@ -117,7 +117,7 @@ export function loopShow(L, E = {}) {
   if (atoms.length && !o) notes.push("一人回しでは相手がいないので、相手への分は盤面に出ません");
   if (L.res && !L.res.ok && L.res.why) notes.push(`${L.res.why.replace(/（ループは成立しない）/, "")}`);
   const kind = weak ? "plus" : kind0;
-  return { kind, head, rows, per, note: notes.join("。"), fin };
+  return { kind, head, rows: rows.filter((r) => r.from !== r.to), per, note: notes.join("。"), fin };
 }
 // このターンの回数の記録（loopStock.js の ctrOf）のうち、名前を付けられる物だけ
 const CTR = [[/^castT\.n$/, "このターンに唱えた呪文の数"], [/^drawT$/, "このターンに引いた枚数"], [/^discT$/, "このターンに捨てた枚数"], [/^putT\.n$/, "このターンに出したクリーチャーの数"]];
