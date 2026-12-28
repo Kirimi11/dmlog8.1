@@ -55,6 +55,7 @@
   相手を待つ時間は Date.now() ではなく waitNow()、長い待ちは waitLong()（CPU対戦では、触っていない間・閉じていた間を数えない）。確かめる道具：node tools/headless/resume.mjs [試合数] [種] [写す回数]（LOOK=1 先読みあり・IDLE=20 手を20分ずつ止める・W=0〜2 写す場面）。
   アプリを新しくしても続けられる（12-25）：状態は名前で覚える（tools/keep-names.mjs が SoloPlay.jsx から並びを作り、vite.config.js の __KEEP_NAMES__ で入る。形は `  const [名前, set名前] = useState(`・`  const 名前 = useRef(` を1行に1つ。崩すと名前で覚えず、版が同じ時だけ続けられる）。版が変わった時は、効果も攻撃も動いていなかった所（SAFE）から。状態の意味を変えて前の対戦が合わなくなる時だけ cpuKeep.js の KEEP_FMT を1つ増やす。テスト cpu-resume・cpu-resume2（NV=1 node tools/headless/resume.mjs で新しい版の形）。
 - CPU対戦のリプレイ（2026-12-24・src/cpuReplay.js・src/CpuReplay.jsx・CpuReplayBtn.jsx）：useKeep の入れ物に置いた keep.hist（操作の記録）と keep.pw（盤面→パワー）を読むだけで、対戦には何も書かない。盤面に新しい置き場を足した時は cpuReplay.js の ZN の最後に足す（途中に入れると前のリプレイがずれる）。テスト tools/cpu-replay-test.mjs
+- CPUが効果で選んだ物と理由（2026-12-28・src/cpuPick.js・reviewDetail.js・ReviewBoard.jsx）：keep.pk にためてリプレイの pk に残し、振り返りで見せる。CPUの選ぶ所からは why(by, 候補と点) で渡す。テスト tools/review-detail-test.mjs
   リプレイの「これは変」（src/cpuOdd.js）：CPUの手を、その前の盤面ごと練習問題（tools/headless/scenes.json）と同じ形で端末に残し、「あとで答える」に質問を入れる。答えるまで何も覚えない。端末の外へは「書き出す」を押した時だけ。
   人との対戦のリプレイ（12-25）：相手の側は届いた盤面（vsSnapOf）と操作の文だけから書く（cpuReplay.js の SnapSide）。相手の手札・裏のシールド、自分の裏のシールドの中身は書かない。決着か3時間後まで一覧に出さない。テスト tools/vs-replay-test.mjs（SENT=1 REPO=前のソース で、送り合う内容を前の版と比べる）。
 - 相手の選択待ち（12-25）：待つ種類は turnwait.js の ACK_T。人との対戦は、選んでいる側が poll に bz=1（5秒に1回・印は12秒残る）、待つ側が w=1 → 返事の live。live の間は「待たずに進める」を5分まで出さず、自動でも進まない（oppLive・ackKeep・forceMs）。
