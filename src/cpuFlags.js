@@ -6,7 +6,7 @@
 // ohand（12-28。見えて手札に戻った・加えたカードを覚えて、相手の次のターンを読む＝src/pubHand.js・src/cpuKnown.js）＝提案 flag:ohand。「相手の手札を覚えて」と教わった時も同じ（cpuIdeas.js）
 // choice（12-28。効果の中の選択＝src/cpuChoice.js。1つだけ試す時は chD 行き先・chM マナに置く物・chB 場に出す物と、まとめた分に入っていない chH 手札に加える物・chG 捨てる物。chW・chT は測る時の重み）＝提案 flag:choice
 // timing（12-28。いま出す・次の番に出す・出さないを、相手の見えている手札・マナから毎回比べる。先読みの相手も安く出す・踏み倒す・メタで止まる＝src/cpuTiming.js。ohand も入る）＝提案 flag:timing
-// 測るだけの物：tune（cpuTune.js）・xcombo・xplan・xnone・xlook・xsh（その考え方を外す）
+// 測るだけの物：tune（cpuTune.js）・xcombo・xplan・xnone・xlook・xsh・xpk・xcv（その考え方を外す）
 export const FLAGS_KEY = "dmlog_cpu_flags";
 export function cpuFlags() {
   try {

@@ -24024,7 +24024,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const rk = rankCharge(hand.map(info), prof, s0.turn, ctx);
       // マナの色の逆算（cpuCiv.js・cpuFlags().civ。方針に「立てる」カードがある時は、そのカードのためだけに、いつでも）：次の番に出したい札の文明を足せる札。先読みで比べる時は寄せる点、比べない時はそのまま選ぶ
       const cb = (() => {
-        if (!(cpuFlags().civ || (joPs || []).some((p) => p.k === "stand")) || rk.length < 2 || kitOn() || teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) return null;
+        if (!(cpuFlags().civ || (!cpuFlags().xcv && (joPs || []).some((p) => p.k === "stand"))) || rk.length < 2 || kitOn() || teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) return null;
         try {
           const rl = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles && r.dctx.roles[n]) || "", W = { fin: 4, key: 2.5, combo: 2.5 }, main = new Set((joPs || []).filter((p) => p.k === "stand").map((p) => p.n)), part = new Set([...((r.combo && r.combo.pieces) || []), ...((r.aim && r.aim.fin) || [])]); // 主役：方針で立てるカード・コンボの部品・切り札
           const g = civCharge(rk.map((x) => x.c), 0, { m: s0.z.mana.map((m) => mCivs(s0, m)), free: free.length, rest: [...s0.z.deck, ...s0.z.shield].map((id) => civsOf(s0.cards[id].c)), w: (c) => 1 + 0.5 * Math.min(8, c.cost || 0) + (main.has(c.n) ? 5 : Math.max(W[rl(c.n)] || 0, part.has(c.n) ? 2.5 : 0)) });
