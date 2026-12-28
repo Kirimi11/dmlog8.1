@@ -18,6 +18,11 @@
 - 待っている間に押した攻撃・ターン終了は覚えておき、何も起きなければそのまま続ける（stlLater）。CPUの支払いの画面が出ている間も聞く（聞かないとCPUが止まる。cpu-resume2 で分かる）
 - useRef・useState は1行に1つ（keep-names が名前を読めず「続きから」ができなくなる）。試験：場面 tools/qa/s-wait、早く開いた所を数える道具 tools/qa/flash.mjs（OFF でずらす）、tools/stepgate-test.mjs。くわしくは reports/break-wait.md
 
+## CPUが使えるのに使っていなかった動き（12-28・枝 claude/cpu-all-moves＝main 0a69700c の上・まだ公開していない）
+- 強化のスイッチ moves（提案 flag:moves。既定は切）。使いどころは src/cpuMoves.js（カードの名前は見ない）、操作は SoloPlay の cpuTick の「12-28」：相手の攻撃の時（defDcItems → defPick。宣言を見せてから ninja・逆転撃。逆転撃は次の番に払えるマナがある時だけ）／自分の攻撃の時（cpuDdd → cpuDcl で宣言、キリフダッシュは kiriGo）／keepStep（攻撃の時に使うマナを残して先に攻撃）／redsFor の「少なくしてもよい」（mvR）／zoneCan → zonePick（マナゾーン・墓地から。mub は manaUseStep のまま）／hyperFree（教えた時だけの hyperStep とは別）。1つだけ試す時は mvN・mvD・mvK・mvR・mvZ・mvH
+- 931組で 470→516勝（+46±23）。数字と例は reports/cpu-all-moves.md。場面 tools/qa/s-cpumoves（12件）
+- みんなに効く直し：キリフダッシュの窓が次の攻撃・次の番に残っていた → 攻撃の終わりの処理（atkEndLater・atkEndSoonRef）が済むまで番を終えない。場面 s-kiri。44346《衒影鎧 ロストメモリ》：ターンの終わりに入った後に捨てられた物は出せない（知らせの印 en・endGrRef）
+
 ## まとめて公開 release-1228a（12-28 朝7時・戻す版 473449f2）
 - 入れた物：trigger-face・block-screen・joseki-2・term-book・learn-backup・deck-plan（teach-reach 込み）（下の各項目）
 - 合わせた後に直した物：CPUの相手の読み（cpuMeta.js の metaHits）に関数が入っていて、CPU対戦の「続きから」が写せなかった → ただの数字（traits）に。**状態・ref に関数を入れない（tools/run-tests.mjs cpu-resume2 で分かる）**。strigAsRef を次の対戦の前に消す。方針を貼る欄が横画面でつぶれる
@@ -149,7 +154,7 @@
 - 相打ちの結果と盤面が1度に届くと、同時に破壊された自分のクリーチャーの「相手のクリーチャーが破壊された時」が働くことがあった（47483）→ 結果を先に処理する（SoloPlay の tick）
 - 人との対戦で、2人が見に行く時刻のずれ方しだいで結果が変わる所（前の版からあった）：36037・36039（攻撃中の裏返り→atkFlNowRef と自動で受ける所）、41119・45062（同時に負ける時の待ちを3秒に）、47491・47492（攻撃先の答えだけ先に届くと攻撃が消えた→mzgo が待つ）
 - 場面は OFF=300 のように渡すと、2人目の見に行く時刻をずらして流せる（tools/qa/lib.mjs）。**全部の場面を OFF を変えて流すのは、まだ**（手の空いた時の見回りの候補）
-- 残り：44346（《衒影鎧 ロストメモリ》。ターンの終わりに入った後に捨てられた物が、届く順番しだいで出せてしまう。前の版も同じ）
+- 44346《衒影鎧 ロストメモリ》は 12-28 に直した（claude/cpu-all-moves）
 - 合わせた後の直し：「このターンは、もう聞かない」が、もう一戦の同じターンに残っていた（matchClear に nioOffRef・ocAskRef）。rematch-test に足した
 
 ## 改善の案（12-27・枝 claude/ideas-1227・本人が選んだ物だけ・release-1227b）
