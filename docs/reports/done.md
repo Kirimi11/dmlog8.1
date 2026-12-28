@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## ループの手順書とCPU（12-28・枝 claude/loop-cpu＝loops-web-2 79817290 の上・公開待ち・loop-cpu.md）
+- ループの場面（tools/loops-web）87個のうち84個を、同じ形の手順書 public/cpu-loops.json に自動で書き出す（tools/loops-web/book.mjs → cpu-run.mjs の CHECK=1）。盤面がそろうとCPUが記録・判定・「行う」まで自分で回す（src/cpuBook.js、SoloPlay の bookStep）
+- CPUだけで回し切れるのは、部品だけの盤面で71/83、関係ないカードもある盤面で65/83。回し切れない12個は印（ng）を付けて使わせない。環境デッキの対戦で勝ちが増えるかは、まだ言えない
+
 ## 公開 release-1229b（12-28 夜の定時分・main に公開。戻し先 03776e1f・release-1229b.md）
 - loops-web（ネットのループ58個）＋ loops-web-fix。公開の前の確かめで、版をまたいだ「続きから」が使えなくなる所（状態は1行に1つ書く。keep-names.mjs）と、前の並べ方の窓で別の出し方を押すと落ちる所を直した
 

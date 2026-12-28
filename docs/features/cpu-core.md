@@ -64,3 +64,9 @@ CPU対戦（実験・自分だけ用）の土台。関係するファイル：sr
   動いている間（__dmlogSelfOn）は、環境デッキどうしの裏の対戦（BattleRecord.jsx）がゆずる。一覧は6時間ごとに読み直す（freshEnv）。
   テスト tools/self-fast-test.mjs（--web で本物のブラウザ）・cpu-plan-same-test.mjs、速さは tools/perf/selfplay.mjs
   アプリを閉じている間（tools/selfplay/run.mjs）：時間の4割は今までの提案・調整の試し、6割は tools/selfplay/review.mjs で同じ振り返り（環境デッキだけ・土台は強くなった提案を全部入れたCPU）。勝ち越した直しだけ、アプリが形を確かめて提案に出す（cleanWon）。テスト tools/cpu-selfreview-test.mjs
+- ループの手順書（2026-12-28 ユーザー「これらのループはcpuが回せるように手順書のようにして時間ある時に学べるようにして」）：public/cpu-loops.json（手で書かない）。
+  足し方：tools/loops-web の場面を増やす → node tools/loops-web/book.mjs（変わった場面だけ書き直す）→ CHECK=1 node tools/loops-web/cpu-run.mjs（CPUだけで回し切れない物に印 ng）。書き直すと印は消えるので、必ず2つ続けて打つ
+  形（src/cpuBook.js）：need＝始まりの盤面（場・手札・墓地・マナ・文明・相手の場・山札の上限）、ops＝人がループを記録した時と同じ操作の列（n0 までが準備、残りが1周。カードは「#番号」で盤面の札に結ぶ。"*" は何でもよい札）、res.tag＝1周の得、by＝止められ方
+  動き：bookStep（その番の計画の先頭）が、そろっている手順書を bookWorth（勝ち・相手の盾・除去・手札・ドローなどの重さ。ふつうに殴って勝てる時は0）で比べ、bookTimes の回数だけ回す。効果から始まる物（trg）は、その効果が始まった時に始める
+  回している間は cpuOff() が真で、CPUの画面も人の画面と同じ自動送り・記録をする。知らない窓が出たら、任意なら断り、ほかはふつうのCPUの答え（40回まで）。止めるスイッチは dmlog_cpu_flags の book:0
+  テスト tools/cpu-book-test.mjs。調べる時は cpu-run.mjs に V=1・EXTRA=1・FREE=1

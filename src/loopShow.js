@@ -64,7 +64,7 @@ export function effText(e, label) {
   }
   return short(strip((label && label(e)) || x.text) || `${c}${n}`);
 }
-const atomsIn = (steps) => (steps || []).flatMap((x) => (!x ? [] : x.k === "modes" ? (x.options || []).flatMap((o) => atomsIn(o.steps)) : x.k === "oact" || x.k === "opp" ? atomsOf(x) : []));
+export const atomsIn = (steps) => (steps || []).flatMap((x) => (!x ? [] : x.k === "modes" ? (x.options || []).flatMap((o) => atomsIn(o.steps)) : x.k === "oact" || x.k === "opp" ? atomsOf(x) : []));
 
 // ── 相手への効果を、行い終わった時の状態に ──
 const GO = { grave: "破壊", hand: "手札に戻", mana: "マナに置", deck: "山札に戻", shield: "シールドに置" };
