@@ -8,7 +8,7 @@ import { rng } from "../../src/headless/rng.js";
 import { foeTraits } from "../../src/cpuMeta.js";
 import { gauss } from "../../src/cpuJosekiLearn.js";
 import * as D from "../../src/cpuPlanDraft.js";
-export const LOOK_G = 160, TRY_G = 600, CHECK_G = 320, RACE = [[48, 5], [112, 3], [232, 1]]; // RACE：[何組目まで, 残す数]
+export const LOOK_G = 160, TRY_G = 600, CHECK_G = 320, SURE_G = 480, RACE = [[48, 5], [112, 3], [232, 1]]; // RACE：[何組目まで, 残す数]
 export const blankPlan = (dn, seed) => ({ dn, seed, ph: "look", base: [], tps: [], tries: [], pairs: [] });
 const wc = (d) => ({ ...d, cards: d.cards.map((x) => ({ ...x, c: lookup(x.n) })) }), slim = (d) => ({ name: d.name, cards: d.cards.map(({ n, q }) => ({ n, q })) });
 // 練習の質：同じ相手との試合どうしで、使ったカードが重なっていた割合の平均（0〜1）。高いほど、同じような試合のくり返し
@@ -119,16 +119,28 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
       say(`狙いだけ ${y.b} → ${y.a}・足した形 ${x.b} → ${x.a}`);
       if (y.m >= x.m) (x = y), (st.c = aimPs()), (st.only = 1);
     }
-    Object.assign(st, { aw: x.a, an: x.n, bw: x.b, bn: x.n, chase: st.chase || null, ph: x.m > 1.96 * x.se ? "good" : "none" });
+    const z = x.se ? x.m / x.se : 0, more = z > 0.8 && z <= 2.2; // どちらとも言えない：決めた形と「なし」だけで、もう一度別の配りで続ける
+    Object.assign(st, { aw: x.a, an: x.n, bw: x.b, bn: x.n, ph: more ? "sure" : z > 2.2 ? "good" : "none" });
+    st.p1 = { n: x.n, m: x.m, se: x.se };
     save();
-    say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : "はっきりしない"}：${x.b} → ${x.a}（${x.n}組）${st.chase ? `・組を考えた試合 ${st.chase.n}（負け ${st.chase.l}）。組に向かった ${st.chase.o}回・ほかの手を選んだ ${st.chase.on}回` : ""}`);
+    say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : st.ph === "sure" ? "増えていそう（続けて確かめる）" : "はっきりしない"}：${x.b} → ${x.a}（${x.n}組）${st.chase ? `・組を考えた試合 ${st.chase.n}（負け ${st.chase.l}）。組に向かった ${st.chase.o}回・ほかの手を選んだ ${st.chase.on}回` : ""}`);
+  }
+  if (st.ph === "sure") {
+    const half = new Map(), n2 = o.sure ?? SURE_G;
+    st.pairs2 = st.pairs2 || [];
+    await run(n2, st.pairs2.length, () => { const i = (st.qn = (st.qn || 0) + 1), f = foes[i % foes.length], s = st.seed + 800000 + i, first = (i >> 3) % 2 === 0; return ["b", "a"].map((arm) => job(s, f, first, arm === "a" ? st.c : null, { arm, i })); }, (m, J, v) => { const h = { ...half.get(J.x.i), [J.x.arm]: v }; half.set(J.x.i, h); if (h.a != null && h.b != null) half.delete(J.x.i), st.pairs2.push({ f: J.x.f.name, ...h }); });
+    if (st.pairs2.length < n2 * 0.95 && !left()) return st;
+    const x = pairStat(st.pairs2), y = st.p1, m = (x.m * x.n + y.m * y.n) / (x.n + y.n), se = Math.sqrt((x.se * x.n) ** 2 + (y.se * y.n) ** 2) / (x.n + y.n);
+    Object.assign(st, { aw: st.aw + x.a, an: st.an + x.n, bw: st.bw + x.b, bn: st.bn + x.n, ph: x.m > 0 && m > 2.2 * se ? "good" : "none" }); // 2回見るので、線は少し高く
+    save();
+    say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : "はっきりしない"}：続き ${x.b} → ${x.a}（${x.n}組）・合わせて ${st.bw} → ${st.aw}（${st.an}組 ${(m * 100).toFixed(1)}%±${(se * 196).toFixed(1)}）`);
   }
   return st;
 }
 // 自動で回す時：次に練習するデッキ。途中のデッキ → まだのデッキ（使用率の高い順。リストが4種類以上変わったデッキもやり直す）→ 前に差が出なかったデッキを、回数の少ない順に（4回まで。別の配りで）
 const sigOf = (d) => d.cards.map((c) => c.n).sort(), same4 = (a, d) => { const b = sigOf(d); return a.filter((n) => !b.includes(n)).length < 4; };
 export function nextPlan(all, decks) {
-  const L = decks.slice().sort((a, b) => b.rate - a.rate), open = (s) => ["look", "aim", "try", "check"].includes(s.ph), mk = (d, r) => ({ me: d, st: { ...blankPlan(d.name, 3e8 + (L.indexOf(d) * 7 + r) * 1e6), cs: sigOf(d), r } });
+  const L = decks.slice().sort((a, b) => b.rate - a.rate), open = (s) => ["look", "aim", "try", "check", "sure"].includes(s.ph), mk = (d, r) => ({ me: d, st: { ...blankPlan(d.name, 3e8 + (L.indexOf(d) * 7 + r) * 1e6), cs: sigOf(d), r } });
   Object.keys(all).forEach((k) => { const d = L.find((x) => x.name === k); if (!d || !same4(all[k].cs || [], d)) delete all[k]; });
   const o = L.find((d) => all[d.name] && open(all[d.name]));
   if (o) return { me: o, st: all[o.name] };
