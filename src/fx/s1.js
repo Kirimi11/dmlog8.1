@@ -618,8 +618,9 @@ export function s1Hits(prev, n, ctx) {
           manaTapped.forEach((x) => push(w, d, i, x, `:${x}`));
           break;
         case "brk": {
-          // 相手のターンに、自分のシールドが手札に加わった（ブレイクされた）とみなす（仮）
-          const br = moved("shield", "hand").filter((x) => !d.fu || (prev.cards[x] && prev.cards[x].up)); // 並列 G：fu＝表向きのシールドだけ
+          // 相手のターンに、自分のシールドがブレイクされた。効果で手札に加わった物・かわりの効果で動いた物は数えない（12-28：place の brkL。701.14b・36950）
+          const cnt = (z, x) => (z.brkL || []).filter((y) => y === x).length;
+          const br = moved("shield", "hand").filter((x) => cnt(n, x) > cnt(prev, x) && (!d.fu || (prev.cards[x] && prev.cards[x].up))); // 並列 G：fu＝表向きのシールドだけ
           if (ctx.vs && ctx.oppTurn && br.length) push(w, d, i, null, `:${br[0]}`);
           break;
         }
