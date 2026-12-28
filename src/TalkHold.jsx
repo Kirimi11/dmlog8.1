@@ -10,15 +10,15 @@ export function useTalkWait(o) {
   useEffect(() => watchTalk(() => ref.current), []);
 }
 const link = (P) => ({ border: "none", background: "transparent", color: P.accent, fontSize: 12.5, fontWeight: 700, minHeight: 34, padding: "4px 2px", textDecoration: "underline", textUnderlineOffset: 3, fontFamily: "inherit", cursor: "pointer" });
-// q：チャットの行。last：いちばん新しい返事待ちか（前の物は「返事待ち」だけ出す）
-export function HoldNote({ P, q, last = true, opts = {} }) {
+// q：チャットの行。last：いちばん新しい返事待ちか（前の物は「返事待ち」だけ出す）。onTry・onDrop：「CPUと構築する」用
+export function HoldNote({ P, q, last = true, opts = {}, onTry = () => pumpTalk(opts, "all"), onDrop = () => dropHeld(q.id) }) {
   const [open, setOpen] = useState(false);
   const [short, long] = holdWhy(q.hold && q.hold.why);
   if (!last)
     return (
       <div data-hold="1" style={{ alignSelf: "flex-end", fontSize: 11.5, color: P.sub, marginTop: -4 }}>
         返事待ち
-        <button onClick={() => dropHeld(q.id)} aria-label="この言葉を取り消す" style={{ ...link(P), color: P.sub, fontWeight: 400, fontSize: 11.5, marginLeft: 8 }}>取り消す</button>
+        <button onClick={onDrop} aria-label="この言葉を取り消す" style={{ ...link(P), color: P.sub, fontWeight: 400, fontSize: 11.5, marginLeft: 8 }}>取り消す</button>
       </div>
     );
   return (
@@ -27,9 +27,9 @@ export function HoldNote({ P, q, last = true, opts = {} }) {
       <div>理由：{short}</div>
       {open && <div style={{ marginTop: 4, color: P.text }}>{long}送った言葉は残してあります。まだ何も覚えていません。</div>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0 14px" }}>
-        <button onClick={() => pumpTalk(opts, "all")} style={link(P)}>いま試す</button>
+        <button onClick={onTry} style={link(P)}>いま試す</button>
         <button onClick={() => setOpen(!open)} aria-expanded={open} style={link(P)}>{open ? "とじる" : "くわしく"}</button>
-        <button onClick={() => dropHeld(q.id)} style={{ ...link(P), color: P.sub, fontWeight: 400 }}>取り消す</button>
+        <button onClick={onDrop} style={{ ...link(P), color: P.sub, fontWeight: 400 }}>取り消す</button>
       </div>
     </div>
   );

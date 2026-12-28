@@ -18,7 +18,9 @@ import { loadLearn, saveLearn, startSession, recordEdit, accuracy, loadOwned, sa
 import { unautoOf } from "./buildAuto.js";
 import { intentOfCand, intentSig } from "./buildIntent.js";
 import { loadTeach, looksTeach, looksUndo, looksAsk, readTeach, teachLabel, effsLabel } from "./buildTeach.js";
-import { talkBuild, rememberIdea } from "./buildTalk.js";
+import { talkBuild, rememberIdea, pumpBuild, loadWait, dropWait } from "./buildTalk.js";
+import { watchHold, holdWhy } from "../cpuTalk.js";
+import { HoldNote } from "../TalkHold.jsx"; // Gemini が答えられない時の返事待ち
 import { nickPend, loadNickEnv, warmNick, NOT_CARD } from "../cardNick.js";
 import { ChatSheet, Bubble, Chips, InputNote, ChatInput, reply } from "../ChatKit.jsx";
 import { DeckRow, DeckDetail, EditPanel, strength, pct, btn, card } from "./DeckCard.jsx";
@@ -251,6 +253,14 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
   }, [ctx, input, busy, confirm, slot]);
   const pickSugg = (n) => setInput(input.slice(0, sugg.start) + `《${n}》`);
 
+  // 返事待ち：前に答えられなかった言葉を出し、答えられる時に進める
+  const waitRef = useRef(null); // 進め方（下で毎回入れ直す）
+  useEffect(() => {
+    if (!ready) return;
+    setChat((c) => [...c, ...loadWait().filter((w) => !c.some((m) => m.wid === w.id)).flatMap((w) => [{ from: "me", t: w.said, chips: [], at: w.at }, { from: "cpu", t: "", chips: (c[c.length - 1] || {}).chips || [], at: w.at + 0.5, wid: w.id }])]);
+    return watchHold(() => loadWait().length && waitRef.current && waitRef.current(false));
+  }, [!!ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!labOn()) return <div style={card(P)}>CPUと構築するは、実験機能（CPU対戦）を開いた端末だけで使えます。</div>;
   if (!open) return <UnlockPanel P={P} onOpen={() => setOpen(true)} />;
   const close = () => onClose && onClose();
@@ -281,6 +291,9 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
     setTab("chat");
     ask(p);
   };
+  // 前の返事待ちに返事が来た：その場所に入れる
+  const onDone = (j, r) => setChat((c) => c.map((m) => (m.wid === j.id ? { ...m, wid: "", t: r.reply, learned: r.lessons.filter((l) => l.eff.length).map((l) => l.id), ideas: r.ideas || [] } : m)));
+  waitRef.current = (now) => pumpBuild({ ctx, env, db, reg: regId, deckNames, onDone }, now).then(() => setChat((c) => [...c]));
   // 組み方を教わる・相談する（buildTalk.js）。考えている間も、次の言葉を書いておける
   const talk = async (t) => {
     const ed = editT;
@@ -290,7 +303,7 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
     const before = JSON.stringify(loadTeach().items.map((x) => [x.id, x.off, x.eff]));
     let r;
     try {
-      r = await talkBuild(t, { ctx, env, db, reg: regId, deckNames, deck, ask: askT, edit: ed ? ed.id : "", chat: chat.slice(-8).map((m) => ({ who: m.from === "me" ? "user" : "cpu", t: m.t })) });
+      r = await talkBuild(t, { ctx, env, db, reg: regId, deckNames, deck, ask: askT, edit: ed ? ed.id : "", onDone, chat: chat.filter((m) => m.t).slice(-8).map((m) => ({ who: m.from === "me" ? "user" : "cpu", t: m.t })) });
     } catch {
       r = { reply: "ごめん、うまく考えられなかった。もう一度送ってみて。", lessons: [] };
     }
@@ -301,6 +314,7 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
     const changed = JSON.stringify(loadTeach().items.map((x) => [x.id, x.off, x.eff])) !== before;
     // 聞き取りの途中で教わった時：さっきの質問の返事のボタンを、もう一度出す（まだ答えを待っているため）
     const held = (slot || !gen) && !r.ask ? ([...chat].reverse().find((m) => m.from === "cpu" && m.chips && m.chips.length) || {}).chips || [] : [];
+    if (r.hold) return say("cpu", "", held, { wid: r.id });
     say("cpu", r.reply, held.length ? held : changed && gen && !r.ask ? ["いまの教えで組み直す"] : [], { learned: r.lessons.filter((l) => l.eff.length).map((l) => l.id), ideas: r.ideas || [] });
   };
   const send = async (t0, chip = false) => {
@@ -325,9 +339,12 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
     let r = parseLocal(now === "discard" && /おまかせ/.test(t) ? "おまかせ" : now === "reg" && /^殿堂ゼロ$/.test(t) ? "殿堂ゼロ" : plain, now, prefs, ctx, env, names);
     if (!r.understood || (now === "wants" && /っぽ|感じ|みたいな|ような/.test(t))) {
       setBusy("読んでいます…");
-      const g = await parseGemini(t, now, prefs, env, ctx);
+      const out = {};
+      const g = await parseGemini(t, now, prefs, env, ctx, out);
       setBusy("");
-      if (g) r = { prefs: g.prefs, understood: true, summary: g.summary, raw: g.raw };
+      // 読めなかったのに、読めたことにして進まない
+      if (!g) return say("cpu", `いまは考えられないので、この言葉は読めませんでした（理由：${holdWhy(out.why)[0]}）。${now === "axis" ? "カード名かデッキタイプを書くか、" : ""}下のボタンから選ぶと進めます。`, question(now, env).chips);
+      r = { prefs: g.prefs, understood: true, summary: g.summary, raw: g.raw };
     }
     if (!r.understood) {
       say("cpu", now === "axis" ? "カード名かデッキタイプが読めませんでした。《》でカード名をかこむか、デッキタイプ（例：レッドゾーン）を書いてください。" : "うまく読めませんでした。下のボタンからも選べます。", question(now, env).chips);
@@ -689,10 +706,14 @@ export default function BuildScreen({ lists = [], onSave, onClose, metaShares = 
         {tab === "chat" && (
           <>
             {chat.map((m, i) => {
+              const wait = m.wid && loadWait();
+              const w = wait && wait.find((x) => x.id === m.wid);
+              if (m.wid && !w) return null;
               const learned = (m.learned || []).map((id) => teach.items.find((x) => x.id === id)).filter(Boolean);
               return (
                 <Bubble
                   key={m.at}
+                  bare={w ? <HoldNote P={P} q={w} last={wait[wait.length - 1].id === w.id} onTry={() => (setBusy("考えているよ…"), waitRef.current(true).finally(() => setBusy("")))} onDrop={() => (dropWait(w.id), setChat((c) => c.filter((x, k) => x.wid !== w.id && !(c[k + 1] && c[k + 1].wid === w.id && x.from === "me"))))} /> : null}
                   P={P}
                   me={m.from === "me"}
                   wide={!!m.decks}

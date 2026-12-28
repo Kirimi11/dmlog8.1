@@ -13,6 +13,7 @@
 //   f      { names, role, cmin, cmax, civ, multi, race, type:"creature|spell", vs（刺さる相手のデッキ。"env"＝環境全体） }
 // 置き場：localStorage dmlog_build_teach（書き出し・引き継ぎコードに入る。まとめ方は mergeBuildTeach）
 import { termText } from "../termBook.js"; // プレイの用語の意味
+import { jsonOf } from "../cpuThink.js"; // くずれた JSON も読む
 import { ROLE_LABEL } from "./buildCards.js";
 
 export const TEACH_KEY = "dmlog_build_teach";
@@ -132,7 +133,8 @@ export const teachGroup = (l) => (!(l.eff || []).length ? "memo" : (l.eff || [])
 // 組み方の話らしい言葉があるか（あいさつなどを覚えないため）
 export const aboutBuild = (t) => /枚|入れ|抜|積|構築|デッキ|カード|コスト|色|文明|マナ|トリガー|受け|攻|守|除去|ドロー|切り札|フィニッシャー|初動|安定|事故|基本|大事|バランス|相性|対策|環境|組/.test(String(t || ""));
 
-// ---- 文を端末の中で読む（Gemini が使えない時の控え） ----
+// ---- 文を型だけで読む ----
+// 使う所：聞き取りの答えの好み・組み方の話かの見分け・数字の下書き。会話の返事と、覚える中身には使わない（12-28。考えるのは Gemini だけ）
 const TYPES = [
   ["速攻", /速攻|アグロ|ビート(?:ダウン)?(?:デッキ)?/],
   ["コントロール", /コントロール/],
@@ -401,19 +403,25 @@ export const FORM = [
 ].join("\n");
 const cut = (s, n) => String(s || "").replace(/\s+/g, " ").slice(0, n);
 // S：{ deck（いま話しているデッキの説明）, stats（入賞リストの枚数）, chat, rules:[{id,label}], cards:[カードの文], asked（CPUの聞き返し）, slot（CPUが聞いている項目）, names（デッキ名） }
+const deckText = (x) => (x.deck ? `いま話しているデッキ：\n${cut(x.deck, 900)}` : "いま話しているデッキはない（一般の話として考える）。");
+const draftText = (x) => (x.draft ? `数字の下書き（的外れなら使わない）：${cut(x.draft, 400)}` : "");
+// S.items：[{ text, deck, draft }]（たまった言葉をまとめて聞く時。なければ text と S.deck の1つ）
 export function teachPrompt(text, S = {}) {
+  const items = S.items && S.items.length ? S.items : [{ text, deck: S.deck }];
+  const many = items.length > 1;
   return [
     "あなたはデュエル・マスターズのデッキを、プレイヤーと一緒に組む相棒です。プレイヤーが、デッキの組み方の考えを教えたり、相談したりしています。自分の頭で考えて、返事をしてください。",
-    S.deck ? `いま話しているデッキ：\n${cut(S.deck, 900)}` : "いま話しているデッキはない（一般の話として考える）。",
+    many ? `プレイヤーの言葉が${items.length}個たまっています（番号は送った順）。1つずつ別に考え、それぞれに返事をします。` : deckText(items[0]),
     S.stats ? `今週のCS入賞リストの数字（事実。自分の記憶よりこちらを優先する）：\n${cut(S.stats, 1200)}` : "",
     (S.cards || []).length ? `関係するカードの文（書いていない効果を作らない）：\n${S.cards.join("\n")}` : "",
     (S.chat || []).length ? `これまでの会話：\n${S.chat.slice(-8).map((x) => `${x.who === "user" ? "プレイヤー" : "あなた"}：${cut(x.t, 200)}`).join("\n")}` : "",
     (S.rules || []).length ? `今までに教わって覚えていること（id：内容）：\n${S.rules.slice(-30).map((r) => `${r.id}：${cut(r.label, 140)}`).join("\n")}` : "",
     (S.words || []).length ? `プレイヤーの言葉づかい：${S.words.slice(-20).map((x) => `${x.w}＝${x.to}`).join("、")}` : "",
     termText(text, S.words),
-    `プレイヤーの言葉：「${cut(text, 500)}」`,
+    ...(many ? items.map((x, i) => [`【${i + 1}】プレイヤーの言葉：「${cut(x.text, 500)}」`, deckText(x), draftText(x)].filter(Boolean).join("\n")) : [draftText(items[0]), `プレイヤーの言葉：「${cut(items[0].text, 500)}」`]),
     [
       "考え方：",
+      "・まず、教え・質問・不満や念押し・ただの話のどれかを決める。質問には理由や数字で答え、lessons には入れない。不満・念押しは、これまでの会話の続きとして読み、もう言われた事を聞き返さない。大きな考え方を、本人が言っていない枚数の決まりに変えない（eff を空にして say に残し、まだ組み方につなげられないと正直に言う）。",
       "・まず、何のためにそう言っているのかを考え、目的・理由・当てはまる場面・例外に分けて受け取る。",
       "・どのデッキにも言える基本か、文明・型・デッキ・カードだけの話かを分ける。1つのデッキの話を全部のデッキの決まりに広げない。",
       "・入賞リストの数字と比べて、自分はどう思うかを言う。賛成ならどこがよいか、気になる所があれば反対の理由を数字かカードの文で具体的に言う。気をつかって何でも賛成しない。反対でも、教わったことは覚える。",
@@ -423,7 +431,7 @@ export function teachPrompt(text, S = {}) {
       "・返事（reply）は、友だちと話すような自然な日本語で2〜4文。決まり文句で始めない。箇条書きや記号の飾りは使わない。カード名は《》で書く。",
     ].join("\n"),
     FORM,
-    '答えは JSON だけ：{"reply":"返事","view":"agree|partly|disagree|ask","lessons":[教えの中身（0〜4個）],"replace":["やめる id"],"ask":"聞き返し（なければ空）"}。プレイヤーが聞いただけのことや、あなたの思いつきを lessons に入れる時は idea を true にする。',
+    `答えは JSON だけ：${many ? '{"items":[{"no":番号,' : "{"}` + '"reply":"返事","kind":"teach|question|complaint|talk（教えがまざっていれば teach）","view":"agree|partly|disagree|ask","lessons":[教えの中身（0〜4個）],"replace":["やめる id"],"ask":"聞き返し（なければ空）"' + `${many ? "}]}。全部の番号に1つずつ答える" : "}"}。` + 'プレイヤーが聞いただけのことや、あなたの思いつきを lessons に入れる時は idea を true にする。',
   ].filter(Boolean).join("\n\n");
 }
 const clean = (x, n) => String(x == null ? "" : x).replace(/[<>\\]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -483,12 +491,7 @@ export function cleanConds(list, H = {}) {
     .slice(0, 5);
 }
 export function parseTeach(raw, H = {}) {
-  let j;
-  try {
-    j = JSON.parse(String(raw).replace(/^[^{]*?({)/s, "$1").replace(/}[^}]*$/s, "}"));
-  } catch {
-    return null;
-  }
+  const j = raw && jsonOf(raw); // くずれた JSON も、読める所まで読む
   const reply = String((j && j.reply) || "").replace(/[<>\\]/g, "").trim().slice(0, 700);
   if (!reply) return null;
   const lessons = (Array.isArray(j.lessons) ? j.lessons : [])
@@ -501,5 +504,5 @@ export function parseTeach(raw, H = {}) {
       return { say, goal: clean(x.goal, 80), why: clean(x.why, 100), when: clean(x.when, 80), except: clean(x.except, 80), cond: cleanConds(x.cond, H), not: cleanConds(x.not, H), eff, hard: x.hard === true, sure: x.sure !== false, idea: x.idea === true };
     })
     .filter(Boolean);
-  return { reply, view: ["agree", "partly", "disagree", "ask"].includes(j.view) ? j.view : "", lessons, replace: (Array.isArray(j.replace) ? j.replace : []).map(String).slice(0, 6), ask: clean(j.ask, 120) };
+  return { reply, kind: String((j && j.kind) || ""), view: ["agree", "partly", "disagree", "ask"].includes(j.view) ? j.view : "", lessons, replace: (Array.isArray(j.replace) ? j.replace : []).map(String).slice(0, 6), ask: clean(j.ask, 120) };
 }

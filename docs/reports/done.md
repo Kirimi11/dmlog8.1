@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 「CPUと構築する」のチャットも Gemini だけで考える・返事待ち（12-28・枝 claude/teach-concepts-2＝claude/teach-concepts f0a850a の上）
+- buildTalk.js：答えられない時は返事も覚えもせず dmlog_build_wait に残し、この画面を開いている時に、送った順に5つまでまとめて1回で聞く（pumpBuild・onDone）。部品は会話と共通（askThink・holdDue・watchHold・HoldNote）。覚えた事の一覧（「何を覚えてる？」）と取り消しは、Gemini なしのまま
+- 聞き取り（buildHear.js の parseGemini）もモデルを切り替え、読めなければ理由を出してボタンで選んでもらう（読めたことにして進まない）
+- 前の読み方は tools/local-build-talk.mjs（テスト用）。テスト：teach-build。画面で確認。**本物の Gemini では試していない**
 ## CPUとの会話は Gemini だけで考える・返事待ち／見えた相手の手札を覚える（12-28・枝 claude/teach-concepts＝claude/deck-plan-2 94bede24 の上）
 - **控えの読み方（型の読み取り）の返事は、アプリからやめた**（ユーザー12-28）。Gemini が答えられない時は返事を作らず、何も覚えず、チャットの行に hold（返事待ち）を残す。答えられる時に、送った順に5つまでまとめて1回で聞く（cpuTalk.js の drain・watchTalk、画面は TalkHold.jsx、アプリ全体は talkWait.js）。前の読み方は tools/local-talk.mjs（部品のテスト用。アプリでは使わない）
 - 答えが来なかった原因：会話で使うモデルが、無料で1日20回ほどの3つだけ。失敗の理由も捨てていた。→ GEMINI_THINK_MODELS を7つに・形のくずれた答えは次のモデルへ（opts.accept）・使い切ったモデルは端末に覚えて飛ばす・出力の枠を広げる・切れた JSON も読む（jsonOf）。**本物の Gemini では試していない**

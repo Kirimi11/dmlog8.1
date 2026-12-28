@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 const L = await import("./teach-build-lib.mjs");
 const { TE, TU, HE } = L;
 const K = await import("../src/build/buildTalk.js");
+const LK = await import("./local-build-talk.mjs"); // 前の控えの読み方（アプリからは外した。型の読み取りのテスト用）
 const IM = await import("../src/importMerge.js");
 let n = 0, bad = 0;
 const t = async (name, f) => { try { await f(); n++; } catch (e) { bad++; console.log("NG " + name + "：" + e.message); } };
@@ -88,22 +89,22 @@ await t("入れたいカードと軸は、教えより優先して残す", () =>
 });
 await t("会話（Geminiなし）：覚える・理由を返す・聞き返して続きを読む・忘れる・質問に答える", async () => {
   localStorage.removeItem(TE.TEACH_KEY);
-  let r = await K.talkBuild("S・トリガーは8枚以上入れるのが基本", O());
+  let r = await LK.talkBuildLocal("S・トリガーは8枚以上入れるのが基本", O());
   assert.ok(r.lessons.length === 1 && /入賞リスト/.test(r.reply) && TE.loadTeach().items.length === 1);
-  r = await K.talkBuild("バランスが大事", O());
+  r = await LK.talkBuildLocal("バランスが大事", O());
   assert.ok(r.ask && /？/.test(r.reply));
-  r = await K.talkBuild("ドローを増やす感じ", O({ ask: r.ask }));
+  r = await LK.talkBuildLocal("ドローを増やす感じ", O({ ask: r.ask }));
   assert.ok(!r.ask && r.lessons[0].eff[0].f.role === "draw");
   assert.equal(TE.loadTeach().items.filter((x) => !x.eff.length).length, 0, "聞き返した時のメモは残さない");
-  assert.ok(/平均/.test((await K.talkBuild("S・トリガーは何枚くらい？", O())).reply));
-  assert.ok(/2個/.test((await K.talkBuild("何を覚えてる？", O())).reply));
-  r = await K.talkBuild("さっきのは取り消して", O());
+  assert.ok(/平均/.test((await LK.talkBuildLocal("S・トリガーは何枚くらい？", O())).reply));
+  assert.ok(/2個/.test((await LK.talkBuildLocal("何を覚えてる？", O())).reply));
+  r = await LK.talkBuildLocal("さっきのは取り消して", O());
   assert.ok(r.undo && TE.loadTeach().items.length === 1);
   const id = TE.loadTeach().items[0].id;
-  await K.talkBuild("S・トリガーは6枚以上でいい", O({ edit: id }));
+  await LK.talkBuildLocal("S・トリガーは6枚以上でいい", O({ edit: id }));
   assert.ok(TE.loadTeach().items.length === 1 && TE.loadTeach().items[0].id === id && TE.loadTeach().items[0].eff[0].v === 6, "直す");
   const k = TE.loadTeach().items.length;
-  await K.talkBuild("今日はいい天気だね", O());
+  await LK.talkBuildLocal("今日はいい天気だね", O());
   assert.equal(TE.loadTeach().items.length, k, "関係ない話は覚えない");
 });
 await t("会話（Gemini）：1つの言葉に1回だけ。理由・例外を残し、思いつきは勝手に覚えない。知らないカードは捨てる", async () => {
@@ -118,7 +119,30 @@ await t("会話（Gemini）：1つの言葉に1回だけ。理由・例外を残
   const it = TE.loadTeach().items;
   assert.ok(it[0].why && it[0].not[0].v === "ループ" && it[0].hard === false, "「絶対」と言っていなければ、必ずにはしない");
   assert.ok(!it.some((x) => /ドローも/.test(x.say)) && !it.some((x) => x.eff.some((e) => e.f && e.f.names)));
-  assert.ok((await K.talkBuild("S・トリガーは8枚以上", O({ ai: { ...ai, call: async () => "こわれた返事" } }))).lessons.length === 1, "返事がこわれていたら端末の中で読む");
+});
+await t("会話：Gemini が答えられない時は、返事も覚えもせず返事待ち。あとで、送った順にまとめて1回で返事をする", async () => {
+  localStorage.removeItem(TE.TEACH_KEY);
+  localStorage.removeItem(K.WAIT_KEY);
+  const mk = (call) => ({ readKey: async () => "k", readUsage: async () => ({ count: 0 }), call });
+  const no = (kind) => mk(async () => { throw Object.assign(new Error("x"), { kind }); });
+  let r = await K.talkBuild("S・トリガーは8枚以上", O({ ai: mk(async () => "こわれた返事") }));
+  assert.ok(r.hold && r.reply === "" && r.hold.why === "shape" && !TE.loadTeach().items.length, "こわれた答え");
+  localStorage.removeItem(K.WAIT_KEY);
+  r = await K.talkBuild("S・トリガーは8枚以上", O({ ai: no("quota") }));
+  r = await K.talkBuild("多色は何枚くらい？", O({ ai: no("net") }));
+  assert.ok(r.hold.why === "net" && K.loadWait().length === 2 && !TE.loadTeach().items.length, "覚えない");
+  assert.ok(/教わって|教わっていない/.test((await K.talkBuild("何を覚えてる？", O({ ai: no("net") }))).reply), "覚えた事の一覧は、いつでも見られる");
+  const log = [], done = [];
+  const ok2 = mk(async (k, p) => (log.push(p[0].text), JSON.stringify({ items: [{ no: 1, reply: "8枚からにするね。", lessons: [{ say: "S・トリガーは8枚以上", eff: [{ a: "n", f: { role: "trigger" }, op: ">=", v: 8 }] }] }, { no: 2, reply: "平均より少し少なめだね。", kind: "question", lessons: [{ say: "多色は4枚", eff: [{ a: "n", f: { multi: 1 }, op: "<=", v: 4 }] }] }, { no: 3, reply: "うん。", lessons: [] }] })));
+  await K.pumpBuild(O({ ai: ok2 }));
+  assert.equal(log.length, 0, "断られた直後は、自動では聞かない");
+  r = await K.talkBuild("それでいこう", O({ ai: ok2, onDone: (j, x) => done.push(j.said + "→" + x.reply) }));
+  assert.ok(log.length === 1 && /【1】プレイヤーの言葉：「S・トリガーは8枚以上」/.test(log[0]) && /【3】プレイヤーの言葉：「それでいこう」/.test(log[0]) && /数字の下書き/.test(log[0]));
+  assert.deepEqual(done, ["S・トリガーは8枚以上→8枚からにするね。", "多色は何枚くらい？→平均より少し少なめだね。"]);
+  assert.ok(r.reply === "うん。" && !K.loadWait().length && TE.loadTeach().items.length === 1 && TE.loadTeach().items[0].by === "ai", "質問は覚えない");
+  const out = {};
+  const HE2 = await import("../src/build/buildHear.js");
+  assert.ok((await HE2.parseGemini("なんか強い感じ", "wants", HE2.emptyPrefs(), L.env, L.ctx, out, no("quota"))) === null && out.why === "quota", "聞き取りも、読めなかった理由を返す");
 });
 await t("対戦の教えとは別の置き場。書き出し・引き継ぎは両方を残し、消した物は戻さない", () => {
   const a = { v: 1, items: [{ id: "x", at: 1, upd: 1, eff: [] }, { id: "y", at: 2, upd: 2, eff: [] }], del: {} };
