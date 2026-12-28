@@ -152,7 +152,7 @@ export function extra_a9(s0, ctx) {
   if (/^いずれかのプレイヤーのシールドゾーンからシールドを1つ選んでもよい$/.test(s))
     return shieldModes("いずれかのプレイヤーのシールドを1つ選んでもよい（持ち主の山札の一番下に置き、山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "山札の一番下に置くシールド" },
-      { k: "top", n: 1, up: false, tap: false, to: "shield", may: false },
+      { k: "top", n: 1, up: false, tap: false, to: "shield", may: false, ifPrev: true },
     ], [{ k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: true, topSh: 1, f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選ぶ。相手はそれを山札の一番下に置き、山札の上から1枚目を裏向きのまま新しいシールドにする" }]);
   if (/^そうしたら、その持ち主はそれを自身の山札の一番下に置き、その後、自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s) && lp && lp.a9 === MARK) return [];
   // 雷雲ドワン
@@ -166,8 +166,8 @@ export function extra_a9(s0, ctx) {
   if (/^(?:その後、)?いずれかのシールドゾーンからシールドをひとつ選ぶ$/.test(s))
     return shieldModes("いずれかのシールドを1つ選ぶ（持ち主の山札に加えてシャッフルし、ターンの終わりに山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: false, f: {}, cond: "山札に加えるシールド" },
-      { k: "shuffle" },
-      { k: "fxa", op: "later", steps: [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: false }], text: "ターンの終わりに：山札の上から1枚目を裏向きのまま新しいシールドにする" },
+      { k: "shuffle", ifPrev: true },
+      { k: "fxa", op: "later", ifPrev: true, steps: [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: false }], text: "ターンの終わりに：山札の上から1枚目を裏向きのまま新しいシールドにする" },
     ], [{ k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: false, f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選び、持ち主の山札に加える" }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "shuffle" }, { k: "fxa", op: "later", steps: [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: false }], text: "ターンの終わりに：山札の上から1枚目を裏向きのまま新しいシールドにする" }], text: "相手の画面で相手が：山札をシャッフルし、このターンの終わりに山札の上から1枚目を裏向きのまま新しいシールドにする" }]); // 続き9：相手の側も自動に
   if (lp && lp.a9 === MARK && (/^そのシールドの持ち主はそれを自身の山札に加えてシャッフルする$/.test(s) || /^そのターンの終わりに、そのプレイヤーは自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s))) return [];
   // 超次元の手ホワイト・ブラックホール
@@ -176,7 +176,7 @@ export function extra_a9(s0, ctx) {
   if (/^その後、いずれかのシールドゾーンからシールドをひとつ選んで持ち主の墓地に置く$/.test(s))
     return shieldModes("いずれかのシールドを1つ選んで持ち主の墓地に置く（持ち主は山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "墓地に置くシールド" },
-      { k: "top", n: 1, up: false, tap: false, to: "shield", may: false },
+      { k: "top", n: 1, up: false, tap: false, to: "shield", may: false, ifPrev: true },
     ], [
       { k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "grave", topSh: 1, f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選んで墓地に置く（相手は山札の上から1枚目を新しいシールドにする）" },
     ]);

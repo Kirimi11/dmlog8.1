@@ -42,6 +42,28 @@ export function setLeagueOff(off) {
   }
 }
 
+// 自己対戦（cpuSelfBg.js）が動いている間は、BattleRecord.jsx の代わりに、自己対戦の合間（1組に1試合）で進める。同時に2試合を回さないので、重さも電池も増えない（12-29）。
+// hook：{ next(), done(job, win), now(job) }。BattleRecord.jsx が、回してよい間だけ置く
+let hook = null;
+export const setLeagueHook = (h) => { hook = h; };
+export async function selfLeagueGame({ play, say = () => {}, stop = () => false, flags }) {
+  const h = hook, job = h && !leagueOff() && h.next();
+  if (!job) return null;
+  const { a, b } = job, d = (x) => ({ name: x.archetype || x.key, cards: x.cards });
+  say({ phase: "環境デッキどうしの相性を測る対戦中", a: `CPU（${d(a).name}）`, b: `CPU（${d(b).name}）` });
+  h.now(job);
+  let r = null;
+  try {
+    r = await play(d(a), d(b), { flagsA: flags, flagsB: flags });
+  } finally {
+    h.now(null);
+  }
+  if (stop() || !r || r.why === "エラー") return null; // 途中で止めた試合は数えない
+  h.done(job, r.win);
+  say({ last: r.win ? `${d(r.win === "a" ? a : b).name}の勝ち` : "決着しませんでした", ended: true });
+  return r;
+}
+
 const pk = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 // デッキの中身が変わった（新しい週のリストになった）デッキの組を消す。decks：[{ key, cards }]、sigOf：中身 → 署名

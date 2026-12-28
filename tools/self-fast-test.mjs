@@ -33,6 +33,19 @@ ok(tooSlow({ on: [30000, 1500], off: [30000, 100] }) && !tooSlow({ on: [30000, 1
 mem[HEAVY_KEY] = String(T); ok(heavy(T + 6 * 864e5) && !heavy(T + 8 * 864e5) && gentleHold(T + 10000, true, W) === "heavy" && gentleHold(T + 10000, false, W) !== "heavy", "対戦中に急に閉じた端末では、7日の間、対戦中だけ休む");
 { const up = matchUp(), a = inMatch(); up(); setWant(1, 2); const b = selfWant().tries; wantOk(); ok(a && !inMatch() && b === 2 && selfWant().tries === 0 && (setWant(0), !selfWant()), "始めたままかを覚え、止めると忘れる"); }
 
+{ // 自己対戦の合間に、環境デッキどうしの相性を進める（12-29。envLeague.js の selfLeagueGame）
+  const L = await import("../src/envLeague.js"), ds = ["赤", "青", "緑"].map((n, i) => ({ key: n, archetype: n, rate: 9 - i, cards: [{ n, q: 40 }] })), sig = (c) => JSON.stringify(c), asks = [], said = [];
+  const next = () => L.nextLeagueJob(L.refreshLeague(L.loadLeague(), ds, sig), ds), done = (j, w) => L.saveLeague(L.addLeagueGame(L.refreshLeague(L.loadLeague(), ds, sig), j.a.key, j.b.key, w));
+  const go = (out, o = {}) => L.selfLeagueGame({ flags: { x: 1 }, say: (x) => said.push(x), play: async (a, b, f) => (asks.push([a.name, b.name, f]), out), ...o });
+  const sum = () => L.leagueSummary(L.loadLeague(), ds).games;
+  const none = await go({ win: "a" }); L.setLeagueHook({ next, done, now: () => {} });
+  await go({ win: "a" }); const one = sum(); await go(null); await go({ win: "a" }, { stop: () => true }); await go({ win: null, why: "エラー" }); const same = sum();
+  ok(none === null && one === 1 && same === 1 && asks[0].slice(0, 2).join() === "赤,青" && asks[0][2].flagsA === asks[0][2].flagsB && !asks[0][2].fixesA, "自己対戦の合間に、相性の対戦を1試合進める（両方とも普段のCPU。途中で止めた試合は数えない）");
+  for (let i = 0; i < 40; i++) await go({ win: i % 2 ? "a" : "b" });
+  const n = asks.length; await go({ win: "a" }); L.setLeagueOff(true); mem[L.ENV_KEY] = "{}"; await go({ win: "a" });
+  ok(sum() === 0 && asks.length === n && n === 33, "全部の組が終わったら・裏の対戦を止めてあれば、試合をしない"); L.setLeagueOff(false); L.setLeagueHook(null);
+}
+
 if (process.argv.includes("--web")) {
   const { serve, browser, person, ROOT } = await import("./pvp/lib.mjs");
   const S = await serve(), b = await browser(), deck = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/headless/bench-decks.json"), "utf8")).decks[0], si = process.argv.indexOf("--shot"), SH = si > 0 ? process.argv[si + 1] : "";
@@ -74,6 +87,16 @@ if (process.argv.includes("--web")) {
     ok(lab === 1 && (await p.sim()).asks.length === 0 && s0 > 0, "自分で止めた時は、開いただけでは始まらず、ボタンが「続きから始める」になる");
     ok(!p.errs.filter((x) => !/vibrate/.test(x)).length, `エラーなし ${p.errs.filter((x) => !/vibrate/.test(x))[0] || ""}`); await p.g.context().close();
   };
+  const lea = async () => { // 自己対戦の合間に、環境デッキどうしの相性が進む（12-29）
+    const p = await open(440, 956, 8), g = p.g, bench = () => g.evaluate(() => Object.values((JSON.parse(localStorage.getItem("dmlog_env_bench") || "{}") || {}).pairs || {}).reduce((n, x) => n + (x.w || 0) + (x.l || 0) + (x.n || 0), 0));
+    await p.start(); await p.till(async () => (await p.sim()).asks.length); const on = await g.evaluate(() => window.__dmlogSelfOn);
+    await g.locator("button", { hasText: /^自己対戦を止める/ }).click(); await g.waitForTimeout(1500);
+    await g.evaluate(() => { const m = JSON.parse(localStorage.getItem("dmlog_cpu_selfmark")); delete m.rev; localStorage.setItem("dmlog_cpu_selfmark", JSON.stringify({ ...m, i: 5 })); }); // 1組の最後の試合から続ける
+    const n0 = await bench(); await p.go(); await p.start(); await p.till(async () => (await p.sim()).asks.length); const q = (await p.sim()).asks[0], fr = await g.evaluate(() => document.querySelectorAll("iframe[title=CPU]").length);
+    const up = await p.till(async () => (await bench()) > n0, 90), s = await p.sim();
+    ok(on === 1 && n0 === 0 && up && !fr && s.made === 1 && q.a !== q.b, `自己対戦の合間に、環境デッキどうしの相性が1試合進む（${q.a} 対 ${q.b}。見えない画面は使わず、係は1つのまま）`);
+    ok(await p.till(async () => (await p.sim()).asks.length > 1), "そのあとは、いつもの自己対戦に戻る"); await g.context().close();
+  };
   const two = async () => { // 裏に回す・対戦中・ほかの画面
     const p = await open(956, 440, 5), g = p.g; if (SH) await g.screenshot({ path: path.join(SH, "self-yoko.png") });
     await p.start(); await p.till(async () => (await p.sim()).ends.length >= 1);
@@ -108,6 +131,6 @@ if (process.argv.includes("--web")) {
     const p = await open(440, 956, 9, true); await p.start();
     ok(await p.till(async () => p.g.evaluate(() => document.querySelectorAll('iframe[src*="cpu=1"]').length === 2), 40), "係を読めない端末では、前の形（見えない画面2つ）で続ける"); await p.g.context().close();
   };
-  await Promise.all([one(), two(), three(), four()]); await b.close();
+  await Promise.all((process.argv.includes("--lea") ? [lea] : [one, two, three, four, lea]).map((f) => f())); await b.close();
 }
 console.log(ng ? `${ng} NG` : "ALL OK"); process.exit(ng ? 1 : 0);

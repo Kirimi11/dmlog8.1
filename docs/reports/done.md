@@ -2,6 +2,12 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 手の空いた時間の見回り（12-29・枝 claude/patrol-1229＝main 19b37486 の上・12-29 夜の版に入れる・patrol-1229.md）
+- 選ぶ物がないのに続きが動く形を直した（《邪爪の魔法陣》《斬隠オロチ》《転生プログラム》《母なる大地》《アゲアゲ・マイコー》など）。「選ぶ。その相手は〜」の続きは ifPrev（そうしたら）で止める。場面 s-noobj
+- CPUの係の r.same（同じ画面が続いた回数）は、待っている間は 0 にもどす（oppwait・h2wait・settle）。もどさないと、選ぶ番に6回をこえていて何も選ばず、効果をやめる（《ハンプティ・ルピア》）。待つ手順を足す時は、CPUの「待っている間は何もしない」の行にも足す
+- 自己対戦の間は、環境デッキどうしの相性を自己対戦の側が1組に1試合ずつ進める（envLeague.js の selfLeagueGame・setLeagueHook）。BattleRecord 側は動かない（__dmlogSelfOn）
+- 払い方の見回りの道具 tools/qa/scan-pay.mjs（base・self・ally・alt）。与えられたムゲンクライムの文明（41548）と、両面が呪文のツインパクトの下の面のコスト（payInfo）を直した。支払いや軽減をさわったら base と alt を流す
+
 ## ループの手順書とCPU（12-28・枝 claude/loop-cpu＝loops-web-2 79817290 の上・公開待ち・loop-cpu.md）
 - ループの場面（tools/loops-web）87個のうち84個を、同じ形の手順書 public/cpu-loops.json に自動で書き出す（tools/loops-web/book.mjs → cpu-run.mjs の CHECK=1）。盤面がそろうとCPUが記録・判定・「行う」まで自分で回す（src/cpuBook.js、SoloPlay の bookStep）
 - CPUだけで回し切れるのは、部品だけの盤面で71/83、関係ないカードもある盤面で65/83。回し切れない12個は印（ng）を付けて使わせない。「回すだけ」では環境デッキの勝ち負けは変わらない（創世竜ループ64試合で同じ）
