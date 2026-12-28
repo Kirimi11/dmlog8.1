@@ -2,29 +2,35 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
-## 待合画面などのうしろで盤面を動かさない（12-28・枝 claude/page-split＝release-1228a e4b465e の上・12-28 22時の反映向け）
+## まとめて公開 release-1228b（12-28 昼・戻す版 3ffc9cc3）
+- 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24（下の各項目）
+- 合わせた時：「攻撃の終わりを待つ数」が break-wait と cpu-all-moves に別々にあった → atkEndLater・atkEndSoonRef の1つに（「続きから」には残さない）。kiriT も matchClear で消す
+- 直した道具：試験用の React（src/headless/react.js）は、片づけた画面を後から描いて、いない画面が対戦に混ざることがあった（cpu-resume が時々止まる）。場面の自動の答え（tools/qa/lib.mjs）は、シールドが決まった後だけ「攻撃を受ける」を先に押す
+- 道具：ブレイクの前後で控えた「続きから」wip/release-1228b/brk-resume.mjs、シールドを選ぶ画面 shsel.mjs、全部を順に流す round.sh（場面は4つ同時で1時間あまり）
+
+## 待合画面などのうしろで盤面を動かさない（12-28・枝 claude/page-split＝release-1228a e4b465e の上・release-1228b）
 - 原因：裏の自己対戦ではなく、待合画面のうしろに置いてあった自分の盤面。相手の《滅亡の起源 零無》の「ゲーム開始時、もう1枚引く」が始まる前に働き、引いたカードが待合画面の上を飛んだ
 - 直し：SoloPlay の cover（待合画面・始める前の画面・決めた盤面の用意待ち）の間は、盤面のページとその窓を作らない。零無の1枚は、お互いにこの対戦に入ってから（読み直しの後にもう1回引くのも直した）。裏のCPUの画面は src/bgMute.js で振動・音・画面の点けたまま・確認の窓を止める。待合画面のCPUのデッキの枚数はメインだけ数える
 - **新しい窓や演出を SoloPlay に足す時は「盤面のページ」の囲み（!cover）の中に置く**。テスト page-split、全部のページをブラウザで見る道具 tools/ui/page-bg.mjs（tab・deck・match を同時に流せる）
-## サンプルリストの更新を、使用率のグラフと同じ時・同じ週に（12-28・枝 claude/samples-sync＝claude/release-1228a e4b465e の上・公開前）
+## サンプルリストの更新を、使用率のグラフと同じ時・同じ週に（12-28・枝 claude/samples-sync＝claude/release-1228a e4b465e の上・release-1228b）
 - update-tierlists.yml：月曜 4:41 をやめ、使用率の数字が枝 meta-data に送られた時（その枝の on-graph.yml）と、控えの火・水 20:47（枝 meta-data に前の週のグラフがあり、サンプルがまだその週でない時だけ）と木・金 20:47（グラフなしでも）。tools/tierlists/update.py の decide()・week_days()、tier-lists.json に statsWeek・statsPeriod。サンプルリストのタブに週を出す。Tier の入賞率は直近2週のまま。レポート samples-sync.md
-## シールドを選ぶのを、相手の効果とブロックのあとにした（12-28・枝 claude/attack-order＝claude/break-wait 8e6aebda の上・未公開）
+## シールドを選ぶのを、相手の効果とブロックのあとにした（12-28・枝 claude/attack-order＝claude/break-wait 8e6aebda の上・release-1228b）
 - 前は攻撃側が選んだ後に、相手の「攻撃する時」・ニンジャ・ストライク・ブロックをしていた。公式（総合ルール 507〜509、Q&A 37325）どおり、ブロックされないと決まってから選ぶ（知らせ shq→sha、印 sq。古い版の相手とは前の順番）。
 - claude/break-wait で入った「自己対戦の2試合目が1ターン目で止まる」も直した（src/versus.js の vsJoin）。break-wait だけ出す時も一緒に入れる。くわしくは attack-order.md
 
-## 効果の処理が全部終わってから、シールドを選べるようにした（12-28・枝 claude/break-wait＝claude/release-1228a e4b465e の上・未公開）
+## 効果の処理が全部終わってから、シールドを選べるようにした（12-28・枝 claude/break-wait＝claude/release-1228a e4b465e の上・release-1228b）
 - 原因：自分の盤面が動いてから、相手の画面に届いて相手の効果（ハッター・ルピアなど）が始まるまでの1〜2秒、「残っている効果はない」と見えていた → 相手の場に、こちらの動きを見ている能力がある時だけ、相手に聞いて（stq・盤面の印 sq → actack）、片づくまで次へ進まない。src/fx/stepgate.js、SoloPlay の stlNeed・stlTick・stqWatch。**「次へ進んでよいか」は atkOppBusy・actGateNow・turnOppWait を通す**（シールド選び・攻撃を通す・次の攻撃・ターンの終わり・はじめのドロー）。見ている能力がなければ何も送らず、すぐ開く。返事がなければ6秒で待つのをやめる
 - 同じ種類：バトルの結果で相手の「破壊された時」「バトルに勝った時」が残っている間（atkres の bz → trigdone）、「攻撃の終わりに」の前の0.1秒（atkEndSoon）、攻撃の中止・終わりを知らせた後（force）、まだ待機に入れていない効果があるのにターンを渡す（lateHold）。「処理し終えた」の知らせは、最後の盤面を送ってから出す（snapLate）
 - 待っている間に押した攻撃・ターン終了は覚えておき、何も起きなければそのまま続ける（stlLater）。CPUの支払いの画面が出ている間も聞く（聞かないとCPUが止まる。cpu-resume2 で分かる）
 - useRef・useState は1行に1つ（keep-names が名前を読めず「続きから」ができなくなる）。試験：場面 tools/qa/s-wait、早く開いた所を数える道具 tools/qa/flash.mjs（OFF でずらす）、tools/stepgate-test.mjs。くわしくは reports/break-wait.md
 
-## デッキの方針の部品を増やす・山札切れの自滅を直す（12-28・枝 claude/deck-plan-2＝release-1228a の上・12-28 22時の候補）
+## デッキの方針の部品を増やす・山札切れの自滅を直す（12-28・枝 claude/deck-plan-2＝release-1228a の上・release-1228b）
 - 方針の部品（cpuJoseki.js）：seek（足りないカードを、少ないマナで山札を多く見られるカードから探す）・cover・burst・press・cheap・toss・pull・strip（相手の手札を見て捨てさせる物。「その中が N 枚以下の時だけ」が書ける）と、相手ごとの《相手：名前》。効果で場に出すカードも方針の好みで選ぶ（joPut）。中身はコードに書かない
 - 全部のCPU：①相手の山札が0枚で「負けない」効果だけで残っている時は、何もせずにターンを終える（使い続けて先に自分が山札切れで負けていた）②山札が必ず減る枚数（deckDrain）に EXライフ と「上から1枚目を」を足した ③山札が少ない時は、シンカパワーで山札が減るタマシードを下に置かない
 - 方針は先読みを消さず、「寄せる点」（教えと同じ重み）で合わせて決める（SoloPlay の joPri・joU。window.__dmlogJoV=0 で前の形）。測る時は先読みあり（newPair の look: true）で比べる。先読みなしだけで測ると、効き目が大きく出すぎた
 - 画面なしの測定で相手ごとの部品を使うには、dmlog_tier_samples（知っているデッキの一覧）を席の保存データに入れる
 - テスト：cpu-deck-plan・cpu-joseki・cpu-quality・cpu-resume2・loop-test。全部の試験・画面の確認はまだ
-## CPUが使えるのに使っていなかった動き（12-28・枝 claude/cpu-all-moves＝main 0a69700c の上・まだ公開していない）
+## CPUが使えるのに使っていなかった動き（12-28・枝 claude/cpu-all-moves＝main 0a69700c の上・release-1228b）
 - 強化のスイッチ moves（提案 flag:moves。既定は切）。使いどころは src/cpuMoves.js（カードの名前は見ない）、操作は SoloPlay の cpuTick の「12-28」：相手の攻撃の時（defDcItems → defPick。宣言を見せてから ninja・逆転撃。逆転撃は次の番に払えるマナがある時だけ）／自分の攻撃の時（cpuDdd → cpuDcl で宣言、キリフダッシュは kiriGo）／keepStep（攻撃の時に使うマナを残して先に攻撃）／redsFor の「少なくしてもよい」（mvR）／zoneCan → zonePick（マナゾーン・墓地から。mub は manaUseStep のまま）／hyperFree（教えた時だけの hyperStep とは別）。1つだけ試す時は mvN・mvD・mvK・mvR・mvZ・mvH
 - 931組で 470→516勝（+46±23）。数字と例は reports/cpu-all-moves.md。場面 tools/qa/s-cpumoves（12件）
 - みんなに効く直し：キリフダッシュの窓が次の攻撃・次の番に残っていた → 攻撃の終わりの処理（atkEndLater・atkEndSoonRef）が済むまで番を終えない。場面 s-kiri。44346《衒影鎧 ロストメモリ》：ターンの終わりに入った後に捨てられた物は出せない（知らせの印 en・endGrRef）
