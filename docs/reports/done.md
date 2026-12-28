@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## CPUが効果の中の選択を考えて決める・裏向きのシールドを見ない（12-28・枝 claude/effect-choice＝claude/review-detail deb8676b の上・未公開）
+- 強化のスイッチ choice（提案 flag:choice。既定は切）：src/cpuChoice.js（カードの名前は見ない）。chKind で種類（chD 行き先・chM マナに置く・chB 場に出す）→ rankChoice（選んだ後の手札とマナを makePlan で点に）→ 上の4つを先読み（cpuLook.js の kind "fx"）→ decide。操作は SoloPlay の cpuTick の chStep。chH 手札に加える物・chG 捨てる物は、測ると良くならず、まとめた分には入れていない
+- みんなに効く直し：**CPUは自分の裏向きのシールドの中身を見ない**（hidOf。前に手札などで見てからシールドに入った物だけ知っている＝cpuCaesar.js の see を使う r.kn）。ループの部品が山札かシールドかも見分けない（kit2Next の hid・コンボの deckLeft）。新しくシールドを選ぶ所を足す時も hidOf を通す
+- 振り返りの理由は why("next", …)。337組 175→185勝（+10±14）。場面 tools/qa/s-choice（6件）、試験 cpu-choice。くわしくは reports/effect-choice.md
+
 ## CPUの振り返りで、効果で選んだ物・理由・くわしい盤面を見る（12-28・枝 claude/review-detail＝claude/page-open fd29af0c の上・未公開）
 - 記録：src/cpuPick.js（pickRec・pickReason）。SoloPlay の pkKeep が効果の手順を決めるたびに keep.pk へ、リプレイの書き手が pk として残す（1戦約1KB・ループで7KBまで）。盤面はリプレイの物を使う（src/reviewDetail.js の loadDetail）。画面は src/ReviewBoard.jsx（PageBox）
 - **CPUが効果で何かを選ぶ所を足したら、比べた候補と点を why(by, 候補, { note }) で渡す**（渡さないと「比べずに選びました」と出る。あとから考えた理由は作らない）。教えるチャット用の文は detailText。テスト review-detail、画面 tools/ui/review-detail-walk.mjs。くわしくは review-detail.md
