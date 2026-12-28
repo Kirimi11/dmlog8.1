@@ -107,18 +107,30 @@ export const AtkMark = ({ m, s = 9.5 }) => <span data-atkmark={m.ok ? 1 : 0} sty
 
 // マナ・墓地・手札・山札などから選ぶ時の画面：暗い中に、選べるカードを大きく並べる（選べないカードは下に小さく）。選び方の決まりは処理パネルのまま
 const fitW = (n, W, H) => { for (let w = 132; w >= 72; w -= 4) if (Math.ceil(n / Math.max(1, Math.floor((W + 10) / (w + 10)))) * (Math.round(w * 1.4) + 14) <= H) return w; return 72; };
+// 12-28：タップ中（x.tap）は、盤面と同じ横向き・暗め。横向きのカードは高さ w で並べ、行に入る枚数と段の高さを数えて大きさを決める。brk：ここで段を変える（タップ中とアンタップの境目）
+const packH = (l, w, W, brk) => {
+  let x = 0, h = 0, H = 0;
+  l.forEach((c, i) => { const cw = c.tap ? Math.round(w * 1.4) : w, ch = c.tap ? w : Math.round(w * 1.4); if (i && (x + cw > W || i === brk)) { H += h + 10; x = h = 0; } x += cw + 10; h = Math.max(h, ch); });
+  return H + h;
+};
+const tapBrk = (l, w, W) => { const i = l.findIndex((c, k) => k && !!c.tap !== !!l[k - 1].tap); return i > 0 && !l.slice(i).some((c) => !!c.tap !== !!l[i].tap) && l.reduce((a, c) => a + (c.tap ? Math.round(w * 1.4) : w) + 10, -10) > W ? i : -1; };
+// アンタップする効果は、選ぶ意味のあるタップ中のカードを先に（タップする効果は、アンタップ中を先に）。選べることは変えない
+export const tapSorted = (items, to) => (to ? [...items.filter((x) => !!x.tap === (to === "untap")), ...items.filter((x) => !!x.tap !== (to === "untap"))] : items);
+const fitTap = (l, W, H) => { for (let w = 132; w >= 72; w -= 4) if (packH(l, w, W, tapBrk(l, w, W)) <= H) return w; return 72; };
 // x.dest：カードの行き先（12-28。splitPlan.js の destOf）、x.up：入れ替えるために持ち上げているカード
 // side：左に出す中身（コストの軽減など）、headR：上の帯の右に出す中身、none：選べる物がない時の字
 export function ChooseTray({ items, top, bar, glow, bind, back, style, side = null, headR = null, tall = false /* 縦画面：side を上、headR を題の下に */, none = "選べるカードがありません" }) {
   const el = useRef(null), [sz, setSz] = useState([600, 220]);
   useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
-  const A = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
+  const A1 = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
+  // 横向きと縦向きがまざって入りきらない時は、アンタップ・タップ中に分けて並べる（段が低くなって、送らずに収まる）
+  const A = A1.some((x) => x.tap) && !A1.some((x) => x.sec) && packH(A1, 72, W, tapBrk(A1, 72, W)) > sz[1] - (B.length ? 104 : 14) ? tapSorted(A1, "tap") : A1;
   // 12-25：x.sec（置き場所の名前）が2つ以上ある時は、置き場所ごとに見出しをつけて分けて並べる（S-NEO進化：墓地／バトルゾーン）
   const secs = [...new Set(A.map((x) => x.sec).filter(Boolean))], G = secs.length > 1 ? secs.map((t) => [t, A.filter((x) => x.sec === t)]) : A.length ? [[null, A]] : [];
-  const nW = (l) => (l.length || 1) + Math.ceil(l.filter((x) => x.tap).length * 0.45), H = sz[1] - (B.length ? 104 : 10);
+  const nW = (l) => (l.length || 1) + Math.ceil(l.filter((x) => x.tap).length * 0.45), H = sz[1] - (B.length ? 104 : 14);
   const rowsN = (w) => G.reduce((a, [t, l]) => a + (t ? 26 : 0) + Math.ceil(nW(l) / Math.max(1, Math.floor((W + 10) / (w + 10)))) * (Math.round(w * 1.4) + 14), 0);
   const side2 = G.length > 1 && W > H * 1.5; // 横長の画面：見出しごとのかたまりを左右に並べる
-  const [w, rs] = G.length < 2 ? [fitW(nW(A), W, H), 0] : (() => {
+  const [w, rs] = G.length < 2 ? [A.some((x) => x.tap) ? fitTap(A, W, H) : fitW(nW(A), W, H), 0] : (() => {
     for (let v = 132; v > 64; v -= 4) {
       if (!side2) { if (rowsN(v) <= H) return [v, 0]; continue; }
       const n = Math.max(1, Math.floor((H - 26) / (Math.round(v * 1.4) + 14)));
@@ -129,15 +141,15 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
     return [64, side2 ? n : 0];
   })(), wb = A.length ? 52 : fitW(B.length || 1, W, sz[1] - 40);
   const one = (x, w) => (
-    <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-x pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
-      <div data-tapped={x.tap ? 1 : undefined} style={x.tap ? { position: "absolute", left: Math.round(w * 0.2), top: 0, width: w, height: Math.round(w * 1.4), transform: "rotate(90deg)" } : undefined}>
-      {x.face !== false && x.c ? <CardImage card={x.c} name={x.n} img={x.img} width={w} /> : back(w)}
+    <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: x.tap ? w : Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-x pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
+      <div data-tapped={x.tap ? 1 : undefined} style={x.tap ? { position: "absolute", left: Math.round(w * 0.2), top: -Math.round(w * 0.2), width: w, height: Math.round(w * 1.4), transform: "rotate(90deg)" } : undefined}>
+      <div style={x.tap ? { filter: "brightness(.62) saturate(.75)" } : undefined}>{x.face !== false && x.c ? <CardImage card={x.c} name={x.n} img={x.img} width={w} /> : back(w)}</div>
       {(x.can || x.on) && <span style={{ position: "absolute", inset: 0, borderRadius: 5, pointerEvents: "none", ...(x.dest ? { boxShadow: `0 0 0 3px ${x.dest.c}, 0 0 12px ${x.dest.c}` } : glow[x.on ? "on" : "cand"]) }} />}
       </div>
       {x.up && <span style={{ position: "absolute", inset: -3, borderRadius: 7, border: "4px solid #ff6a3d", boxShadow: "0 0 16px #ff6a3d", pointerEvents: "none" }} />}
       {x.dest && <b data-dest={x.dest.key} style={{ position: "absolute", left: -3, right: -3, top: "42%", padding: "3px 2px", background: x.dest.c, border: "1.5px solid #fff", borderRadius: 6, boxSizing: "border-box", color: "#fff", fontSize: w < 60 ? 9 : x.dest.t.length > 6 ? 11.5 : 14, lineHeight: 1.25, textAlign: "center", boxShadow: "0 2px 8px rgba(0,0,0,.6)", pointerEvents: "none" }}>{x.dest.t}へ</b>}
       {x.on && x.ord > 0 && <b style={{ position: "absolute", left: "50%", top: "24%", marginLeft: -16, width: 32, height: 32, borderRadius: 16, background: "#ff6a3d", border: "2px solid #fff", boxSizing: "border-box", color: "#fff", fontSize: 17, lineHeight: "28px", textAlign: "center" }}>{x.ord}</b>}
-      {(x.tags || []).length > 0 && <span style={{ position: "absolute", left: 1, right: 1, bottom: x.tap ? Math.round(w * 0.2) + 2 : 3, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>{x.tags.map((t) => t.t ? <AtkMark key={t.t} m={t} s={w < 60 ? 8.5 : 10} /> : <span key={t} style={{ padding: "0 5px", borderRadius: 7, background: "rgba(8,11,22,.88)", border: "1px solid #8d9bc4", color: "#fff", fontSize: w < 60 ? 8.5 : 10, fontWeight: 800, lineHeight: "14px", whiteSpace: "nowrap" }}>{t}</span>)}</span>}
+      {(x.tags || []).length > 0 && <span style={{ position: "absolute", left: 1, right: 1, bottom: 3, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>{x.tags.map((t) => t.t ? <AtkMark key={t.t} m={t} s={w < 60 ? 8.5 : 10} /> : <span key={t} style={{ padding: "0 5px", borderRadius: 7, background: "rgba(8,11,22,.88)", border: "1px solid #8d9bc4", color: "#fff", fontSize: w < 60 ? 8.5 : 10, fontWeight: 800, lineHeight: "14px", whiteSpace: "nowrap" }}>{t}</span>)}</span>}
     </div>
   );
   return (
@@ -153,7 +165,7 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
           <div style={side2 ? { display: "flex", justifyContent: "center", alignItems: "flex-start", gap: 18 } : { display: "flex", flexDirection: "column", gap: 8 }}>
           {G.map(([t, l]) => <div key={t || "a"} data-traysec={t || undefined} style={side2 ? { width: Math.max(96, Math.ceil(nW(l) / rs) * (w + 10)), flexShrink: 1 } : undefined}>
             {t && <div style={{ textAlign: "center", color: "#ffd34d", fontSize: 12.5, fontWeight: 700, lineHeight: "18px", marginBottom: 4 }}>{t}（{l.length}枚）</div>}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>{l.map((x) => one(x, w))}</div>
+            {(() => { const bk = tapBrk(l, w, W); return (bk > 0 ? [l.slice(0, bk), l.slice(bk)] : [l]).map((p, i) => <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center", alignItems: "center", marginTop: i ? 10 : 0 }}>{p.map((x) => one(x, w))}</div>); })()}
           </div>)}
           </div>
           {B.length > 0 && <div style={{ textAlign: "center", color: "#b9c6ea", fontSize: 11 }}>{A.length ? "選べないカード" : none}</div>}

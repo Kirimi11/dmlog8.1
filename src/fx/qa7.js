@@ -113,11 +113,14 @@ export function qa7LookBack(s) {
   const ids = s.z.look.slice();
   s.z.look = [];
   ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));
-  s.z.deck = [...ids, ...s.z.deck];
+  const z = s.lookFrom || "deck"; // 12-28：超GRから見た残りは、超GRの上へ
+  s.z[z] = [...ids, ...s.z[z]];
   s.lookFrom = null;
 }
 export function qa7LookLeft(steps, s0) {
-  return !!s0 && Array.isArray(steps) && steps.some((y) => y && y.k === "look") && s0.z.look.length > 0 && (s0.lookFrom || "deck") === "deck" && !(s0.lookHold || []).length;
+  const has = (f) => Array.isArray(steps) && steps.some((y) => y && f(y));
+  if (!has((y) => y.k === "look") && has((y) => y.k === "pick" && y.from === "deck" && y.to === "look")) return false; // 山札から選んで使う物は、シャッフルして戻す（Q&A 35964。呼ぶ側）
+  return !!s0 && has((y) => y.k === "look" || y.k === "until" || y.k === "rest" || y.from === "look") && s0.z.look.length > 0 && !s0.s7Ids && !(s0.lookHold || []).length; // 12-28：残りを戻す手順がない読み取りでも、必ず戻す（前は、見て分ける窓に落ちることがあった）
 }
 
 // 自然の四君子 ガイアハザード（entryMetas から）
