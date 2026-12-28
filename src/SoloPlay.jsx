@@ -24022,13 +24022,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ctx.rlLast = null;
       const rl0 = rlKeep();
       const rk = rankCharge(hand.map(info), prof, s0.turn, ctx);
-      // マナの色の逆算（cpuCiv.js・cpuFlags().civ）：次の番に出したい札の文明を足せる札。先読みで比べる時は寄せる点、比べない時はそのまま選ぶ
+      // マナの色の逆算（cpuCiv.js・cpuFlags().civ。方針に「立てる」カードがある時は、そのカードのためだけに、いつでも）：次の番に出したい札の文明を足せる札。先読みで比べる時は寄せる点、比べない時はそのまま選ぶ
       const cb = (() => {
-        if (!cpuFlags().civ || rk.length < 2 || kitOn() || teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) return null;
+        if (!(cpuFlags().civ || (joPs || []).some((p) => p.k === "stand")) || rk.length < 2 || kitOn() || teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) return null;
         try {
           const rl = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles && r.dctx.roles[n]) || "", W = { fin: 4, key: 2.5, combo: 2.5 }, main = new Set((joPs || []).filter((p) => p.k === "stand").map((p) => p.n)), part = new Set([...((r.combo && r.combo.pieces) || []), ...((r.aim && r.aim.fin) || [])]); // 主役：方針で立てるカード・コンボの部品・切り札
           const g = civCharge(rk.map((x) => x.c), 0, { m: s0.z.mana.map((m) => mCivs(s0, m)), free: free.length, rest: [...s0.z.deck, ...s0.z.shield].map((id) => civsOf(s0.cards[id].c)), w: (c) => 1 + 0.5 * Math.min(8, c.cost || 0) + (main.has(c.n) ? 5 : Math.max(W[rl(c.n)] || 0, part.has(c.n) ? 2.5 : 0)) });
-          return g && { id: rk[g.j].c.id, n: rk[g.j].c.n, g: g.g, civ: g.civ };
+          return g && (cpuFlags().civ || main.has(g.g)) && { id: rk[g.j].c.id, n: rk[g.j].c.n, g: g.g, civ: g.civ };
         } catch { return null; }
       })();
       const toCb = () => { const x = cb && rk.find((y) => y.c.n === cb.n); if (x && x !== rk[0]) rk.splice(rk.indexOf(x), 1), rk.unshift(x); };
@@ -24188,7 +24188,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const lp = lookPick(lk, cand.map((x) => (x ? x.id : -1)), () => {
             const L = lookView(ctx.rl);
             return L && { ...L.q, kind: "use", opts: cand.map((x) => (x ? ((i) => (i < 0 ? null : i))(L.ids.hand.indexOf(x.id)) : -1)) };
-          }, cand.map((x) => (x ? `《${String(x.n).split("／")[0]}》を使う` : "今はカードを使わない")), cand.map((x) => joPri(teachPrior("use", x, prof, ctx, pf), ju !== undefined && (x ? x.n : "") === (ju ? ju.n : ""), joU ? joU.w : 1)));
+          }, cand.map((x) => (x ? `《${String(x.n).split("／")[0]}》を使う` : "今はカードを使わない")), cand.map((x) => {
+            const p = joPri(teachPrior("use", x, prof, ctx, pf), ju !== undefined && (x ? x.n : "") === (ju ? ju.n : ""), joU ? joU.w : 1);
+            // マナが余るのに、山札を見る・引くだけのカードを使わない（flag:dig）：見えるカードが増えて損がないので、「使わない」は試し打ちではっきり良い時だけ
+            if (x || !cpuFlags().dig || !cand.some((y) => y && (y.tags || {}).draw && !(y.tags || {}).removal && !(y.tags || {}).trigger && !(y.dr >= s0.z.deck.length - 6))) return p;
+            return { ...(p || {}), v: ((p && p.v) || 0) - 0.6, j: ((p && p.j) || 0) - 0.6, why: (p && p.why) || "マナが余るなら、見えるカードを増やす" };
+          }));
           if (lp && lp.wait) return rlBack(rl0), true;
           if (lp) {
             looked = true;
