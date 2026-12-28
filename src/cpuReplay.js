@@ -4,6 +4,7 @@
 // ・人との対戦（o.vs）：自分の画面が知っていた事だけ。相手の側は、届いた盤面と操作の文（SnapSide）から書く。相手の手札・裏のシールド、自分の裏のシールドの中身は書かない
 // ・覚える場所は IndexedDB（続きから：cpuKeep.js とは別の入れ物）
 import { loadThink } from "./cpuAim.js";
+import { packPick, openPick } from "./cpuPick.js"; // 12-28：CPUが効果の中で選んだ物
 
 export const MAX_KEEP = 50; // 覚えておく対戦の数（CPUとの対戦・人との対戦それぞれ。お気に入りは別に MAX_FAV まで）
 export const MAX_FAV = 30;
@@ -110,6 +111,7 @@ export class Side {
     let n = Math.min(no(h.idx), this.lines.length - 1);
     while (n >= B) { const j = pos(n), e = j >= 0 && (j > 0 || n === B) ? h.entries[j] : null; if (!e || (e.at || 0) === this.at[n]) break; n--; }
     let ch = n + 1 < this.lines.length;
+    if (ch) this.undo = [this.at[n] || 0, (h.entries[pos(n) + 1] && pos(n) + 1 <= h.idx && h.entries[pos(n) + 1].at) || Date.now()]; // 戻した間（この間に選んだ物も消す）
     this.back(n + 1);
     // いちばん新しい操作は、行を足さずに盤面だけ変わることがある
     const e0 = n >= B && h.entries[pos(n)];
@@ -221,15 +223,16 @@ export const VS_HOLD = 3 * 3600000; // 人との対戦は、決着がつくか3�
 const cpuWin = () => { for (const f of document.querySelectorAll('iframe[title="CPU"]')) { try { if (f.contentWindow.__dmlogKeep) return f.contentWindow; } catch { /* まだ開いていない */ } } return null; };
 // CPUの考え（recordThink）を短く：[いつ, 番, 何を, 狙い, [[手, 勝率]…], 選んだ手, 変えたか]
 const thinkLine = (e) => [e.at, e.t, e.kind || "", e.aim ? `${e.aim.text || ""}${e.aim.why ? `（${e.aim.why}）` : ""}` : "", (e.cands || []).slice(0, 8).map((x) => [String(x.label), x.rate]), e.pick || "", e.changed ? 1 : 0];
+const stays = (R, at) => !(R.gone || []).some(([a, b]) => at > a && at < b - 1500); // 戻した間に選んだ物ではないか
 let cur = null; // いま書いている対戦
 // 人との対戦（o.vs）：K は { hist, opp：相手の盤面 }
 // K：自分の画面の控え（keep）。o：{ key, me, cpu, first, dk（使ったデッキ { me, cpu }：[[名前, 枚数]]） }。返り値は止める関数
 export function startReplay(K, o) {
   if (typeof window === "undefined" || !window.indexedDB) return () => {};
-  const R = (cur = { key: o.key, id: "rp" + Date.now().toString(36), at: Date.now(), names: [], th: [], tAt: 0, xAt: 0, end: null, cut: 0, dirty: false, off: false, ready: false });
+  const R = (cur = { key: o.key, id: "rp" + Date.now().toString(36), at: Date.now(), names: [], th: [], pk: [], pk0: 0, pkN: "", tAt: 0, xAt: 0, end: null, cut: 0, dirty: false, off: false, ready: false });
   let map = new Map(), A, B, saveAt = Date.now(), gap = 8000, turn = -1;
   const nameNo = (n) => { let k = map.get(n); if (k === undefined) (k = R.names.length), R.names.push(n), map.set(n, k); return k; };
-  const init = (v) => { if (v) { R.names = v.names; R.th = v.th || []; map = new Map(R.names.map((n, i) => [n, i])); R.tAt = R.th.length ? Math.max(...R.th.map((x) => x[0])) : 0; R.xAt = R.tAt; } A = new Side(nameNo, v ? v.a.map((x) => JSON.stringify(x)) : [], !!o.vs); B = new (o.vs ? SnapSide : Side)(nameNo, v ? v.b.map((x) => JSON.stringify(x)) : []); B.g = o.g; R.ready = true; };
+  const init = (v) => { if (v) { R.names = v.names; R.th = v.th || []; R.pk = v.pk || []; R.pk0 = R.pk.length; R.pkA = Math.max(0, ...R.pk.map((p) => p[0])); map = new Map(R.names.map((n, i) => [n, i])); R.tAt = R.th.length ? Math.max(...R.th.map((x) => x[0])) : 0; R.xAt = R.tAt; } A = new Side(nameNo, v ? v.a.map((x) => JSON.stringify(x)) : [], !!o.vs); B = new (o.vs ? SnapSide : Side)(nameNo, v ? v.b.map((x) => JSON.stringify(x)) : []); B.g = o.g; R.ready = true; };
   // 続きから始めた対戦は、前に書いた分の後ろに足す
   later(async () => {
     const m = (await readIdx()).filter((x) => x.key === o.key && !x.end && (!o.vs || (Date.now() - x.upd < VS_HOLD && AGAIN.test(K.hist.entries[0].label || "")))).sort((x, y) => y.at - x.at)[0];
@@ -255,6 +258,10 @@ export function startReplay(K, o) {
     if (C) B.eff = C.eff || null;
     let ch = A.read(K.hist, (st) => pwOf(K, st));
     if (C && C.hist) ch = B.read(C.hist, (st) => pwOf(C, st)) || ch;
+    // 12-28：CPUが効果の中で選んだ物。前から残っている分（pk0）の後ろに、CPUの画面にある分を置く。一手戻した間の分は消す
+    if (B.undo) { R.gone = [...(R.gone || []), B.undo]; B.undo = null; const n = R.pk.length; R.pk = R.pk.slice(0, R.pk0).filter((p) => stays(R, p[0])).concat(R.pk.slice(R.pk0)); R.pk0 -= n - R.pk.length; R.pkN = ""; }
+    const pl = C && C.pk && C.pk.list;
+    if (pl) { const k = `${pl.length}:${pl.reduce((a, p) => a + (p.more || 0), 0)}`; if (k !== R.pkN) (R.pkN = k), (R.pk = [...R.pk.slice(0, R.pk0), ...pl.filter((p) => p.a >= R.at - 2000 && p.a > (R.pkA || 0) && stays(R, p.a)).map((p) => packPick(p, nameNo))]), (ch = true); }
     // 攻撃しない・使わないと決めた理由（CPUの画面の確かめ用の控え。いつもは画面に出ない）
     const T = (w && w.__dmlogCpuTrace) || [];
     let x = R.xAt;
@@ -272,7 +279,7 @@ export function startReplay(K, o) {
     if (!o.vs) think();
     R.dirty = false;
     saveAt = Date.now();
-    const data = `{"v":1,"names":${JSON.stringify(R.names)},"th":${JSON.stringify(R.th)},"dk":${JSON.stringify(o.dk || null)},"a":[${A.lines.join(",")}],"b":[${B.lines.join(",")}]}`;
+    const data = `{"v":1,"names":${JSON.stringify(R.names)},"th":${JSON.stringify(R.th)},"pk":${JSON.stringify(R.pk)},"dk":${JSON.stringify(o.dk || null)},"a":[${A.lines.join(",")}],"b":[${B.lines.join(",")}]}`;
     const meta = { id: R.id, key: o.key, at: R.at, upd: Date.now(), me: o.me || "", cpu: o.vs ? String((K.opp && K.opp.dn) || "") : o.cpu || "", ...(o.vs ? { vs: 1 } : {}), first: !!o.first, ...(o.prac ? { prac: 1 } : {}), turn: K.hist.entries[K.hist.idx].turn || 0, n: A.lines.length + B.lines.length, size: data.length, ...(R.cut ? { cut: 1 } : {}), ...(R.end ? { end: R.end } : {}) };
     gap = Math.max(8000, (performance.now() - t0) * 200); // 重くならないように、かかった時間の200倍は間をあける
     return later(() => putOne(meta, data)).catch((e) => { console.warn("replay", e && e.message); R.fail = (R.fail || 0) + 1; if (R.fail >= 5) R.off = true; else R.dirty = true; });
@@ -307,6 +314,7 @@ export function openReplay(json) {
   all.forEach((x) => (x.at = x.o.a || t0 - 1));
   all.sort((x, y) => x.at - y.at || (x.who === y.who ? x.i - y.i : x.who === "me" ? -1 : 1));
   const th = (v.th || []).slice().sort((x, y) => x[0] - y[0]);
+  const pks = (v.pk || []).map((p) => openPick(p, v.names)).sort((x, y) => x.a - y.a);
   const steps = [];
   let a = null, b = null, k = 0, wait = [], say = [], tw = "", tn = 0, ia = -1, ib = -1;
   const raw = { me: [], cpu: [] }; // 画面ごとの、書いてある操作の全部 { l：文, t：番, b：前に処理の途中だったか（ない＝古い記録）, s：盤面 }。途中から始める時に使う（startScene.js）
@@ -326,8 +334,10 @@ export function openReplay(json) {
     steps.push({ who: x.who, t: x.o.t, l: mine ? l : l ? l.replace(/相手/g, "あなた") : "盤面が変わった", at: x.at, a, b, mv, th: mine ? [] : wait, say: mine ? [] : say, tw, tn, ts, ia, ib });
     if (!mine) (wait = []), (say = []);
   });
+  // 12-28：効果の中で選んだ物を、そのすぐ後の CPU の手に付ける。行き先は、その後の本当の盤面で確かめる
+  { let j = 0; pks.forEach((p) => { while (j < steps.length && !(steps[j].who === "cpu" && steps[j].at >= p.a)) j++; const i = j < steps.length ? j : steps.length - 1, s = steps[i]; if (!s) return; (s.pk = s.pk || []).push(p); const id = p.k === "p" && (p.c.find((y) => y.s) || { id: [] }).id[0]; if (id) for (let q = i, k = 0; q < steps.length && k < 4; q++) { if (steps[q].who !== "cpu") continue; k++; const z = s.b && ZN.find((y) => steps[q].b.z[y].includes(id)) || "deck"; if (z !== p.z && z !== "look") { p.real = z; break; } } }); }
   if (steps.length && !steps[0].b && b) for (const s of steps) { if (s.b) break; s.b = all.find((x) => x.who === "cpu") ? apply(null, all.find((x) => x.who === "cpu").o) : null; }
-  return { names: v.names, steps, dk: v.dk || null, raw };
+  return { names: v.names, steps, dk: v.dk || null, raw, pk: Array.isArray(v.pk) };
 }
 // 置き場が変わったカード。flags：場のカードは、タップ・表裏・重なりが変わった時も
 export function moved(p, n, flags) {
