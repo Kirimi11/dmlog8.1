@@ -2,6 +2,23 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 公開 release-1229a（12-28 夜・main に公開。戻し先 e8ccf5bb・release-1229a.md）
+- one-of-two（ループ・match-ui 込み）・loop-look・recast-fix を合わせた。点検の道具 tools/sweep の「各ターンに1度」は、1回目を本当に使ってから2回目を見る
+
+## 「各ターンに1度」の決まり・長いループの重さ（12-28・枝 claude/recast-fix＝one-of-two 85d15144 の上・1229a で公開・recast-fix.md）
+- 「各ターンに1度」を使った印は src/fx/once.js（onceKeyOf・onceOf・onceDrop）。出直したら別のカード（Q&A 41157）、使わなければ使っていない（41155・44212）、一手戻すと印も戻る。「はじめて」の能力は別（fst）。もう一度唱えるのはツインパクトの呪文の面だけ
+- 1手ごとに操作の記録を全部読み直していた（loopFind.js の findCycle）のを、続きだけ読む形にした。長いターン（40操作から）と重い端末では自己対戦の裏方を閉じる（cpuQuiet.js の longTurn）。テスト recast・self-fast
+
+## 創世竜のループ・ループの判定と見せ方（12-28・枝 claude/one-of-two＝main e8ccf5bb の上、match-ui 込み・1229a で公開・one-of-two.md）
+- 判定は src/loopProve.js の nextLap だけ（次の1周が使う物を見る。山札の知っている並びは deckSee）。始まりの盤面・結果・相手への共有は loopShow.js の explainOf と LoopShowUI.jsx。サガの選び方は手順の印 any と macGo の pol・stopAt、山札の並べかえは deckArr.js、貯めた呪文の数字まとめは castBulk
+- 創世竜2体目の「下に置く」は、何もできない時だけ自動で消える（tuckDead）。手順は下のカード（役割）で同じ名前の2体を見分ける（refOf の u）
+
+## ループの帯・タップ中のカード・山札を見る古い窓（12-28・枝 claude/match-ui＝main e8ccf5bb の上・公開前）
+- ループの帯は盤面のまん中の区切りに細く（src/LoopPill.jsx。文は loopDoRow から渡す）。ループの窓や帯を足す時は、上の列をふさがないように top は BAR_T（--dmTopB の下）
+- 選ぶ画面（ChooseTray）の items に tap を渡すと横向き・暗め。並べ替えは tray.tapSort（untap／tap）
+- 「山札から見ているカード」の窓は、人の画面から消した（CPUが裏で押す画面だけ）。原因は相手の確認待ち（oppwait）の間に出ること。手で戻す時だけ lookUi。ほかの事を選ぶ間は lookStrip で見たカードを並べる
+- 新しい「見る」効果を足したら `node tools/look-all.mjs 0/4`〜`3/4`（落ちた物0）。テスト match-ui。くわしくは match-ui.md
+
 ## まとめて公開 release-1228d（12-28 夕方・戻す版 bc07a38d）
 - 入れた物：self-meta（自己対戦を環境デッキ中心に・どの画面でも続ける）・must-choose・1228c の残りの小さな直し（下の各項目）。くわしくは release-1228d.md
 - 道具：`SELF=1 node tools/pvp/run.mjs` で、裏の自己対戦を動かしたまま2人対戦を打つ。screens-test の「ボタンなし 戻る」は混んでいる時だけ出る（1つで流し直す）
@@ -702,3 +719,4 @@
 - 12-26（枝 claude/qa-fuse-evo の続き・main 11f12f35 を取り込みずみ・release-1228a）：よくある質問の「合体・裏返し」5〜7組目と「進化・下のカード」1〜15組目（場面 s-fuse5〜7・s-evo1〜15）。受け持ちの組の残りは0。直した主な物：リンクしたゴッドは攻撃する時などの能力を全部のカードの分使い「すべて+N」は1回だけ、パワーを固定する効果（tmp の pfix）、爆進ダブル、ギガジョーカー、めくったカードからの EXライフ、相手のクリーチャーが破壊された時の二重、進化元のない進化。くわしくは reports/qa-fuse-evo.md。
 - 12-27（枝 claude/qa-sweep-9・release-1228a）：残りの仕上げ3つ（場面 s-rd28）。自分どうし・相手どうしのバトルでも「かわりにバトルさせてもよい」を聞く（「相手クリーチャーと」の物は聞かない）。効果のバトルの身代わりは、ターン・プレイヤーが先で、1回のバトルに1度だけ。《オラマッハ・ザ・ジョニー》は、捨てられるカードがなくても唱えた側には同じ待ちの窓を出す。《ヨミノ晴明R》がいる時の進化GV・Ω／超無限進化・Ω は、場の進化元を相手が選ぶ。くわしくは reports/qa-sweep.md。
 - 12-28（枝 claude/self-fast・公開待ち）：アプリの自己対戦を、画面なしの係（src/selfSim.js・src/headless/selfWorker.js・tools/self-sim-build.mjs）で待ち時間なしに打つ形にした。1試合55秒→1.8秒、10分で約3→約210試合。画面を開いている間は休まず（「休みながら」と切り替え）、途中で閉じても続きから（src/cpuSelfMark.js）。環境デッキどうしの裏の対戦は、その間ゆずる。cpuPlan.js の計算を減らした（答えは同じ）。実物の iPhone は未確認。くわしくは self-fast.md
+- 12-28（枝 claude/loop-look・one-of-two 85d15144 の上・公開待ち）：ループの説明の画面の見た目だけの直し。横では左に始まりの盤面・右に結果とボタン（`LoopCols`）、得られる結果は金の枠、ボタンの列と「閉じる」「ループにしない」はスクロールしてもいつも見える（`loopFoot`）。一覧・数字の宣言・ためる画面も、上の列（メニュー）をふさがない所から出す。マナを選ぶ所のタップ中は横向き。絵は reports/loop-look.png。

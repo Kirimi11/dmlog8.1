@@ -8,7 +8,7 @@ import { savedFixes, fixText, fixMini, sitText, actText } from "./cpuFix.js";
 import { envDecks, selfPair, freshEnv } from "./cpuSelfDecks.js";
 import { propose } from "./cpuPropose.js";
 import { josekiGame, JO_GAMES } from "./cpuJosekiBg.js"; // 定石
-import { selfHeld, watchTouch, inMatch } from "./cpuQuiet.js";
+import { selfHeld, watchTouch, inMatch, longTurn } from "./cpuQuiet.js";
 import { selfNowSet, selfNowReset } from "./selfNow.js"; // 「自己対戦中」の表示
 import { simGame, simOk, dropSim } from "./selfSim.js"; // 待ち時間なしの1試合
 import { loadMark, saveMark, clearMark, selfPace, selfWant, setWant, wantOk, TRIES } from "./cpuSelfMark.js"; // 続きから・休まず／休みながら・始めたままか
@@ -50,7 +50,7 @@ export function setValueOn(on) {
 // 本物のカード処理（build/buildReal.js の realGame）で、「直しをためるCPU」と「直す前（今）のCPU」を戦わせ、1戦ごとにいくつかの場面を打ち直して、
 // 結果を何試合分もためて、良くなる手を次の試合から使う（しくみ・決め方は cpuSelfReview.js）。デッキは cpuSelfDecks.js（定石の対戦も合わせて、8割は環境デッキどうし、2割は本人のデッキ 対 環境デッキ）。
 // 画面が隠れている間・ほかの測る対戦（CSシミュレーター・CPUと構築する）の間は休む。係が使えない端末（前の形）では、デッキや対戦の画面を開いている間も休む（同じしくみを使うため）。Gemini は使わない
-const busyWhy = (sim = simOk()) => (document.hidden ? "hidden" : window.__dmlogCsBusy || window.__dmlogRealBusy ? "measure" : !sim && window.__dmlogScreen === "deck" ? "match" : "");
+const busyWhy = (sim = simOk()) => (document.hidden ? "hidden" : window.__dmlogCsBusy || window.__dmlogRealBusy ? "measure" : !sim && window.__dmlogScreen === "deck" ? "match" : inMatch() && heavy() ? "heavy" : inMatch() && longTurn() ? "long" : ""); // heavy・long：止めるだけでなく、係を閉じてメモリを空ける（12-28）
 // 12-27（電池）：スマホ・タブレットでは、1試合ごとに同じ長さだけ休み（長くて REST_MAX）、始めて RUN_MAX たったら自動で止まる。パソコンは前のまま
 // 12-28（ユーザー「開いている最中に試合数をこなしきれない」）：「休みながら」を選んだ時のほかは休まず、30分でも止まらない。
 // 12-28（ユーザー「ページ開かなくても DM ログ開いてる最中は自動的に」）：始めてあれば、DmLog のどの画面でも、開き直した時も続ける（autoSelf）。操作と対戦のじゃまをしない止まり方は cpuSelfGentle.js。画面を点けたままにするのは自己対戦の画面（window.__dmlogSelfOpen）だけ。
@@ -122,7 +122,7 @@ export async function startSelf(auto = false) {
         window.__dmlogSelfBusy = 1;
         let k = 0;
         const g0 = Date.now();
-        const t = setInterval(() => (busyWhy(sim) && (!sim || busyWhy(sim) !== "hidden") ? ac.abort() : ++k % 4 === 0 && selfNowSet(inMatch() && heavy() ? { why: "heavy" } : {})), 1000); // 進んでいる印。対戦を始めた時はその試合をやめる（隠れた時は、係は待つだけ）
+        const t = setInterval(() => (busyWhy(sim) && (!sim || busyWhy(sim) !== "hidden") ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた時はその試合をやめる（隠れた時は、係は待つだけ）
         try {
           const r = sim ? await simGame(a, b, { ...o, seed: sd, signal: ac.signal, paused: () => document.hidden || !!gentleHold() })
             : await (await import("./build/buildReal.js")).realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });

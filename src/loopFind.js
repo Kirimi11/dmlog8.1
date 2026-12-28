@@ -109,6 +109,13 @@ export const OPP_LABEL = /^相手の(?:処理|《|効果|カード)|^相手が/;
 // カードの使用・効果を含む操作か（手でタップをくり返すなどは数えない）
 export const USE_RE = /効果|唱え|召喚|出す|使う|S・トリガー|能力|破壊|ブレイク|蘇生|回収/;
 export const isUse = (x) => USE_RE.test(x) && !/使わない|しない$|^効果を破棄/.test(x);
+// 12-28：操作のログの見分け（u：使用・効果、o：相手の操作、e：宣言・ターンの区切り）。長いループでは同じ文が何百回も出るので、覚えておく
+const KIND_OF = new Map();
+const labKind = (x) => {
+  let k = KIND_OF.get(x);
+  if (!k) { if (KIND_OF.size > 3000) KIND_OF.clear(); KIND_OF.set(x, (k = { u: isUse(x), o: OPP_LABEL.test(x), e: /^ループを宣言|^ターン|[0-9]+ターン目へ/.test(x) })); }
+  return k;
+};
 
 // 2つの盤面の違い（手で宣言するときの注意に出す）：「手札：+《A》 −《B》」
 export function zoneDiffText(za, zb) {
@@ -140,20 +147,26 @@ export function findCycle(snaps, labels, acts, opt = {}) {
   if (b.busy) return null; // 担当 marshal
   const minI = Math.max(0, j - (opt.window || 400));
   let best = null;
+  // 12-28：間の操作は、後ろから1つずつ足して数える（前は同じ盤面が見つかるたびに、ログを全部読み直していて、ループを回すほど重くなった）。q は後の操作ほど大きい
+  const labs = labels || [], at = (l, q) => { let k = l.length; while (k > 0 && l[k - 1].q > q) k--; return k; };
+  const end = at(labs, b.q), aL = acts || [], aEnd = at(aL, b.q);
+  let p = end, ap = aEnd, uses = 0, opp = false;
   for (let i = j - 1; i >= minI; i--) {
     const a = snaps[i];
+    let cut = false;
+    while (p > 0 && labs[p - 1].q > a.q) { const k = labKind(labs[--p].label); if (k.u) uses++; if (k.o) opp = true; if (k.e) cut = true; }
+    while (ap > 0 && aL[ap - 1].q > a.q) ap--;
+    if (cut) break; // 宣言・ターンをまたぐものは数えない（これより前は、どれもまたぐ）
     const loose = a.sig !== b.sig && !!a.lsig && a.lsig === b.lsig; // 担当 silent：タップの違いだけ
     if ((a.sig !== b.sig && !loose) || a.busy) continue;
-    const between = (labels || []).filter((x) => x.q > a.q && x.q <= b.q).map((x) => x.label);
-    if (between.some((x) => /^ループを宣言|^ターン|[0-9]+ターン目へ/.test(x))) break; // 宣言・ターンをまたぐものは数えない
-    if (between.filter(isUse).length < 2) continue;
-    if (between.some((x) => OPP_LABEL.test(x))) continue; // 担当 marshal：相手の操作・効果が入っている（テレスコ＝テレスで捨てさせて、相手が捨てるたびに引く効果が増えるなど） // カードを使っていない（同じ区切りが続いただけ・宣言しなかっただけ）。ループは使う・効果の2手以上
+    if (uses < 2) continue;
+    if (opp) continue; // 担当 marshal：相手の操作・効果が入っている（テレスコ＝テレスで捨てさせて、相手が捨てるたびに引く効果が増えるなど） // カードを使っていない（同じ区切りが続いただけ・宣言しなかっただけ）。ループは使う・効果の2手以上
     const { gain: g0, lost } = stockDiff(a.stk, b.stk);
     if (lost.length) continue; // 待機中の効果が減った：まだ処理の途中（ループではない）
     // 始めに待機中の効果が何もないときは、増えた効果は数えない（ブレイクして同じ盤面に戻り、誘発した効果が待っているだけのことがある）
     const gain = Object.keys(a.stk || {}).length ? g0 : [];
     const oppD = (b.opp || 0) - (a.opp || 0);
-    const nActs = (acts || []).filter((x) => x.q > a.q && x.q <= b.q).length;
+    const nActs = aEnd - ap;
     const oppE = (b.oe || 0) - (a.oe || 0); // 担当 marshal：一人回しで省いた相手への効果（ゼノミックナウの「各プレイヤーは…破壊」の相手の分など）
     // 担当 untaploop（2026-12-24）：タップの違いだけの盤面で、アンタップしているマナが増える（スコーピオン＋アトランティスなど）も「増えた」に数える
     const untap = untapGain(loose, a.res, b.res);
@@ -162,8 +175,9 @@ export function findCycle(snaps, labels, acts, opt = {}) {
     // いくつも当てはまるときは、増えた数がいちばん少ない（＝本当の1周の）ものにする。同じなら近いほう
     const size = gain.reduce((t, x) => t + x.n, 0) + Math.abs(oppD) + nActs + oppE + untap;
     const res = loose ? { ...loopResOk(a.res, b.res), loose: true } : null; // 担当 silent
-    if (!best || size < best.size) best = { i, j, gain, oppD, nActs, oppE, untap, labels: between, size, res };
+    if (!best || size < best.size) best = { i, j, gain, oppD, nActs, oppE, untap, from: p, size, res };
   }
+  if (best) { const { from, ...r } = best; best = { ...r, labels: labs.slice(from, end).map((x) => x.label) }; }
   return best;
 }
 
@@ -298,7 +312,7 @@ export function toSaved(c, z, now = Date.now()) {
   const acts = (c.acts || []).map((m) => ({ ...m }));
   const base = { z, gain: gain.map(({ key, n }) => ({ key, n })), oppD: c.oppD || 0, nActs: acts.length || c.nActs || 0 };
   // id：同じ始めの盤面・同じストックなら同じループ（一人回しと対戦で相手への効果の数え方がちがっても1つ）
-  return { id: "lp" + hash(zoneSig(z) + JSON.stringify(base.gain)), name: loopName(c.labels), k: c.k || (c.labels || []).length, labels: (c.labels || []).slice(0, SAVE_LABELS), z, gain, oppD: c.oppD || 0, oppE: c.oppE || 0, acts, nActs: base.nActs, at: now, ...(c.ops && c.parts && !c.diff ? { ops: c.ops, parts: c.parts, inFx: c.inFx || [], oppB: c.oppB || [], atk: !!c.atk, ...(c.tgt ? { tgt: true } : {}), ...(c.brk ? { brk: true } : {}) } : {}) }; // 12-25：ops＝1周の手順（loopMacro.js）。次の対戦で、1周を自動で進めて証明できる
+  return { id: "lp" + hash(zoneSig(z) + JSON.stringify(base.gain)), name: loopName(c.labels), k: c.k || (c.labels || []).length, labels: (c.labels || []).slice(0, SAVE_LABELS), z, gain, oppD: c.oppD || 0, oppE: c.oppE || 0, acts, nActs: base.nActs, at: now, ...(c.ops && c.parts && !c.diff && !c.ng ? { ops: c.ops, parts: c.parts, inFx: c.inFx || [], oppB: c.oppB || [], atk: !!c.atk, ...(c.tgt ? { tgt: true } : {}), ...((c.opp || []).length ? { opp: c.opp } : {}), ...(c.untap ? { untap: c.untap } : {}), ...((c.decls || []).length ? { declN: c.decls.map((d) => d.name) } : {}), ...(c.brk ? { brk: true } : {}), ...(c.drift ? { drift: c.drift, net: c.net || [] } : {}), ...(c.fxAt ? { fxAt: c.fxAt } : {}), ...(c.arr ? { arr: c.arr } : {}) } : {}) }; // 12-25：ops＝1周の手順（loopMacro.js）。次の対戦で、1周を自動で進めて証明できる
 }
 function hash(s) {
   let h = 5381;

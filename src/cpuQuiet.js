@@ -37,3 +37,8 @@ export function watchTouch(w = window) {
 let games = 0;
 export const matchUp = () => { games++; return () => void games--; };
 export const inMatch = () => games > 0;
+// 12-28（ユーザー「ループを進めてたら処理落ちした」）：1ターンの操作が多い時（ループ・長いコンボ）は、裏の自己対戦の係を閉じて、メモリと計算を対戦に返す（cpuSelfBg.js）
+export const LONG = 40, LONG_MS = 60000;
+let ops = { t: null, n: 0, at: 0 };
+export const opMark = (turn, now = Date.now()) => { if (ops.t !== turn) ops = { t: turn, n: 0, at: ops.at }; if (++ops.n >= LONG) ops.at = now; };
+export const longTurn = (now = Date.now()) => now - ops.at < LONG_MS;

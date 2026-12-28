@@ -11,21 +11,33 @@ export const LAP_MAX = 300; // 1周の手順の上限（これより長い1周�
 export const RANDOM_ZONES = new Set(["look", "deck", "gr"]);
 
 export const zoneIn = (s, id) => Object.keys((s && s.z) || {}).find((k) => Array.isArray(s.z[k]) && s.z[k].includes(id)) || null;
+const undN = (s, id) => (((s.cards[id] || {}).under) || []).map((x) => (s.cards[x] || {}).n || "").sort();
 export function refOf(s, id) {
   const c = s && s.cards && s.cards[id];
-  return c ? { id, n: String(c.n || ""), z: zoneIn(s, id), t: !!c.tap } : null;
+  if (!c) return null;
+  const z = zoneIn(s, id);
+  return { id, n: String(c.n || ""), z, t: !!c.tap, ...(z === "battle" ? { u: undN(s, id) } : {}) }; // u：下にあるカードの名前（12-28。同じ名前が2体いる時、役割で見分ける）
 }
 // 覚えたカードを、いまの盤面から探す。cands：選べるカードの一覧（なければ、その時と同じゾーン）。見つからなければ null
-export function findRef(s, r, used = [], cands = null) {
+// role：下にあるカードで見分ける（12-28。《創世竜 Drache der'Zen》が2体いるループで、下にカードがない方を手札に戻していた）。下のカードの並びがいちばん近い物だけに絞ってから探す
+export const LONE = -1; // role の時：覚えた時は下にカードがあったのに、いまはどれの下にもない
+const near = (u, v) => (u.join("|") === v.join("|") ? 3 : !u.length !== !v.length ? 0 : u.length && Object.entries(count(u)).every(([n, k]) => v.filter((x) => x === n).length >= k) ? 2 : 1);
+export function findRef(s, r, used = [], cands = null, role = false) {
   if (!r || !s) return null;
-  const ok = (i) => s.cards[i] && s.cards[i].n === r.n && !used.includes(i), list = (cands || s.z[r.z] || []).filter(ok);
+  const ok = (i) => s.cards[i] && s.cards[i].n === r.n && !used.includes(i);
+  let list = (cands || s.z[r.z] || []).filter(ok);
+  if (role && r.u && r.z === "battle" && list.length) {
+    const p = list.map((i) => near(r.u, undN(s, i))), m = Math.max(...p);
+    if (!m && r.u.length) return LONE;
+    list = list.filter((_, k) => p[k] === m);
+  }
   if (list.includes(r.id) && !!s.cards[r.id].tap === r.t) return r.id;
   const same = list.find((i) => !!s.cards[i].tap === r.t);
   return same != null ? same : list.includes(r.id) ? r.id : list.length ? list[0] : null;
 }
-export function findRefs(s, refs, cands = null) {
+export function findRefs(s, refs, cands = null, role = false) {
   const out = [];
-  for (const r of refs || []) { const id = findRef(s, r, out, cands); if (id == null) return null; out.push(id); }
+  for (const r of refs || []) { const id = findRef(s, r, out, cands, role); if (id == null) return null; if (id === LONE) return LONE; out.push(id); }
   return out;
 }
 
@@ -52,16 +64,34 @@ export function lapParts(ops, s0) {
     if (host != null) add(host);
   };
   (ops || []).forEach((o) => {
+    if (o.k === "loop") { // はさんだループに要るカードのうち、始めの盤面にある分
+      const q = (o.L || {}).parts || {}, used = new Set();
+      for (const z of ["hand", "grave", "hyper"]) (q[z] || []).forEach((n) => { const i = (s0.z[z] || []).find((x) => !used.has(x) && s0.cards[x] && s0.cards[x].n === n); if (i != null) used.add(i), add(i); });
+      return (q.battle || []).forEach((b) => { const i = s0.z.battle.find((x) => !used.has(x) && s0.cards[x] && s0.cards[x].n === b.n); if (i != null) used.add(i), add(i); });
+    }
     if (o.k === "res" || o.k === "disc") return o.src && add(o.src.id);
-    refsIn(o).forEach((r) => (r.z === "mana" && o.k !== "pay" && o.k !== "tap" && zoneIn(s0, r.id) === "mana" ? p.mana.push(r.n) : add(r.id)));
+    if (o.any) return o.src && add(o.src.id); // どのカードでもよい所（手札を1枚捨てるなど）：選んだカードは要る物に数えない
+    refsIn(o).forEach((r) => (r.z === "mana" && o.k !== "pay" && o.k !== "tap" && zoneIn(s0, r.id) === "mana" ? seen.has(`m${r.id}`) || (seen.add(`m${r.id}`), p.mana.push(r.n)) /* 12-28：同じマナを何度アンタップしても、要るのは1枚（「6枚ない」と出てループを始められなかった） */ : add(r.id)));
   });
   const un = s0.z.mana.filter((m) => s0.cards[m] && !s0.cards[m].tap).length;
   p.free = Math.max(0, un - Math.min(un, ...(ops || []).map((o) => (o.free == null ? un : o.free)), ...(ops || []).map((o) => (o.k === "pay" && o.free != null ? o.free - (o.refs || []).length : un))));
   p.deck = (ops || []).some((o) => o.rnd) ? 1 : 0;
   return p;
 }
+// 山札の条件（12-28 ユーザー「初期盤面は山札が固定されている時などもある」）。dk：{ at:[{ i（上から何枚目。0から）, n }], in:[名前], min（要る枚数）}、kd：本人が中身を知っている山札のカード（Set）
+// 本人が知らない並びは「分かっていない」とだけ出す（裏で分かっている中身を使わない）
+export function deckMiss(dk, s, kd) {
+  if (!dk) return [];
+  const out = [], D = s.z.deck || [], nm = (i) => (s.cards[i] || {}).n;
+  if (dk.min && D.length < dk.min) out.push(`山札が${dk.min - D.length}枚足りない`);
+  (dk.at || []).forEach((x) => { const id = D[x.i]; if (id == null) return out.push(`山札の上から${x.i + 1}枚目がない`); if (!kd || !kd.has(id)) out.push(`山札の上から${x.i + 1}枚目が《${x.n}》と分かっていない`); else if (nm(id) !== x.n) out.push(`山札の上から${x.i + 1}枚目が《${x.n}》ではない`); });
+  // 山札にあるかは本人にも分からないことがある。見えている所に全部ある時だけ、ないと言える
+  (dk.in || []).forEach((n) => { const all = Object.values(s.cards).filter((c) => c && c.n === n).length, see = ["hand", "grave", "mana", "battle", "hyper"].flatMap((z) => (s.z[z] || []).flatMap((i) => [i, ...((s.cards[i] || {}).under || [])])).filter((i) => nm(i) === n).length; if (see >= all) out.push(`山札に《${n}》がない`); });
+  return out;
+}
+export const deckText = (dk) => (!dk ? [] : [...(dk.at || []).map((x) => `上から${x.i + 1}枚目が《${x.n}》`), ...(dk.in || []).map((n) => `《${n}》がある（順番は問わない）`), ...(dk.min ? [`${dk.min}枚以上`] : [])]);
 // いまの盤面 s に、要る物がそろっているか → 足りない物の文の配列（空ならそろっている）
-export function missParts(p, s) {
+export function missParts(p, s, kd) {
   const out = [];
   if (!p || !s) return ["手順がありません"];
   const nameOf = (i) => (s.cards[i] || {}).n;
@@ -77,6 +107,7 @@ export function missParts(p, s) {
     if (go != null) { used.push(go); continue; }
     out.push(!same.length ? `バトルゾーンに《${b.n}》がない` : !fit.length ? `《${b.n}》の下に${[...new Set(b.u)].map((n) => `《${n}》`).join("")}がそろっていない` : `《${b.n}》がタップしている`);
   }
+  out.push(...deckMiss(p.dk, s, kd));
   const un = s.z.mana.filter((m) => s.cards[m] && !s.cards[m].tap).length;
   if (un < (p.free || 0)) out.push(`アンタップしているマナが${p.free - un}枚足りない`);
   return out;
@@ -159,6 +190,7 @@ export function opText(o) {
     case "trig": return (o.on || []).length ? `宣言：${o.on.map((x) => `《${x.n}》`).join("")}` : "S・トリガーなどを使わない";
     case "do": return `${e}${(o.names || []).filter(Boolean).length ? o.names.filter(Boolean).map((n) => `《${n}》`).join("") + "を選ぶ" : (o.refs || []).length === 0 && o.ids0 ? "何も選ばない" : "処理する"}`;
     case "next": return `${e}${o.skip ? "使わない" : "進める"}`;
+    case "loop": return `ループ「${(o.L || {}).name || ""}」を行う`;
     case "num": return `${e}数字「${o.v}」`;
     case "disc": return `${e}使わない（破棄）`;
     case "res": return `${o.src ? `《${o.src.n}》の効果を使う` : "効果を使う"}`;

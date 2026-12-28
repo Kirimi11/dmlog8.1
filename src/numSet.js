@@ -14,7 +14,8 @@ export function numNorm(v) {
 export const numSize = (v) => parts(numNorm(v)).reduce((t, [a, b]) => t + b - a + 1, 0) + (String(v || "").includes("∞") ? 1 : 0);
 export const numAdd = (v, w) => numNorm([v, w].filter(Boolean).join("・"));
 export function numDrop(v, w) { // 集まり v から、ひとまとまり w（"3"・"0〜9"・"∞"）を外す
-  return String(v || "").split("・").filter((p) => p && p !== w).join("・");
+  const k = /^\d+$/.test(w) ? +w : null;
+  return numNorm(String(v || "").split("・").filter((p) => p && p !== w).flatMap((p) => { const m = k != null && p.match(/^(\d+)〜(\d+)$/); return m && k >= +m[1] && k <= +m[2] ? [k > +m[1] && `${m[1]}〜${k - 1}`, k < +m[2] && `${k + 1}〜${m[2]}`].filter(Boolean) : p; }).join("・")); // 続いた数の途中の1つだけも外せる
 }
 // カードのコスト：∞ は Infinity、数字がないもの（マナコストなし）は 0（前からの読み方と同じ）
 export const costNum = (k) => (String(k == null ? "" : k).includes("∞") ? Infinity : parseInt(k, 10) || 0);

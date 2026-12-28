@@ -92,5 +92,26 @@ if (!only || only === "5") {
   ok(A.S().hist.entries.some((e) => e.label === `宣言：数字「0〜999・∞」（《${SP}》をループで1001回）`), "1回押すだけで1001回分を宣言できる"); ok(sp(FA) && sp("夢幻の無"), "相手は、どのコストの呪文も唱えられない");
   ok(B.z().battle.every((i) => (B.st().tmp || []).some((x) => x.id === i && /コスト0〜999・∞のエレメントの能力を無視する/.test(x.text))), "バトルゾーンの相手のエレメントの能力は、全部無視される", B.st().tmp); ok(!T.P.errs.length, "例外なし", T.P.errs[0]);
 }
+// ── 5. ためた「墓地から呪文を唱える」（《サイクルペディア》）で、数字を選ぶ呪文を何回も唱える（12-28）──
+if (!only || only === "5") {
+  ok(numDrop("0〜5・∞", "3") === "0〜2・4〜5・∞" && numDrop("0〜5", "0") === "1〜5", "続いた数の途中の1つだけ外せる", numDrop("0〜5・∞", "3"));
+  const CY = "龍素記号wD サイクルペディア", DL = "機術士ディール／「本日のラッキーナンバー！」";
+  for (const on of [false, true]) {
+    const K = await kit(on ? "nb5b" : "nb5a", { battle: [CY], hand: 0, mana: 3, deck: 15, shield: 2, grave: on ? [DL, DL, DL] : [DL] }, foe), { T, A, S, q, press, id, sp, cr, n } = K, cy = id("battle", CY), e = S().effFor(cy, "creature");
+    if (!on) S().change("点検：場を離れた", (s) => { s.z.battle = s.z.battle.filter((b) => b !== cy); s.z.grave.push(cy); });
+    S().queue([{ ...e }, { ...e, cnt: 30, lp: true }]); await T.run(1); if (!A.step()) { A.click(/^この効果を処理する/); await T.run(1); }
+    S().fxDo([id("grave", DL)]); await T.run(1.5);
+    const b = q("[data-numask]")[0]; ok(b && b.textContent.includes(on ? "あと3回分" : "あと31回分"), on ? "場にいる時は、唱えた呪文が山札の下へ行くので、墓地にある3枚まで" : "場を離れた後は、同じ1枚を何回でも唱えられるので、ためた分だけ", b && b.textContent);
+    b.click(); await T.run(0.3); for (const k of [3, 5, 6]) press(`[data-numkey="${k}"]`), await T.run(0.1); press('[data-numkey="6"]'); await T.run(0.1);
+    if (on) { press('[data-numkey="7"]'); await T.run(0.2); press('[data-numkey="8"]'); await T.run(0.2); }
+    ok(/あと\d+回/.test(q("[data-numplan]")[0].textContent) || on, "あと何回かが出る", q("[data-numplan]")[0].textContent.slice(-40));
+    if (on) { ok(q("[data-numgo]")[0].disabled, "★使える回数より多くは選べない"); press('[data-numkey="8"]'); await T.run(0.2); }
+    press("[data-numgo]"); await T.run(4);
+    ok(cr(DD) && !sp(FA) && n(CY) + (A.step() && A.step().to === "cast" ? 1 : 0) === (on ? 28 : 29), "選んだ数字が全部効き、使った分だけへる", [cr(DD), sp(FA), n(CY)]);
+    ok(A.z().grave.filter((i) => A.st().cards[i].n === DL).length === (on ? 0 : 1), on ? "使った3枚は山札の下へ" : "唱えた呪文は墓地に残る", A.names("grave"));
+    ok(K.logB().some((l) => /ラッキーナンバー.*回唱え、数字「3・5/.test(l)), "相手の記録に、何回唱えて何を宣言したかが出る", K.logB().slice(-3));
+    const nA = q("[data-numson]")[0], nB = K.B.w.document.querySelector("[data-numson]"); ok(nA && /^宣言 3・5/.test(nA.textContent) && nB && /^相手の宣言 3・5/.test(nB.textContent), "効いている数字が、両方の画面に小さく出る", [nA && nA.textContent, nB && nB.textContent]); ok(!T.P.errs.length, "エラーなし", T.P.errs.map(String));
+  }
+}
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);

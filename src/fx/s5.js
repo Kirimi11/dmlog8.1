@@ -7,6 +7,7 @@
 //   s5OppHits(s0, a, b, mv, ctx) … 対戦：相手がマナに置いた時・S・トリガーを使った時・召喚以外で出した時など（相手の盤面の変化とログから）
 //   s5Use(s0, info, ctx)      … 自分・相手が呪文を唱えた（カードを使った）時
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
+import { onceGo } from "./once.js"; // 12-28：「各ターンに1度」
 import { modesA15 } from "./a15.js"; // 担当 a15
 import { outZoneGC, oppAtkCostGC } from "./gc.js"; // 全カード点検（担当 gc）
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, leaveWatchers, oppAtkC4, allyAtkC4 } from "../effects.js";
@@ -503,7 +504,7 @@ export function s5Watchers(card) {
     else if (d.ev === "use" && /^自分の山札を見る。その呪文と同じ名前の呪文を1枚選び、山札をシャッフルしてから、コストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { type: "呪文", nameThat: true }, cond: "唱えた呪文と同じ名前の呪文" }, { k: "shuffle" }]; // 続き15：ガロウズ・極楽・カイザー
     else if (d.ev === "disc" && /^その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [];
     // 「はじめて自分の手札からコスト5以下の呪文を捨てた時、その呪文を唱えてもよい」（チェンジザ）は SoloPlay で処理する（ここにもあって、1体で2回唱えられていたので 12-26 に外した。Q&A 40030）
-    else if (d.ev === "nd2h" && /^それをコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: {} }];
+    else if (d.ev === "nd2h" && /^それをコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: { type: "呪文" } }]; // 12-28：ツインパクトは、唱えるなら呪文の面だけ
     // 手が空いた時の点検 3：零龍の儀の「〜あれば、この零龍星雲を《滅亡の起源 零無》にリンクしてもよい。そうしたら、〜」
     else if ((bm13 = body.match(/^(自分の墓地にカードが(\d+)枚以上あれば)、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。(?:そうしたら、(.+))?$/))) {
       d.graveMin = +bm13[2];
@@ -511,7 +512,7 @@ export function s5Watchers(card) {
     }
     // 中途半端の点検 29：唱えた呪文をもう一度、墓地からコストを支払わずに唱える（条件「〜枚以上あれば」つきも。相手の呪文は手で）
     else if (d.ev === "use" && (bm13 = body.match(/^(?:(自分のマナゾーンに[^、。]+?枚以上あれば)、)?その呪文を(?:自分の|そのプレイヤーの)?墓地からコストを支払わずに唱えてもよい(?:。そうした場合、その後、その呪文を持ち主の墓地に置く)?。?$/))) {
-      const pk = { k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: {} };
+      const pk = { k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: { type: "呪文" } };
       const ifs = bm13[1] ? parseBody(`${bm13[1]}、カードを1枚引く。`) : null;
       steps = !bm13[1] ? [pk] : ifs && ifs[0] && ifs[0].k === "if" ? [ifs[0], { ...pk, ig: ifs[0].g }] : man(body);
       d.recast = true;
@@ -568,13 +569,6 @@ const live = (s, w) => {
 };
 const tkOf = (s, ctx) => `${s.turn}:${ctx.oppTurn ? "o" : "m"}`;
 const turnOk = (d, ctx) => !d.turn || (d.turn === "me" ? !ctx.oppTurn : ctx.oppTurn);
-function onceOk(d, key, mem) {
-  if (!d.once) return true;
-  mem.once = mem.once || {};
-  if (mem.once[key]) return false;
-  mem.once[key] = 1;
-  return true;
-}
 function bind(steps, w, that, s) {
   return steps.map((y) => {
     if (y.thatPick) {
@@ -655,14 +649,15 @@ export function s5Hits(prev, n, ctx) {
   if (!entered.length && !destroyed.length && !tapped.length && !(n.z.battle || []).some((x) => n.cards[x] && n.cards[x].ot && prev.cards[x] && n.cards[x].ot !== prev.cards[x].ot) && !g2b.length && !g2h.length && !underG.length && !b2db.length && !into("grave").length && !disc.length && !nd2h.length && !shOut.length) return out;
   const push = (w, d, i, that, s = n) => {
     if (!turnOk(d, ctx)) return;
-    if (!onceOk(d, `s5:${w}:${i}:${tk}`, mem)) return;
+    const oK = onceGo(d, w, i, "s5:", n.turn, ctx, mem);
+    if (!oK) return;
     const c = s.cards[w];
     const steps = bind(d.steps, w, that, s);
     if (d.defer) {
       mem.eot = [...(mem.eot || []), { tk, w, name: c ? c.n : "カード", steps, zone: d.zone || "battle" }];
       return;
     }
-    out.push({ w, name: c ? c.n : "カード", steps, that, d });
+    out.push({ w, oK, name: c ? c.n : "カード", steps, that, d });
   };
   const undP = new Set((((prev || {}).z || {}).battle || []).flatMap((b) => ((prev.cards || {})[b] || {}).under || []));
   // 32439：《ヤッタレ総長》自身が山札の下に置かれた時も働く
@@ -782,8 +777,9 @@ export function s5Turn(s0, ph, ctx, opp) {
       if (d.stat && !statOk(d.stat, rec)) return;
       // 「カードが自分の墓地からバトルゾーンに置かれた時、このクリーチャーが自分の墓地にあれば」
       if (/^カードが自分の墓地からバトルゾーンに置かれた時/.test(d.text) && !(mem.g2b || {})[tk]) return;
-      if (!onceOk(d, `s5t:${w}:${i}:${tk}`, mem)) return;
-      out.push({ w, name: c.n, steps: bind(d.steps, w, null, s0), d });
+      const oK = onceGo(d, w, i, "s5t:", s0.turn, ctx, mem);
+      if (!oK) return;
+      out.push({ w, oK, name: c.n, steps: bind(d.steps, w, null, s0), d });
     });
   });
   // 相手のカードの「各プレイヤーは、自分のターンのはじめに〜」（自分のぶん）
@@ -860,17 +856,19 @@ export function s5Atk(s0, ev, info, ctx) {
         const bodies = String(tcd.e || "").normalize("NFKC").split("\n").map((x) => x.replace(/^\s*[■●]\s*/, "").trim()).map((x) => (x.match(/^このタマシードが(?:バトルゾーンに)?出た時、(.+)$/) || [])[1]).filter(Boolean);
         const st = bodies.flatMap((b) => { try { return parseBody(b); } catch { return [{ k: "manual", text: b }]; } });
         if (!st.length) return;
-        if (!onceOk(d, `s5a:${w}:${i}:${tk}`, mem)) return;
+        const oK = onceGo(d, w, i, "s5a:", s0.turn, ctx, mem);
+        if (!oK) return;
         const g = 97800000 + ((mem.tamaG = (mem.tamaG || 0) + 1) % 100000);
-        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "ask", neg: false, text: `《${ev === "oatk" ? info.by : ac.n}》の「このタマシードが出た時」の能力を使う`, g, src: w }, ...st.map((y) => ({ ...y, src: ev === "oatk" ? w : id, ig: y.ig || g }))], that: id, d });
+        return void out.push({ w, oK, name: s0.cards[w].n, steps: [{ k: "ask", neg: false, text: `《${ev === "oatk" ? info.by : ac.n}》の「このタマシードが出た時」の能力を使う`, g, src: w }, ...st.map((y) => ({ ...y, src: ev === "oatk" ? w : id, ig: y.ig || g }))], that: id, d });
       }
-      if (!onceOk(d, `s5a:${w}:${i}:${tk}`, mem)) return;
+      const oK = onceGo(d, w, i, "s5a:", s0.turn, ctx, mem);
+      if (!oK) return;
       const steps = bind(ev === "oatk" && d.any && that == null && info.by && ctx.findCard ? oppAtkCostGC(d.steps, ctx.findCard(info.by)) : d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y.onlySelf ? { ...y, onlySelf: undefined, only: [w] } : y.f && y.f.atkr ? { ...y, f: { ...y.f, atkr: undefined, ...(info.by ? { name: info.by } : {}) }, cond: info.by ? `攻撃している《${info.by}》` : y.cond } : y)); // 手が空いた時の点検 A：atkr＝攻撃している相手のクリーチャー
       if (d.defer) {
         mem.eot = [...(mem.eot || []), { tk, w, name: s0.cards[w].n, steps, zone: wz }];
         return;
       }
-      out.push({ w, name: s0.cards[w].n, steps, that, d });
+      out.push({ w, oK, name: s0.cards[w].n, steps, that, d });
     });
   });
   return out;
@@ -912,15 +910,17 @@ export function s5Use(s0, info, ctx) {
       if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
       if (d.yobi) { // 並列 D：《魔誕の騎士ザガーン》はじめて手札から召喚した他のクリーチャーに、そのターン「ヨビニオン」（召喚によって出た時の能力として、そのクリーチャーで使う）
         if (!(d.yobi === true ? hsFirst(w) : hsNow && c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.yobi)))) || !c || !isCr(c)) return; // yobi が種族名：その種族なら毎回（桜龍スプリング・アース）
-        if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "until", may: true, f: { type: "クリーチャー", ...(d.yobi === true ? {} : { word: d.yobi }), ltSrc: true, ...(d.yobi === true ? {} : { word: d.yobi }) }, to: "battle", cond: `《${c.n}》よりコストが小さいクリーチャー（与えたヨビニオン）`, src: info.id }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true, src: info.id }], d });
+        const oK = onceGo(d, w, i, "s5u:", s0.turn, ctx, mem);
+        if (!oK) return;
+        return void out.push({ w, oK, name: s0.cards[w].n, steps: [{ k: "until", may: true, f: { type: "クリーチャー", ...(d.yobi === true ? {} : { word: d.yobi }), ltSrc: true, ...(d.yobi === true ? {} : { word: d.yobi }) }, to: "battle", cond: `《${c.n}》よりコストが小さいクリーチャー（与えたヨビニオン）`, src: info.id }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true, src: info.id }], d });
       }
       if (d.twinSum) { // 並列 D：《SC龍飛→SC風流》そのコストが呪文側のコスト以上なら、そのカードの呪文側を、バトルゾーンに置いたまま、コストを支払わずに唱える
         const sf = c && (c.b || []).find((f) => f && /呪文/.test(f.t || ""));
         const x0 = s0.cards[info.id];
         if (!info.summon || !sf || !x0 || x0.ent !== "hand" || !(+c.k >= +sf.k)) return;
-        if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "self", to: "cast", spellSide: true, stay: true, may: false, src: info.id, text: `《${c.n}》の呪文側を、バトルゾーンに置いたまま、コストを支払わずに唱える` }], d });
+        const oK = onceGo(d, w, i, "s5u:", s0.turn, ctx, mem);
+        if (!oK) return;
+        return void out.push({ w, oK, name: s0.cards[w].n, steps: [{ k: "self", to: "cast", spellSide: true, stay: true, may: false, src: info.id, text: `《${c.n}》の呪文側を、バトルゾーンに置いたまま、コストを支払わずに唱える` }], d });
       }
       if (d.spellOrSum) { if (!ssNow || (d.who === "any" && d.once && !ssFirst)) return; } // 並列 D：呪文か、召喚したクリーチャー
       else if (info.summon) { if (!((d.sumRace && c && isCr(c) && rOf(c).some((r) => r.includes(d.sumRace))) || (d.sumVia && info.via === d.sumVia))) return; }
@@ -936,10 +936,11 @@ export function s5Use(s0, info, ctx) {
       if (d.fromHand && info.fromHand === false) return;
       if (d.fromHG && !(info.from === "hand" || info.from === "grave")) return; // 続き12：手札または墓地から唱えた
       if (d.minCost && !(c && +c.k >= d.minCost)) return;
-      if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-      if (d.recast && info.who !== "me") return void out.push({ w, name: s0.cards[w].n, steps: (c ? [{ k: "ocast", names: [c.n], may: true, by: s0.cards[w].n, text: `相手の《${c.n}》を、相手の墓地からコストを支払わずに唱える（任意）` }] : man("相手の呪文を、相手の墓地からコストを支払わずに唱えてもよい（唱えた後は持ち主の墓地へ）")).map((y) => ({ ...y, src: w })), d, oppName: c ? c.n : null }); // 中途半端の点検 29
+      const oK = onceGo(d, w, i, "s5u:", s0.turn, ctx, mem);
+      if (!oK) return;
+      if (d.recast && info.who !== "me") return void out.push({ w, oK, name: s0.cards[w].n, steps: (c ? [{ k: "ocast", names: [c.n], may: true, by: s0.cards[w].n, text: `相手の《${c.n}》を、相手の墓地からコストを支払わずに唱える（任意）` }] : man("相手の呪文を、相手の墓地からコストを支払わずに唱えてもよい（唱えた後は持ち主の墓地へ）")).map((y) => ({ ...y, src: w })), d, oppName: c ? c.n : null }); // 中途半端の点検 29
       const steps = bind(d.steps, w, d.fromHG || (info.who === "me" && d.steps.some((y) => y.thatPick || y.onThat || (y.f && y.f.nameThat))) ? info.id : null, s0).map((y) => (y.k === "manual" && info.who === "opp" && c ? { ...y, text: `（相手の《${c.n}》）${y.text}` } : y));
-      out.push({ w, name: s0.cards[w].n, steps, d, oppName: info.who === "opp" && c ? c.n : null });
+      out.push({ w, oK, name: s0.cards[w].n, steps, d, oppName: info.who === "opp" && c ? c.n : null });
     });
   });
   return out;
@@ -1002,8 +1003,9 @@ export function s5OppHits(s0, a, b, mv, ctx) {
       else if (d.ev === "omanaOut") times = (mv || []).filter((x) => x.from === "mana" && x.to !== "mana" && (!d.toG || x.to === "grave")).length;
       else if (d.ev === "ostrig") times = d.atkSelf && !(s0.atk && s0.atk.id === w) ? 0 : strigs;
       for (let k = 0; k < Math.min(times, 10); k++) {
-        if (!onceOk(d, `s5o:${w}:${i}:${tk}`, mem)) break;
-        out.push({ w, name: s0.cards[w].n, steps: bind(d.steps, w, null, s0), d });
+        const oK = onceGo(d, w, i, "s5o:", s0.turn, ctx, mem);
+        if (!oK) break;
+        out.push({ w, oK, name: s0.cards[w].n, steps: bind(d.steps, w, null, s0), d });
       }
     });
   });
