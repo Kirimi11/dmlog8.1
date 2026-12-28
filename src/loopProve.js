@@ -97,7 +97,7 @@ export function deckSee(K, p, n, shuf, label) {
 // → { ok, why, left（あと何周できるか。いくらでもなら null）, dk（始まりの盤面に要る山札の条件）}
 const names = (s, z) => cnt((s.z[z] || []).map((i) => (s.cards[i] || {}).n));
 const ZJ = { hand: "手札", grave: "墓地", hyper: "超次元", mana: "マナ" };
-const usedIds = (ops) => new Set((ops || []).filter((o) => !/^rest\|/.test(o.sl || "")).flatMap((o) => [o.ref, o.src, ...(o.refs || [])]).filter((r) => r && r.id != null).map((r) => r.id));
+const usedIds = (ops) => new Set((ops || []).filter((o) => !o.any && !/^rest\|/.test(o.sl || "")).flatMap((o) => [o.ref, o.src, ...(o.refs || [])]).filter((r) => r && r.id != null).map((r) => r.id));
 export function nextLap({ A, B, ops, parts, srch, pulls, low, steady }) {
   const s0 = A.s, s1 = B.s, no = (why, dkNg) => ({ ok: false, why, left: null, dk: null, deck: !!dkNg });
   if (!ops || !parts) return no("");
@@ -126,6 +126,8 @@ export function nextLap({ A, B, ops, parts, srch, pulls, low, steady }) {
       cap(b[n] || 0, want[n], (b[n] || 0) - (a[n] || 0), `${ZJ[z]}の《${n}》が1周で${(a[n] || 0) - (b[n] || 0)}枚へる`);
     }
   }
+  const anyN = (ops || []).filter((o) => o.any).length; // どのカードでもよい所：手札の枚数だけ見る
+  if (anyN) cap(s1.z.hand.length, 1, s1.z.hand.length - s0.z.hand.length, `手札が1周で${s0.z.hand.length - s1.z.hand.length}枚へる`);
   const up = (s) => s.z.mana.filter((i) => s.cards[i] && !s.cards[i].tap).length;
   if (!steady) { if (up(s1) < (parts.free || 0)) return no(`使えるマナが次の1周に${parts.free - up(s1)}枚足りない`); cap(up(s1), parts.free || 0, up(s1) - up(s0), `使えるマナが1周で${up(s0) - up(s1)}枚へる`); }
   if (left === 0) return no(why);

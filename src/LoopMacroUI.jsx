@@ -10,7 +10,7 @@ const BAR = `max(${T}, calc(var(--dmTopB, 0px) + 4px))`; // 帯は、上の列�
 const box = (P, z) => ({ position: "fixed", left: L, right: R, top: T, zIndex: z, maxWidth: 560, margin: "0 auto", boxSizing: "border-box", display: "flex", flexDirection: "column", background: P.card || "#fff", color: P.text, border: `2px solid ${P.accent}`, borderRadius: 14, padding: 12, boxShadow: "0 6px 22px rgba(0,0,0,.35)", fontSize: 13, maxHeight: "min(calc(var(--vh, 1dvh) * 100 - max(8px, var(--sa-top, env(safe-area-inset-top, 0px))) - 12px), 640px)" });
 
 // 進めている間・1周が終わって待っている間の帯。M：{ name, ui:"run"|"human"|"rest", lap, i, len, deck, msg, cont（続けて回せる）, macro }
-export function MacBar({ M, P, sbtn, onStop, onMore, onGo }) {
+export function MacBar({ M, P, sbtn, onStop, onMore, onGo, onPol }) {
   const btn = (k, l, go, main) => <button key={k} data-mac={k} onClick={go} style={sbtn(!!main, { minHeight: 40, padding: "6px 12px", whiteSpace: "nowrap" })}>{l}</button>;
   return (
     <div data-macbar={M.ui} style={{ position: "fixed", left: L, right: R, top: BAR, zIndex: 62, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
@@ -21,6 +21,7 @@ export function MacBar({ M, P, sbtn, onStop, onMore, onGo }) {
         </span>
         {M.ui === "rest" && btn("more", "もう1周", onMore, true)}
         {M.ui === "rest" && M.cont && btn("go", "続けて回す", onGo)}
+        {M.pol && onPol && btn("pol", M.pol === "ask" ? "引いたカードにする" : "毎回選ぶ", () => onPol(M.pol === "ask" ? "drawn" : "ask"))}
         {btn("stop", M.macro ? "マクロをやめる" : "ループをやめる", onStop)}
       </div>
     </div>

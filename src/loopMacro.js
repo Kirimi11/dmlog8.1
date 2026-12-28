@@ -70,6 +70,7 @@ export function lapParts(ops, s0) {
       return (q.battle || []).forEach((b) => { const i = s0.z.battle.find((x) => !used.has(x) && s0.cards[x] && s0.cards[x].n === b.n); if (i != null) used.add(i), add(i); });
     }
     if (o.k === "res" || o.k === "disc") return o.src && add(o.src.id);
+    if (o.any) return o.src && add(o.src.id); // どのカードでもよい所（手札を1枚捨てるなど）：選んだカードは要る物に数えない
     refsIn(o).forEach((r) => (r.z === "mana" && o.k !== "pay" && o.k !== "tap" && zoneIn(s0, r.id) === "mana" ? seen.has(`m${r.id}`) || (seen.add(`m${r.id}`), p.mana.push(r.n)) /* 12-28：同じマナを何度アンタップしても、要るのは1枚（「6枚ない」と出てループを始められなかった） */ : add(r.id)));
   });
   const un = s0.z.mana.filter((m) => s0.cards[m] && !s0.cards[m].tap).length;

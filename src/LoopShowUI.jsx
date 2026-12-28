@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { sumText, ZONES, freeText } from "./loopShow.js";
 import { CardImage } from "./cards.jsx";
+import { NumIn } from "./NumPad.jsx";
 
 export const LoopHead = ({ S, size = 14 }) => (S ? <b data-loophead={S.kind} style={{ display: "block", fontSize: size, lineHeight: 1.35 }}>{S.head}</b> : null);
 // 前 → 後の数
@@ -64,6 +65,38 @@ export function LoopTold({ ex, P, sbtn, pic, onClose, style }) {
       </div>
       <LoopStartBoard ex={ex} P={P} pic={pic} />
       <LoopResult S={ex} n={ex.n} P={P} />
+    </div>
+  );
+}
+
+// 1周の中に「どのカードでもよい」選ぶ所がある時：行う前に、選び方と、どこまで行うかを決める
+// onGo(選び方, 止まる条件か null, 周の数か null)。max：回れる周の上限（引きすぎて負ける数は選べない）
+export function LoopChoose({ P, sbtn, max, deck, grave, names, word, onGo }) {
+  const [pol, setPol] = useState("drawn"), [end, setEnd] = useState("n"), [v, setV] = useState({ n: "", card: "", deck: "", grave: "" });
+  const chip = (on, l, go, k) => <button key={k} data-loopopt={k} aria-pressed={on} onClick={go} style={sbtn(on, { minHeight: 40, padding: "4px 12px" })}>{l}</button>, N = Math.floor(+v[end]) || 0, top = max == null ? 99999 : max;
+  const bad = end === "card" ? (names.includes(v.card) ? "" : "カードを選んでください") : !(N > 0) && !(end === "deck" && v.deck !== "") ? "数を入れてください" : end === "n" && N > top ? `山札などが足りるのは、あと${top}周までです` : end === "deck" && (N < 1 || N >= deck) ? `1枚から${deck - 1}枚までです（0枚にすると負けます）` : end === "grave" && N <= grave ? `いま${grave}枚あります。それより多い数を入れてください` : "";
+  const num = (k, u) => <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><NumIn P={P} data-loopnum={k} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value.replace(/[^0-9]/g, "").slice(0, 4) })} aria-label={u} style={{ width: 72, height: 40, boxSizing: "border-box", textAlign: "center", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 17 }} />{u}</label>;
+  const Row = ({ t, children }) => <div style={{ margin: "4px 0" }}><div style={{ fontSize: 11, fontWeight: 700, color: P.sub }}>{t}</div><div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{children}</div></div>;
+  return (
+    <div data-loopchoose="1" style={{ width: "100%" }}>
+      {Row({ t: `選ぶカード${word ? `（${word}）` : ""}`, children: [["drawn", "引いたカード"], ["same", "前と同じカード"], ["ask", "毎回選ぶ"]].map(([k, l]) => chip(pol === k, l, () => setPol(k), k)) })}
+      {Row({ t: "どこまで行うか", children: [["n", "回数"], ["card", "カードを引くまで"], ["deck", "山札の残り"], ["grave", "墓地の枚数"]].map(([k, l]) => chip(end === k, l, () => setEnd(k), `e${k}`)) })}
+      <div style={{ margin: "4px 0", minHeight: 40 }}>
+        {end === "card" ? <select data-loopnum="card" value={v.card} onChange={(e) => setV({ ...v, card: e.target.value })} aria-label="引きたいカード" style={{ height: 40, maxWidth: "100%", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16 }}><option value="">引きたいカード</option>{names.map((n) => <option key={n}>{n}</option>)}</select> : num(end, end === "n" ? `周${max != null ? `（あと${max}周まで）` : ""}` : end === "deck" ? `枚になるまで（いま${deck}枚）` : `枚になるまで（いま${grave}枚）`)}
+      </div>
+      {bad && v[end] !== "" && <div style={{ color: P.accent, fontSize: 11.5 }}>{bad}</div>}
+      <button data-loopchoosego="1" disabled={!!bad} onClick={() => onGo(pol, end === "n" ? null : end === "card" ? { k: end, n: v.card } : { k: end, n: N }, end === "n" ? N : max)} style={sbtn(true, { minHeight: 44, padding: "6px 20px", opacity: bad ? 0.4 : 1 })}>この選び方で行う</button>
+      <span style={{ marginLeft: 8, fontSize: 11, color: P.sub }}>1枚ずつ本物の山札から引きます</span>
+    </div>
+  );
+}
+const cntT = (l) => Object.entries(l.reduce((m, n) => ((m[n] = (m[n] || 0) + 1), m), {})).map(([n, c]) => `《${n}》${c > 1 ? `×${c}` : ""}`).join("");
+export function LoopSum({ X, P, sbtn, onClose, style }) {
+  return (
+    <div data-loopsummary="1" role="status" style={{ background: P.card, color: P.text, border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxSizing: "border-box", boxShadow: "0 4px 16px rgba(0,0,0,.3)", fontSize: 12.5, lineHeight: 1.5, overflowY: "auto", ...style }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}><b style={{ flex: 1 }}>{X.why}</b><button onClick={onClose} style={sbtn(false, { minHeight: 40, padding: "4px 16px" })}>閉じる</button></div>
+      <div><b>引いた {X.dr.length}枚：</b>{cntT(X.dr) || "なし"}</div>
+      <div><b>捨てた {X.dis.length}枚：</b>{cntT(X.dis) || "なし"}</div>
     </div>
   );
 }
