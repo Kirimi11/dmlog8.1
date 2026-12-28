@@ -18,7 +18,7 @@ import { blankJol, pruneJol, goods, trackOf, isOpen } from "../../src/cpuJosekiL
 import { knobKeys, knobOf, judge, confirmed } from "../../src/cpuSelfCloud.js";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const LOOK = ["infer", "traps", "usejudge"]; // 簡単な先読みの中だけで効く物は、先読みをつけて測る（ほかは先読みなし。強さに差がなく2倍速い）
-export const WEAK = ["infer", "traps", "usejudge", "civ", "field", "dig"]; // 差が出ていない提案は、土台に入れない
+export const WEAK = ["infer", "traps", "usejudge", "civ", "field", "dig", "curve", "empty"]; // 差が出ていない提案は、土台に入れない
 // 試す物の一覧。土台＝その前までの強くなった提案（＋見つかった調整）
 export function plan(st, props = OFFLINE_PROPS) {
   const base = {}, out = [];

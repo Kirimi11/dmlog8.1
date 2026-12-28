@@ -104,6 +104,8 @@ import { nearStep } from "./loopNear.js"; // 12-26：ループしそうな場面
 import ZoneView from "./ZoneView.jsx";
 import { handFree, handStep, moveStop, redByHand, MOVE_WAY } from "./moveRule.js"; // 12-27：対戦中は手で直接動かせない
 import { civCharge } from "./cpuCiv.js";
+import { curveCharge } from "./cpuCurve.js";
+import { emptyCast, castMerit } from "./cpuEmpty.js";
 import { chargeCount, chargeMax, chargeStop, addCharge } from "./manaCharge.js"; // 12-26：マナチャージは1ターンに1回
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
 import KwText from "./KwText.jsx";
@@ -24150,9 +24152,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return null;
       }
     };
+    // 12-28（cpuFlags().empty）：いま唱えても何も起きない呪文（選べるカードが相手の場にない）は、使えるカードに数えない（cpuEmpty.js）。呪文を唱える得がある時は別
+    const emptyT = {}, emptySp = (id, sp) => {
+      if (!sp || !cpuFlags().empty || !oppSnap || !Array.isArray(oppSnap.battle)) return false;
+      if (emptyT.m == null) { const tx = (x) => String((s0.cards[x].c || {}).e || "") + String((spellFaceOf(s0.cards[x].c || {}) || {}).e || ""); emptyT.m = castMerit(s0.z.battle.map(tx), s0.z.hand.map(tx)); }
+      if (emptyT.m) return false;
+      try { return emptyCast(sp.e, oppSnap.battle, (f, o) => { if (typeof o !== "object") return true; const oc = o.n && oppCard(o.n); if (!oc || f.loose) return true; const { pmax, pmin, ...rest } = f; if (o.p != null && ((pmax != null && opPw(o) > pmax) || (pmin != null && opPw(o) < pmin))) return false; try { return matchFilter(o.p != null ? rest : f, oc); } catch { return true; } }); } catch { return false; }
+    };
     const info = (id) => {
       const c = s0.cards[id];
-      const sf = spellFaceOf(c.c);
+      const sf0 = spellFaceOf(c.c), emp = emptySp(id, isSpell(c.c) ? c.c : sf0), sf = emp ? null : sf0;
       // 担当 s3：相手の「呪文を唱えるコストを2多くする」などで増える分も足す
       const cs = [costOf(c.c) != null && !isSpell(c.c) ? costOf(c.c) + s3IncOf(id, "creature") : costOf(c.c) != null ? costOf(c.c) + s3IncOf(id, "spell") : null, sf ? costOf(sf) + s3IncOf(id, "spell") : null].filter((x) => x != null);
       if (costOn && cs.length) {
@@ -24184,6 +24193,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
       })();
       if (noSrc) return { ...o0, playable: false, noEvo: 1 };
+      if (emp && isSpell(c.c)) return { ...o0, playable: false, empt: 1 };
       return ca ? { ...o0, cost: ca.s6alt.cost, playable: !dead, altKey: ca.key } : o0;
     };
     // 担当 お手本：コンボ（cpuCombo.js）。ゴールとルート（役わりの手順）から、今の手札・マナ・バトルゾーン・墓地でいちばんよいルートを選ぶ。
@@ -24434,7 +24444,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const rl0 = rlKeep();
       const rk = rankCharge(hand.map(info), prof, s0.turn, ctx);
       // マナの色の逆算（cpuCiv.js・cpuFlags().civ。方針に「立てる」カードがある時は、そのカードのためだけに、いつでも）：次の番に出したい札の文明を足せる札。先読みで比べる時は寄せる点、比べない時はそのまま選ぶ
-      const cb = (() => {
+      let cb = (() => {
         if (!(cpuFlags().civ || (!cpuFlags().xcv && (joPs || []).some((p) => p.k === "stand"))) || rk.length < 2 || kitOn() || teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) return null;
         try {
           const rl = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles && r.dctx.roles[n]) || "", W = { fin: 4, key: 2.5, combo: 2.5 }, main = new Set((joPs || []).filter((p) => p.k === "stand").map((p) => p.n)), part = new Set([...((r.combo && r.combo.pieces) || []), ...((r.aim && r.aim.fin) || [])]); // 主役：方針で立てるカード・コンボの部品・切り札
@@ -24442,6 +24452,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return g && (cpuFlags().civ || main.has(g.g)) && { id: rk[g.j].c.id, n: rk[g.j].c.n, g: g.g, civ: g.civ };
         } catch { return null; }
       })();
+      // マナの置き順（cpuCurve.js・cpuFlags().curve）：今の番から3つ先の番まで、何を置いて何を使えるかを並べてみて、いちばん無駄なく動ける札を置く（色の逆算より先に見る）
+      const cv = (() => {
+        if (!cpuFlags().curve || rk.length < 2 || kitOn() || s0.z.mana.length > 5 || teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) return null;
+        try {
+          const rl = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles && r.dctx.roles[n]) || "", W = { fin: 4, key: 2.5, combo: 2.5 }, main = new Set((joPs || []).filter((p) => p.k === "stand").map((p) => p.n)), part = new Set([...((r.combo && r.combo.pieces) || []), ...((r.aim && r.aim.fin) || [])]);
+          const l = rk.map((x) => ({ n: x.c.n, cost: x.c.cost, civ: x.c.civ, dead: x.c.dead || x.c.empt || x.c.noEvo, boost: !!(x.c.tags || {}).boost })), at = cb ? Math.max(0, rk.findIndex((x) => x.c.n === cb.n)) : 0;
+          const g = curveCharge(l, at, { keep: !!cb, m: s0.z.mana.map((m) => mCivs(s0, m)), fm: free.map((m) => mCivs(s0, m)), w: (c) => 1 + 0.5 * Math.min(8, c.cost || 0) + (main.has(c.n) ? 5 : Math.max(W[rl(c.n)] || 0, part.has(c.n) ? 2.5 : 0)) });
+          return g && { id: rk[g.j].c.id, n: rk[g.j].c.n, g: "", civ: [], cv: +g.d.toFixed(1), was: rk[at].c.n };
+        } catch { return null; }
+      })();
+      if (cv) cb = cv;
       const toCb = () => { const x = cb && rk.find((y) => y.c.n === cb.n); if (x && x !== rk[0]) rk.splice(rk.indexOf(x), 1), rk.unshift(x); };
       // 担当 cpurl：先読み。ふつうの点が上から5点以内の候補（同じ名前は1枚）を比べる（教えたこと・コンボのパーツなどで大きく下げた候補は入れない）
       let looked = false;
@@ -24456,7 +24477,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const lp = lookPick("c" + s0.turn + ":" + hand.join(","), cand.map((x) => x.c.id), () => {
             const L = lookView(ctx.rl);
             return L && { ...L.q, kind: "charge", opts: cand.map((x) => ((i) => (i < 0 ? null : i))(L.ids.hand.indexOf(x.c.id))) };
-          }, cand.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), cand.map((x) => { const p = joPri(teachPrior("charge", x.c, prof, ctx, pf), !!jc && !cb && x.c.n === jc.c.n, jw); return cb && x.c.n === cb.n ? { ...(p || {}), v: Math.min(2, ((p && p.v) || 0) + 1), j: ((p && p.j) || 0) + 1, why: (p && p.why) || "次の番に出す札の色" } : p; }));
+          }, cand.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), cand.map((x) => { const p = joPri(teachPrior("charge", x.c, prof, ctx, pf), !!jc && !cb && x.c.n === jc.c.n, jw); return cb && x.c.n === cb.n ? { ...(p || {}), v: Math.min(2, ((p && p.v) || 0) + (cb.cv ? Math.min(2, Math.max(1, cb.cv)) : 1)), j: ((p && p.j) || 0) + (cb.cv ? Math.min(2, Math.max(1, cb.cv)) : 1), why: (p && p.why) || (cb.cv ? "マナの置き順" : "次の番に出す札の色") } : p; }));
           if (lp && lp.wait) return rlBack(rl0), (r.charged = false), true;
           if (lp) {
             looked = true;
@@ -24524,7 +24545,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // ignore
       }
       hand.forEach((id) => id !== c.id && metaSay(s0.cards[id].n, "keep")); // 担当 cpumeta：刺さるメタカードはマナに置かずに残した
-      trace("charge", c.n, { ...(cb ? { cb: [cb.n, cb.g, cb.civ.join(""), looked ? 1 : 0] } : {}), hi: hand.map(info).map((x) => ({ n: x.n, k: x.cost, pl: x.playable, civ: x.civ, tg: Object.keys(x.tags || {}).filter((k) => x.tags[k]), nc: x.newCiv })), mciv: s0.z.mana.map((m) => mCivs(s0, m)), rk: rk.slice(0, 4).map((x) => [x.c.n, x.s]), plan: r.plan && r.plan.text });
+      trace("charge", c.n, { ...(cv ? { cv: [cv.n, cv.was, cv.cv] } : {}), ...(cb ? { cb: [cb.n, cb.g, cb.civ.join(""), looked ? 1 : 0] } : {}), hi: hand.map(info).map((x) => ({ n: x.n, k: x.cost, pl: x.playable, civ: x.civ, tg: Object.keys(x.tags || {}).filter((k) => x.tags[k]), nc: x.newCiv })), mciv: s0.z.mana.map((m) => mCivs(s0, m)), rk: rk.slice(0, 4).map((x) => [x.c.n, x.s]), plan: r.plan && r.plan.text });
       if (r.planKnown) r.planKnown.delete(c.id); // 自分で動かしたカードは、計画の立て直しに数えない
       move(c.id, "mana", { chg: 1, tap: civsOf(s0.cards[c.id].c._cvOrg || s0.cards[c.id].c).length > 1 });
       pause(900);
@@ -24611,6 +24632,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           }, cand.map((x) => (x ? `《${String(x.n).split("／")[0]}》を使う` : "今はカードを使わない")), cand.map((x) => {
             const p = joPri(teachPrior("use", x, prof, ctx, pf), ju !== undefined && (x ? x.n : "") === (ju ? ju.n : ""), joU ? joU.w : 1);
             // マナが余るのに、山札を見る・引くだけのカードを使わない（flag:dig）：見えるカードが増えて損がないので、「使わない」は試し打ちではっきり良い時だけ
+            // 早い番に、マナを増やすだけのカードを使わずに終えない（flag:curve）：先の番に使えるマナが増える
+            if (!x && cpuFlags().curve && s0.z.mana.length <= 4 && cand.some((y) => y && (y.tags || {}).boost && !(y.tags || {}).removal && !(y.tags || {}).trigger && y.cost <= 3 && !(y.dr >= s0.z.deck.length - 6))) return { ...(p || {}), v: ((p && p.v) || 0) - 1, j: ((p && p.j) || 0) - 1, why: (p && p.why) || "早い番にマナを増やす" };
             if (x || !cpuFlags().dig || !cand.some((y) => y && (y.tags || {}).draw && !(y.tags || {}).removal && !(y.tags || {}).trigger && !(y.dr >= s0.z.deck.length - 6))) return p;
             return { ...(p || {}), v: ((p && p.v) || 0) - 0.6, j: ((p && p.j) || 0) - 0.6, why: (p && p.why) || "マナが余るなら、見えるカードを増やす" };
           }));
