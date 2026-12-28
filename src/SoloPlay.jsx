@@ -41,6 +41,7 @@ import { loadTier } from "./tierSamples.js";
 import { loadRL, saveRL, ensureRL, rlOpt, rlLearnGame } from "./cpuRL.js"; // 担当 cpurl：CPUのAI（学習したモデル）
 import { consultGemini, consultLethal, consultManual, hardSpot, hardLethal, GEM_PER_GAME, GEM_TIMEOUT } from "./cpuGemini.js"; // 担当 cpurl：迷ったときに Gemini に聞く
 import { realLookWhen, fxLookOpts, mergeReal, better, REAL_MARGIN } from "./headless/when.js"; // 本物の処理の先読みを使う場面
+import { chOn, chKind, destModes, rankChoice, decide, CH_K } from "./cpuChoice.js"; // 12-28：効果の中の選択
 import { askLook, LOOK_K, LOOK_N, LOOK_MS } from "./cpuLookBg.js"; // 担当 cpurl：先読み（Web Worker で試しに打ってみる）
 import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ループの部品をそろえる・ループで決める
 import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
@@ -22690,7 +22691,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         trace("name", i >= 0 ? ax.options[i].text : "", {});
         if (i >= 0) return setFx({ ...fx, sel: [i] }), pause(400);
       }
-      if (ax && ax.k === "modes" && (cpuFlags().fxsel || (ax.n > 1 && !ax.rep) /* 12-26：「2つ選ぶ」で1つしか選べず止まっていた */) && !(ax.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].op === "declName") && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
+      if (ax && ax.k === "modes" && (cpuFlags().fxsel || (ax.n > 1 && !ax.rep) /* 12-26：「2つ選ぶ」で1つしか選べず止まっていた */) && !(ax.options || []).some((o) => o.steps && o.steps[0] && o.steps[0].op === "declName") && !(chOn("chD") && destModes(ax)) && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
         r.modeK = `${fx.key}:${fx.i}`;
         const sel = modePick(ax.options, ax.n || 1, !!ax.rep, modeQ());
         trace("modes", fx.name || "", { pick: sel.join(",") });
@@ -22762,6 +22763,55 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         return gain ? v : -v - (planNow ? 5 : 0);
       };
+      // 12-28：効果の中の選択（手札かマナか・どれを手札に・マナに・場に）を、選んだ後にできる事で比べて決める（cpuChoice.js。強化のスイッチ choice）
+      const chStep = () => {
+        const key = `${fx.key}:${fx.i}`, C = r.ch && r.ch.key === key ? r.ch : null;
+        if (C && C.done) return false;
+        const kd = C ? C.kd : !cpuFlags().xlook && !fx.all && fx.kind !== "oppfx" && !kitOn() && !gyD && !czD && !(fx.sel || []).length ? chKind(ax, fx.steps[fx.i + 1]) : null;
+        if (!kd || !chOn(kd)) return false;
+        const go = (x) => {
+          r.ch = { key, kd, done: 1 };
+          trace("choice", fx.name || "", { why: JSON.stringify({ kd, to: x.to, n: x.card ? x.card.n : "", o: C ? C.l.map((y, i) => [y.card ? y.card.n : "-", y.to, +y.v.toFixed(1), C.a && C.a.rate ? +C.a.rate[i].toFixed(2) : null]) : [] }) });
+          if (x.mode != null) return setFx({ ...fx, sel: [x.mode] }), pause(300), true;
+          if (!x.card) return !!press(/^(選ばない|しない|使わない)$/);
+          return setFx({ ...fx, sel: [x.id], ...(ax.alt ? { dest: x.to } : {}) }), pause(300), true;
+        };
+        if (C) {
+          if (!("a" in C)) return pause(100), true; // 先読みの答えを待つ
+          const i = decide(C.l, C.a, cpuFlags().chW != null ? +cpuFlags().chW : undefined), x = C.l[i];
+          const nm = (y) => (y.card ? `《${String(y.card.n).split("／")[0]}》を${{ hand: "手札", mana: "マナゾーン", grave: "墓地", battle: "バトルゾーン" }[y.to] || "使う"}${y.to === "cast" ? "" : "へ"}` : "選ばない");
+          if (i && C.a) change(`CPU（先読み）：《${String(fx.name || "").split("／")[0]}》の効果で${nm(x)}（試しに打った勝率 ${Math.round(C.a.rate[0] * 100)}%→${Math.round(C.a.rate[i] * 100)}%）`, () => {});
+          return go(x);
+        }
+        const mine = vsTurn === "me";
+        const kost = (id) => { const c = s0.cards[id].c, md = isSpell(c) ? "spell" : "creature"; try { const reds = redsFor(id, md), on = {}; reds.forEach((q) => q.type === "toggle" && (on[q.key] = q.on)); const k = payInfo({ id, mode: md, reds, on, sel: [], manual: 0 }).cost; if (k != null) return k; } catch { /* 下 */ } return costOf(c) || 0; };
+        const inf = (id) => ({ id, n: s0.cards[id].n, cost: cpuFlags().cost ? kost(id) : costOf(s0.cards[id].c) || 0, civ: civsOf(s0.cards[id].c), tags: cardTags(s0.cards[id].c) });
+        const dm = destModes(ax), l = [];
+        const want = (n) => (intro ? introWant(intro, introSt(), n) : 0) || (joPs ? joWant(joPs, joSt(), n) : 0) || 0; // 足りない部品は、手札に加えるほうを高く
+        if (dm) {
+          const id = (s0.z.look || []).length === 1 ? s0.z.look[0] : null, card = id != null ? inf(id) : { id: "?", n: "？", cost: 4, civ: [], tags: {} };
+          for (const to of ["hand", "mana"]) l.push({ id: card.id, card, to, from: id != null ? "look" : "top", mode: dm[to], bonus: to === "hand" && id != null && want(card.n) ? 4 : 0 });
+        } else {
+          const sn = new Set(), ids = [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer").map((d) => ({ id: d.dataset.pcand, v: ownPickVal(ax, d) })).filter((x) => s0.cards[x.id] && s0.cards[x.id].c && x.v > -60).sort((a, b) => b.v - a.v).filter((x) => !sn.has(s0.cards[x.id].n) && sn.add(s0.cards[x.id].n)).slice(0, 10);
+          if (!ids.length || ids.some((x) => s0.z[ax.from] && !s0.z[ax.from].includes(x.id))) return (r.ch = { key, kd, done: 1 }), false;
+          for (const x of ids) for (const to of [ax.to, ...(ax.alt ? [ax.alt] : [])]) { const card = inf(x.id); l.push({ id: x.id, card, to, from: ax.from, tap: to === "mana" && !!ax.tap, bonus: kd === "chB" ? x.v * 0.6 : kd === "chH" ? Math.min(10, Math.max(0, x.v)) * 0.05 + (want(card.n) ? 4 : 0) : to === "hand" && want(card.n) ? 4 : kd !== "chH" && kd !== "chD" && x.v <= -40 ? -8 : 0 }); }
+          if (kd === "chM" && (ax.may || ax.upTo)) l.push({ id: null, card: null, to: "" });
+        }
+        if (l.length < 2) return (r.ch = { key, kd, done: 1 }), false;
+        const role = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || "";
+        const st = { hand: s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(inf), mana: s0.z.mana.map((id) => ({ id, civ: mCivs(s0, id), tap: !!s0.cards[id].tap })), charged: mine && !!r.charged, free: mine ? s0.z.mana.filter((id) => !s0.cards[id].tap).length : null };
+        const rk = rankChoice(l, st, { turn: s0.turn + (mine ? 0 : 1), role, combo: { ...((prof && prof.combo) || {}), ...((r.dctx && r.dctx.combo) || {}) }, dq: (r.dctx && r.dctx.dq) || null, ocr: ((oppSnap && oppSnap.battle) || []).filter((x) => x && !x.nc).length, ...(cpuFlags().chL != null ? { left: cpuFlags().chL } : {}) }).filter((x) => !cpuFlags().chF || kd !== "chD" || x.to === cpuFlags().chF).slice(0, CH_K);
+        r.ch = { key, kd, l: rk };
+        if (cpuFlags().chW === 9 || !rlOpt().look || !oppSnap) return (r.ch.a = null), pause(50), true; // chW 9：計画だけで決める（測る用）
+        let q = null;
+        try { const L = lookView(cpuCtx().rl); q = L && { ...L.q, view: { ...L.q.view, cur: mine ? "me" : "opp" }, kind: "fx", opts: rk.map((x) => ({ n: x.card && x.from !== "top" ? s0.cards[x.id].n : "", from: x.from, to: x.to, tap: x.tap, go: !mine || s0.atk ? 3 : r.charged ? 2 : 1 })) }; rk.forEach((x) => x.card && s0.cards[x.id] && (q.cards[s0.cards[x.id].n] = s0.cards[x.id].c)); } catch { q = null; }
+        if (!q) return (r.ch.a = null), pause(50), true;
+        const R = r.ch;
+        r.wait = Date.now() + 5000;
+        askLook(q).then((a) => (R.a = a || null)).catch(() => (R.a = null)).finally(() => (r.wait = 0));
+        return true;
+      };
+      if (chStep()) return;
       // 相手のカードを選ぶ（除去・バウンスなど）：いちばん強いもの（パワー・コストが大きい・ブロッカー）から選んで決定する。
       // 前は「決定（N）」の形が合わず、選ばずに「選ばない」で進めていた（除去が空振りしていた）
       // バトルさせる（相手のクリーチャーとこのクリーチャー）ときは、勝てる相手のうちいちばん強いもの。勝てる相手がいなければ、選ばなくてよいなら選ばない（なければいちばん弱いもの）

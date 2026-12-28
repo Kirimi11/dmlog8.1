@@ -229,6 +229,25 @@ const atkC = (p, a, d) => (H) => {
   resolveAttack(H, p, ah, dd, undefined, readyOf(H, p).filter((x) => x !== ah).length);
   return 3;
 };
+// 効果の中の選択（cpuChoice.js。kind "fx"）：o＝{ n: カードの名前（なければ選ばない）, from, to, tap, go: そのあと今のターンをどこから続けるか }。from "top"＝山札の上から（まだ見ていない1枚）
+const fxC = (p, o) => (H) => {
+  const m = H.P[p];
+  if (o.n || o.from === "top") {
+    let x = null;
+    if (o.from === "top") x = m.deck.shift();
+    else {
+      const z = { hand: m.hand, mana: m.mana, grave: m.grave }[o.from], i = z ? z.findIndex((y) => y.c.n === o.n) : -1;
+      x = i >= 0 ? z.splice(i, 1)[0] : { id: `fx${o.n}`, c: H.sc(o.n) };
+    }
+    if (x && x.c) {
+      if (o.to === "hand") m.hand.push(x);
+      else if (o.to === "mana") m.mana.push({ ...x, tap: !!o.tap || (x.c.civ || []).length > 1 });
+      else if (o.to === "battle" || o.to === "cast") enter(H, p, x, true);
+      else m.grave.push(x);
+    }
+  }
+  return o.go || 2;
+};
 // 使えるか（マナの数・文明・進化元）
 export const canUse = (P, card) => {
   const free = P.mana.filter((m) => !m.tap);
@@ -485,6 +504,7 @@ export function lookDecide(q) {
     if (!a) return { best: 0, rate: [], n: 0 };
     cands = q.opts.map((o) => atkC(me, a, o === "pl" ? { t: "pl" } : o < 0 ? null : { t: "cr", x: G.P[1].board[o] }));
   }
+  else if (q.kind === "fx") cands = q.opts.map((o) => fxC(me, o));
   const r = evalCands(G, me, cands, look, { used: q.view.used || [] });
   // 手読みのまとめ（判断の記録・ログ用）：前のターンからある手札の枚数・あいていたマナ・「手札にはなさそう」なカード・見せたカード
   if (read) {
