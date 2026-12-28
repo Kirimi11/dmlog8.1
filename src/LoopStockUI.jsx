@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { CardImage } from "./cards.jsx";
 import { NumIn } from "./NumPad.jsx";
 import { sumCount, lapsFor } from "./loopStock.js";
-import { NUM_ALL, numAdd, numDrop, numSize } from "./numSet.js";
+import { NUM_ALL, numAdd, numDrop, numSize, numHas } from "./numSet.js";
 
 const L = "max(8px, var(--sa-left, env(safe-area-inset-left, 0px)), var(--dmSL, 0px))", R = "max(8px, var(--sa-right, env(safe-area-inset-right, 0px)), var(--dmSR, 0px))";
 const box = (P, z = 46) => ({ position: "fixed", left: L, right: R, top: "max(8px, var(--sa-top, env(safe-area-inset-top, 0px)))", zIndex: z, maxWidth: 640, margin: "0 auto", boxSizing: "border-box", display: "flex", flexDirection: "column", background: P.card || "#fff", color: P.text, border: `2px solid ${P.accent}`, borderRadius: 14, padding: 12, boxShadow: "0 6px 24px rgba(0,0,0,.35)", fontSize: 13 });
@@ -100,6 +100,10 @@ export function NumPlan({ N, P, sbtn, onSet, onGo, onClose }) {
     <div data-numplan="1" style={box(P)}>
       <b style={{ fontSize: 16 }}>どの数字を宣言しますか？</b>
       <div style={{ color: P.sub, fontSize: 12, margin: "4px 0 8px", lineHeight: 1.5 }}>《{N.name}》で選ぶ数字です。1回につき1つなので、選んだ数字の数だけ使います{N.max != null ? `（使えるのは${N.max}回分）` : ""}。</div>
+      {N.said && <div data-numsaid={N.said} style={{ fontSize: 12, marginBottom: 6 }}><span style={{ color: P.sub }}>もう宣言した数字 </span><b>{N.said}</b></div>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 8 }}>
+        {Array.from({ length: 14 }, (_, i) => { const on = numHas(N.v || "", i) && !!N.v, was = !!N.said && numHas(N.said, i); return <button key={i} data-numkey={i} aria-pressed={on} onClick={() => onSet(on ? numDrop(N.v, String(i)) : numAdd(N.v, String(i)))} style={sbtn(on, { minHeight: 40, padding: 0, justifyContent: "center", fontSize: 15, opacity: was && !on ? 0.45 : 1 })}>{i}</button>; })}
+      </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
         <button data-numset="all" onClick={() => onSet(NUM_ALL)} style={sbtn(false, { minHeight: 44 })}>0〜999と∞</button>
         <button data-numset="999" onClick={() => add("0〜999")} style={sbtn(false, { minHeight: 44 })}>0〜999</button>
@@ -116,7 +120,7 @@ export function NumPlan({ N, P, sbtn, onSet, onGo, onClose }) {
         {!list.length && <span style={{ color: P.sub, fontSize: 12, alignSelf: "center" }}>まだ選んでいません</span>}
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
-        <span style={{ flex: 1, fontSize: 12, color: over ? P.accent : P.sub }}>合計 <b style={{ color: P.text, fontSize: 16 }}>{n}</b>回{over ? "（多すぎます）" : ""}</span>
+        <span style={{ flex: 1, fontSize: 12, color: over ? P.accent : P.sub }}>合計 <b style={{ color: P.text, fontSize: 16 }}>{n}</b>回{over ? "（多すぎます）" : N.max != null ? `　あと${N.max - n}回` : ""}</span>
         <button onClick={onClose} style={sbtn(false, { minHeight: 44, padding: "8px 14px" })}>戻る</button>
         <button data-numgo="1" onClick={onGo} disabled={!n || over} style={sbtn(true, { minHeight: 44, padding: "8px 18px", fontSize: 14, opacity: n && !over ? 1 : 0.4 })}>宣言する</button>
       </div>

@@ -242,7 +242,7 @@ import { boardSigLoose, loopResOk, resOf, boardSigN, boardZones, stockMap, stock
 import { sgOf, reuseSteps, blinkOk, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, lpCount, lpDrop, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
 import { packOps, refOf, findRef, findRefs, LONE, lapOps, lapBad, lapParts, missParts, deckText, tapDiff, tapFree, tgtOf, oneStep, actKind, onlyDiscard, hasDiscard, isAtkLap, hinder, opText, stopList, RANDOM_ZONES, MAC_MAX } from "./loopMacro.js"; import { MacBar, LoopStart, PartPlan } from "./LoopMacroUI.jsx"; // 12-25：1周の手順を覚えて、本物の処理で進める
 import { manaSteady, searchOk, deckSee, nextLap } from "./loopProve.js"; import { loopShow, atomsOf, addAtoms, doneText, tailPay, explainOf, explainText, flipEx, safeEx } from "./loopShow.js"; import { LoopRows, LoopStartBoard, LoopResult, LoopSteps, LoopTold, LoopChoose, LoopSum } from "./LoopShowUI.jsx"; // 12-28：ループで得られる結果
-import { StockPlan, BulkAsk, BulkBar, NumPlan, DropAsk } from "./LoopStockUI.jsx"; import { NUM_ALL, numNorm, numSize, numSteps, numOnly, numHas, costNum } from "./numSet.js"; // 12-25
+import { StockPlan, BulkAsk, BulkBar, NumPlan, DropAsk } from "./LoopStockUI.jsx"; import { NUM_ALL, numAdd, numNorm, numSize, numSteps, numOnly, numHas, costNum } from "./numSet.js"; // 12-25
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { canPayMana, payFits, onlyWay, gyakuSum } from "./manaPay.js"; // 12-27：逆転撃・クロスで、タップするマナを選ぶ
 import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナティック進化 // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」
@@ -4305,7 +4305,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return nearN([...z("battle", 5), ...z("hand", 3), ...z("grave", 2), ...z("mana", 1), ...(o.battle || []).flatMap((b) => (b && b.n && !b.sl && cardDb ? rs(findCard(cardDb, b.n)) : []))], 16).map((x) => x[0]);
   };
   // 待機から始めた効果で、まとめて宣言できる数（ループでためた同じ効果の残り＋いまの1つ）。印（lp）がなければ 0
+  // 12-28：「墓地から呪文を唱えてもよい」（《サイクルペディア》など）をループでためて、数字を選ぶ呪文を何回も唱える時。いま唱えている分を入れて何回まとめられるか
+  // 唱えた後に墓地へ戻る時だけ同じ1枚で何回でも（サイクルペディアが場にいると山札の下へ行くので、墓地にある同じ呪文の枚数まで）。「呪文を唱えた時」で働くカードがある時は、1つずつ
+  const CASTED = /呪文(?:を|が|の)[^。\n]{0,14}?唱え(?:た|られた|る)時|(?:ターンに唱えた|唱えた)呪文の数/;
+  const castBulk = (f) => {
+    const x = f && f.steps[f.i], j = f ? f.steps.findIndex((y, i) => i < f.i && y && y.k === "pick" && y.to === "cast") : -1, id = x && x.src, s0 = live.current;
+    if (j < 0 || id == null || !s0.cards[id] || f.steps.slice(0, f.i).filter((y) => y && y.k !== "note").length !== 1 || !["use", "grave"].includes(zoneOf(s0, id))) return null;
+    const own = f.steps.slice(j + 1), sg = (y) => JSON.stringify([y.k, y.from, y.to, y.f, y.cond]);
+    if (!numOnly(own.filter((y) => y && y.k !== "castend" && y.k !== "castput" && y.k !== "spellto")) || own.some((y) => y && y.k === "spellto")) return null;
+    const lp = (f.wait || []).filter((w) => w && w.lp && w.name === f.name && w.kind === f.kind && (w.steps || []).filter((y) => y && y.k !== "finish" && y.k !== "note").length === 1 && w.steps.some((y) => y.k === "pick" && y.to === "cast" && sg(y) === sg(f.steps[j])));
+    if (!lp.length) return null;
+    if (s0.z.battle.some((b) => { const c = s0.cards[b]; return c && c.c && c.up !== false && !sIg(c) && CASTED.test(String(c.c.e || "").normalize("NFKC").replace(/(?:各ターンに1度、?)?自分の手札から呪文を唱えた時[^\n]*/g, "")); }) || ((oppSnapRef.current && oppSnapRef.current.battle) || []).some((b) => b && b.n && !b.sl && CASTED.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")))) return null;
+    const away = castAt({ from: "grave", strig: false, madogu: false }).length > 0, same = s0.z.grave.filter((g) => g !== id && s0.cards[g].n === s0.cards[id].n), left = lp.reduce((t, w) => t + stockN(w), 0);
+    return { key: stockKeyN(lp[0]), n: 1 + (away ? Math.min(left, same.length) : left), away, same, spell: (((s0.cards[id].c.b || []).find((b) => isSpell(b)) || {}).n) || s0.cards[id].n };
+  };
   const numBulkMax = (f) => {
+    if (!cpuMode && f && f.steps[f.i] && f.steps[f.i].k === "declare") { const cb = castBulk(f); if (cb) return cb.n; }
     if (cpuMode || !f || !f.steps[f.i] || f.steps[f.i].k !== "declare" || !numOnly(f.steps)) return 0;
     const n = lpCount(f.wait, stockKeyN(f), stockKeyN, stockN);
     return f.lp || n ? 1 + n : 0;
@@ -4330,6 +4345,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (N.from === "fx") { // 待機にたまった分を、数字の数だけ使う
       const cur = fxRef.current;
       if (!cur || n > numBulkMax(cur)) return;
+      const cb = castBulk(cur);
+      if (cb) { // 数字の数だけ、ためた「墓地から唱える」を使う
+        const more = n - 1, text = `ループでためた《${cur.name}》の効果で《${cb.spell}》を${n}回唱え、数字「${v}」を宣言しました`;
+        setF({ ...cur, wait: lpDrop(cur.wait, cb.key, more, stockKeyN, stockN).wait });
+        if (more > 0) change(`効果：${text}`, (s) => { if (s.castT && s.castT.t === s.turn) s.castT = { ...s.castT, n: (s.castT.n || 0) + more }; if (cb.away) cb.same.slice(0, more).forEach((g) => place(s, g, "deck", { bottom: true })); });
+        if (vs) vsSend({ t: "loop", kind: "stock", times: n, text, k: 1, n: 0, acts: [], res: "", name: cur.name });
+        return numGo(v, true);
+      }
       setF({ ...cur, wait: lpDrop(cur.wait, stockKeyN(cur), n - 1, stockKeyN, stockN).wait });
       if (vs) vsSend({ t: "loop", kind: "stock", times: n, text: `ループでためた《${cur.name}》の効果を${n}回使い、数字「${v}」を宣言しました`, k: 1, n: 0, acts: [], res: "", name: cur.name });
       return numGo(v, true);
@@ -26149,6 +26172,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </button>
       </div>
     ) : null;
+  // 12-28：いま効いている、宣言した数字（me：自分が宣言した、opp：相手が宣言した）。両方の画面のまん中に小さく出す
+  const numsOn = (who) => {
+    let l = [];
+    try { l = who === "me" ? restrictionsOf(live.current) : vs && oppSnapRef.current ? rsLive(oppSnapRef.current) || [] : []; } catch { l = []; }
+    return [...new Set(l.flatMap((r) => [...String((r && r.t) || "").normalize("NFKC").matchAll(/宣言した数字\(([\d〜・∞]+)\)/g)].flatMap((m) => m[1].split("・"))))].reduce((a, v) => numAdd(a, v), "");
+  };
+  const numChip = () => { const a = cpuMode ? "" : numsOn("me"), b = cpuMode ? "" : numsOn("opp"); return a || b ? <span data-numson={a || b} style={{ marginRight: "auto", fontSize: 10.5, fontWeight: 700, color: P.text, background: P.card, borderRadius: 8, padding: "1px 8px", maxWidth: 130, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[a && `宣言 ${a}`, b && `相手の宣言 ${b}`].filter(Boolean).join("　")}</span> : null; };
   // 真ん中の区切り：いまどちらのターンか
   const centerLine = () => {
     const opp = vs && vsTurn === "opp";
@@ -26156,6 +26186,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const col = opp ? `rgb(${OPP_TINT})` : P.accent, LINE = matOn ? null : <span style={{ flex: 1, height: 1, background: col, opacity: 0.35 }} />; // 12-26：マットの時は線を出さず、番の字は右の端に小さい札で
     return (
       <div data-midline="1" style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", margin: yoko ? "-2px 4px" : "0 4px", pointerEvents: "none" }}>
+        {numChip()}
         {osum.lines.length > 0 && <OppTurnSum sum={osum} k={`${gameNo}:${st.turn}:${whoseT()}`} P={P} yoko={yoko} busy={!!(fx || trigAsk || pay || evo || drag)} onOpen={() => setOsumAll(true)} />}
         {loopMid() && !loopMarked && loopDoRow(true)}
         {loopMarkBar({ position: "absolute", top: "50%", transform: "translate(-50%, -50%)", zIndex: 6 })}
@@ -28871,7 +28902,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <>
                     <NumDeclare v={val} onV={(n) => setFx({ ...fx, num: n })} onGo={go} near={numNear()} P={P} sbtn={sbtn} />
                     {many > 1 && (
-                      <button data-numask="1" onClick={() => setNumPlan({ from: "fx", name: fx.name, max: many, v: "" })} style={sbtn(true, { width: "100%", marginTop: 8 })}>
+                      <button data-numask="1" onClick={() => setNumPlan({ from: "fx", name: (castBulk(fx) || {}).spell || fx.name, max: many, v: "", said: numsOn("me") })} style={sbtn(true, { width: "100%", marginTop: 8 })}>
                         数字をまとめて宣言する（あと{many}回分）
                       </button>
                     )}
