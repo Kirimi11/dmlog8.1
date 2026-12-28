@@ -20760,7 +20760,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     rowLast.current = stockKey(e);
     if (learnMe() && e && cur.wait.length > 1) recordFxOrder(myKey(), e.name, cur.wait.filter((w) => w !== e).map((w) => w.name));
     const [one0, rest] = takeW(cur.wait, e, ++keyRef.current), one = svSort(one0, cur.wait); // 担当 loop2
-    advance({ ...one, i: 0, wait: rest });
+    advance({ ...one, i: 0, wait: rest, ...(dcOf(one) ? { byHand: 1 } : {}) });
   };
   // 12-26：続けて聞いている途中で、並んだ絵を押して、別のカードの分を先にする（まだ何もしていない時だけ）
   const rowLast = useRef("", NK); // 12-26：一覧で最後に処理・破棄した効果。同じ効果の別のカードの分が残っていれば、次に選んでおく
@@ -22358,8 +22358,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!x || x.k !== "atkdecl" || x.kind === "jswap") return;
     const c = s0.cards[x.src], why = dcDead(x, s0) || (x.a && x.a.f && x.a.f.loose ? "" : dcWhy(x, s0));
     if (why && !dcDead(x, s0)) { // 12-29：ほかの待機で条件が変わることがあるので、使わずに待機へ戻す
-      const { wait, i, sel, all, o0, only, ...me } = f, e = o0 ? o0.e : me; // eslint-disable-line no-unused-vars
-      if (!i && !cpuMode && dcOf(e) && e.hb !== chgSeqRef.current && dcHope(e, wait)) {
+      const { wait, i, sel, all, o0, only, byHand, ...me } = f, e = o0 ? o0.e : me; // eslint-disable-line no-unused-vars
+      if (!i && !cpuMode && dcOf(e) && (byHand || e.hb !== chgSeqRef.current) /* 自分で選んだ時は何度でも。自動で始まった時は、くり返さない */ && dcHope(e, wait)) {
+        rowLast.current = "";
         flash(`《${c.n}》はまだ使えません（${why}）。先にほかの効果を処理してください`, 4500);
         return setF(waitOnly([...wait, { ...e, hb: chgSeqRef.current }]));
       }
