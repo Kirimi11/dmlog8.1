@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 「可能ならこれを選ぶ・攻撃する」（12-28・枝 claude/must-choose＝claude/release-1228c 608f1143 の上・release-1228d）
+- 《同期の妖精》など9枚：G・ストライクだけ、ほかも選べていた。自分のでも相手のでもよい効果（《伝説の逆転撃》など約50枚）で、自分のだけを選べていたのも直した
+- 《ドンジャングルS7》など誘導53枚：CPUが誘導を知らず負けるだけの攻撃をしていた、攻撃されない誘導役がいるとどこも攻撃できなかった、アロー・ワームとマッハファイター
+- 決まりは src/fx/mustpick.js に集めた（攻撃は atkRule）。場面 s-must・s-lure、テスト mustpick。くわしくは must-choose.md
+
 ## まとめて公開 release-1228c（12-28 午後・戻す版 2b56842e）
 - 入れた物：break-auto・self-fast・split-zones・review-detail・effect-choice・hand-read（下の各項目）。合わせた時に、destOf の deckbottom（山札の上か下に置く4枚で選ぶ画面が落ちる）を直した。くわしくは release-1228c.md
 - 道具：wip/release-1228c/ の scn.mjs（攻撃・選択のからむ場面＋ほかは6件に1件）・brkui.mjs（分ける画面とブレイクの画面）・rvlive.mjs（続きから→決着→振り返り）。画面のボタンの言葉を変えたら、tools/qa/lib.mjs と tools/pvp/run.mjs の言葉も足す

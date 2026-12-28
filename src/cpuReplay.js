@@ -349,7 +349,7 @@ export function moved(p, n, flags) {
 }
 export const cardOf = (s, id, names) => { const [n, f, un, sl, on, p, art] = String(s.c[id] || "").split("|"); return { id, n: names[+n] || "？", tap: !!(f & 1), up: !!(f & 2), hy: !!(f & 4), frz: !!(f & 8), un: un ? un.split(",") : [], sl: +sl || 0, on: on || "", p: p === "" || p == null ? null : +p, art: art ? names[+art] : null }; };
 const KIND = { aim: "狙いを決めた", charge: "マナに置くカード", use: "使うカード", atk: "攻撃" };
-const WHY = { suicide: "ブロックされて負けるだけ", sick: "召喚酔い" };
+const WHY = { suicide: "ブロックされて負けるだけ", lure: "攻撃先を引き寄せられて負けるだけ", sick: "召喚酔い" };
 // CPUの考え → 読める文 [{ h:見出し, l:[行] }]
 export function thinkText(th) {
   return (th || []).map(([, , kind, aim, c, pick, ch, why]) => {
