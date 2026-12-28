@@ -49,6 +49,7 @@ function pick(P) { // 選べるだけ選ぶ（強制でも任意でも）
 }
 function opt(P) { // 効果を選ぶ画面：選んでから決める
   const l = P.w.document.querySelectorAll("[data-opt]"); if (!l.length) return false;
+  const plus = P.w.document.querySelectorAll("button").find((b) => b.textContent.trim() === "＋" && !b.disabled); if (plus) return plus.click(), true; // 回数を増やして選ぶ物
   if (l.some((e) => e.getAttribute("aria-pressed") === "true") && P.click(/^(決定(?!（0)|これを使う|これで使う|これにする|使う)/)) return true;
   const e = l.find((y) => y.getAttribute("aria-pressed") !== "true"); if (e) e.click(); return true;
 }

@@ -124,7 +124,7 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
   useLayoutEffect(() => { const e = el.current; if (e && (Math.abs(e.clientWidth - sz[0]) > 1 || Math.abs(e.clientHeight - sz[1]) > 1)) setSz([e.clientWidth, e.clientHeight]); });
   const A1 = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
   // 横向きと縦向きがまざって入りきらない時は、アンタップ・タップ中に分けて並べる（段が低くなって、送らずに収まる）
-  const A = A1.some((x) => x.tap) && !A1.some((x) => x.sec) && packH(A1, 72, W, tapBrk(A1, 72, W)) > sz[1] - (B.length ? 104 : 14) ? tapSorted(A1, "tap") : A1;
+  const A = A1.filter((x, i) => i && !!x.tap !== !!A1[i - 1].tap).length > 1 /* もう分かれている時（アンタップする効果など）はそのまま */ && !A1.some((x) => x.sec) && packH(A1, 72, W, tapBrk(A1, 72, W)) > sz[1] - (B.length ? 104 : 14) ? tapSorted(A1, "tap") : A1;
   // 12-25：x.sec（置き場所の名前）が2つ以上ある時は、置き場所ごとに見出しをつけて分けて並べる（S-NEO進化：墓地／バトルゾーン）
   const secs = [...new Set(A.map((x) => x.sec).filter(Boolean))], G = secs.length > 1 ? secs.map((t) => [t, A.filter((x) => x.sec === t)]) : A.length ? [[null, A]] : [];
   const nW = (l) => (l.length || 1) + Math.ceil(l.filter((x) => x.tap).length * 0.45), H = sz[1] - (B.length ? 104 : 14);
