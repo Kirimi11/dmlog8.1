@@ -240,6 +240,7 @@ import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shi
 import { boardSigLoose, loopResOk, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { sgOf, reuseSteps, blinkOk, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, lpCount, lpDrop, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
 import { packOps, refOf, findRef, findRefs, LONE, lapOps, lapBad, lapParts, missParts, tapDiff, tapFree, tgtOf, oneStep, actKind, onlyDiscard, hasDiscard, isAtkLap, hinder, opText, stopList, RANDOM_ZONES, MAC_MAX } from "./loopMacro.js"; import { MacBar, LoopStart, PartPlan } from "./LoopMacroUI.jsx"; // 12-25：1周の手順を覚えて、本物の処理で進める
+import { manaSteady, searchOk } from "./loopProve.js"; import { loopShow, atomsOf, addAtoms, doneText, tailPay } from "./loopShow.js"; import { LoopHead, LoopRows, LoopBody } from "./LoopShowUI.jsx"; // 12-28：ループで得られる結果
 import { StockPlan, BulkAsk, BulkBar, NumPlan, DropAsk } from "./LoopStockUI.jsx"; import { NUM_ALL, numNorm, numSize, numSteps, numOnly, numHas, costNum } from "./numSet.js"; // 12-25
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { canPayMana, payFits, onlyWay, gyakuSum } from "./manaPay.js"; // 12-27：逆転撃・クロスで、タップするマナを選ぶ
@@ -1463,6 +1464,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [loopPanel, setLoopPanel] = useState(false, NK);
   const [partPlan, setPartPlan] = useState(null, NK);
   const [proved, setProved] = useState([]); // この対戦で証明したループ
+  const provedRef = useRef([]);
+  provedRef.current = proved;
   const [macUI, setMacUI] = useState(null, NK); // 進めている間の帯・この対戦で証明したループ・「ループ」ボタンの中身・途中まで進める
   const savedRef = useRef([], NK); // 12-25：登録ずみのループ（同じ動きをした時だけ「ループにしますか」と聞く）
   const loopsOnly = savedLoops.filter((x) => !x.macro); // マクロ（証明できない1周）は、同じ動きを見つける所では使わない
@@ -3854,6 +3857,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!reg) return;
     const a = L.snaps[r.i];
     const hit = { reg, savedTry: reg, res: r.res, k: r.labels.length, labels: r.labels, nsig: b.sig, z: b.z, sigs: L.snaps.slice(r.i, r.j + 1).map((x) => x.sig), oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(a.q, b.q), gain: loopGainE(r.gain), decls: declIn(a.q, b.q), untap: r.untap || 0, done: 1, auto1: true, ...macLap(a, b, r.res), trs: L.snaps.slice(r.i + 1, r.j + 1).map((x) => x.tr).filter(Boolean), ctr: ctrDiff(a.ctr, b.ctr) };
+    if (L.mark) return void (hit.ops && (!hit.res || hit.res.ok) && provedRef.current.every((x) => x.id !== reg.id) && provedAdd({ ...hit, id: reg.id, name: reg.name, turn: b.turn, done: 0 })); // 12-28：別のループを証明している途中は聞かない。「ループをはさむ」で使えるようにだけしておく
     setLoopHit((h) => h || hit);
     loopOnce(hit, a, b);
   };
@@ -3965,14 +3969,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const loopApply = (L, more, times, head) => {
     const text = loopTxt(L.labels || []);
-    const res = cycleText(L);
-    change(`${head}：「${text}」を合計${times}回くり返す（${L.k}手で一周・1周ごとに${res}）`, (s) => {
+    const res = cycleText(L), got = cpuMode ? "" : doneText(loopS(L), more); // 12-28：何が変わったかを1行で残す
+    change(`${head}${got ? `（結果：${got}）` : ""}：「${text}」を合計${times}回くり返す（${L.k}手で一周・1周ごとに${res}）`, (s) => {
       if (!vs && L.oppD) s.opp = Math.max(0, (s.opp || 0) + L.oppD * more);
       if (L.keep != null) untapFinish(s, L.keep); // 担当 untaploop：最終盤面＝選んだマナ1枚だけタップ、ほかのマナはアンタップ
       if (L.tapf && L.tapf.length) tapFree(s, L.tapf, more); // 12-25：手順に関係しないカードの向きも、くり返した後と同じに
+      if (more > 0 && L.srch && L.srch.ok) { const d = s.z.deck.slice(); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } s.z.deck = d; } // 12-28：好きなだけめくった後の並びは分からないので、切り直した形
       if (L.ctr) ctrAdd(s, L.ctr, more); // 12-25：「このターンに唱えた呪文の数」などの回数も、くり返した分だけ足す
     });
-    const one = !cpuMode && !!vs && more > 0 && oneNow(L.acts), acts = one ? [] : L.acts || []; // 12-25：手札を捨てさせるなど、相手側の「かわりに」が起きうる効果は、かけ算でまとめず1回ずつ送る（actsStep）
+    const one = !cpuMode && !!vs && more > 0 && (oneNow(L.acts) || oneTact(L)), acts = one ? [] : L.acts || []; // 12-25：手札を捨てさせるなど、相手側の「かわりに」が起きうる効果は、かけ算でまとめず1回ずつ送る（actsStep）
     if (vs) vsSend({ t: "loop", times, text, k: L.k, n: more, acts: more ? acts : [], res, name: L.saved || L.name || "", shown: !!L.shown, kind: /^このループを行う/.test(head) ? "do" : "" });
     if (one) {
       loopRef.current.mark = null;
@@ -3982,10 +3987,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const nAdd = loopGain(L, more);
     const capped = vs && more > ACT_CAP && acts.length;
-    flash(`${/^このループを行う/.test(head) ? `このループを${times}回行いました` : `ループとして${times}回くり返しました`}${nAdd ? `（待機中の効果が${nAdd}つ増えました）` : ""}${more && acts.length ? `（相手への効果を${capped ? `${ACT_CAP}回分まで（それより多くても相手のカードがなくなるので同じです）` : `${more}回分`}送りました）` : ""}`, 4500);
+    flash(`${/^このループを行う/.test(head) ? `このループを${times}回行いました` : `ループとして${times}回くり返しました`}${nAdd ? `（待機中の効果が${nAdd}つ増えました）` : ""}${more && acts.length ? `（相手への効果を${capped ? `${ACT_CAP}回分まで（それより多くても相手のカードがなくなるので同じです）` : `${more}回分`}送りました）` : ""}${got ? `　${got}` : ""}`, got ? 6500 : 4500);
   };
   // 担当 untaploop：マナアンタップのループ。最後にタップで残すマナの候補（1周の最後に手札へ戻ったカード＝アトランティスなどの文明を出せるマナ）
-  const loopUntapCands = (L) => {
+  const loopNeed = (L) => {
     const s0 = live.current;
     const hand = s0.z.hand || [];
     let need = null;
@@ -3995,8 +4000,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (h != null) { need = civsOf(s0.cards[h].c); break; }
       }
     if (!need) { const f = findCard(cardsNow(), lastUsedName(L && L.labels)); need = f ? civsOf(f) : null; }
-    return untapKeepCands(s0.z.mana, (id) => mCivs(s0, id), need);
+    return need || [];
   };
+  const loopUntapCands = (L) => untapKeepCands(live.current.z.mana, (id) => mCivs(live.current, id), loopNeed(L));
   // 選んだマナ1枚をタップで残し、ほかのマナをアンタップした盤面にして宣言する（周の数＝いまタップしているほかのマナが全部起きるまで）
   const loopUntapKeep = (keep) => {
     const L = loopHit;
@@ -4038,14 +4044,42 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       </button>
     );
   };
+  // ループを行うと何が得られるか（12-28。文は loopShow.js）
+  const loopS = (L) => {
+    if (!L) return null;
+    const s0 = live.current, o = vs ? oppSnap : null, cnt = (z) => (o && Array.isArray(o[z]) ? o[z].length : o && typeof o[z] === "number" ? o[z] : null), cre = o && Array.isArray(o.battle) ? o.battle.filter((b) => b && b.n && isCreature(oppCard(b.n) || {})).length : null;
+    return loopShow(L, { free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, total: s0.z.mana.length, need: L.untap ? loopNeed(L) : [], have: stockMap(stockNow()), label: stockAbil,
+      opp: o ? { deck: cnt("deck"), hand: cnt("hand"), shield: cnt("shield"), cre } : null });
+  };
+  const loopFin = (L) => { const S = vs && L && !(L.res && !L.res.ok) ? loopS(L) : null; return S ? Math.min(S.fin, LOOP_MAX) : 0; }; // 相手の山札・シールドなどがなくなるまでの周の数
   const loopOpen = () => (savedLoops.length || proved.length ? setLoopPanel(true) : loopMarkStart());
+  // マナアンタップのループ：最後にタップで残すマナを選ぶ（宣言する時・「行う」時）
+  const untapPick = (L, go) => (
+            <div data-untapkeep="1" style={{ marginBottom: 8 }}>
+              {/* 担当 untaploop（ユーザー「最後にタップした状態にする青マナを1枚選択してループを証明する形にしたい」） */}
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>最後にタップで残すマナを1枚選んでください</div>
+              <div style={{ color: P.sub, marginBottom: 4 }}>選んだマナだけタップ、ほかのマナはすべてアンタップした盤面にします。</div>
+              <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+                {loopUntapCands(L).map((id) => {
+                  const c = live.current.cards[id];
+                  if (!c) return null;
+                  return (
+                    <button key={id} data-untapcand={id} onClick={() => go(id)} title={c.n} style={{ border: `1px solid ${P.line}`, borderRadius: 8, padding: 3, background: "transparent", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flex: "0 0 auto", cursor: "pointer" }}>
+                      <CardImage card={c.c} name={c.n} img={c.art} width={54} />
+                      <span style={{ fontSize: 10, maxWidth: 58, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.tap ? "タップ中" : "アンタップ"}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+  );
   const loopDoRow = () =>
-    loopReady && !cpuMode ? (
+    loopReady && !cpuMode && loopS(loopDone).kind !== "none" ? (
       <div data-loopdo="1" style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 8px", marginBottom: 6, borderRadius: 8, background: P.card, border: `2px solid ${P.accent}` }}>
         <span style={{ fontSize: 16, color: P.accent, fontWeight: 700 }}>↻</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <b style={{ fontSize: 12.5 }}>このループを行う「{loopDone.name}」</b>
-          <div style={{ fontSize: 11, color: P.sub }}>1周ごとに：{cycleText(loopDone)}（手順をくり返さずに、結果だけ行います）</div>
+          <LoopHead S={loopS(loopDone)} size={13} />
+          <LoopRows S={loopS(loopDone)} P={P} />
         </div>
         <button onClick={() => setLoopAsk({ n: "" })} style={sbtn(true, { padding: "4px 10px" })}>
           行う
@@ -4060,12 +4094,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ) : null;
   const savedFor = (h) => (h && h.z ? [h.savedTry, ...loopsOnly].filter(Boolean).find((sv) => savedMatch(sv, h.z) && sameResult(sv, h)) || null : null);
   // 担当 loop2：「このループを行う」：始めの盤面に戻っている間、手順をくり返さずに n 周分の結果をまとめて行う
+  const loopKeepGo = (D, keep) => {
+    const s0 = live.current, tapped = s0.z.mana.filter((id) => s0.cards[id].tap && id !== keep).length, n = Math.max(1, untapMore(tapped, D.untap));
+    loopApply({ ...D, keep }, n, n, `このループを行う「${D.name}」`);
+  };
+  const loopDoKeep = (keep) => {
+    const D = loopDone;
+    setLoopAsk(null);
+    macOp(() => ({ k: "loop", L: loopMini(D), keep: macRf(keep), civ: loopNeed(D) }), () => loopKeepGo(D, keep));
+  };
+  // 12-28：ループの証明の途中に、証明ずみのループをはさむ（《スコーピオン》＋《アトランティス》のマナアンタップなど）。1手として覚え、もう1周する時も同じ所で行う
+  // はさめるのは、自分の盤面だけが変わるループ（相手に触るループは、結果を1回ずつ送るので外側の1周に入れられない）
+  const loopMini = (D) => ({ ...Object.fromEntries(["id", "name", "k", "parts", "untap", "gain", "tapf", "ctr", "res", "inFx", "oppB"].filter((k) => D[k] != null).map((k) => [k, D[k]])), labels: (D.labels || []).slice(-60), acts: [], oppD: 0, tail: D.tail != null ? D.tail : tailPay(D.ops) });
+  const nestRows = () => (loopMarked && !cpuMode ? rowsOn.filter((r) => r.kind === "done" && !r.lap && !r.L.oppD && !(r.L.acts || []).length && !r.L.tgt && !r.L.atk && !r.L.rnd) : []);
+  const nestBtn = () => { const l = nestRows(); if (l.length === 1) loopGo(l[0]); else setLoopPanel(true); };
   const loopDoRun = (n, over) => {
     const D = loopDone;
     n = Math.max(1, Math.min(LOOP_MAX, Math.floor(+n) || 0));
     if (!D || !n) return;
     setLoopAsk(null);
-    loopApply(over ? { ...D, ...over } : D, n, n, `このループを行う「${D.name}」`);
+    const L = over ? { ...D, ...over } : D;
+    macOp(() => (L.oppD || (L.acts || []).length || L.tgt ? null : { k: "loop", L: loopMini(L), n }), () => loopApply(L, n, n, `このループを行う「${D.name}」`));
   };
   // ───────── 12-25：効果をためるループ・まとめて使う（判定は src/loopStock.js、画面は src/LoopStockUI.jsx） ─────────
   // 効果を処理している時に選んだ答えを、手順ごとに覚える（まとめて使う時に、2つ目からは同じ選び方をする）
@@ -4500,13 +4549,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const o = oppSnapRef.current || {}, touch = (o.battle || []).some((b) => b && b.n && !b.sl && /(?:離れ|破壊され|手札に戻)(?:る|た)時|かわりに/.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")));
     return (acts || []).some((m) => { const k = actKind(m); return k === "hand" ? macOh() !== 0 : k === "shield" ? (o.shield || []).length > 0 : k === "ask" ? true : k === "leave" ? touch : false; });
   };
-  const oneOnly = (L) => !!(L && L.ops && ((L.atk && hasDiscard(L.acts)) || L.brk)); // ためる形・回数の宣言を出さず、1周ずつだけ回す：攻撃から始まるハンデス・相手のシールドを選んでブレイクする1周
+  const oneTact = (L) => !!(L && L.tgt && (L.tact || []).length === 1); // 相手のクリーチャーを1体選ぶ効果が1つだけの1周：残りを1体ずつ送れる（actsStep）
+  const oneOnly = (L) => !!(L && L.ops && ((L.atk && hasDiscard(L.acts)) || L.brk || (L.tgt && !L.untap && !(L.gain || []).length && !(L.acts || []).length && !oneTact(L) /* 12-28：相手のカードを選ぶだけの1周は、回数で宣言しても何も起きなかった */))); // ためる形・回数の宣言を出さず、1周ずつだけ回す：攻撃から始まるハンデス・相手のシールドを選んでブレイクする1周
   const macOppList = (x) => { const o = oppSnapRef.current; return (o && Array.isArray(o[x.zone || "battle"]) && o[x.zone || "battle"]) || []; };
+  // 12-28：1周の中で相手にした事（ループで何が得られるかを出すため。loopShow.js）。m：手順の通し番号
+  const loopSeen = (x, tgt) => { const L = loopRef.current; if (cpuMode) return; (L.seen || (L.seen = [])).push({ m: macRef.current.n + (tgt ? 1 : 0), l: atomsOf(x).filter((a) => !(tgt < 0 && a.zone === "battle")).map((a) => (tgt > 0 ? { ...a, tgt: true } : a)) }); /* tgt：1＝相手のカードを選んだ、-1＝選べる物がなかった（引かせるなどの続きだけ） */ if (L.seen.length > 1500) L.seen = L.seen.slice(-800); };
   const macDo = (ids, cnt) => {
     const f = fxRef.current, x = f && f.steps[f.i];
     if (!x) return null;
     const a = Array.isArray(ids) ? ids : [], ol = macOppList(x), own = a.filter((i) => typeof i !== "number"), refs = own.map(macRf);
     const oi = a.filter((i) => typeof i === "number").map((i) => ({ i, n: (ol[i] && typeof ol[i] === "object" ? ol[i].n : ol[i]) || null }));
+    if (x.k === "oact" && x.who === "me" && Array.isArray(ids) && !macRef.current.depth) loopSeen(x, oi.length > 0 ? 1 : -1);
     return { k: "do", ...macFx(f, x), ids0: Array.isArray(ids), refs: refs.filter(Boolean), oi, cnt, dest: f.dest || null, rnd: x.k === "pick" && RANDOM_ZONES.has(x.from), zb: x.from === "battle", tapf: !!x.tapf, names: [...refs.filter(Boolean).map((r) => r.n), ...oi.map((o) => o.n)], hu: refs.some((r) => !r) };
   };
   const macNext = (ins, skip) => {
@@ -4520,12 +4573,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 1周分の手順と、向きのちがいの見直し（loopHit に足す）。関係しないカードの向きだけがちがう時は、同じ1周として認める
   const macLap = (a, b, res) => {
-    const ops = lapOps(macRef.current.ops, a.m, b.m), out = { ops: lapBad(ops) ? null : packOps(ops), parts: lapParts(ops, a.s), atk: isAtkLap(ops), rnd: ops.some((o) => o.rnd), ...tgtOf(ops), inFx: Object.keys(a.stk || {}), oppB: ((oppSnapRef.current && oppSnapRef.current.battle) || []).map((o) => o && o.n).filter(Boolean) };
+    const ops = lapOps(macRef.current.ops, a.m, b.m), out = { ops: lapBad(ops) ? null : packOps(ops), parts: lapParts(ops, a.s), atk: isAtkLap(ops), rnd: ops.some((o) => o.rnd), ...tgtOf(ops), opp: addAtoms((loopRef.current.seen || []).filter((y) => y.m > a.m && y.m <= b.m).flatMap((y) => y.l)), inFx: Object.keys(a.stk || {}), oppB: ((oppSnapRef.current && oppSnapRef.current.battle) || []).map((o) => o && o.n).filter(Boolean) };
     const td = tapDiff(a.s, b.s, ops);
     if (res && res.loose) {
       const m = loopResOk({ mana: a.res.mana, cr: 0 }, { mana: b.res.mana, cr: 0 });
-      out.res = { ...m, loose: true };
+      out.res = !m.ok && manaSteady(ops, b.s, (id) => mCivs(b.s, id), civsOf) ? { ok: true, left: null, why: "", loose: true } : { ...m, loose: true }; // 12-28：全部アンタップから始めた1周目だけ減って見える時は、続くループ
     }
+    if (out.rnd) out.srch = searchOk([a, ...loopRef.current.snaps.filter((x) => x.q > a.q && x.q < b.q), b], ops); // 12-28：めくった札から取る所が、好きな回数で必ず取れる形か
+    out.tact = (loopRef.current.tacts || []).filter((y) => y.m > a.m && y.m <= b.m);
     out.tapf = td.free;
     const why = td.need.map((x) => `《${x.n}》`).join(""), at = ops.find((o) => o.k === "atk");
     let bad = td.need.length ? { ok: false, left: td.left, why: `${why}が1周ごとにタップするので、あと${td.left}周しかできない（ループは成立しない）` } : null;
@@ -4606,8 +4661,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const f = fxRef.current, x = p === "fx" ? f.steps[f.i] : null;
     if (p === "fx" && x.k === "atkdecl") return o.k === "jsw" || (o.k === "next" && !!o.skip);
     if (p === "fx") return ["do", "next", "num", "stop"].includes(o.k) && (o.k === "num" ? x.k === "declare" : o.k === "stop" ? `${f.name}|${f.kind}` === o.fk : o.sg === sgOf(x) || o.sl === macSl(x));
+    if (p === "list" && o.k === "loop") return true;
     if (p === "list") return (o.k === "res" || o.k === "disc") && f.wait.some((w) => (!f.only || f.only.includes(w.key)) && (stockKeyN(w) === o.key || `${w.name}|${w.kind}` === o.fk));
-    if (p === "free") return ["use", "atk", "alt0", "tap", "fact"].includes(o.k);
+    if (p === "free") return ["use", "atk", "alt0", "tap", "fact", "loop"].includes(o.k);
     if (p === "atk") return ["pass", "brk", "uatk", "tap"].includes(o.k);
     if (p === "trig" && trigAskRef.current.dc) return o.k === "trig" || o.k === "uatk"; // uatk：前の版で覚えた、攻撃中に1枚ずつ使う手順
     return o.k === p;
@@ -4685,6 +4741,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (o.k === "disc") return !e.opt && !e.lp ? "human" : (fxDiscard(e.key, o.all), "ok");
       return setWaitSel(null), fxResolve(e.key), "ok";
     }
+    if (o.k === "loop") { // はさんだループ
+      const miss = missParts(o.L.parts, s0);
+      if (miss.length) return { stop: `途中のループ「${o.L.name}」は、${miss[0]}ので行えません。ここで止めました` };
+      if (o.L.untap > 0) { const id = need(o.keep); return id == null ? no(o.keep) : (loopKeepGo(o.L, id), "ok"); }
+      return loopApply(o.L, o.n, o.n, `このループを行う「${o.L.name}」`), "ok";
+    }
     if (o.k === "tap") { const id = need(o.ref); return id == null ? no(o.ref) : (toggleTap(id), "ok"); }
     if (o.k === "uatk" && trigAskRef.current && trigAskRef.current.dc) return dcSet([[o.kind, o.ref.n]]) ? (trigDecide(), "ok") : "human";
     if (o.k === "uatk") { const id = need(o.ref); return id == null ? no(o.ref) : (useAtk(id, o.kind), "ok"); }
@@ -4736,6 +4798,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (R.k) macTell(`ループ「${R.name}」の相手への効果を、1回ずつ${R.k}回行った`, R.k);
       flash(why, 6000);
     };
+    if (vsResultRef.current || live.current.ended || live.current.turn !== R.turn) return end("終わりました", true);
     if (R.stop) return end(`${R.k}回で止めました`);
     if (lateRef.current || nioRef.current || pendRef.current.length || trigAskRef.current || busyRef.current || actOppBusy() || vsReqs.length || (s && s.steps.length && `${s.key}:${s.i}` !== R.fx0)) return macKick(200); // fx0：宣言した時に、もう選んでもらう所で止まっていた効果
     const opp = ((oppSnapRef.current && oppSnapRef.current.battle) || []).map((o) => o && o.n).filter(Boolean), hd = hinder(R.oppB, opp, (n) => (oppCard(n) || {}).e), miss = R.parts ? missParts(R.parts, live.current) : [];
@@ -4748,7 +4811,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (R.k >= R.more) return end(`相手への効果を1回ずつ、${R.k}回行いました`, true);
     R.k++;
     R.lap = R.k;
-    D.acts.forEach((m) => { const { aq, sq, ...o } = m; vsSend(JSON.parse(JSON.stringify(o))); }); // eslint-disable-line no-unused-vars
+    if (oneTact(D)) { // 12-28：残っている相手のクリーチャーを1体ずつ。いなくなったら、残りの回数はまとめて送る（引かせるだけ）
+      const { x, by } = D.tact[0], i = ((oppSnapRef.current && oppSnapRef.current.battle) || []).findIndex((o) => o && typeof o === "object" && oppLegalC(x, { ...oppSnapRef.current, battle: [o] }, oppCard, isCreature, matchFilter) > 0);
+      vsOact(x, by, i >= 0 ? [i] : []);
+      const m = i < 0 && loopRef.current.acts.length ? loopRef.current.acts[loopRef.current.acts.length - 1].m : null, n = R.more - R.k;
+      if (m && n > 0) { const { aq, sq, ...o } = m; R.k = R.more; vsSend({ t: "loop", times: n, text: loopTxt(D.labels || []), k: D.k, n, acts: [JSON.parse(JSON.stringify(o))], res: "", name: D.name || "", shown: false, kind: "do" }); } // eslint-disable-line no-unused-vars
+    } else D.acts.forEach((m) => { const { aq, sq, ...o } = m; vsSend(JSON.parse(JSON.stringify(o))); }); // eslint-disable-line no-unused-vars
     macShow();
     macKick(500);
   };
@@ -13594,7 +13662,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     mkNoteGone(oppSnapRef.current, x, gone1, { matchFilter, oppCard }); // 担当 matakanarazu：手札に戻した・破壊した相手のクリーチャーは、相手の盤面が届くまでいないものとして数える（出る時の置換が働かない）
     ohNoteSent(oppSnapRef.current, x, idx); // 担当 opphand0：相手の手札を捨てさせた分（相手の盤面が届くまでは、捨てた後の枚数で数える） // 担当 qa4：タップした相手のクリーチャーは、相手の盤面が届くまでタップしているものとして数える
     if (cpuMode && msg.to === "deck" && msg.draw && cpuRef.current && cpuRef.current.kit2 && cpuRef.current.kit2.on) cpuRef.current.kit2.msg = msg; // 担当 sousei3：創世竜ループのスパークで相手に送った効果（ループの宣言でくり返す）
-    if (!idx && x.special !== "c7" && x.special !== "c8") loopRef.current.acts.push({ h: loopRef.current.h.length, q: ++loopRef.current.q, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
+    if (idx && idx.length === 1 && x.who === "me" && x.zone === "battle" && x.n === 1 && !x.look && !x.special && !x.brk && !cpuMode) (loopRef.current.tacts || (loopRef.current.tacts = [])).push({ m: macRef.current.n, x, by }); // 12-28：相手のクリーチャーを1体選ぶ効果（ループで、残りがいる間は1体ずつ行う）
+    if (!(idx && (idx.length || (Array.isArray(a.und) && a.und.length))) /* 12-28：選べる相手のクリーチャーがいなかった時（《アルカディア・スパーク》で引かせるだけ）も、くり返せる */ && x.special !== "c7" && x.special !== "c8") loopRef.current.acts.push({ h: loopRef.current.h.length, q: ++loopRef.current.q, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
     if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
   };
   const ACT_TO = { hyper: "超次元ゾーン", abyss: "深淵ゾーン", seal: "封印", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: "山札", shield: "シールドゾーン", tap: "タップ", untap: "アンタップ", frz: "次のターンのはじめにアンタップしないように" };
@@ -20167,7 +20236,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash(x.text, 4000);
       }
       if (x.k === "opp" && vs) vsSend({ t: "req", by: f.name || "", text: x.text });
-      if ((x.k === "opp" || (x.k === "oact" && x.who !== "me")) && !cpuMode) loopRef.current.oe = (loopRef.current.oe || 0) + 1; // 担当 loop2：対戦でも数える（保存したループと比べる） // 担当 marshal：一人回しで省いた相手への効果を数える（ループの「1周ごとに相手への効果」）
+      if ((x.k === "opp" || (x.k === "oact" && x.who !== "me")) && !cpuMode) loopRef.current.oe = (loopRef.current.oe || 0) + 1, loopSeen(x); // 担当 loop2：対戦でも数える（保存したループと比べる） // 担当 marshal：一人回しで省いた相手への効果を数える（ループの「1周ごとに相手への効果」）
       if (x.k === "oact" && vs) {
         const rqG = x.who === "opp" && x.zone === "hand" && x.to === "grave" && !x.special && !x.may && !x.upTo && h2NeedLast(steps, i) ? `h2:${Date.now()}:${Math.random().toString(36).slice(2, 7)}` : null; // 全カード点検 ga：相手が選んで捨てたカードの名前を返してもらう（ブチクダキ・ハンマー、暗黒螺旋）
         const w = sqWrap(steps, i, () => vsOact(rqG ? { ...x, rq: rqG } : x, f.name || "")); // 担当 turnwait：相手の処理（バイケンなど）が終わってから続きへ（公式Q&A 49660）
@@ -20529,7 +20598,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { shSh, shRdy, shGo, atkTargetOk, canHitCr, atkBlk: canBlock, modeFind, modeAdd, mCivs, mustOf, lureIdx, stuckTel, stuckTell, nioQ, nioW, nioAnswer, nioOffRef, ownSel, setLoopAsk, setLoopDone, hyperGo, setHyPick, altPick, vsResultRef, redsFor, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, altOptions, setupOf: (r) => setup(r, true), sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, macStart, loopHit, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, boardStats, handMove, tmpMv, setTmpMv, flash, oppLog, setSel, setFx, look, shuffleZone, actGateNow, lateRef };
+    const o = { shSh, shRdy, shGo, atkTargetOk, canHitCr, atkBlk: canBlock, modeFind, modeAdd, mCivs, mustOf, lureIdx, stuckTel, stuckTell, nioQ, nioW, nioAnswer, nioOffRef, ownSel, setLoopAsk, setLoopDone, hyperGo, setHyPick, altPick, vsResultRef, redsFor, zonePayReds, payInfo, pay, setPay, payExec, rinneCast, zoneOpts, zoneNg, altOptions, setupOf: (r) => setup(r, true), sIg, onceRef, oppFreeRef, oppFreeCrRef, oppEntRef, oppPaidRef, blockedBy, live, change, useCard, useAny, attack, useTT, canAttack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef, useTrigger, jSwap, ninja, trigAskRef, trigDecide, mugetsuGo, macRef, setSavedTest: setSavedLoops, macStart, loopRows, proved, loopHit, setPartTest: setPartPlan, setAskTest: (L) => (setLoopDone(L), setLoopAsk({ n: "" })), evoPick: (ids) => { const e = evo; setEvo(null); return macOp(() => ({ k: "evo", ref: macRf(e.id), refs: ids.map(macRf) }), () => evoGo(e, ids)); }, evoNow: evo, fxResolve, fxDiscard, boardStats, handMove, tmpMv, setTmpMv, flash, oppLog, setSel, setFx, look, shuffleZone, actGateNow, lateRef };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
   const fxDo = (ids, cnt, f0, gd) => macOp(() => (macDo(ids, cnt)), () => batAsk(() => fxDo_(ids, cnt, f0, gd), "fx")); // 12-25：1周の手順として覚える（loopMacro.js）
@@ -25432,7 +25501,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     el._ro.observe(el);
   };
   const frzCr = (nm) => { const c = oppCard(nm); return !!c && [c, ...(c.b || [])].some((f) => /(?:その|それらの)クリーチャーは、?アンタップしない/.test(String(f.e || "").normalize("NFKC"))); };
-  const hitRnd = !!(loopHit && (loopHit.left || (loopHit.rnd && loopHit.diff))), hitOne = !!(loopHit && !loopHit.diff && oneOnly(loopHit)), hitMac = !!(loopHit && loopHit.ops && loopHit.diff && !loopHit.left); // hitRnd：めくりしだいの1周、hitOne：攻撃から始まるハンデス（ためずに1周ずつ）、hitMac：マクロにできる
+  const hitRnd = !!(loopHit && (loopHit.left || (loopHit.rnd && (loopHit.diff || (loopHit.srch && !loopHit.srch.ok))))), hitOne = !!(loopHit && !loopHit.diff && oneOnly(loopHit)), hitMac = !!(loopHit && loopHit.ops && loopHit.diff && !loopHit.left); // hitRnd：めくりしだいの1周、hitOne：攻撃から始まるハンデス（ためずに1周ずつ）、hitMac：マクロにできる
   const rowsNow = loopRows(), rowsOn = rowsNow.filter((r) => r.ready);
   useEffect(() => { // 12-26：ループしそうか（盤面が変わった時だけ見る。保存したループの見方は loopRows と同じ missParts）
     if (cpuMode && !window.__dmlogNear) return;
@@ -30187,6 +30256,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <button onClick={loopMarkEnd} style={sbtn(true, { padding: "5px 10px" })}>
             1周終わり
           </button>
+          {nestRows().length > 0 && !fx && <button data-loopnest="1" onClick={nestBtn} style={sbtn(false, { padding: "5px 10px" })}>ループをはさむ</button>}
           <button onClick={() => ((loopRef.current.mark = null), setLoopMarked(false))} style={sbtn(false, { padding: "5px 8px" })} aria-label="ループの区切りをやめる">
             ×
           </button>
@@ -30199,18 +30269,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 担当 loop2：「このループを行う」の回数 */}
       {loopAsk && loopDone && !stockPlan && !numPlan && !partPlan && (
         <div data-loopask="1" style={{ position: "fixed", left: SAFE_L, right: SAFE_R, top: SAFE_T, zIndex: 44, background: P.card || "#fff", border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxShadow: "0 4px 16px rgba(0,0,0,.25)", fontSize: 12 }}>
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>このループを行う「{loopDone.name}」</div>
-          <div style={{ color: P.sub, marginBottom: 6 }}>1周ごとに：{cycleText(loopDone)}。{oneOnly(loopDone) ? "相手の手札やシールドに触るので、1周ずつ回します" : "何回行いますか？（手順はくり返さずに、結果だけをまとめて行います）"}</div>
+          <LoopHead S={loopS(loopDone)} size={15} />
+          <LoopBody S={loopS(loopDone)} L={loopDone} n={+loopAsk.n || 0} P={P} />
+          {loopDone.untap > 0 ? untapPick(loopDone, loopDoKeep) : !oneOnly(loopDone) && <div style={{ color: P.sub, marginBottom: 6 }}>何回行いますか？（手順はくり返さずに、結果だけをまとめて行います）</div>}
           {!oneOnly(loopDone) && stockAskBtn(loopDone, "done")}
           {numAskBtn(loopDone, "done")}
           {macRowBtns(loopDone, "done")}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            {!oneOnly(loopDone) && [1, 10, 100, 1000].map((t) => (
+            {!oneOnly(loopDone) && !(loopDone.untap > 0) && loopFin(loopDone) > 0 && <button data-loopfin="1" onClick={() => loopDoRun(loopFin(loopDone))} style={sbtn(true, { minHeight: 40 })}>最後まで行う（{loopFin(loopDone)}周）</button>}
+            {!oneOnly(loopDone) && !(loopDone.untap > 0) && [1, 10, 100, 1000].map((t) => (
               <button key={t} onClick={() => loopDoRun(t)} style={sbtn(false)}>
                 {t}回
               </button>
             ))}
-            {!oneOnly(loopDone) && <><NumIn P={P} value={loopAsk.n} onChange={(e) => setLoopAsk({ n: e.target.value.replace(/[^0-9]/g, "").slice(0, 5) })} placeholder={`回数（${LOOP_MAX}まで）`} aria-label="行う回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
+            {!oneOnly(loopDone) && !(loopDone.untap > 0) && <><NumIn P={P} value={loopAsk.n} onChange={(e) => setLoopAsk({ n: e.target.value.replace(/[^0-9]/g, "").slice(0, 5) })} placeholder={`回数（${LOOP_MAX}まで）`} aria-label="行う回数" style={{ width: 96, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, fontSize: 13 }} />
             <button onClick={() => +loopAsk.n >= 1 && loopDoRun(+loopAsk.n)} disabled={!(+loopAsk.n >= 1)} style={sbtn(true, { opacity: +loopAsk.n >= 1 ? 1 : 0.5 })}>
               この回数で行う
             </button></>}
@@ -30221,7 +30293,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
       {macUI && <MacBar M={macUI} P={P} sbtn={sbtn} onStop={() => (macRef.current.run && macRef.current.run.mode === "acts" ? void (macRef.current.run.stop = true) : macStop(`${macUI.macro ? "マクロ" : "ループ"}をやめました。今の盤面から続けられます`))} onMore={() => macAgain()} onGo={() => macAgain(true)} />}
-      {loopPanel && !macUI && <LoopStart rows={loopAll()} P={P} sbtn={sbtn} onNew={!loopMarked && !loopHit && st.z.battle.length > 0 && !(vs && vsTurn !== "me" && !(fx && (fx.wait || []).length)) ? () => (setLoopPanel(false), loopMarkStart()) : null} onGo={loopGo} onDel={loopDel} onClose={() => setLoopPanel(false)} />}
+      {loopPanel && !macUI && <LoopStart rows={loopMarked ? nestRows() : loopAll()} P={P} sbtn={sbtn} onNew={!loopMarked && !loopHit && st.z.battle.length > 0 && !(vs && vsTurn !== "me" && !(fx && (fx.wait || []).length)) ? () => (setLoopPanel(false), loopMarkStart()) : null} show={loopS} onGo={loopGo} onDel={loopDel} onClose={() => setLoopPanel(false)} />}
       {partPlan && !macUI && <PartPlan L={partPlan.L} P={P} sbtn={sbtn} onGo={partGo} onClose={() => setPartPlan(null)} />}
       {bulkUI && <BulkBar B={bulkUI} P={P} sbtn={sbtn} onStop={() => bulkEnd("止めました")} />}
       {bulkAsk && !bulkUI && <BulkAsk A={bulkAsk} P={P} sbtn={sbtn} onGo={bulkGo} onClose={() => setBulkAsk(null)} />}
@@ -30234,9 +30306,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <div style={{ fontWeight: 700, marginBottom: 4 }}>
             {hitRnd && !loopHit.left ? `毎回同じにはならない1周です（${loopHit.k}手）` : loopHit.auto2 ? `「${loopHit.name}」を1周して、始めの盤面に戻りました` : loopHit.reg ? `登録した「${loopHit.reg.name}」と同じ動きです。ループにしますか？（${loopHit.k}手）` : loopHit.manual ? `ループとして宣言する（手で区切った1周・${loopHit.k}手）` : loopHit.auto1 ? `ループを見つけました（${loopHit.k}手で同じ盤面に戻りました）` : `ループを見つけました（${loopHit.k}手で同じ盤面に戻る操作を2回くり返しました）`}
           </div>
-          <div style={{ color: P.sub, maxHeight: 64, overflow: "auto", marginBottom: 6 }}>{loopHit.labels.join(" → ")}</div>
+          <LoopHead S={loopS(loopHit)} size={15} />
+          <LoopBody S={loopS(loopHit)} L={loopHit} n={+loopTimes || 0} P={P} />
           {vs && savedFor(loopHit) && <div data-loopsaved="1" style={{ color: P.accent, fontWeight: 700, marginBottom: 6 }}>保存したループ「{savedFor(loopHit).name}」と同じ1周を相手に見せました。回数を選ぶと、残りはくり返さずに省略します（相手の画面にも出ます）。</div>}
           {loopHit.res && loopHit.res.loose && <div data-loopres={loopHit.res.ok ? "ok" : "ng"} style={{ color: loopHit.res.ok ? P.sub : P.accent, marginBottom: 6 }}>{loopHit.res.ok ? "マナやカードのタップの並びは周ごとに違いますが、1周でアンタップしているマナ・カードの数は減らないので、ループは成立しています。" : `ループは成立しません：${loopHit.res.why}。回数はそこまでにします。`}</div>}
+          {loopHit.rnd && !loopHit.diff && loopHit.srch && !loopHit.srch.ok && <div data-loopsrch="ng" style={{ color: P.accent, marginBottom: 6 }}>{loopHit.srch.why}。</div>}
           {(loopHit.manual || loopHit.reg) && loopHit.diff && <div style={{ color: P.accent, marginBottom: 6 }}>始めと盤面が少し違います（{loopHit.diff}）。{loopHit.left ? "" : hitRnd ? "めくったカードしだいで変わるので、ループの証明にはなりません。" : "それでもループとして宣言できます。"}</div>}
           <div style={{ color: P.sub, marginBottom: 6, ...(hitOne || hitRnd ? { display: "none" } : {}) }}>
             ループとして宣言すると、合計の回数（いまの{loopHit.done || 2}周を含む）だけくり返したことにします
@@ -30244,30 +30318,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             {loopHit.gain && loopHit.gain.length > 0 && <>1周ごとに待機中の効果（ストック）が増えます：<b data-loopgain="1">{stockText(loopHit.gain.map((g) => ({ e: g.e, n: g.n })), true)}</b>。残りの回数分を待機に入れます。{loopHit.later ? "使い終わるまで、次の攻撃はできません。" : ""}</>}
             {loopHit.lost && loopHit.lost.length > 0 && <>（1周で減った待機中の効果：{stockText(loopHit.lost.map((g) => ({ e: g.e, n: g.n })), true)}。この分は減らしません）</>}
           </div>
-          {loopHit.untap > 0 && (
-            <div data-untapkeep="1" style={{ marginBottom: 8 }}>
-              {/* 担当 untaploop（ユーザー「最後にタップした状態にする青マナを1枚選択してループを証明する形にしたい」） */}
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>1周でアンタップしているマナが{loopHit.untap}枚増えます。最後にタップで残すマナを1枚選んでください</div>
-              <div style={{ color: P.sub, marginBottom: 4 }}>選んだマナだけタップ、ほかのマナはすべてアンタップした盤面にして、ループとして宣言します。</div>
-              <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
-                {loopUntapCands(loopHit).map((id) => {
-                  const c = live.current.cards[id];
-                  if (!c) return null;
-                  return (
-                    <button key={id} data-untapcand={id} onClick={() => loopUntapKeep(id)} title={c.n} style={{ border: `1px solid ${P.line}`, borderRadius: 8, padding: 3, background: "transparent", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flex: "0 0 auto", cursor: "pointer" }}>
-                      <CardImage card={c.c} name={c.n} img={c.art} width={54} />
-                      <span style={{ fontSize: 10, maxWidth: 58, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.tap ? "タップ中" : "アンタップ"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {loopHit.untap > 0 && untapPick(loopHit, loopUntapKeep)}
           {!hitOne && !hitRnd && stockAskBtn(loopHit, "hit") /* 12-25：どのクリーチャーの効果をいくつためるか */}
           {!hitRnd && numAskBtn(loopHit, "hit") /* 12-25：数字をまとめて宣言する */}
           {macRowBtns(loopHit, "hit") /* 12-25：1周ずつ本物で回す・途中まで */}
           {hitMac && <button data-macsave="1" onClick={macSave} style={sbtn(true, { minHeight: 44, width: "100%", marginBottom: 8, justifyContent: "center", fontSize: 13.5 })}>マクロとして保存（1周ずつ自動で進める）</button>}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            {!hitOne && !hitRnd && loopFin(loopHit) > 0 && <button data-loopfin="1" onClick={() => loopDeclare((loopHit.done || 1) + loopFin(loopHit))} style={sbtn(true, { minHeight: 40 })}>最後まで行う（あと{loopFin(loopHit)}周）</button>}
             {!hitOne && !hitRnd && [3, 10, 100, 1000].map((t) => (
               <button key={t} onClick={() => loopDeclare(t)} style={sbtn(t === 10)}>
                 ループとして{t}回

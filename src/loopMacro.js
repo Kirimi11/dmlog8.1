@@ -64,8 +64,13 @@ export function lapParts(ops, s0) {
     if (host != null) add(host);
   };
   (ops || []).forEach((o) => {
+    if (o.k === "loop") { // はさんだループに要るカードのうち、始めの盤面にある分
+      const q = (o.L || {}).parts || {}, used = new Set();
+      for (const z of ["hand", "grave", "hyper"]) (q[z] || []).forEach((n) => { const i = (s0.z[z] || []).find((x) => !used.has(x) && s0.cards[x] && s0.cards[x].n === n); if (i != null) used.add(i), add(i); });
+      return (q.battle || []).forEach((b) => { const i = s0.z.battle.find((x) => !used.has(x) && s0.cards[x] && s0.cards[x].n === b.n); if (i != null) used.add(i), add(i); });
+    }
     if (o.k === "res" || o.k === "disc") return o.src && add(o.src.id);
-    refsIn(o).forEach((r) => (r.z === "mana" && o.k !== "pay" && o.k !== "tap" && zoneIn(s0, r.id) === "mana" ? p.mana.push(r.n) : add(r.id)));
+    refsIn(o).forEach((r) => (r.z === "mana" && o.k !== "pay" && o.k !== "tap" && zoneIn(s0, r.id) === "mana" ? seen.has(`m${r.id}`) || (seen.add(`m${r.id}`), p.mana.push(r.n)) /* 12-28：同じマナを何度アンタップしても、要るのは1枚（「6枚ない」と出てループを始められなかった） */ : add(r.id)));
   });
   const un = s0.z.mana.filter((m) => s0.cards[m] && !s0.cards[m].tap).length;
   p.free = Math.max(0, un - Math.min(un, ...(ops || []).map((o) => (o.free == null ? un : o.free)), ...(ops || []).map((o) => (o.k === "pay" && o.free != null ? o.free - (o.refs || []).length : un))));
@@ -171,6 +176,7 @@ export function opText(o) {
     case "trig": return (o.on || []).length ? `宣言：${o.on.map((x) => `《${x.n}》`).join("")}` : "S・トリガーなどを使わない";
     case "do": return `${e}${(o.names || []).filter(Boolean).length ? o.names.filter(Boolean).map((n) => `《${n}》`).join("") + "を選ぶ" : (o.refs || []).length === 0 && o.ids0 ? "何も選ばない" : "処理する"}`;
     case "next": return `${e}${o.skip ? "使わない" : "進める"}`;
+    case "loop": return `ループ「${(o.L || {}).name || ""}」を行う`;
     case "num": return `${e}数字「${o.v}」`;
     case "disc": return `${e}使わない（破棄）`;
     case "res": return `${o.src ? `《${o.src.n}》の効果を使う` : "効果を使う"}`;

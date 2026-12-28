@@ -1,0 +1,131 @@
+// ループを行うと何が得られるか（12-28 ユーザー「得られる結果が分かりにくいから1番分かりやすいように」）。ここは文と数だけ。画面は LoopShowUI.jsx、集める所は SoloPlay.jsx の macLap
+// 型は2つ（ユーザーの手本）
+//   終わりの形が決まるループ：行い終わった時の状態（「水マナ1枚だけタップで、ほかのマナを全部アンタップできる」）
+//   1周ごとに増えるループ：「《ロマイオン》の『コスト8以下の呪文を唱える』効果 ＋1」と、回数を選んだ時の合計
+// L：loopHit／loopDone／保存したループ、E：いまの盤面 { free（アンタップのマナ）, total, need（最後に使うカードの文明）, opp:{ deck, hand, shield, cre } か null, have（待機の数 { key: n }）, label(e) }
+
+const strip = (t) => String(t || "").replace(/[（(]任意[）)]/g, "").replace(/。$/, "").trim();
+const short = (t, n = 34) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+
+// ── 相手への効果を1つずつの形にする：{ zone, to, n, brk, draw, cond, lim（条件がある）, text } ──
+export function atomsOf(x) {
+  if (!x) return [];
+  const t = String(x.text || "").normalize("NFKC"), out = [];
+  if (x.k === "draw") return [{ zone: "deck", to: "hand", draw: x.n || 1 }];
+  if (x.special === "h3" || x.special === "c7") { const l = (x.steps || []).flatMap((y) => (y.k === "draw" ? atomsOf(y) : y.k === "top" ? [{ zone: "deck", to: y.to, n: y.n || 1 }] : y.k === "pick" && y.from !== "look" ? [{ zone: y.from, to: y.to, n: y.n || 1, cond: y.cond }] : [])); return l.length ? l : [{ text: strip(t) }]; }
+  if (x.zone && x.to && !x.special && !["none", "sel", "h3"].includes(x.to)) out.push({ zone: x.zone, to: x.to, n: x.n || 1, ...(x.brk ? { brk: true } : {}), ...(x.cond ? { cond: strip(x.cond) } : {}), ...(Object.keys(x.f || {}).some((k) => k !== "type" && k !== "word") || x.tapf ? { lim: true } : {}), text: strip(t) });
+  const d = /相手は[^。]{0,40}?カードを(\d+)枚引/.exec(t);
+  if (x.draw || d) out.push({ zone: "deck", to: "hand", draw: +(d ? d[1] : x.draw) || 1 });
+  if (!out.length && t) {
+    const h = /手札[^。]{0,20}(\d+)枚[^。]{0,12}捨て/.exec(t);
+    out.push(h ? { zone: "hand", to: "grave", n: +h[1] } : { text: strip(t) });
+  }
+  return out;
+}
+const same = (a, b) => ["zone", "to", "brk", "text", "cond"].every((k) => (a[k] || "") === (b[k] || "")) && !a.draw === !b.draw;
+export const addAtoms = (l) => l.reduce((o, a) => { const h = o.find((y) => same(y, a)); if (h) h.t = (h.t || 1) + 1; else o.push({ ...a }); return o; }, []);
+
+// 前の版で保存したループ：手順と操作のログから分かる分だけ
+export function oppOf(L) {
+  if (L.opp) return L.opp;
+  const l = (L.acts || []).flatMap(atomsOf), s = (L.labels || []).join("\n").normalize("NFKC");
+  (L.ops || []).forEach((o) => { if (o.k !== "do" || !/^oact\|/.test(o.sl || "") || !(o.oi || []).length) return; const [, , to, , zone] = o.sl.split("|"); if (zone && to && to !== "none") l.push({ zone, to, n: o.oi.length, tgt: true, ...(/\|shield$/.test(o.sl) && to === "hand" ? { brk: true } : {}) }); });
+  const d = /相手は[^。\n]{0,40}?カードを(\d+)枚引/.exec(s);
+  if (d && !l.some((a) => a.draw)) l.push({ zone: "deck", to: "hand", draw: +d[1] });
+  return addAtoms(l);
+}
+
+// 1周の最後に、アンタップした後で払うマナの枚数（＝終わった時にタップで残る枚数）。手順がなければ1枚
+export function tailPay(ops) {
+  let at = -1;
+  const nest = (ops || []).map((o) => o.k === "loop" && (o.L || {}).untap > 0).lastIndexOf(true); // はさんだマナアンタップのループ
+  (ops || []).forEach((o, i) => /\|untap\|/.test(o.sl || "") && (at = i));
+  if (nest > at) return ((ops[nest].L || {}).tail || 0) + ops.slice(nest + 1).reduce((n, o) => n + (o.k === "pay" ? (o.refs || []).filter((r) => r.z === "mana").length : 0), 0);
+  if (at < 0) return 1;
+  return ops.slice(at + 1).reduce((n, o) => n + (o.k === "pay" ? (o.refs || []).filter((r) => r.z === "mana").length : 0), 0);
+}
+
+// ── 待機に入る効果の中身を短い文にする ──
+const FROM = { hand: "手札", mana: "マナ", grave: "墓地", deck: "山札", shield: "シールド", hyper: "超次元", gr: "超GR", look: "見たカード" };
+export function effText(e, label) {
+  const l = (e && e.steps) || [], x = l.find((y) => y && y.k !== "finish" && y.k !== "note");
+  if (!x) return "";
+  const c = strip(x.cond) || "カード", n = x.n > 1 && x.n < 99 ? `${x.n}枚` : "";
+  if (x.k === "pick" && x.to === "cast") return `${c}を唱える`;
+  if (x.k === "pick" && x.to === "battle") return `${c}を${FROM[x.from] ? `${FROM[x.from]}から` : ""}出す`;
+  if (x.k === "pick" && x.from === "battle" && x.to === "grave") return /^破壊/.test(c) ? `${c.replace(/^破壊する/, "")}を破壊する` : `${c}を破壊する`;
+  if (x.k === "draw") return `カードを${x.n || 1}枚引く`;
+  if (x.k === "modes") { // 選べる効果：相手への分を先に
+    const o = (x.options || []).filter((y) => (y.steps || []).length), b = o.find((y) => /相手/.test(y.text || "")) || o[0];
+    return short(strip(b ? b.text : x.text));
+  }
+  return short(strip((label && label(e)) || x.text) || `${c}${n}`);
+}
+const atomsIn = (steps) => (steps || []).flatMap((x) => (!x ? [] : x.k === "modes" ? (x.options || []).flatMap((o) => atomsIn(o.steps)) : x.k === "oact" || x.k === "opp" ? atomsOf(x) : []));
+
+// ── 相手への効果を、行い終わった時の状態に ──
+const GO = { grave: "破壊", hand: "手札に戻", mana: "マナに置", deck: "山札に戻", shield: "シールドに置" };
+const verb = (to) => (to === "grave" ? "破壊できる" : /^(hand|deck)$/.test(to) ? `${GO[to]}せる` : `${GO[to]}ける`);
+function oppEnd(a, o) {
+  const row = (l, k, n) => (o && o[k] != null ? { l, from: o[k], to: 0, laps: Math.ceil(o[k] / Math.max(1, n || 1)) } : null);
+  if (a.zone === "deck" && (a.draw || ["shield", "grave", "mana", "hand"].includes(a.to))) return { rank: 0, head: a.draw ? "相手に山札を全部引かせられる（山札切れで勝ち）" : `相手の山札を0枚にできる（山札切れで勝ち）`, row: row("相手の山札", "deck", a.draw || a.n) };
+  if (a.zone === "shield") return { rank: 1, head: a.brk || a.to === "hand" ? "相手のシールドを全部ブレイクできる" : "相手のシールドを全部なくせる", row: row("相手のシールド", "shield", a.n) };
+  if (a.zone === "hand" && a.to !== "hand") return { rank: 3, head: "相手の手札を全部捨てさせられる", row: row("相手の手札", "hand", a.n) };
+  if (a.zone === "battle" && GO[a.to]) return { rank: 2, head: `${a.lim && a.cond ? `相手の${a.cond.replace(/^相手の/, "")}` : "相手のクリーチャー"}を全部${verb(a.to)}`, row: a.lim ? null : row("相手のクリーチャー", "cre", a.n) };
+  if (a.zone === "battle" && a.to === "tap") return { rank: 5, head: "相手のクリーチャーを全部タップできる", row: null };
+  return null;
+}
+
+// 1周のループの結果 → { kind:"end"|"plus"|"none", head, rows:[{ l, from, to }], per:[{ l, n, have }], note }
+export function loopShow(L, E = {}) {
+  if (!L) return null;
+  const heads = [], rows = [], per = [], o = E.opp || null, notes = [];
+  // 1) 相手の山札・シールドなど、行い終わった時の形が決まる物
+  const atoms = oppOf(L), ends = [];
+  atoms.forEach((a) => { const r = oppEnd(a, o); if (r) ends.every((y) => y.head !== r.head) && ends.push(r); else if (a.text) per.push({ l: `相手への「${short(a.text)}」`, n: a.t || 1, rank: 6 }); });
+  if (L.oppD < 0 && !ends.some((y) => y.rank === 1)) ends.push({ rank: 1, head: "相手のシールドを全部ブレイクできる", row: o && o.shield != null ? { l: "相手のシールド", from: o.shield, to: 0, laps: Math.ceil(o.shield / -L.oppD) } : null });
+  if (L.oppD > 0) per.push({ l: "相手のシールド", n: L.oppD, rank: 6 });
+  // 2) マナのアンタップ
+  if (L.untap > 0) {
+    const t = L.tail != null ? L.tail : tailPay(L.ops), civ = (E.need || []).length ? (E.need || []).join("か") : "";
+    ends.push({ rank: 1.5, head: t ? `${civ}マナ${t}枚だけタップで、ほかのマナを全部アンタップできる` : "マナを全部アンタップできる", row: E.total != null ? { l: "使えるマナ", from: E.free, to: Math.max(E.free || 0, E.total - t) } : null });
+  }
+  ends.sort((a, b) => a.rank - b.rank).forEach((y) => { heads.push(y.head); if (y.row) rows.push(y.row); });
+  // 3) 1周ごとに増える物：待機に入る効果
+  (L.gain || []).forEach((g) => {
+    const nm = (g.e && g.e.name) || String(g.key || "").split("|")[0], t = g.e ? effText(g.e, E.label) : "";
+    per.push({ l: `《${nm}》の${t ? `「${t}」` : ""}効果`, n: g.n, have: (E.have || {})[g.key], rank: 2, big: atomsIn(g.e && g.e.steps).some((a) => a.zone === "shield") ? 0 : 1 });
+  });
+  // 4) 数字の宣言
+  [...new Set((L.decls ? L.decls.map((d) => d.name) : L.declN || []).filter(Boolean))].forEach((n) => heads.push(`《${n}》で、好きな数字を全部宣言できる`));
+  // 5) 盤面にも待機にも出ない回数（このターンに唱えた数など）
+  const C = ctrRows(L.ctr);
+  per.sort((a, b) => a.rank - b.rank || (a.big || 0) - (b.big || 0));
+  const kind = heads.length ? "end" : per.length || C.length ? "plus" : "none";
+  if (!per.length && !heads.length) C.forEach((c) => per.push(c)); // ほかに得られる物がない時だけ
+  const plus = (p) => `${p.l} ＋${p.n}`;
+  const head = heads.length ? heads.slice(0, ends.length && ends[0].rank === 0 ? 1 : 2).join("、") : per.length ? `1周ごとに ${plus(per[0])}${per.length > 1 ? `　ほか${per.length - 1}つ` : ""}` : "行っても、増える物・変わる物はありません";
+  // 行い終わるまでの周の数：1体ずつ選ぶ効果で山札にも触る時は、クリーチャーがいなくなった後に山札が減り始める（《アルカディア・スパーク》は1体戻して1枚引かせるので、その間は減らない）
+  const lap = rows.filter((r) => r.laps != null && r.from > 0), one = atoms.some((a) => a.tgt && a.zone === "battle"), fin = !lap.length ? 0 : one && lap.length > 1 ? lap.reduce((n, r) => n + r.laps, 0) : Math.max(...lap.map((r) => r.laps));
+  if (L.tgt && !(L.tact || []).length) notes.push("相手のカードを選ぶので、1周ずつ回します");
+  if (L.srch && L.srch.ok) notes.push(`${[...new Set(L.srch.names)].map((n) => `《${n}》`).join("")}は、好きなだけめくって必ず取れます。行った後の山札は切り直した形にします`);
+  if (atoms.length && !o) notes.push("一人回しでは相手がいないので、相手への分は盤面に出ません");
+  if (L.res && !L.res.ok && L.res.why) notes.push(`${L.res.why.replace(/（ループは成立しない）/, "")}`);
+  return { kind, head, rows, per, note: notes.join("。"), fin };
+}
+// このターンの回数の記録（loopStock.js の ctrOf）のうち、名前を付けられる物だけ
+const CTR = [[/^castT\.n$/, "このターンに唱えた呪文の数"], [/^drawT$/, "このターンに引いた枚数"], [/^discT$/, "このターンに捨てた枚数"], [/^putT\.n$/, "このターンに出したクリーチャーの数"]];
+export function ctrRows(ctr) {
+  const out = [];
+  Object.entries(ctr || {}).forEach(([k, v]) => { const h = v > 0 && !/!$/.test(k) && CTR.find(([re]) => re.test(k)); if (h && !out.some((y) => y.l === h[1])) out.push({ l: h[1], n: v, rank: 9 }); });
+  return out;
+}
+
+// n 周した時の合計（「5周で ＋5」）。S：loopShow の答え
+export const sumText = (S, n) => (S && n > 0 ? S.per.map((p) => `${p.l} ＋${p.n * n}${p.have ? `（合わせて${p.have + p.n * n}）` : ""}`) : []);
+// 行った後に残す1行。n：行った周の数
+export function doneText(S, n, now) {
+  if (!S) return "";
+  const r = S.rows.map((x) => { const v = now && now[x.l] != null ? now[x.l] : x.to; return `${x.l} ${x.from}→${v}`; }), p = sumText(S, n);
+  return [...r, ...p].slice(0, 3).join("、");
+}
