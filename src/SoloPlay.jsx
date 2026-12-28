@@ -120,6 +120,7 @@ import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク
 import { pickLabel, pickOf, pickTell, pickSel, pickSay, PICK_TITLE } from "./pickTell.js";
 import { PickShow } from "./BattleFx.jsx";
 import { useNotice, outSt, moveMs, textMs, PLAY_MS, Z_MOVE, Z_CAND, Z_NOTE } from "./noticeTime.js"; // 12-28：動きと知らせの重なりの順番・出しておく長さ
+import { effLine } from "./effLine.js"; // 12-29：いま処理している能力の文
 import { askBox, askTap } from "./askBox.jsx";
 import { useWake, STILL_MS } from "./wake.js";
 import Dots from "./Dots.jsx"; // 考え中の点
@@ -16713,17 +16714,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 268：効果で得た「〜時、〜」（tmp の kws にある文）を、その時に使う
   const tmpTrigEffs = (s0, id, re, kind) => (s0 && s0.cards[id] ? (s0.tmp || []).filter((t) => t.id === id).flatMap((t) => t.kws || []).map((k) => String(k).match(re)).filter(Boolean).map((m) => (/^【各ターン1度】/.test(m[1]) ? [{ k: "if", c: { cx: { once: `fb${kind}` } }, text: "このターンはじめて", g: 6.2e8 }, ...parseBody(m[1].slice(8)).map((y) => ({ ...y, ig: 6.2e8 }))] /* 全カード点検 fb：ドラヴィ圧鬼の巻 */ : parseBody(m[1]))).filter((st) => st.length && !st.some((y) => y.k === "manual" || y.k === "note")).map((st) => mkEff(id, s0.cards[id].n, st.map((y) => ({ ...y, src: id })), kind)) : []);
   // 見やすさの案 1：効果の待機・処理の画面に出す「いま処理している能力の文」（カードの文の1行。見つからなければ null）
-  const EFF_KEY = { creature: /出た時|召喚した時/, attack: /攻撃する時/, block: /ブロックした時/, start: /ターンのはじめ/, end: /ターンの終わり/, brk: /ブレイクした時/, atkend: /攻撃の終わり/, destroyo: /破壊された時/, leave: /離れた時|離れる時/, discard: /捨てた時|捨てられた時/, castme: /唱えた時/ };
-  const effLineOf = (card, e) => {
-    if (!card || !card.c || !e) return null;
-    const ls = [card.c, ...(card.c.b || [])].flatMap((f) => String((f && f.e) || "").normalize("NFKC").split("\n")).map((l) => l.replace(/[(（][^)）]*[)）]/g, "").trim()).filter((l) => l && !/^(?:W・|T・|Q・)?ブレイカー$|^ブロッカー$|^スピードアタッカー$/.test(l));
-    if (!ls.length) return null;
-    if (e.kind === "spell") return ls.length === 1 ? ls[0] : null;
-    const y = (e.steps || []).find((x) => x && (x.text || x.cond) && x.k !== "finish");
-    const key = y ? String(y.text || y.cond).normalize("NFKC").replace(/[。、\s]/g, "").slice(0, 8) : "";
-    const hit = (key && ls.find((l) => l.replace(/[。、\s]/g, "").includes(key))) || (EFF_KEY[e.kind] && ls.find((l) => EFF_KEY[e.kind].test(l)));
-    return hit ? (hit.length > 90 ? hit.slice(0, 90) + "…" : hit) : null;
-  };
+  const effLineOf = (card, e) => (card && card.c ? effLine(card.c, e) : null);
   // Q&A 45444：「バラバラエティN：各ターンの終わりに〜」は、コストの条件を満たしている間だけ持つ能力。誘発した時に条件を満たしているかで決める（満たしていなければ誘発しない。誘発したあとで数が変わっても関係ない）
   // Q&A 42519：「〜あれば、このクリーチャーが攻撃する時、〜」（シビルカウント5 など、条件が「〜時」より前にある能力）も、誘発した時に条件を見る。「攻撃する時、〜あれば、〜」は解決する時に見る
   const condHeld = (e, tx) => {
@@ -23325,6 +23316,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (czD && !pay && !evo && !vsWait && czStep(r.cz, { eatk: () => s0.z.battle.filter((id) => s0.cards[id].n === CZN.E && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id))).length, tk: `${s0.turn}${vsTurn}`, s: s0, fx, ax: fx && fx.steps && fx.steps[fx.i], me: vsTurn === "me", busy: !!s0.atk || !!s0.oppAtk || !opt.auto || !!s0.ended, opp: oppSnap, text: (n) => { const c = oppCard(n); return c ? [c, ...(c.b || [])].map((f) => String((f && f.e) || "")).join("\n") : ""; }, btns, press, els: (q) => [...document.querySelectorAll(q)].filter((d) => d.offsetParent !== null), setFx, fxResolve, fxStop, useAny, pause, playable: (id) => { const fr = s0.z.mana.filter((m) => !s0.cards[m].tap); const md = isSpell(s0.cards[id].c) ? "spell" : "creature"; let k = costOf(s0.cards[id].c); try { const reds = redsFor(id, md), on = {}; reds.forEach((q) => q.type === "toggle" && (on[q.key] = 1)); k = payInfo({ id, mode: md, reds, on, sel: [], manual: 0 }).cost; } catch (e) {} return k <= fr.length && civsOf(s0.cards[id].c).every((v) => fr.some((m) => mCivs(s0, m).includes(v))); } })) return;
     // 担当 cpureal：「いずれかのマナゾーンから1枚選び、山札の上に置く」（コラプス・ウェーブ）で、自分のマナを戻していた：相手にマナがあれば、自分のは選ばずに相手のを選ぶ
     { const ax = fx && fx.steps && fx.steps[fx.i], nx = ax && fx.steps[fx.i + 1]; if (ax && ax.k === "pick" && ax.from === "mana" && ax.may && ax.to !== "battle" && nx && nx.k === "oact" && nx.elsePrev && nx.zone === "mana" && nx.to === ax.to && !(fx.sel || []).length && oppSnap && (Array.isArray(oppSnap.mana) ? oppSnap.mana.length : +oppSnap.mana || 0) > 0 && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(300); }
+    // 12-29：攻撃がもう中止されている時は、「〜してもよい。そうしたら、攻撃を中止する」（《切札混成 光隼 蒼斬丸》が2体いる時の2つ目など）を使わない。前は手札をむだに捨てていた
+    { const ax = fx && fx.steps && fx.steps[fx.i], nx = ax && fx.steps[fx.i + 1]; if (vs && ax && ax.may && nx && nx.k === "fxc8" && nx.op === "oppAtkStop" && !s0.oppAtk && !(fx.sel || []).length && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(300); }
     if (gyOn() && fx && !pay && !evo && !s0.oppAtk && !vsWait && gyFx()) return;
     // 効果の処理
     // 複数の効果が待機：覚えた順番（先に処理しがちなカード）で選ぶ
@@ -23691,6 +23684,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         // 担当 cpureal：「好きな数捨ててもよい。こうして捨てたカード1枚につき、相手の〜を破壊する」（ブランドなど）：選べる相手がいなければ捨てない
         if (!gain && (x.may || x.upTo) && x.from === "hand" && to === "grave" && fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "oact" && fx.steps[fx.i + 1].zone === "battle" && fx.steps[fx.i + 1].dynN && fx.steps[fx.i + 1].dynN.moved && !(+oppLegalC(fx.steps[fx.i + 1], oppSnap, oppCard, isCreature, matchFilter) > 0)) return -70;
+        // 12-29：「自分の〜を1枚破壊してもよい。そうしたら、〜を1枚、自分の墓地から出す」（《アトランティスの海幻》など）：出せる物が墓地になく、破壊する物自身も出し直せないなら、使わない
+        { const nx = fx.steps[fx.i + 1]; if (!gain && x.may && x.from === "battle" && nx && nx.k === "pick" && nx.from === to && nx.to === "battle" && nx.f && ["grave", "mana"].includes(to) && ![cc, ...(s0.z[to] || []).map((i) => s0.cards[i])].some((y) => y && y.c && matchFilter(nx.f, y.c))) return -70; }
         // 担当 cpureal：捨てたカードの「出た時」を使える（旅路など）なら、使って得になるカードを捨てる（「改善の提案」で入れた時）
         if (cpuFlags().bdisc && !gain && x.from === "hand" && to === "grave" && fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "borrow" && fx.steps[fx.i + 1].ref === "prev" && matchFilter(fx.steps[fx.i + 1].f || {}, cc.c)) {
           const q = modeQ(), b = Math.max(0, ...usableCip(cc.c).map((ab) => borrowVal(ab.text, q, borrowHits(ab, id))));
