@@ -30077,12 +30077,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const put = (o) => setVsWait((v) => (v && v.sh && v.sh.q === shSh.q ? { ...v, sh: { ...v.sh, ...o } } : v));
         const opts = ask ? bo.map((o) => ({ l: `${o.k ? o.k.replace("・ブレイカー", "") : "なし"}：${o.n >= 99 ? "すべて" : `${o.n}つ`}`, on: (o.k || "") === k1, go: () => put({ pick: [], atk: { ...shSh.atk, brk: o.n, brkK: o.k } }) })) : null;
         const tog = (i) => (shSh.sf || left <= n ? undefined : put({ pick: pick.includes(i) ? pick.filter((x) => x !== i) : [...pick, i].slice(-n) }));
-        const title = shSh.sf ? "ブレイカー能力を選んでください（シールドは相手が選びます）" : left <= n ? "使うブレイカー能力を選んでください（シールドは全部ブレイクします）" : n <= 0 ? "この能力ではブレイクしません" : `ブレイクするシールドを${m}つ選んでください`;
+        const title = shSh.sf ? "ブレイカー能力を選んでください（シールドは相手が選びます）" : left <= n ? "どのブレイカー能力でブレイクしますか" : n <= 0 ? "この能力ではブレイクしません" : `ブレイクするシールドを${m}つ選んでください`;
         const goL = n <= 0 && left > 0 ? "ブレイクせずに進む" : left <= n || shSh.sf || pick.length >= m ? "ブレイクする" : pick.length ? "残りはおまかせでブレイク" : "";
         if (duel) {
           if (shPk && shPk.k === k0 && !shPk.on) return <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 43 }}><ChooseBar btns={[{ l: "シールドを選ぶ画面へ", main: true, go: () => setShPk(null) }]} style={{ bottom: tate ? footH + 10 : "calc(max(var(--sa-bottom, env(safe-area-inset-bottom, 0px)), var(--dmSB, 0px)) + 8px)" }} /></div>;
           if (zv || trigAsk || shView) return null;
-          return <ShieldPick list={oppShields(oppSnap, oppCard)} pick={pick} n={m} title={title} sub={`《${nm}》の攻撃　ブロックなし${left > n && n > 0 && !shSh.sf ? "　選び終わると、そのままブレイクします" : ""}`} opts={opts} onTog={tog} btns={[{ l: "盤面を見る", go: () => setShPk({ k: k0, on: false }) }, { l: goL || "おまかせでブレイク", main: true, go: () => shGo() }, zoneBtn]} tall={vp.h > vp.w} vp={vp} back={(q) => <CardBack w={q} />} exCol={(q) => EX_COLORS[q % EX_COLORS.length]} style={{ padding: safePad(6, 8) }} />;
+          return <ShieldPick list={oppShields(oppSnap, oppCard)} pick={pick} n={m} title={title} sub={`《${nm}》の攻撃　ブロックなし${shSh.sf || n <= 0 ? "" : left > n ? "　選び終わると、そのままブレイクします" : "　今の選び方なら、シールドを全部ブレイク"}`} opts={opts} onTog={tog} btns={[{ l: "盤面を見る", go: () => setShPk({ k: k0, on: false }) }, { l: goL || "おまかせでブレイク", main: true, go: () => shGo() }, zoneBtn]} tall={vp.h > vp.w} vp={vp} back={(q) => <CardBack w={q} />} exCol={(q) => EX_COLORS[q % EX_COLORS.length]} style={{ padding: safePad(6, 8) }} />;
         }
         return (
           <Sheet P={P} onClose={() => {}} z={40}>

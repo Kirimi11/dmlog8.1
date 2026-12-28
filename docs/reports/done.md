@@ -2,6 +2,12 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 選ぶ物がない時は、押さなくてもブレイクまで進む（12-28・枝 claude/break-auto＝main 2b56842e の上・未反映）
+- ユーザー12-28：効果の処理が終わっているのに、ボタンを押さないとブレイクが通らない。どのブレイカーでも全部割れるなら聞かない
+- 攻撃する側：①侵略・革命チェンジ・バイオ・T などの後（atkGoKey・atkFreeRef）②シールドを必要な数だけ選んだ時（shFullRef。0.5秒は外せる）③ブレイカー能力（src/brkAsk.js の brkAsk。割れる数か、ブレイクの前後に起きる事がちがう時だけ聞く）
+- 受ける側：④ブロックできない攻撃なのに、ブロッカーがいるだけで止まっていた（defLeft）⑤「かわりに」を使い終わった後（shSaveLeft）。逆に、ガードマンなどを選ぶ前に自動で受けていたのを直した
+- 相手の効果が残っている間に待つ所（break-wait・attack-order）は変えていない。場面 tools/qa/s-brkauto.mjs。くわしくは break-auto.md
+
 ## まとめて公開 release-1228b（12-28 昼・戻す版 3ffc9cc3）
 - 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24・break-count・teach-concepts（teach-concepts-2 e19a936 込み）・page-open（下の各項目）
 - 合わせた時：「攻撃の終わりを待つ数」が break-wait と cpu-all-moves に別々にあった → atkEndLater・atkEndSoonRef の1つに（「続きから」には残さない）。kiriT も matchClear で消す

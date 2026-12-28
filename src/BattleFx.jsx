@@ -34,7 +34,7 @@ export function ShieldPick({ list, pick, n, title, sub, opts, tall, vp, back, ex
           })}
         </div>
       </div>
-      <ChooseBar count={`${pick.length}/${n}`} btns={btns} style={{ position: "relative", flexShrink: 0 }} />
+      <ChooseBar count={n < list.length ? `${pick.length}/${n}` : ""} btns={btns} style={{ position: "relative", flexShrink: 0 }} />
     </div>
   );
 }

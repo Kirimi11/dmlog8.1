@@ -164,7 +164,7 @@ export async function scene(o, V = 0) {
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
     if (st && st.k === "modes") { const q = doc(P).querySelectorAll("[data-quickask]")[0], e = q && q.querySelectorAll("[data-opt]")[0]; if (e) { say(P, `先頭 ${e.textContent.trim().slice(0, 60)}`); e.click(); await T.run(0.3); return true; } } // 12-26：1回で決まる窓：答えが書いてなければ、前と同じく1つ目を使う
     if (!P.fx() && (P.st().oppAtk || {}).shA && press(P, /^攻撃を受ける/)) return true; // 12-28：シールドが選ばれた後の「使わない」（城・シールド・セイバーの切りかえ）より先
-    if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|おまかせ.{0,6}でブレイク|ブレイクする$|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|引かない|ブロックしない|宣言しない|出さない|唱えない|リンクしない|これで終わり|ブロックする$)/)) return true; // 「ブロックする」：必ずブロックする1体だけの時（はじめから選ばれている。ほかの時は選ぶまで押せない）
+    if (press(P, /^(攻撃を受ける|この順で|今の並びで|ガチンコ・ジャッジする|攻撃を通す|ダイレクトアタック|おまかせで通す|(?:残りは)?おまかせ.{0,6}でブレイク|ブレイクする$|確認した|わかった|OK$|この効果を処理する|次へ|使わない|選ばない|しない|引かない|ブロックしない|宣言しない|出さない|唱えない|リンクしない|これで終わり|ブロックする$)/)) return true; // 「ブロックする」：必ずブロックする1体だけの時（はじめから選ばれている。ほかの時は選ぶまで押せない）
     if (st && st.k === "modes" && !bs.some((b) => DEC.test(b.textContent.trim())) && press(P, /^＋$/)) return true;
     if (!st && P.st().atk && press(P, /^攻撃を終える$/)) return true;
     if (st && st.k === "tuck" && !cs.length && press(P, /^置かない$/)) return true;

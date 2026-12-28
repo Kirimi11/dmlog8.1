@@ -39,4 +39,6 @@ export default [
   W({ q: 32, t: "ブロックできる時は、押すまで待つ", take: true, A: { battle: [W2] }, B: { battle: ["アクア・ガード"], shield: S5.slice(0, 2) }, go: ["atk " + W2, "wait 6"], end: (a, b) => !b.s.length }),
   W({ q: 33, t: "ガードマンを使える時は、押すまで待つ", take: true, A: { battle: [W2] }, B: { battle: [{ n: J, tap: 1 }, "とことこガム太郎"], shield: S5 }, go: ["atk " + W2 + " > " + J, "wait 1"], end: (a, b) => b.g.length === 1 }),
   W({ q: 34, t: "ブロックされないクリーチャーの攻撃：ブロッカーがいても、「攻撃する時」の効果のあとはそのまま受ける", A: { battle: ["アクア・メル"] }, B: { battle: [{ n: "八極 ハリルヤ", tap: 1 }, "アクア・ガード"], shield: S5 }, go: ["atk アクア・メル"], a: ["シールド0"], pass: true, b: ["no"], end: (a, b) => b.s.length === 4 }),
+  W({ q: 35, t: "CPUがガードマンを持っていても、止まらない", cpu: true, A: { battle: [W2] }, B: { battle: [{ n: J, tap: 1 }, "とことこガム太郎"], shield: S5 }, go: ["atk " + W2 + " > " + J, "wait 1"], end: (a, b, x) => (console.log("　　", a.b.join(), "/", b.b.join()), !x.A.st().atk) }),
+  W({ q: 36, t: "バイオ・T を使わないと決めるまでは待つ", pass: true, A: { battle: ["アクア・サーファー"], hand: ["アクア・スイッチ"] }, B: { battle: [{ n: J, tap: 1 }] }, go: ["atk サーファー > " + J], end: (a, b, x) => !x.A.st().atk }),
 ];
