@@ -6,6 +6,7 @@
 //   s1Battle(s0, id)       … このクリーチャーがバトルする時（バトルの結果を決めたあとに待機に入れる（仮））・「バトルの後、このクリーチャーを破壊する」
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
 // ほかの担当がすでに読んでいる書き方（enterWatchers・manaWatchers・TRIG など）は handledElsewhere で除く
+import { onceGo } from "./once.js"; // 12-28：「各ターンに1度」
 import { qa5FoeMinusBody } from "./qa5.js"; // 担当 qa5
 import { btimeLine } from "./btime.js"; // 続き16
 import { modesA15 } from "./a15.js"; // 担当 a15
@@ -447,14 +448,6 @@ export function s1Watchers(card) {
 // ---------- 自分の盤面の変化から ----------
 const tkOf = (n, ctx) => `${n.turn}:${ctx.oppTurn ? "o" : "m"}`;
 const turnOk = (d, ctx) => !d.turn || (d.turn === "me" ? !ctx.oppTurn : ctx.oppTurn);
-// once の確かめ（各ターン1回）。使ったら印をつける
-function onceOk(d, key, mem) {
-  if (!d.once) return true;
-  mem.once = mem.once || {};
-  if (mem.once[key]) return false;
-  mem.once[key] = 1;
-  return true;
-}
 // 手順に、出来事のカード（that）と、それを選ぶ手順を入れる
 function bind(steps, w, that, s) {
   return steps.map((y) => {
@@ -526,10 +519,11 @@ export function s1Hits(prev, n, ctx) {
   if (!any) return out;
   const push = (w, d, i, that, keyx, s = n) => {
     if (!turnOk(d, ctx)) return;
-    if (!onceOk(d, `${w}:${i}:${tk}`, mem)) return;
+    const oK = onceGo(d, w, i, "", n.turn, ctx, mem);
+    if (!oK) return;
     void keyx;
     const c = s.cards[w];
-    out.push({ w, name: c ? c.n : "カード", steps: bind(d.steps, w, that, s), that, d });
+    out.push({ w, oK, name: c ? c.n : "カード", steps: bind(d.steps, w, that, s), that, d });
   };
   // バトルゾーンにある自分のカードの能力
   const watchers = (n.z.battle || []).filter((w) => live(n, w)).map((w) => ({ w, ds: s1Watchers(n.cards[w].c).map((d) => (d.zone ? null : d)) }));
@@ -749,9 +743,10 @@ export function s1OppHits(s0, a, b, mv, ctx) {
         if (/そのターンに相手が引く1枚目でなければ/.test(d.text)) for (let k = 0; k < drew; k++) if (od0 + k + 1 >= 2) times++;
       } else if (d.ev === "otap") (times = tapN), (nm = tapNames[0] || null);
       for (let k = 0; k < Math.min(times, 10); k++) {
-        if (!onceOk(d, `${w}:${i}:${tk}`, mem)) break;
+        const oK = onceGo(d, w, i, "", s0.turn, ctx, mem);
+        if (!oK) break;
         const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "ocast" && y.thatName ? { ...y, names: nm ? [nm] : [], thatName: undefined, by: s0.cards[w].n, text: `相手の《${nm || "呪文"}》を、相手の墓地からコストを支払わずに唱える（任意）` } /* 続き16 */ : y.k === "manual" && nm ? { ...y, text: `（相手の《${nm}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: nm || "" } } : y.f && y.f.oppThatName ? { ...y, f: { ...y.f, oppThatName: undefined, nameEq: nm || "\u0000" }, cond: nm ? `《${nm}》` : y.cond } : y));
-        out.push({ w, name: s0.cards[w].n, steps, d, oppName: nm });
+        out.push({ w, oK, name: s0.cards[w].n, steps, d, oppName: nm });
       }
     });
   });
@@ -770,8 +765,9 @@ export function s1Chosen(s0, ids, ctx) {
       if (d.ev !== "chosen" || !turnOk(d, ctx)) return;
       if (d.selfOnly && !mine.includes(w)) return;
       if (!d.selfOnly && (d.f || d.other) && !mine.some((x) => !(d.other && x === w) && s0.cards[x] && isCr(s0.cards[x].c) && fOk(d.f, s0.cards[x].c))) return; // 担当 tail1
-      if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
-      out.push({ w, name: s0.cards[w].n, steps: bind(d.steps, w, null, s0), d });
+      const oK = onceGo(d, w, i, "", s0.turn, ctx, ctx.mem);
+      if (!oK) return;
+      out.push({ w, oK, name: s0.cards[w].n, steps: bind(d.steps, w, null, s0), d });
     });
   });
   return out;
@@ -795,8 +791,9 @@ export function s1Battle(s0, id, ctx) {
         if (w === id && !(d.afterNoEvo && (/進化/.test(card.c.t || "") || (card.under || []).length))) res.after = d.after;
         return;
       }
-      if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
-      res.effs.push({ w, name: c.n, steps: bind(d.steps, w, id, s0), d });
+      const oK = onceGo(d, w, i, "", s0.turn, ctx, ctx.mem);
+      if (!oK) return;
+      res.effs.push({ w, oK, name: c.n, steps: bind(d.steps, w, id, s0), d });
     });
   });
   return res;
@@ -812,8 +809,9 @@ export function s1AtkEnd(s0, id, ctx) {
     if (!live(s0, w)) return;
     s1Watchers(s0.cards[w].c).forEach((d, i) => {
       if (d.ev !== "atkend" || !turnOk(d, ctx) || !isCr(ac) || !fOk(d.f, ac)) return;
-      if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
-      out.push({ w, name: s0.cards[w].n, steps: bind(d.steps, w, id, s0), d });
+      const oK = onceGo(d, w, i, "", s0.turn, ctx, ctx.mem);
+      if (!oK) return;
+      out.push({ w, oK, name: s0.cards[w].n, steps: bind(d.steps, w, id, s0), d });
     });
   });
   return out;
@@ -899,9 +897,10 @@ export function s1OppUse(s0, used, ctx) {
         const sp = u.spell || (!!u.oc && /呪文/.test(u.oc.t || "") && !isCr(u.oc));
         if (sp ? !d.spell : !d.creature) return;
         if (d.f && Object.keys(d.f).length && !(u.oc && fOk(d.f, u.oc))) return;
-        if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
+        const oK = onceGo(d, w, i, "", s0.turn, ctx, ctx.mem);
+        if (!oK) return;
         const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" ? { ...y, text: `（相手の《${u.n}》）${y.text}` } : y.k === "ocast" && y.thatName ? { ...y, names: [u.n], thatName: undefined, by: s0.cards[w].n, text: `相手の《${u.n}》を、相手の墓地からコストを支払わずに唱える（任意）` } : y.f && y.f.oppThatName ? { ...y, f: { ...y.f, oppThatName: undefined, nameEq: u.n } } : y)); // 続き16：ocast の thatName
-        out.push({ w, name: s0.cards[w].n, steps, oppName: u.n });
+        out.push({ w, oK, name: s0.cards[w].n, steps, oppName: u.n });
       });
     });
   });
