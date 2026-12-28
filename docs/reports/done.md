@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## カードの行き先が見える選ぶ画面（12-28・枝 claude/split-zones＝claude/release-1228b の上）
+- デドダムなど、見たカードを2か所以上に分ける66枚は、手札・マナ・墓地などの枠に入れてから1回で決める（入れ替え・戻すもできる）。1つずつ選ぶ物も、行き先・決めた分・残りの行き先を出す（見て選ぶ767枚）。src/splitPlan.js・src/SplitView.jsx、SoloPlay の splOf・splRun。手順と動かす順は前のまま。テスト split-test、全カードを動かす道具 split-all。くわしくは split-zones.md
+- **「後の手順」を覚える時は、前からの番号でなく、後ろから数えた番号で**（相手に見せる手順などが間に入る）
+
 ## まとめて公開 release-1228b（12-28 昼・戻す版 3ffc9cc3）
 - 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24・break-count・teach-concepts（teach-concepts-2 e19a936 込み）・page-open（下の各項目）
 - 合わせた時：「攻撃の終わりを待つ数」が break-wait と cpu-all-moves に別々にあった → atkEndLater・atkEndSoonRef の1つに（「続きから」には残さない）。kiriT も matchClear で消す

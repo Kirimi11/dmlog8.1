@@ -63,3 +63,4 @@
 - 2画面の点検の土台：tools/pvp/two.mjs（仮の時計・通信を切れる）。
 - 効果をためるループ（12-25）：src/loopStock.js（判定）・src/LoopStockUI.jsx（画面）・SoloPlay の bulkStart／bulkStep（2回本物で使って同じなら残りをまとめる）。確認は node tools/loop-stock-test.mjs と loop-stock-real-test.mjs（本物のカード）、数字のまとめ宣言と破棄は num-bulk-test.mjs。1周の手順を覚えて回す（すぐ回す・途中まで・マクロ・1周ずつ）は src/loopMacro.js・src/LoopMacroUI.jsx・SoloPlay の macOp／macStep、確認は loop-macro-test.mjs。
 - 決めた盤面から始める対戦（12-26・src/startScene.js）：場面（名前と置き場だけの軽い形）→ buildSide が SoloPlay の盤面にして、change を通さずに置く（「出た時」などは働かない）。自分の画面は prop scene、CPUの画面は job.scene。入れ物は SceneHost.jsx（どこからでも sceneGo.js の openScene で開く）、並べる画面は BoardEdit.jsx。リプレイは「落ち着いた手」（calmAt）からだけ始める。テスト tools/start-scene-test.mjs（ONLY=番号 ALL=手の数 で広く見る）
+- カードの行き先の枠（12-28・src/splitPlan.js・SplitView.jsx）：選ぶ画面に、行き先の枠とカードごとの札を出す。まとめて分けられる手順（planOf）は、決めた後に splRun が1つずつ fxDo で進める。新しい行き先を足す時は destOf に名前・題名の言葉・色を書く。
