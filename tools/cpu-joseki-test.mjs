@@ -42,13 +42,18 @@ ok(T.ph === "good" && pr.kind === "joseki" && /勝/.test(pr.ev) && pr.data.c.som
 const pf = joProposal({ ...T, c: [{ k: "first", n: "子" }] }, d1, f1);
 ok(pf.key !== pr.key && pf.data.foe.dn === "赤" && !pf.data.c.length && /先にどかす/.test(pf.why), "対処は、ベースと別の提案になる");
 // 順番：ベースが通ったデッキだけ、対処に進む
-{ const s = blankJol(), ds = [{ ...d1, rate: 20 }, f1, { name: "青", rate: 5, cards: [] }]; const a = nextJo(s, ds, rng(1)); s.dk["自分"] = T; const b = nextJo(s, ds, rng(1)); s.dk["自分"] = { ph: "none", an: 1, bn: 1, aw: 0, bw: 0 }; const c = nextJo(s, ds, rng(1));
+{ const s = blankJol(), ds = [{ ...d1, rate: 20 }, f1, { name: "青", rate: 5, cards: [] }]; const one = () => nextJo(s, ds, rng(1), 3, [ds[0]]), a = one(); s.dk["自分"] = T; const b = one(); s.dk["自分"] = { ph: "none", an: 1, bn: 1, aw: 0, bw: 0 }; const c = one();
   ok(!a.foe && a.A.name === "自分" && b.foe.name === "赤" && baseOf({ dk: { 自分: T } }, "自分").length && c.foe.name === "赤" && !baseOf(s, "自分").length, "ベースが先、そのあと対処。差が出なかったデッキは、普段のCPUをベースにして対処へ");
   ok(foeParts(d1, f1, T).some((p) => p.k === "first") && joView(s)[0].name && pruneJol(s, ["赤"]) > 0 && !s.dk["自分"], "対処の候補・見せる形・環境から消えたデッキ"); }
 // 閉じている間の自己対戦の結果：形の合う物だけ読み、名前の合う環境デッキだけ提案にする
 { const { cleanCloud } = await import("../src/cpuSelfCloud.js"), { goods, cloudJo } = await import("../src/cpuJosekiLearn.js"), s = blankJol(); s.dk["自分"] = T; const w = goods(s), c = cleanCloud({ v: 1, rec: {}, joWon: [...w, { ...w[0], c: [{ k: "<b>", n: "甲" }] }, { ...w[0], an: -1 }, { ...w[0], dn: "知らない" }] });
   ok(w.length === 1 && c.jo.length === 2 && cloudJo(c.jo, [d1, f1]).length === 1 && !cleanCloud({ v: 1, rec: {} }).jo.length, "閉じている間の結果は、形の合う定石だけ読む"); }
-{ const s = blankJol(), E = [f1, { ...f1, name: "青" }], x = nextJo(s, E, rng(2), 3, [d1]); ok(x.A === d1 && E.includes(x.B), "アプリでは本人のデッキを先に、相手は環境デッキ"); }
+{ const s = blankJol(), E = [f1, { ...f1, name: "青", rate: 20 }, { ...f1, name: "緑", rate: 1 }], x = nextJo(s, E, rng(2), 3, [d1]), r = rng(4), c = {}, v = {};
+  ok(x.A === d1 && E.includes(x.B), "本人のデッキの番でも、相手は環境デッキ");
+  for (let i = 0; i < 2000; i++) { const y = nextJo(s, E, r); c[y.A.name] = (c[y.A.name] || 0) + 1; v[y.B.name] = (v[y.B.name] || 0) + 1; }
+  ok(c["青"] > c["赤"] && c["赤"] > 400 && !c["緑"] && v["緑"] > 100, `環境デッキは使用率の高い2つを同時に進め、少ないデッキも相手として当たる（青${c["青"]}・赤${c["赤"]}、相手の緑${v["緑"]}）`);
+  for (const d of E.slice(0, 2)) s.dk[d.name] = { ph: "none", aw: 0, an: 0, bw: 0, bn: 0 }, E.forEach((f) => f !== d && (s.vs[`${d.name}＞${f.name}`] = { ph: "none" }));
+  ok(nextJo(s, E, r).A.name === "緑", "上の2つが終わったら、次のデッキへ進む"); }
 // 本物の処理：定石が手を変え、教えていないデッキでは変わらない
 const { pool, envOf, tier } = await import("./selfplay/joseki-lib.mjs");
 { const t = tier(), E = envOf(t), A = E[0], B = E[1], j = { id: "t", d: A.cards.map((c) => c.n), c: [{ k: "mana", n: A.cards[0].n }, { k: "race", t: 20 }], vs: [{ d: B.cards.map((c) => c.n), dn: B.name, c: [{ k: "hold", t: 6 }] }] };
@@ -63,7 +68,7 @@ globalThis.Event = globalThis.Event || class {};
 globalThis.document = globalThis.document || { hidden: false };
 { const { josekiGame } = await import("../src/cpuJosekiBg.js"), { listProposals } = await import("../src/cpuPropose.js"), r = rng(8), decks = [{ ...d1, rate: 20 }, f1]; let n = 0, bad = 0;
   const play = async (a, b, o) => { const me = a.name === "自分" ? "a" : "b", J = me === "a" ? o.joA : o.joB; o.onEnd({ __dmlogRv: [] }, { __dmlogRv: [] }, {}); if ((me === "a" ? o.joB : o.joA).length) bad++; return { win: r() < 0.4 + (J.length && J[0].c.length ? 0.25 : 0) ? me : me === "a" ? "b" : "a", first: "a" }; };
-  const s = blankJol(); s.dk["自分"] = { ph: "check", c: [{ k: "keep", n: "甲" }], g: [], n: 0, aw: 0, an: 0, bw: 0, bn: 0 }; mem.dmlog_cpu_joslearn = JSON.stringify(s);
+  const s = blankJol(); s.dk["自分"] = { ph: "check", c: [{ k: "keep", n: "甲" }], g: [], n: 0, aw: 0, an: 0, bw: 0, bn: 0 }; s.dk["赤"] = s.vs["赤＞自分"] = { ph: "none", aw: 0, an: 0, bw: 0, bn: 0 }; /* 学ぶのは「自分」だけにする */ mem.dmlog_cpu_joslearn = JSON.stringify(s);
   while (n++ < 2500 && !listProposals().length) await josekiGame({ play, say() {}, stop: () => false, flags: {}, rnd: r, decks });
   ok(listProposals().length === 1 && !bad && listProposals()[0].st === "new" && savedJoseki()[0].id === "y", `アプリでも、勝ち越したら提案に出すだけ（${n}戦）。自動では入らない`); }
 console.log(ng ? `NG ${ng}` : "ぜんぶ OK");

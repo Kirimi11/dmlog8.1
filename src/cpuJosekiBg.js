@@ -1,18 +1,18 @@
 // アプリの自己対戦のうち、定石を学ぶ分（cpuSelfBg.js から呼ぶ。しくみは cpuJosekiLearn.js）
 import { cpuFlags } from "./cpuFlags.js";
-import { envDecks } from "./cpuSelfDecks.js";
+import { envDecks, MINE } from "./cpuSelfDecks.js";
 import { cardNames } from "./cpuSelfReview.js";
 import { propose } from "./cpuPropose.js";
 import { savedJoseki, joText } from "./cpuJoseki.js";
 import { loadJol, saveJol, pruneJol, nextJo, nextTry, noteJo, digest, seatJo, foeParts, trackOf, joProposal, joLog, wl } from "./cpuJosekiLearn.js";
 
-// 定石を学ぶ1戦（cpuJosekiLearn.js）。本人のデッキ 対 環境デッキを先に、終わったら環境デッキどうし。本人のデッキの分は端末の中だけ。→ 学ぶ物がなければ null
+// 定石を学ぶ1戦（cpuJosekiLearn.js）。環境デッキどうしが中心で、MINE（2割）は本人のデッキ 対 環境デッキ（12-28 ユーザー「主に環境デッキを使うようにして」。前は本人のデッキが全部終わるまで、ずっとそちらだけだった）。本人のデッキの分は端末の中だけ。→ 学ぶ物がなければ null
 export const JO_GAMES = 2; // 振り返りの2戦ごとに
 export async function josekiGame({ play, say, stop, flags = cpuFlags(), rnd = Math.random, decks = envDecks(), mine: own = [] }) {
   const mine = own.map((d) => ({ ...d, name: `あなたの「${d.name}」` })); // 環境デッキと同じ名前でも混ざらないように
   let s = loadJol();
   if (pruneJol(s, [...mine, ...decks].map((d) => d.name))) saveJol(s);
-  const x = decks.length > 1 && nextJo(s, decks, rnd, 3, mine);
+  const x = decks.length > 1 && ((mine.length && rnd() < MINE && nextJo(s, decks, rnd, 3, mine)) || nextJo(s, decks, rnd));
   if (!x) return null;
   const { A, B, foe } = x, y = nextTry(x.T, rnd), c = y.c, nm = cardNames(A.cards), had = flags.joseki ? savedJoseki() : [];
   const jo = [seatJo(s, A, foe, c)].filter(Boolean), me = rnd() < 0.5 ? "a" : "b";
