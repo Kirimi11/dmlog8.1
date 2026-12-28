@@ -100,7 +100,7 @@ export function LoopSum({ X, P, sbtn, onClose, style }) {
     <div data-loopsummary="1" role="status" style={{ background: P.card, color: P.text, border: `2px solid ${P.accent}`, borderRadius: 12, padding: 10, boxSizing: "border-box", boxShadow: "0 4px 16px rgba(0,0,0,.3)", fontSize: 12.5, lineHeight: 1.5, overflowY: "auto", ...style }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}><b style={{ flex: 1 }}>{X.why}</b><button onClick={onClose} style={sbtn(false, { minHeight: 40, padding: "4px 16px" })}>閉じる</button></div>
       <div><b>引いた {X.dr.length}枚：</b>{cntT(X.dr) || "なし"}</div>
-      <div><b>捨てた {X.dis.length}枚：</b>{cntT(X.dis) || "なし"}</div>
+      <div><b>{X.w || "捨てた"} {X.dis.length}枚：</b>{cntT(X.dis) || "なし"}</div>
     </div>
   );
 }

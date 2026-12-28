@@ -16,7 +16,7 @@ export function refOf(s, id) {
   const c = s && s.cards && s.cards[id];
   if (!c) return null;
   const z = zoneIn(s, id);
-  return { id, n: String(c.n || ""), z, t: !!c.tap, ...(z === "battle" ? { u: undN(s, id), ...(c.hy ? { hy: 1 } : {}) } : {}) }; // u：下にあるカードの名前（12-28。同じ名前が2体いる時、役割で見分ける）
+  return { id, n: String(c.n || ""), z, t: !!c.tap, ...(z === "battle" ? { u: undN(s, id), ...(c.hy ? { hy: 1 } : {}), ...(s.atk && s.atk.id != null ? { at: s.atk.id === id ? 1 : 0 } : {}) } : {}) }; // u：下にあるカードの名前（12-28。同じ名前が2体いる時、役割で見分ける）
 }
 // 覚えたカードを、いまの盤面から探す。cands：選べるカードの一覧（なければ、その時と同じゾーン）。見つからなければ null
 // role：下にあるカードで見分ける（12-28。《創世竜 Drache der'Zen》が2体いるループで、下にカードがない方を手札に戻していた）。下のカードの並びがいちばん近い物だけに絞ってから探す
@@ -32,6 +32,7 @@ export function findRef(s, r, used = [], cands = null, role = false) {
     list = list.filter((_, k) => p[k] === m);
   }
   if (r.z === "battle" && list.some((i) => !!s.cards[i].hy !== !!r.hy)) { const l = list.filter((i) => !!s.cards[i].hy === !!r.hy); if (l.length) list = l; } // 12-28：同じ名前が2体いる時は、ハイパーモードかどうかでも見分ける（《完璧妖精サエポヨX》）
+  if (r.at != null && r.z === "battle" && s.atk && list.some((i) => (s.atk.id === i ? 1 : 0) !== r.at)) { const l = list.filter((i) => (s.atk.id === i ? 1 : 0) === r.at); if (l.length) list = l; } // 12-28：同じ名前が2体いて、交代で攻撃するループ（《ラッシュ“ATK”ワイルド》）：いま攻撃している方かどうかで見分ける
   if (list.includes(r.id) && !!s.cards[r.id].tap === r.t) return r.id;
   const same = list.find((i) => !!s.cards[i].tap === r.t);
   return same != null ? same : list.includes(r.id) ? r.id : list.length ? list[0] : null;
@@ -80,7 +81,7 @@ export function lapParts(ops, s0, wake) {
       return (q.battle || []).forEach((b) => { const i = s0.z.battle.find((x) => !used.has(x) && s0.cards[x] && s0.cards[x].n === b.n); if (i != null) used.add(i), add(i); });
     }
     if (o.k === "res" || o.k === "disc") return o.src && add(o.src.id);
-    if (o.any) return o.src && add(o.src.id); // どのカードでもよい所（手札を1枚捨てるなど）：選んだカードは要る物に数えない
+    if (o.any || o.whole) return o.src && add(o.src.id); // どのカードでもよい所（手札を1枚捨てるなど）：選んだカードは要る物に数えない
     refsIn(o).forEach((r) => (r.z === "mana" && o.k !== "pay" && o.k !== "tap" && zoneIn(s0, r.id) === "mana" ? seen.has(`m${r.id}`) || (seen.add(`m${r.id}`), p.mana.push(r.n)) /* 12-28：同じマナを何度アンタップしても、要るのは1枚（「6枚ない」と出てループを始められなかった） */ : add(r.id)));
   });
   p.battle.forEach((b) => wake && wake.has(b.n) && (b.t = true)); // 使う前にアンタップするカードは、始めにタップしていてもよい

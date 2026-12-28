@@ -242,7 +242,7 @@ import { ownShields, oppShields, shieldSnap, shieldRules, tmpLines } from "./shi
 import { boardSigLoose, loopResOk, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, lostUse, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName, untapKeepCands, untapFinish, untapSome, untapMore, lastUsedName, regLoop, regTail } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { sgOf, reuseSteps, blinkOk, castReuse, ctrOf, ctrDiff, ctrAdd, sameRun, trOf, convertGain, setCount, sumCount, lapsFor, dropStock, packStock, lpCount, lpDrop, watches, onceUsed } from "./loopStock.js"; // 12-25：効果をためるループ・まとめて使う
 import { packOps, refOf, findRef, findRefs, LONE, lapOps, lapBad, lapParts, missParts, deckText, tapDiff, wakeFirst, tapFree, tgtOf, oneStep, actKind, onlyDiscard, hasDiscard, isAtkLap, hinder, opText, stopList, RANDOM_ZONES, MAC_MAX } from "./loopMacro.js"; import { MacBar, LoopStart, PartPlan } from "./LoopMacroUI.jsx"; // 12-25：1周の手順を覚えて、本物の処理で進める
-import { manaSteady, searchOk, deckSee, nextLap } from "./loopProve.js"; import DeckArr from "./LoopArrUI.jsx"; import { arrKind, arrange } from "./deckArr.js"; import { loopShow, atomsOf, addAtoms, doneText, tailPay, explainOf, explainText, flipEx, safeEx } from "./loopShow.js"; import { LoopRows, LoopStartBoard, LoopResult, LoopSteps, LoopTold, LoopChoose, LoopSum, LoopCols, loopFoot } from "./LoopShowUI.jsx"; // 12-28：ループで得られる結果
+import { manaSteady, searchOk, deckSee, nextLap } from "./loopProve.js"; import DeckArr from "./LoopArrUI.jsx"; import { arrKind, arrange } from "./deckArr.js"; import { loopShow, atomsOf, addAtoms, doneText, tailPay, explainOf, explainText, flipEx, safeEx, oppOf } from "./loopShow.js"; import { LoopRows, LoopStartBoard, LoopResult, LoopSteps, LoopTold, LoopChoose, LoopSum, LoopCols, loopFoot } from "./LoopShowUI.jsx"; // 12-28：ループで得られる結果
 import { StockPlan, BulkAsk, BulkBar, NumPlan, DropAsk } from "./LoopStockUI.jsx"; import { NUM_ALL, numAdd, numNorm, numSize, numSteps, numOnly, numHas, costNum } from "./numSet.js"; // 12-25
 import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
 import { canPayMana, payFits, onlyWay, gyakuSum } from "./manaPay.js"; // 12-27：逆転撃・クロスで、タップするマナを選ぶ
@@ -2261,7 +2261,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!dead.length || pow0Ref.current === key) return void (pow0Ref.current = key);
     pow0Ref.current = key; // 「離れない」などで残ったときに、同じ盤面でくり返さない
     // Q&A 36562：相手のパワーを下げている自分のクリーチャー（カビパン男）も同時に破壊される時は、いなくなる前の盤面を相手に知らせる（相手のパワー0のクリーチャーも、同時に破壊される）
-    if (vs && dead.some((id) => /^[-−－]/.test(String(st.cards[id].c.p || "").trim()) /* 12-28：《ゾンビポンの助》-5000 と、相手の《イッスン・スモールワールド》は同時に破壊される（Q&A 33597） */ || /(?:他の|相手の)クリーチャー(?:すべて)?の?(?:すべての)?パワーは?、?[-−－]\d/.test(String(st.cards[id].c.e || "").normalize("NFKC").replace(/すべての|すべて/g, "")))) { try { vsSend({ t: "sba", bt: vsSnapOf(st, hist, deckName, { bs }).battle }); } catch { /* 送れなくても進める */ } }
+    if (vs && dead.some((id) => /^[-−－]/.test(String(st.cards[id].c.p || "")) /* 33597：パワーがマイナスの《ゾンビポンの助》。相手の《イッスン・スモールワールド》も同時に0以下 */ || /(?:他の|相手の)クリーチャー(?:すべて)?の?(?:すべての)?パワーは?、?[-−－]\d/.test(String(st.cards[id].c.e || "").normalize("NFKC").replace(/すべての|すべて/g, "")))) { try { vsSend({ t: "sba", bt: vsSnapOf(st, hist, deckName, { bs }).battle }); } catch { /* 送れなくても進める */ } }
     change(big20.length && big20.length === dead.length ? `パワーが大きくなったので${dead.map((id) => `《${st.cards[id].n}》`).join("")}を破壊（自身の能力）` : `パワーが0以下になったので${dead.map((id) => `《${st.cards[id].n}》`).join("")}を破壊（状況起因処理）`, (s) => dead.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave", { pw0: 1 })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st, fx, oppSnap]); // 12-26：相手の盤面が変わった時も見る（相手が《薔薇男爵 ローズ・ベルト》を出したら、パワー1000は破壊される：Q&A 36616・36562）
@@ -3029,7 +3029,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 586：《激沸騰！オンセン・ガロウズ》「自分のターン中、自分の水または火の、進化ではないクリーチャーが召喚によって出た時、そのクリーチャーを表向きにして山札の上に置いてもよい。そうしたら、そのクリーチャーを山札の上から出す」
     if (opt.auto && (!vs || vsTurnRef.current !== "opp")) {
       const og = n.z.battle.filter((b) => n.cards[b].up !== false && n.cards[b].c && !sIg(n.cards[b]) && /自分のターン中、自分の水または火の、進化ではないクリーチャーが召喚によって出た時、そのクリーチャーを表向きにして山札の上に置いてもよい。そうしたら、そのクリーチャーを山札の上から出す/.test(String(n.cards[b].c.e || "").normalize("NFKC")));
-      const sm = og.length ? n.z.battle.filter((b) => cameIn(prev, n, b) && n.cards[b].c && isCreature(n.cards[b].c) && n.cards[b].sumT === n.turn && n.cards[b].ent !== "deck" && !/進化/.test(String(n.cards[b].c.t || "")) && civsOf(n.cards[b].c).some((v) => v === "水" || v === "火")) : [];
+      const sm = og.length ? n.z.battle.filter((b) => cameIn(prev, n, b) && n.cards[b].c && isCreature(n.cards[b].c) && (n.cards[b].sumT === n.turn || n.cards[b].sumd) /* 12-28：効果で「使う」のも召喚（Q&A 41291） */ && n.cards[b].ent !== "deck" && !/進化/.test(String(n.cards[b].c.t || "")) && civsOf(n.cards[b].c).some((v) => v === "水" || v === "火")) : [];
       if (sm.length) late(() => queueRef.current && queueRef.current(og.flatMap((g) => sm.map((b) => mkEff(g, n.cards[g].n, [{ k: "modes", n: 1, text: `《${n.cards[b].n}》を山札の上に置いて、山札の上から出し直すか`, options: [{ text: "出し直す（山札の上から出す）", steps: [{ k: "fxa", op: "selfz", src: b, from: "battle", to: "deck", text: "山札の上に置く" }, { k: "fxa", op: "selfz", src: b, from: "deck", to: "battle", etb: true, text: "山札の上から出す" }] }, { text: "しない", steps: [] }] }], "onsen")))));
     }
     // 583：手札の《究極英雄 キング・モモキング》「名前に《モモキング》とある、コスト6以上の進化クリーチャーが出た時、このクリーチャーを自分の手札からその上に置いてもよい」
@@ -4008,7 +4008,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const loopApply = (L, more, times, head) => {
     const text = loopTxt(L.labels || []);
     const un = !cpuMode && L.untap > 0 && L.keep == null && more > 0 ? { n: more * L.untap, t: L.tail != null ? L.tail : tailPay(L.ops), l: loopUntapCands(L) } : null, free0 = live.current.z.mana.filter((m) => !live.current.cards[m].tap).length;
-    const res = cycleText(L), got = cpuMode ? "" : doneText(loopS(L), more, un ? { 使えるマナ: Math.max(free0, Math.min(live.current.z.mana.length - un.t, free0 + un.n)) } : undefined), ex = more > 0 ? loopEx(L, times) : null; // 12-28：何が変わったかを1行で残す。ex：始まりの盤面と結果（相手の画面・記録にも）
+    const res = cycleText(L), got = cpuMode ? "" : doneText(loopS(tgtLap(L) ? { ...L, opp: oppOf(L).filter((a) => !a.tgt) } : L), more, un ? { 使えるマナ: Math.max(free0, Math.min(live.current.z.mana.length - un.t, free0 + un.n)) } : undefined), ex = more > 0 ? loopEx(L, times) : null; // 12-28：何が変わったかを1行で残す。ex：始まりの盤面と結果（相手の画面・記録にも）
     change(`${head}${got ? `（結果：${got}）` : ""}：「${text}」を合計${times}回くり返す（${L.k}手で一周・1周ごとに${res}）${ex ? `　${explainText(ex)}` : ""}`, (s) => {
       if (!vs && L.oppD) s.opp = Math.max(0, (s.opp || 0) + L.oppD * more);
       if (un) untapSome(s, un.n, un.t, un.l); // 12-28：「ループとして3回」など回数で宣言した時、マナが1枚も起きていなかった
@@ -4544,10 +4544,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (o.k === "pass") return !s0.z.battle.some((b) => { try { return canBlock(b); } catch { return true; } });
     if (o.k === "atk") return true; // 攻撃は、攻撃する所で決まった攻撃かを調べて数える（atkForced）
     if (o.k !== "do" && o.k !== "next") return false;
-    if (!x || x.either || (x.options && x.options.length > 1)) return false;
+    if (!x || (x.either && !(x.k === "pick" && x.from === "battle" && oppSnapRef.current && !(oppSnapRef.current.battle || []).length)) /* 12-28：相手の場が空なら、選べるのは自分の物だけ（山札も場も《斬隠オロチ》だけ） */ || (x.options && x.options.length > 1)) return false;
     if (o.k === "next" && !["note", "opp", "oppwait", "pick", "oact", "all", "gr", "draw", "top", "self", "if"].includes(x.k)) return false;
     let pool = null;
-    if (x.k === "pick" && Array.isArray(s0.z[x.from])) pool = s0.z[x.from].filter((id) => { try { return matchFilter(x.f || {}, s0.cards[id].c, x.from); } catch { return true; } }).map((id) => `${s0.cards[id].n}|${s0.cards[id].tap ? 1 : 0}|${(s0.cards[id].under || []).length}`);
+    if (x.k === "pick" && Array.isArray(s0.z[x.from])) pool = s0.z[x.from].filter((id) => { if (x.f && x.f.other && id === (x.src != null ? x.src : f.src)) return false; try { return matchFilter(x.f || {}, s0.cards[id].c, x.from); } catch { return true; } }).map((id) => `${s0.cards[id].n}|${s0.cards[id].tap ? 1 : 0}|${(s0.cards[id].under || []).length}`);
     else if (x.k === "oact" && oppSnapRef.current && Array.isArray(oppSnapRef.current[x.zone])) pool = oppSnapRef.current[x.zone].map((b) => (b && typeof b === "object" ? `${b.n}|${b.tap ? 1 : 0}|${b.u || 0}` : String(b)));
     if (!pool) return !x.may && !x.upTo;
     return !pool.length || (!x.may && !x.upTo && (pool.length <= (x.n || 1) || same(pool)));
@@ -4619,7 +4619,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return (acts || []).some((m) => { const k = actKind(m); return k === "hand" ? macOh() !== 0 : k === "shield" ? (o.shield || []).length > 0 : k === "ask" ? true : k === "leave" ? touch : false; });
   };
   const oneTact = (L) => !!(L && L.tgt && (L.tact || []).length === 1); // 相手のクリーチャーを1体選ぶ効果が1つだけの1周：残りを1体ずつ送れる（actsStep）
-  const oneOnly = (L) => !!(L && L.ops && (L.drift || L.abrk || L.fxAt || (L.atk && hasDiscard(L.acts)) || L.brk || (L.tgt && !L.untap && !(L.gain || []).length && !(L.acts || []).length && !oneTact(L) /* 12-28：相手のカードを選ぶだけの1周は、回数で宣言しても何も起きなかった */))); // ためる形・回数の宣言を出さず、1周ずつだけ回す：攻撃から始まるハンデス・相手のシールドを選んでブレイクする1周
+  const tgtLap = (L) => !!(L && L.ops && L.tgt && !(L.untap > 0) && !oneTact(L)); // 12-28：相手のカードを選ぶ所がある1周（《腐敗麗姫ベラ》で山札切れなど）：回数の宣言では選ぶ分が起きないので、「最後まで行う」は1周ずつ回す
+  const oneOnly = (L) => !!(L && L.ops && (L.drift || L.abrk || L.fxAt || (L.atk && hasDiscard(L.acts)) || L.brk || (L.tgt && !L.untap && !(L.gain || []).length && !oneTact(L) /* 12-28：相手のカードを選ぶだけの1周は、回数で宣言しても何も起きなかった。捨てさせる効果などがいっしょにあっても同じ（《腐敗麗姫ベラ》の分が「山札0」と出るだけだった） */))); // ためる形・回数の宣言を出さず、1周ずつだけ回す：攻撃から始まるハンデス・相手のシールドを選んでブレイクする1周
   // 12-28 loops-web：相手のシールドを1つ見る（《堕呪 ウキドゥ》など）。ask：見せてもらう、g：見た後に x.grave などの行き先へ置くか。1周の手順には、何つ目を見て置いたかを残し、次の周も同じに行う
   const oshAsk = (i) => (setOshv({ i }), vsSend({ t: "shpeek", sh: i, by: (fxRef.current || {}).name || "" }));
   const oshEnd = (x, g) => {
@@ -4646,7 +4647,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const a = Array.isArray(ids) ? ids : [], ol = macOppList(x), own = a.filter((i) => typeof i !== "number"), refs = own.map(macRf);
     const oi = a.filter((i) => typeof i === "number").map((i) => x.look && x.zone === "deck" ? { i, n: null, pk: 1 } /* 相手の山札の上：毎回ちがうカードなので、上から何枚目かで覚える（《冥土人形ウォカンナ・ピエール》） */ : ({ i, n: (ol[i] && typeof ol[i] === "object" ? ol[i].n : ol[i]) || null }));
     if (x.k === "oact" && x.who === "me" && Array.isArray(ids) && !macRef.current.depth) loopSeen(x, oi.length > 0 ? 1 : -1);
-    return { k: "do", ...macFx(f, x), ids0: Array.isArray(ids), refs: refs.filter(Boolean), oi, cnt, dest: f.dest || null, rnd: x.k === "pick" && RANDOM_ZONES.has(x.from), ...(x.k === "pick" && x.from === "hand" && x.to !== "cast" && x.to !== "battle" && !x.only && own.length && !Object.keys(x.f || {}).length && !own.some((i) => /捨てられ(?:る|た)時/.test(String(((live.current.cards[i] || {}).c || {}).e || ""))) /* 捨てられる時の能力があるカード（《斬隠蒼頭龍バイケン》）は、どれでもよくない */ ? { any: own.length, ...(x.may || x.upTo ? { anyP: 1 } : {}) } : {}) /* 12-28：条件のない「手札を1枚捨てる」など。どれでもよいので、行う前に選び方を決められる */, zb: x.from === "battle", tapf: !!x.tapf, names: [...refs.filter(Boolean).map((r) => r.n), ...oi.map((o) => o.n)], hu: refs.some((r) => !r) };
+    return { k: "do", ...macFx(f, x), ids0: Array.isArray(ids), refs: refs.filter(Boolean), oi, cnt, dest: f.dest || null, rnd: x.k === "pick" && RANDOM_ZONES.has(x.from), ...(x.k === "pick" && x.from === "look" && !x.only && !Object.keys(x.f || {}).length && own.length && own.length === live.current.z.look.length ? { whole: own.length } : {}) /* 12-28：見た札をどれでも全部同じ所へ置く（《蒼狼の王妃 イザナミテラス》）。何がめくれても同じ */, ...(x.k === "pick" && x.from === "hand" && x.to !== "cast" && x.to !== "battle" && !x.only && own.length && !Object.keys(x.f || {}).length && !own.some((i) => /捨てられ(?:る|た)時/.test(String(((live.current.cards[i] || {}).c || {}).e || ""))) /* 捨てられる時の能力があるカード（《斬隠蒼頭龍バイケン》）は、どれでもよくない */ ? { any: own.length, ...(x.may || x.upTo ? { anyP: 1 } : {}) } : {}) /* 12-28：条件のない「手札を1枚捨てる」など。どれでもよいので、行う前に選び方を決められる */, zb: x.from === "battle", tapf: !!x.tapf, names: [...refs.filter(Boolean).map((r) => r.n), ...oi.map((o) => o.n)], hu: refs.some((r) => !r) };
   };
   const macNext = (ins, skip) => {
     const f = fxRef.current, x = f && f.steps[f.i];
@@ -4705,6 +4706,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     macShow();
     macKick(80);
   };
+  const LAID = (o) => ({ deck: "山札に戻した", mana: "マナに置いた", shield: "シールドに置いた" }[String(o.sl || "").split("|")[2]] || "捨てた"); // 12-28：手札から選ぶ1枚は、捨てるとは限らない（《アストラル・ハート》は山札の上へ）
   const macStop = (why, ok) => {
     const M = macRef.current, R = M.run;
     if (!R) return;
@@ -4713,7 +4715,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     M.why = why; // 点検用：止まった理由
     if (R.pol) { // 終わりに、引いた物と捨てた物の一覧。相手には、捨てた物（公開）と引いた枚数だけ
       const dr = drawnIds(R.q0).reverse().map((i) => (live.current.cards[i] || {}).n), dis = R.dis || [];
-      if (dr.length || dis.length) { setLoopSum({ name: R.name, why, laps: R.lap - (R.ui === "rest" ? 0 : 1), dr, dis }); macTell(`ループ「${R.name}」で、${dr.length}枚引いて${dis.length ? `、${Object.entries(dis.reduce((m, n) => ((m[n] = (m[n] || 0) + 1), m), {})).map(([n, c]) => `《${n}》${c > 1 ? `×${c}` : ""}`).join("")}を捨てた` : "いる"}`); }
+      if (dr.length || dis.length) { setLoopSum({ name: R.name, why, laps: R.lap - (R.ui === "rest" ? 0 : 1), dr, dis, w: R.disW }); macTell(`ループ「${R.name}」で、${dr.length}枚引いて${dis.length ? `、${Object.entries(dis.reduce((m, n) => ((m[n] = (m[n] || 0) + 1), m), {})).map(([n, c]) => `《${n}》${c > 1 ? `×${c}` : ""}`).join("")}を${R.disW || "捨てた"}` : "いる"}`); }
     }
     Object.assign(loopRef.current, { h: [], snaps: [] });
     const at = R.i > 0 && R.i < R.ops.length ? opText(R.ops[Math.min(R.i, R.ops.length - 1)]) : "", laps = R.lap - (R.ui === "rest" ? 0 : 1);
@@ -4741,7 +4743,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       R.i++; R.idle = 0; R.ui = "run"; R.msg = "";
       return macShow(), macKick(250);
     }
-    if (R.pol && e.any && o.any) R.dis = [...(R.dis || []), ...o.refs.map((r) => r.n)];
+    if (R.pol && e.any && o.any) (R.dis = [...(R.dis || []), ...o.refs.map((r) => r.n)]), (R.disW = LAID(o));
     if (e.rnd && o.rnd ? e.sl === o.sl : e.k === o.k && (e.k !== "do" && e.k !== "next" ? true : e.sl === o.sl)) {
       R.i++;
       R.idle = 0;
@@ -4894,7 +4896,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (o.k === "num") return numGo(o.v), "ok";
     if (o.k === "stop") return fxStop(), "ok";
     if (o.k === "next") {
-      if (o.rnd && R.mode === "macro") return "human";
+      if (o.rnd && !o.whole && R.mode === "macro") return "human";
       if (x.k === "oshv" && vs) { // 相手のシールドを見る所
         const l = (oppSnapRef.current && oppSnapRef.current.shield) || [];
         if (!o.osh) return "human";
@@ -4927,13 +4929,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!candRef.current || candRef.current.at !== `${f.key || f.name}:${f.i}`) return "wait";
         const c = candRef.current.ids, dr = R.pol === "drawn" ? drawnIds().filter((i) => c.includes(i)).slice(0, o.any) : [], same = R.pol === "same" ? findRefs(s0, o.refs, c) : null, ids = dr.length === o.any ? dr : same && same !== LONE ? same : null;
         if (!ids) return "human";
-        R.dis = [...(R.dis || []), ...ids.map((i) => s0.cards[i].n)];
+        R.dis = [...(R.dis || []), ...ids.map((i) => s0.cards[i].n)]; R.disW = LAID(o);
         return fxDo(ids, o.cnt), "ok";
       }
-      if (o.rnd && R.mode === "macro") return "human"; // めくった・見たカードから選ぶ所：マクロでは必ず止めて本人が選ぶ
+      if (o.rnd && !o.whole && R.mode === "macro") return "human"; // めくった・見たカードから選ぶ所：マクロでは必ず止めて本人が選ぶ
       if (x.k === "pick") { const C = candRef.current; if (!C || C.at !== `${f.key || f.name}:${f.i}`) return "wait"; }
       const tk = x.k === "tuck" ? tuckAt(s0, f, x) : null, refs = macRole(o.refs, R); // 12-28：下に置く先・同じ名前のカードは、下のカード（役割）で見分ける
-      const ids = refs.length ? findRefs(s0, refs, tk ? tk.hosts : x.k === "pick" ? candRef.current.ids : null, true) : [], ol = macOppList(x), used = [];
+      const ids = o.whole && candRef.current.ids.length === o.whole ? candRef.current.ids.slice() : refs.length ? findRefs(s0, refs, tk ? tk.hosts : x.k === "pick" ? candRef.current.ids : null, true) : [], ol = macOppList(x), used = [];
       if (ids === LONE) return { stop: `下にカードがある《${(refs.find((r) => (r.u || []).length) || refs[0]).n}》がいないので、盤面が変わる前に止めました` };
       if (tk && ids && ids.length) return tuckGo(ids[0]), "ok";
       // 12-28：マナのアンタップ：前と同じマナがもうアンタップしている時は、タップしている別のマナにかえる（マナが増えるループで、2周目から増えなくなっていた）
@@ -5104,7 +5106,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const id = L.id || toSaved(L, L.z).id, name = L.name || loopName(L.labels);
     provedAdd({ ...L, id, name, turn: live.current.turn, done: 0 });
     { const ex = loopEx({ ...L, name }, left || 0); if (ex) { macTell(`ループ「${name}」を1周ずつ回す。${explainText(ex)}`); if (vs) vsSend({ t: "loopex", ex }); } } // 12-28：行う前に、相手にも同じ説明を出す
-    macStart({ mode: "go", name, ops: L.ops, parts: L.parts, inFx: L.inFx, oppB: L.oppB || [], hand: hasDiscard(L.acts), cont: !!cont, left: left || null, L, ...(L.fxAt ? { fxAt: L.fxAt } : {}), ...(over || {}), q0: loopRef.current.q });
+    macStart({ mode: "go", name, ops: L.ops, parts: L.parts, inFx: L.inFx, oppB: L.oppB || [], hand: hasDiscard(L.acts) || (L.ops || []).some((o) => /^oact\|[^|]*\|(?!hand)[^|]*\|[^|]*\|hand$/.test(o.sl || "")) /* 12-28：相手の手札を見て選ぶ（《パクリオ》） */, cont: !!cont, left: left || null, L, ...(L.fxAt ? { fxAt: L.fxAt } : {}), ...(over || {}), q0: loopRef.current.q });
   };
   const partGo = (n, end) => {
     const P0 = partPlan, L = P0.L;
@@ -13889,7 +13891,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ohNoteSent(oppSnapRef.current, x, idx); // 担当 opphand0：相手の手札を捨てさせた分（相手の盤面が届くまでは、捨てた後の枚数で数える） // 担当 qa4：タップした相手のクリーチャーは、相手の盤面が届くまでタップしているものとして数える
     if (cpuMode && msg.to === "deck" && msg.draw && cpuRef.current && cpuRef.current.kit2 && cpuRef.current.kit2.on) cpuRef.current.kit2.msg = msg; // 担当 sousei3：創世竜ループのスパークで相手に送った効果（ループの宣言でくり返す）
     if (idx && idx.length === 1 && x.who === "me" && x.zone === "battle" && x.n === 1 && !x.look && !x.special && !x.brk && !cpuMode) (loopRef.current.tacts || (loopRef.current.tacts = [])).push({ m: macRef.current.n, x, by }); // 12-28：相手のクリーチャーを1体選ぶ効果（ループで、残りがいる間は1体ずつ行う）
-    if (!(idx && (idx.length || (Array.isArray(a.und) && a.und.length))) /* 12-28：選べる相手のクリーチャーがいなかった時（《アルカディア・スパーク》で引かせるだけ）も、くり返せる */ && x.special !== "c7" && x.special !== "c8") loopRef.current.acts.push({ h: loopRef.current.h.length, q: ++loopRef.current.q, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
+    if (x.randPick && idx && idx.length) loopRef.current.acts.push({ h: loopRef.current.h.length, q: ++loopRef.current.q, m: { ...msg, who: "rand", idx: null, names: null, look: false, randPick: undefined, rq: undefined } }); // 12-28：見ないで捨てさせた1枚（《～墓碑に刻まれし魔弾の名～》）は、くり返す時も見ないで選ぶ。前はループを行っても捨てさせていなかった
+    else if (!(idx && (idx.length || (Array.isArray(a.und) && a.und.length))) /* 12-28：選べる相手のクリーチャーがいなかった時（《アルカディア・スパーク》で引かせるだけ）も、くり返せる */ && x.special !== "c7" && x.special !== "c8") loopRef.current.acts.push({ h: loopRef.current.h.length, q: ++loopRef.current.q, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
     if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
   };
   const ACT_TO = { hyper: "超次元ゾーン", abyss: "深淵ゾーン", seal: "封印", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: "山札", shield: "シールドゾーン", tap: "タップ", untap: "アンタップ", frz: "次のターンのはじめにアンタップしないように" };
@@ -21219,12 +21222,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 evo-rare：まとめて出すうちの進化クリーチャー（NEO 以外）で、決まりに合う進化元がないものは出さない（元のゾーンに残る。総合ルール 801.1。いっしょに出るカードは進化元にできない）
       // Q&A 43291：いっしょに選んだクリーチャーからしか進化できない進化クリーチャーは、ほかを先に出してから、その上に出す（キユリのASMラジオのデドダムとサンマックス）
       if (x.to === "battle" && ids.length > 1 && !fx.evoDone && !x.evoOnSrc && !x.evoOnThat) {
-        const dep = ids.filter((id) => {
-          const inf = evoInfo(st.cards[id].c);
-          if (!inf || (inf.n || 1) > 1 || (inf.froms && inf.froms.length && !inf.froms.includes("battle")) || (!(inf.froms && inf.froms.length) && inf.from && inf.from !== "battle")) return false;
-          if (evoPoolOf(st, id, inf, evoHost).some((y) => !ids.includes(y) && evoMatch(inf, evoC(inf, y, st)))) return false;
-          return ids.some((y) => y !== id && !evoInfo(st.cards[y].c) && evoMatch(inf, evoC(inf, y, st)));
-        });
+        // 12-28（Q&A 31611：「すべて出す」は1体ずつ順に出す）：先に出した進化クリーチャーの上（《神羅ヘルゲート・ムーン》）や、いっしょに選んだカードを墓地・マナの進化元にする形（《死神術士デスマーチ》）も、後の順番で出す
+        const dep = [], ok0 = ids.filter((id) => !evoInfo(st.cards[id].c));
+        const offB = (inf) => !!(inf.froms && inf.froms.length && !inf.froms.includes("battle")) || !!(!(inf.froms && inf.froms.length) && inf.from && inf.from !== "battle");
+        const alone = (id, inf) => { const p = evoPoolOf(st, id, inf, evoHost).filter((y) => !ids.includes(y) && evoMatch(inf, evoC(inf, y, st))); return (inf.n || 1) > 1 ? evoCanMeet(inf, p.map((y) => ({ z: zoneOf(st, y), c: st.cards[y].c, under: (st.cards[y].under || []).length }))) : p.length > 0; };
+        ids.forEach((id) => { const inf = evoInfo(st.cards[id].c); if (inf && !dep.includes(id) && alone(id, inf)) ok0.push(id); });
+        for (let add = true; add; ) {
+          add = false;
+          for (const id of ids) {
+            const inf = evoInfo(st.cards[id].c);
+            if (!inf || (inf.n || 1) > 1 || ok0.includes(id) || dep.includes(id)) continue;
+            const l = offB(inf) ? evoPoolOf(st, id, inf, evoHost).filter((y) => ids.includes(y) && !ok0.includes(y) && !dep.includes(y) /* 42630：出られなかったカードだけが進化元になる。たがいに待ち合わない */) : [...ok0, ...dep];
+            if (l.some((y) => y !== id && evoMatch(inf, evoC(inf, y, st)))) dep.push(id), (add = true);
+          }
+        }
         if (dep.length) {
           ids = ids.filter((id) => !dep.includes(id));
           const more = dep.map((id) => ({ ...x, n: 1, upTo: false, may: false, all: false, only: [id], sel: undefined }));
@@ -27746,7 +27757,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 let splView = null; // 12-28：行き先の枠
                 const clP = x.to !== "battle" && (cardLv(x) || qa5UnderOk(x)), bzU = (z) => (z === "battle" && clP ? withUps(st, st.z.battle) : st.z[z] || []); // 12-25：クリーチャーのすぐ後に、その下のカードを並べる（upCards.js）
                 const upTag = (id) => { const h = upHost(st, id), sh = sealHost(st, id); return sh != null ? `${st.cards[sh].n}の封印` : h != null ? `${st.cards[h].n}の下` : clP && (st.cards[id].under || []).length && st.z.battle.includes(id) ? "一番上のカード" : ""; };
-                const zoneIds = (x.k === "pick" && x.from === "battle" && x.to === "tap" ? (l) => l.filter((id) => !noTapKind(st.cards[id])) : (l) => l)(x.up1 ? (x.only || []).filter((id) => st.cards[id] && (zoneOf(st, id) === "battle" || upHost(st, id) != null)) /* 12-25：クリーチャーのすぐ後に、その下のカードを並べる */ : x.from === "under" ? undAll(st, fx.src) : [x.from, x.from2, x.from3, x.from4].filter(Boolean).flatMap(bzU)).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.notId && id === x.notId) && !(x.to === "cast" && (id === fx.src || id === x.src))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
+                const zoneIds = (x.k === "pick" && x.from === "battle" && x.to === "tap" ? (l) => l.filter((id) => !noTapKind(st.cards[id])) : (l) => l)(x.up1 ? (x.only || []).filter((id) => st.cards[id] && (zoneOf(st, id) === "battle" || upHost(st, id) != null)) /* 12-25：クリーチャーのすぐ後に、その下のカードを並べる */ : x.from === "under" ? undAll(st, fx.src) : [x.from, x.from2, x.from3, x.from4].filter(Boolean).flatMap(bzU)).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.notId && id === x.notId) && !(x.to === "cast" && (id === fx.src || id === x.src) && !(isCreature(st.cards[id].c) && !isSpell(st.cards[id].c)))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(x.to === "battle" && hyperFaceOf(x, fx, id, st) === "back" ? hyperBack(st.cards[id].c) : st.cards[id].c) || 0), 0); // 42396：裏の面で出す時は裏の面のコスト
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
                 const difHit = (id) => (!!x.difCost && !fx.sel.includes(id) && fx.sel.some((y) => (costOf(st.cards[y].c) || 0) === (costOf(st.cards[id].c) || 0))) || (!!x.difRace && !fx.sel.includes(id) && !raceSetOkHD([...fx.sel, id].map((y) => st.cards[y].c))) /* 全カード点検 hd：種族選別 */ || (!!x.kickCiv && !fx.sel.includes(id) && fx.sel.length === x.n - 1 && ![...fx.sel, id].some((y) => st.cards[y] && mCivs(st, y).includes(x.kickCiv))) /* 全カード点検 hc：ウルザの激怒（キッカーの[火(9)]は火のマナを1枚以上） */ || (!!x.payCiv && !fx.sel.includes(id) && !payFits(fx.sel.filter((y) => st.cards[y]).map((y) => mCivs(st, y)), mCivs(st, id), x.n, x.payCiv)) /* 12-27：要る文明がそろわなくなるマナは選べない */ || (/^異なるカードタイプを持つカード$/.test(x.cond || "") && !fx.sel.includes(id) && !!st.cards[id] && !difTypeOkPJ([...fx.sel, id].filter((y) => st.cards[y]).map((y) => st.cards[y].c))) /* 12-24 環境J：龍V王 Q.E.D.（カードタイプが重ならないものだけ） */ || (!!(x.f && x.f.difCost) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && costOf(st.cards[y].c) === costOf(st.cards[id].c))) /* 309：コストが異なる */ || (!!(x.difName || (x.f && x.f.difName)) && !fx.sel.includes(id) && !difNameOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difNames(st.cards[y].c, x.f)))) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
@@ -30575,7 +30586,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {macChoose(loopDone)}
           <div data-loopfoot="1" style={loopFoot(P)}>
             {macRowBtns(loopDone, "done")}
-            {!oneOnly(loopDone) && !(loopDone.untap > 0) && loopFin(loopDone) > 0 && <button data-loopfin="1" onClick={() => loopDoRun(loopFin(loopDone))} style={sbtn(true, { minHeight: 40 })}>最後まで行う（{loopFin(loopDone)}周）</button>}
+            {!oneOnly(loopDone) && !(loopDone.untap > 0) && loopFin(loopDone) > 0 && <button data-loopfin="1" onClick={() => (tgtLap(loopDone) ? macGo(loopDone, true, loopFin(loopDone)) : loopDoRun(loopFin(loopDone)))} style={sbtn(true, { minHeight: 40 })}>最後まで行う（{loopFin(loopDone)}周）</button>}
             {!oneOnly(loopDone) && !(loopDone.untap > 0) && [1, 10, 100, 1000].map((t) => (
               <button key={t} onClick={() => loopDoRun(t)} style={sbtn(false)}>
                 {t}回
@@ -30633,7 +30644,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {hitMac && <button data-macsave="1" onClick={macSave} style={sbtn(true, { minHeight: 44, width: "100%", marginBottom: 8, justifyContent: "center", fontSize: 13.5 })}>マクロとして保存（1周ずつ自動で進める）</button>}
           <div data-loopfoot="1" style={loopFoot(P)}>
             {macRowBtns(loopHit, "hit") /* 12-25：1周ずつ本物で回す・途中まで */}
-            {!hitOne && !hitRnd && loopFin(loopHit) > 0 && <button data-loopfin="1" onClick={() => loopDeclare((loopHit.done || 1) + loopFin(loopHit))} style={sbtn(true, { minHeight: 40 })}>最後まで行う（あと{loopFin(loopHit)}周）</button>}
+            {!hitOne && !hitRnd && loopFin(loopHit) > 0 && <button data-loopfin="1" onClick={() => (tgtLap(loopHit) ? macGo(loopHit, true, loopFin(loopHit)) : loopDeclare((loopHit.done || 1) + loopFin(loopHit)))} style={sbtn(true, { minHeight: 40 })}>最後まで行う（あと{loopFin(loopHit)}周）</button>}
             {!hitOne && !hitRnd && [3, 10, 100, 1000].map((t) => (
               <button key={t} onClick={() => loopDeclare(t)} style={sbtn(t === 10, { minHeight: 40, padding: "4px 9px", whiteSpace: "nowrap" })}>
                 <span><span style={{ fontSize: 9.5, fontWeight: 400 }}>ループとして</span>{t}回</span>
