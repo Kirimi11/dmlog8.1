@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 「各ターンに1度」の決まり・長いループの重さ（12-28・枝 claude/recast-fix＝one-of-two 85d15144 の上・公開前・recast-fix.md）
+- 「各ターンに1度」を使った印は src/fx/once.js（onceKeyOf・onceOf・onceDrop）。出直したら別のカード（Q&A 41157）、使わなければ使っていない（41155・44212）、一手戻すと印も戻る。「はじめて」の能力は別（fst）。もう一度唱えるのはツインパクトの呪文の面だけ
+- 1手ごとに操作の記録を全部読み直していた（loopFind.js の findCycle）のを、続きだけ読む形にした。長いターン（40操作から）と重い端末では自己対戦の裏方を閉じる（cpuQuiet.js の longTurn）。テスト recast・self-fast
+
 ## 創世竜のループ・ループの判定と見せ方（12-28・枝 claude/one-of-two＝main e8ccf5bb の上、match-ui 込み・公開前・one-of-two.md）
 - 判定は src/loopProve.js の nextLap だけ（次の1周が使う物を見る。山札の知っている並びは deckSee）。始まりの盤面・結果・相手への共有は loopShow.js の explainOf と LoopShowUI.jsx。サガの選び方は手順の印 any と macGo の pol・stopAt、山札の並べかえは deckArr.js、貯めた呪文の数字まとめは castBulk
 - 創世竜2体目の「下に置く」は、何もできない時だけ自動で消える（tuckDead）。手順は下のカード（役割）で同じ名前の2体を見分ける（refOf の u）

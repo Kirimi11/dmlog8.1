@@ -5513,9 +5513,9 @@ export function leaveWatchers(card) {
     // 12-24 環境J：烈火大聖 ソンクン「このクリーチャーが攻撃する時、または自分のクリーチャーが破壊された時」の破壊された時の分も読む
     const m = atkOrLeavePJ(l).match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(WS\s*[−\-―ー]\s*)?(各ターンに[1一]度、)?(相手のターン中に、?)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
     if (!m) continue;
-    let [, ws, once, oppT, self, other, what, ev, body] = m;
+    let [, ws, once, oppT, self, other, what, ev, body] = m, fst = false; // fst：そのターンのはじめての出来事だけ（fx/once.js）
     // 「それがこのターンはじめて破壊された自分のクリーチャーなら、」（音奏 アコルデ）：自分のクリーチャーすべてを見張るので、各ターンに1度と同じ
-    if (self && other && /^それがこのターンはじめて破壊された自分のクリーチャーなら、/.test(body)) (body = body.replace(/^それがこのターンはじめて破壊された自分のクリーチャーなら、/, "")), (once = "各ターンに1度、");
+    if (self && other && /^それがこのターンはじめて破壊された自分のクリーチャーなら、/.test(body)) (body = body.replace(/^それがこのターンはじめて破壊された自分のクリーチャーなら、/, "")), (once = "各ターンに1度、"), (fst = true);
     if (/相手|シールド|墓地|マナ|エレメント|カード$|封印/.test(what)) continue; // 12-25：封印は fx/a18.js の sealOffA18
     if (leaveSkipGC(what)) continue; // 全カード点検 gc：「自分のターン中にこのクリーチャーが破壊された時」は、このクリーチャーだけ（E:destroy で読む）
     const borrow = BORROW.test(body);
@@ -5526,7 +5526,7 @@ export function leaveWatchers(card) {
       const lm = y.k === "pick" && typeof y.cond === "string" && y.cond.match(/^(?:それ|そのクリーチャー|そのカード)よりコストが小さい(.+)$/);
       if (lm) y.f = { ...parseFilter(lm[1]), ltThat: true };
     });
-    out.push({ once: !!once, self: !!self, other: !!(other || self), f: parseFilter(what), what, destroy: ev === "破壊された", borrow, text: body, steps, ...(ws ? { ws: true } : {}), ...(oppT ? { oppTurn: true } : {}) });
+    out.push({ once: !!once, self: !!self, other: !!(other || self), f: parseFilter(what), what, destroy: ev === "破壊された", borrow, text: body, steps, ...(fst ? { fst } : {}), ...(ws ? { ws: true } : {}), ...(oppT ? { oppTurn: true } : {}) });
   }
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
@@ -5601,7 +5601,7 @@ export function enterWatchers(card) {
     }
     const steps = parseBody(body);
     if (!steps.length) continue;
-    out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps, ...(jw.fromDeck ? { fromDeck: true } : {}) });
+    out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps, ...(jw.fromDeck ? { fromDeck: true } : {}), ...(/はじめて|初めて/.test(once || "") ? { fst: true } : {}) });
   }
   fixEnterGC(card, out); // 全カード点検 gc
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ

@@ -29,6 +29,7 @@ Object.assign(W, { __dmlogThink: 1, __dmlogThinkAt: T - 2000 }); ok(gentleHold(T
 Object.assign(W, { __dmlogThink: 0, __dmlogThinkAt: T - 1000 }); ok(gentleHold(T, true, W) === "think" && gentleHold(T + 2000, true, W) === "", "考え終わって少しは待つ");
 W.__dmlogSelfHold = T + 5000; W.__dmlogThinkAt = 0; ok(gentleHold(T, true, W) === "touch" && gentleHold(T, false, W) === "touch" && gentleHold(T + 2000, false, W) === "" && gentleHold(T + 4000, true, W) === "touch", "触っている間は止まる（対戦中は長めに）"); W.__dmlogSelfOpen = 1; ok(gentleHold(T, false, W) === "", "自己対戦の画面では、触っていても進む");
 ok(tooSlow({ on: [30000, 1500], off: [30000, 100] }) && !tooSlow({ on: [30000, 1500], off: [30000, 1400] }) && !tooSlow({ on: [5000, 1500], off: [30000, 0] }) && !tooSlow({ on: [30000, 300], off: [30000, 0] }), "進めている間だけはっきり遅れる端末を見分ける");
+{ const { opMark, longTurn, LONG } = await import("../src/cpuQuiet.js"); for (let i = 1; i < LONG; i++) opMark(3, T); const a = longTurn(T); opMark(4, T); const b = longTurn(T); for (let i = 0; i < LONG; i++) opMark(4, T); ok(!a && !b && longTurn(T + 50000) && !longTurn(T + 61000), "長いターン（ループなど）の間は、係を閉じて休む"); }
 mem[HEAVY_KEY] = String(T); ok(heavy(T + 6 * 864e5) && !heavy(T + 8 * 864e5) && gentleHold(T + 10000, true, W) === "heavy" && gentleHold(T + 10000, false, W) !== "heavy", "対戦中に急に閉じた端末では、7日の間、対戦中だけ休む");
 { const up = matchUp(), a = inMatch(); up(); setWant(1, 2); const b = selfWant().tries; wantOk(); ok(a && !inMatch() && b === 2 && selfWant().tries === 0 && (setWant(0), !selfWant()), "始めたままかを覚え、止めると忘れる"); }
 
