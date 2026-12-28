@@ -22295,7 +22295,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 12-29（ユーザーの決まり）：宣言した物は、条件や支払いを満たしていなくても、ほかの待機があるうちは残す（途中で満たすことがある。33420・41804）。
   //   ほかに待機がなくなっても満たしていなければ、もう使えないので、宣言を取りやめる
-  const dcNo = (e) => { const x = dcOf(e) || (e && e.dcl && ["oni", "rev0", "mg"].includes(e.dk) ? { kind: e.dk, src: e.src, eff: e } : null), w = !x || (x.a && x.a.f && x.a.f.loose) ? "" : dcWhy(x, live.current); return w === "条件は手で確認" ? "" : w; };
+  const dcNo = (e) => { if (e && (e.i > 0 || e.cont)) return ""; /* 使い始めた物は、取りやめない（ニンジャ・Kで戻すクリーチャーが置き換えでとどまっても唱えられる：46958・46959） */ const x = dcOf(e) || (e && e.dcl && ["oni", "rev0", "mg"].includes(e.dk) ? { kind: e.dk, src: e.src, eff: e } : null), w = !x || (x.a && x.a.f && x.a.f.loose) ? "" : dcWhy(x, live.current); return w === "条件は手で確認" ? "" : w; };
   // 何も起きないと決まっている待機（これだけが残っていても、条件は変わらない）
   const waitDead = (e) => mdDead(e) || graveOut(e);
   const dcHope = (e, wait) => wait.some((w) => w !== e && w.key !== e.key && waitPri(w) >= waitPri(e) && !dcNo(w) && !waitDead(w)); // e より先に処理できる、ほかの待機があるか
