@@ -180,11 +180,29 @@ export async function scene(o, V = 0) {
     return false;
   };
   const x = { A, B, T, log, act, card: (n) => { const e = T.P.S[A.k].e; return e.findCard(e.cardsNow(), n); }, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z] || []) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
+  // 12-28（no-auto-advance）：QA_IDLE=秒 なら、A（人）が選ぶ所で、何も押さずにその秒数だけ待ち、選択が勝手に決まらないかを見る。違った時は「勝手に」と書く
+  const IDLE = +process.env.QA_IDLE || 0, idled = new Set();
+  const choice = () => {
+    const S = A.S(), f = S.fxRef.current, x1 = f && f.steps && f.steps[f.i], oa = A.st().oppAtk, w = S.vsWaitRef && S.vsWaitRef.current;
+    const v = [f ? `${f.key}:${f.i}:${(f.sel || []).join()}:${(f.wait || []).length}` : "", x1 ? x1.k : "", S.trigAskRef.current ? "宣言" : "", S.shSh ? `盾:${S.shSh.q}:${(S.shSh.pick || []).join()}` : "", S.nioQ ? "聞:" + S.nioQ.k : "", S.pay ? "払" : "", S.evo ? "進" : "", oa ? `守:${oa.by}:${oa.shq || ""}:${oa.shA || ""}:${(oa.brkIds || []).length}:${oa.blocked || ""}` : "", A.st().atk ? `攻:${(A.st().atk.pick || []).join()}` : "", w ? "待" : "", S.hist.idx].join("/");
+    const open = !!((x1 && !["oppwait", "h2wait"].includes(x1.k) && !x1.ordOk) || (f && !x1 && (f.wait || []).length > 1) || S.trigAskRef.current || S.shSh || S.nioQ || S.pay || S.evo || (oa && !oa.shq && !oa.brkIds && oa.blocked == null) || (A.st().atk && !w));
+    return open && btns(A).length + cands(A).length > 0 ? v : "";
+  };
+  const idleSee = async () => {
+    const c0 = choice(); if (!c0 || idled.has(c0) || (A.S().vsResultRef.current)) return;
+    await T.run(2.5); const c1 = choice(); if (c1 !== c0) return; idled.add(c0);
+    const n = A.S().hist.entries.length, at = T.C.now;
+    globalThis.__idleN = (globalThis.__idleN || 0) + 1;
+    let t = 0; while (t < IDLE && choice() === c0) { await T.run(1); t++; }
+    if (choice() !== c0) console.log(`勝手に ${o.q} ${o.t || ""}｜${t + 2.5}秒｜${c0} → ${choice() || "（なし）"}｜${A.S().hist.entries.slice(n).map((e) => e.label).join("／").slice(0, 300)}`);
+    void at;
+  };
   const settle = async (sec = o.sec || 40) => {
     let still = 0;
     for (let i = 0; i < sec * 5 && still < (o.still || 14) && !(o.max && log.length > o.max); i++) {
       await T.run(0.2);
       if (o.halt) return true;
+      if (IDLE) await idleSee();
       for (const P of o.cpu ? [A] : [A, B]) await act(P);
       const over = A.S().vsResultRef.current && B.S().vsResultRef.current; // 勝ち負けが決まったら、残りの処理は待たない
       const free = over || !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !B.st().atk && !A.st().oppAtk && !A.st().z.use?.length && !(o.opt && o.opt.payMana && (A.S().pay || B.S().pay));

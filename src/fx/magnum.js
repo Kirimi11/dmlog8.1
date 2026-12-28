@@ -39,6 +39,15 @@ export function magPaidOf({ mana = 0, payMana = false, alt = null, cost = null }
   return !(cost != null && cost <= 0); // 手でマナをタップする設定：ふつうに使ったら払ったものとする
 }
 
+// 12-28：コストを支払わずに使ったか（G・ゼロ・コスト0・「コストを支払わずに」・S・トリガー。c：使うカード）。見分け方は fx/c4.js の enterHowC4 と同じ（代わりのコストは支払ったもの）
+export function useFree(c, alt = null) {
+  const l = String((alt && alt.label) || "");
+  if (/^G・ゼロ$|^S・トリガー$|コストを支払わず/.test(l) || (alt && (alt.free || alt.freeP)) || (alt && alt.cost === 0)) return true;
+  return !(alt && alt.cost > 0) && parseInt(c && c.k, 10) === 0; // Q&A 40376：コスト0のカードの召喚は、コストを支払っていない
+}
+// 召喚して出た印（cards[id].sumd・相手へ送る sm）：8＝召喚、2＝コストを支払っていない、4＝マナゾーンのカードをタップしていない。前の版の印は 1（召喚だけ）、召喚でなければ 0
+export const sumBits = (free, noTap) => 8 | (free ? 2 : 0) | (free || noTap ? 4 : 0);
+
 // srcs：[{ w（自分のカードのid・相手なら null）, n, c, mine }]。list：[{ id, k }]
 export function magnumHits(srcs, list) {
   const out = [];

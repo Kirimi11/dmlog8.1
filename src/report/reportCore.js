@@ -111,7 +111,7 @@ const oppOf = (o) => {
   const { dn, name, room, pid, chat, ...rest } = o; // デッキの名前・部屋などは送らない
   return rest;
 };
-// src：対戦画面が渡すもの { mode, rows, hist, fx, pend, trig, wait, opp, oppLog, turnOf, phase, reqs }
+// src：対戦画面が渡すもの { mode, rows, hist, fx, pend, trig, wait, opp, oppLog, turnOf, phase, reqs, why }
 function sceneOf(src, n) {
   const h = src.hist;
   const from = Math.max(0, h.idx - n + 1);
@@ -123,7 +123,7 @@ function sceneOf(src, n) {
     deck: (src.rows || []).map((r) => ({ n: r.n, q: r.q })),
     // 盤面：古い順。b は、その操作の前に処理の途中だったもの（選ぶ画面・待機中の効果・S・トリガーの宣言）
     steps: h.entries.slice(from, h.idx + 1).map((e) => ({ label: mask(e.label, 160), turn: e.turn, st: e.st, ...("fxB" in e ? { b: { fx: e.fxB || null, pend: e.pdB || [], trig: e.taB || null } } : {}) })),
-    now: { fx: src.fx || null, pend: src.pend || [], trig: src.trig || null, wait: src.wait || null, reqs: src.reqs || [] },
+    now: { fx: src.fx || null, pend: src.pend || [], trig: src.trig || null, wait: src.wait || null, reqs: src.reqs || [], why: (src.why || []).slice(-30).map((y) => ({ t: y.t, q: mask(y.q, 60), by: y.by, ms: y.ms })) /* 12-28：選択を何が決めたか（押した・自動の種類・時間） */ },
     log: lines([...(h.old || []), ...h.entries.slice(0, h.idx + 1)]),
     opp: oppOf(src.opp),
     oppLog: lines(src.oppLog),
@@ -191,6 +191,8 @@ export function sceneText(sc) {
   const o = oppLines(sc.opp);
   if (o.length) out.push(["相手の盤面（見えている分）", o]);
   out.push(["直前の操作（下が新しい）", (sc.log || []).slice(-12).map((x) => `${x.t || 0}T ${x.l}`)]);
+  const why = (sc.now && sc.now.why) || [];
+  if (why.length) out.push(["選択を決めた物（下が新しい）", why.slice(-10).map((y) => `${y.q}：${y.by}（出てから${(y.ms / 1000).toFixed(1)}秒）`)]);
   if ((sc.oppLog || []).length) out.push(["相手の操作（下が新しい）", sc.oppLog.slice(-8).map((x) => `${x.t || 0}T ${x.l}`)]);
   return out.map(([h, l]) => [h, l.map((s) => String(s).slice(0, 600))]).filter(([, l]) => l.length);
 }

@@ -746,7 +746,7 @@ export function s1OppHits(s0, a, b, mv, ctx) {
       for (let k = 0; k < Math.min(times, 10); k++) {
         const oK = onceGo(d, w, i, "", s0.turn, ctx, mem);
         if (!oK) break;
-        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "ocast" && y.thatName ? { ...y, names: nm ? [nm] : [], thatName: undefined, by: s0.cards[w].n, text: `相手の《${nm || "呪文"}》を、相手の墓地からコストを支払わずに唱える（任意）` } /* 続き16 */ : y.k === "manual" && nm ? { ...y, text: `（相手の《${nm}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: nm || "" } } : y.f && y.f.oppThatName ? { ...y, f: { ...y.f, oppThatName: undefined, nameEq: nm || "\u0000" }, cond: nm ? `《${nm}》` : y.cond } : y));
+        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "ocast" && y.thatName ? { ...y, names: nm ? [nm] : [], thatName: undefined, by: s0.cards[w].n, text: `相手の《${nm || "呪文"}》を、相手の墓地からコストを支払わずに唱える（任意）` } /* 続き16 */ : y.k === "manual" && nm ? { ...y, text: `（相手の《${nm}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: nm || "" } } : y.f && y.f.oppThatName ? { ...y, noSel: 1, f: { ...y.f, oppThatName: undefined, nameEq: nm || "\u0000" }, cond: nm ? `《${nm}》` : y.cond } : y));
         out.push({ w, oK, name: s0.cards[w].n, steps, d, oppName: nm });
       }
     });
@@ -900,7 +900,7 @@ export function s1OppUse(s0, used, ctx) {
         if (d.f && Object.keys(d.f).length && !(u.oc && fOk(d.f, u.oc))) return;
         const oK = onceGo(d, w, i, "", s0.turn, ctx, ctx.mem);
         if (!oK) return;
-        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" ? { ...y, text: `（相手の《${u.n}》）${y.text}` } : y.k === "ocast" && y.thatName ? { ...y, names: [u.n], thatName: undefined, by: s0.cards[w].n, text: `相手の《${u.n}》を、相手の墓地からコストを支払わずに唱える（任意）` } : y.f && y.f.oppThatName ? { ...y, f: { ...y.f, oppThatName: undefined, nameEq: u.n } } : y)); // 続き16：ocast の thatName
+        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" ? { ...y, text: `（相手の《${u.n}》）${y.text}` } : y.k === "ocast" && y.thatName ? { ...y, names: [u.n], thatName: undefined, by: s0.cards[w].n, text: `相手の《${u.n}》を、相手の墓地からコストを支払わずに唱える（任意）` } : y.f && y.f.oppThatName ? { ...y, noSel: 1, f: { ...y.f, oppThatName: undefined, nameEq: u.n } } : y)); // 続き16：ocast の thatName
         out.push({ w, oK, name: s0.cards[w].n, steps, oppName: u.n });
       });
     });

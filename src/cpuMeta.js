@@ -6,6 +6,7 @@
 //   makePlan（予定に入れる）に効く。強さは控えめ〜中くらい。教えた方針・覚えた例があるカードには効かせない（metaTaught）
 // ④説明：ログ「CPUの判断：相手は呪文が多いので《X》を先に出す」・チャットの「なぜ《X》を出した？」「このメタは刺さる？」（metaAnswer）・
 //   チャットの「デッキ」のメタカードの欄（deckMetaList）。CPUの画面が dmlog_cpu_meta に今の判断を残す（一時データ。書き出しには入れない）
+import { cardTags } from "./cpuPolicy.js";
 export const META_KEY = "dmlog_cpu_meta";
 // カテゴリ：l＝メタの名前、u＝相手の動き（「相手は〜が多い」）、sc＝デッキのこの割合で使用度1
 export const META = {
@@ -269,10 +270,10 @@ export const hitLabel = (h) => (h >= 0.6 ? "よく刺さる" : h >= HIT_ON ? "�
 // 相手のデッキの性質（デッキの名前では見ない）：{ big, cut, rush } それぞれ 0〜1。相手のカード一覧は、見えたカードとデッキの読みだけから
 //  big＝早い番から大きいクリーチャーを出す（軽減・踏み倒し）、cut＝コストの軽減が軸、rush＝早い番から攻撃する・出てすぐ殴る
 const CUT = /コストを[^。]{0,14}(?:少な|減ら)|Gゼロ|シンパシー/;
-export const TRAITS = { big: "早い番から、軽減や踏み倒しで大きいクリーチャーを出す", cut: "コストの軽減を軸に動く", rush: "早い番から攻撃する・出てすぐ殴る", thin: "S・トリガーなどの受けが薄い", hard: "S・トリガーなどの受けが硬い" };
+export const TRAITS = { big: "早い番から、軽減や踏み倒しで大きいクリーチャーを出す", cut: "コストの軽減を軸に動く", rush: "早い番から攻撃する・出てすぐ殴る", thin: "S・トリガーなどの受けが薄い", hard: "S・トリガーなどの受けが硬い", meta: "こちらの動きを止めるメタのクリーチャーを並べる", rem: "除去が多い" };
 export function foeTraits(opp) {
   const l = (opp || []).filter((x) => x && x.c), sum = (f) => l.reduce((a, x) => a + f(x) * (x.q || 1), 0), all = sum(() => 1);
-  if (!all) return { big: 0, cut: 0, rush: 0, thin: 0, hard: 0 };
+  if (!all) return { big: 0, cut: 0, rush: 0, thin: 0, hard: 0, meta: 0, rem: 0 };
   const u = (x) => x.uses || (x.uses = usesOf(x.c)), cost = (x) => +String((x.c.k ?? "").toString().split(/[／/]/)[0]) || 0, cre = (x) => /クリーチャー/.test(typeOf(x.c));
   const own = (x) => textOf(x.c).split(/[。\n]/).filter((s) => !/相手/.test(s)).join("。");
   const cut = sum((x) => (CUT.test(own(x)) ? 1 : 0)) / all, free = sum((x) => u(x).free || 0) / all, big = sum((x) => (cre(x) && cost(x) >= 5 ? 1 : 0)) / all;
@@ -280,7 +281,7 @@ export function foeTraits(opp) {
   // 受け：S・トリガーは1、G・ストライクだけなら0.4（1体止まるだけ）。デッキの2割で「硬い」
   const wall = sum((x) => (/S・トリガー|S・バック|ニンジャ・ストライク/.test(textOf(x.c)) ? 1 : /G・ストライク/.test(textOf(x.c)) ? 0.4 : 0)) / all;
   const c1 = (v) => Math.round(Math.min(1, v) * 100) / 100;
-  return { big: c1((big / 0.25) * Math.min(1, (cut + free) / 0.4)), cut: c1(cut / 0.15), rush: c1(rush / 0.25), hard: c1(wall / 0.2), thin: c1(Math.max(0, 1 - wall / 0.2)) };
+  return { big: c1((big / 0.25) * Math.min(1, (cut + free) / 0.4)), cut: c1(cut / 0.15), rush: c1(rush / 0.25), hard: c1(wall / 0.2), thin: c1(Math.max(0, 1 - wall / 0.2)), meta: c1(sum((x) => (cre(x) && cost(x) <= 4 && (x.mt == null ? (x.mt = classifyMeta(x.c).length) : x.mt) ? 1 : 0)) / all / 0.25), rem: c1(sum((x) => (cardTags(x.c).removal ? 1 : 0)) / all / 0.35) };
 }
 
 // 判断に渡す形（ctx.meta）。CPUの画面（SoloPlay.jsx の cpuCtx）が作る
