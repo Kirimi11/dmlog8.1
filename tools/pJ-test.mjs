@@ -70,7 +70,7 @@ const F = (n) => { const c = findCard(n); if (!c) { ng++; console.log("NG カー
   const on = hyperPair(c).on;
   ok(btoDrawEachPJ(on) && !btoDrawEachPJ(F("ヤッタレマン")), "ボルメテウス・リバース：各プレイヤーが引く");
   ok(s4BreakTo(on) && s4BreakTo(on).to === "deck" && s4BreakTo(on).bottom, "ボルメテウス・リバース：山札の下");
-  ok(/dEach: true/.test(src) && /m\.dEach && m\.broke > 0/.test(src) && /a\.bto\.dEach && ids\.length/.test(src), "ボルメテウス・リバース：両方の画面で引く");
+  ok(/dEach: true/.test(src) && /m\.dEach && \(m\.broke \|\| 0\) \+ \(m\.rep \|\| 0\) > 0/.test(src) && /a\.bto\.dEach && ids\.length/.test(src), "ボルメテウス・リバース：両方の画面で引く");
 }
 // 楽蛇の虚 フミガルド：このターン攻撃したクリーチャー1体につき2少なく
 {

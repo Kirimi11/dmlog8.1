@@ -31,7 +31,7 @@ const replayOf = (x, a, b, old = false) => {
 const NOC = new Set(["c", "hp", "btAt", "art", "xGids", "wasU", "shPick"]);
 const thinJ = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && typeof x.n === "string" && typeof x.t === "string" && "k" in x ? { $c: x.n } : x)); // カードの中身は、リプレイには名前だけ残る（atkLC：攻撃し始めた時の姿）
 const card = (st, id) => { const c = st.cards[id], o = {}; Object.keys(c).sort().forEach((k) => { if (!NOC.has(k) && c[k] != null && c[k] !== false && c[k] !== 0 && !(Array.isArray(c[k]) && !c[k].length)) o[k] = c[k]; }); return JSON.stringify(o); };
-const NOS = new Set(["cards", "z", "rv", "rva", "reveal", "lookFrom", "lookUp", "opp", "win", "atkHold", "atk", "oppAtk", "evoMn", "swOut", "noRepl", "desGo", "stolen"]);
+const NOS = new Set(["kh", "kd", "khIn", /* 見えた手札の覚え：リプレイには残さない（cpuReplay.js の XNO） */ "cards", "z", "rv", "rva", "reveal", "lookFrom", "lookUp", "opp", "win", "atkHold", "atk", "oppAtk", "evoMn", "swOut", "noRepl", "desGo", "stolen"]);
 const dif = (t, s, full) => { // 本当の盤面と、作った盤面の違い
   const out = [];
   for (const z of ["hand", "battle", "mana", "shield", "grave", "abyss", "hyper", "gr"]) if (JSON.stringify(t.z[z] || []) !== JSON.stringify(s.z[z] || [])) out.push(`${z} ${JSON.stringify(t.z[z])}→${JSON.stringify(s.z[z])}`);
