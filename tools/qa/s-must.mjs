@@ -57,6 +57,6 @@ export default [
   { q: 75, t: "2体まで戻す（テレポーテーション）：同期の妖精を選んでから、残りは自分のでもよい", A: { hand: ["テレポーテーション"], battle: [DR] }, B: { battle: [DZ, J] }, go: ["spell テレポーテーション"], a: ["ボルシャック", "相:同期の妖精", "=ボルシャック"], b: ["no"], end: (a, b, x) => has(a.h, "ボルシャック") && !has(b.b, "同期") && has(b.b, J) && x.log.indexOf("選ぶ 同期") < x.log.lastIndexOf("選ぶ ボルシャック") },
   { q: 76, t: "同じ：1体も選ばないこともできる", A: { hand: ["テレポーテーション"], battle: [DR] }, B: { battle: [DZ, J] }, go: ["spell テレポーテーション"], a: ["no"], end: (a, b) => a.b.length === 1 && b.b.length === 2 },
   { q: 77, t: "CPUが2体まで戻す時も止まらず、同期の妖精を入れる", cpu: true, A: { battle: [DZ, J, "暗黒の騎士ザガーン"] }, B: { hand: ["アクア・ナルトサーファー"], battle: [F] }, go: ["b:put ナルトサーファー", "wait 12"], b: ["ナルトサーファー"], end: (a, b, x) => !x.B.fx() && (a.b.length === 3 || !has(a.b, "同期")) },
-  { q: 78, t: "CPUの伝説の逆転撃も止まらず、同期の妖精を入れる", cpu: true, A: { battle: [DZ, J, "暗黒の騎士ザガーン"] }, B: { hand: ["伝説の逆転撃"], battle: [DR, F] }, go: ["b:spell 伝説の逆転撃", "wait 12"], end: (a, b, x) => !x.B.fx() && /と相手の《同期の妖精/.test(b.L.join()) },
+  { q: 78, t: "CPUの伝説の逆転撃も止まらず、同期の妖精を入れる", cpu: true, A: { battle: [DZ, J, "暗黒の騎士ザガーン"] }, B: { hand: ["伝説の逆転撃"], battle: [DR, F], mana: [DR, DR, DR] }, go: ["b:spell 伝説の逆転撃", "wait 12"], end: (a, b, x) => !x.B.fx() && /と相手の《同期の妖精/.test(b.L.join()) },
 ];
 const pw = (x, P, n) => { const S = x[P].S(), id = x.find(x[P], n, ["battle"]); return (S.boardStats ? S.boardStats(x[P].st())[id] : {}).power; };

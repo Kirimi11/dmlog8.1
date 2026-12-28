@@ -67,7 +67,7 @@ const J = {
     await base({ battle: ["松本大大大先生"], hand: ["ボルシャック・ドラゴン"], mana: 7 }); A.S().useCard(A.z().hand[0], "battle"); await T.run(1); ok(/手で軽減/.test(A.txt()), W + "自動で数えられない《松本大大大先生》がいる間は使える"); A.S().setPay(null); await T.run(0.5);
     // 強制の軽減が自動で入る（前は「手で軽減」が要った物）
     const pay = async (o, m) => { await base({ battle: 0, mana: 6, deck: 6, shield: 3, ...o }); A.S().useCard(A.z().hand[0], m ? "grave" : "battle", m); await T.run(1); const p = A.S().pay, v = p ? [A.S().payInfo(p).cost, p.reds.map((r) => r.label).join()] : null; A.S().setPay(null); await T.run(0.3); return v; };
-    const v1 = await pay({ battle: ["ボルシャック・ドラゴン", "ボルシャック・ドラゴン"], grave: 0, hand: ["幻獣竜機ボルパンサー／ブレイズ・インパクト"] }, "spell"); ok(v1 && v1[0] === 7, W + "《ブレイズ・インパクト》のシンパシーが入る（11→7）", v1);
+    const v1 = await pay({ battle: ["ボルシャック・ドラゴン", "ボルシャック・ドラゴン"], grave: 0, mana: Array(8).fill("ボルシャック・ドラゴン"), hand: ["幻獣竜機ボルパンサー／ブレイズ・インパクト"] }, "spell"); ok(v1 && v1[0] === 7, W + "《ブレイズ・インパクト》のシンパシーが入る（11→7）", v1);
     const v2 = await pay({ battle: ["零", "夢幻なる零龍"], grave: 0, hand: ["解体人形ジェニー"] }); ok(v2 && /《零》：コストを1少なく/.test(v2[1]), W + "《零》の軽減が選べる", v2);
     await base({ battle: ["ボルシャック・ドラゴン"], hand: ["ブランド ＜ガイアール・ゼロ.Star＞"], mana: 6, deck: 6, shield: 3 }); const al = A.S().altOptions(A.z().hand[0]).map((o) => o.title).join(); ok(/3少なくして召喚（コスト7）/.test(al), W + "《ガイアール・ゼロ.Star》を3少なく召喚できる", al);
     await base({ battle: 0, hand: ["大獄の封殺ディアス Z"], grave: 6, mana: 6, deck: 6, shield: 3 }); const a2 = A.S().altOptions(A.z().hand[0]).map((o) => o.title).join(); ok(/ディアボロス Z》として召喚（コスト10）/.test(a2), W + "《ディアボロス Z》のシンパシーが入る（16→10）", a2);
