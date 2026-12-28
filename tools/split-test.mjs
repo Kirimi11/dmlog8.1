@@ -22,6 +22,7 @@ const stepsOf = (n) => { const c = findCard(n); for (const m of ["creature", "sp
   ok(!planOf(stepsOf("ホーガン・ブラスター"), 1) && !planOf(stepsOf("ミノガミ＆オウ禍武斗／T.2.D."), 1), "出す・唱える、行き先を選べる物は、1つずつ選ぶ");
   ok(planOf(stepsOf("パーロック〜呪われし航海〜"), 0).slots.length === 3, "マナから選んで分ける物も同じ枠");
   ok(destOf({ to: "deck", bottom: true }).t === "山札の下" && destOf({ to: "grave", from: "hand" }).v === "捨てる" && destOf({ to: "tap" }) === null, "行き先の名前");
+  ok(destOf({ to: "deckbottom", from: "hand" }).v === "山札の下に置く", "「山札の上か下に置く」の下も、行き先の名前がある（心転地と透幻郷の決断・蒼斬しのぶ）");
 }
 const T = await two();
 ok(await T.start(), "対戦が始まる", T.P.errs.slice(0, 1));

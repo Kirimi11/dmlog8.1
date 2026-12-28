@@ -5,6 +5,7 @@ const COL = { hand: "#2f6fd6", mana: "#2c8a48", grave: "#7a4fb0", shield: "#a97a
 // 行き先 { k, t：名前, v：「〜カードを選んでください」につなぐ言葉, c：色 }。ゾーンへ動かさない手順（タップ・相手に見せるなど）は null
 export function destOf(x, { gr = false } = {}) {
   if (!x) return null;
+  if (x.to === "deckbottom") x = { ...x, to: "deck", bottom: true }; // 「山札の上か下に置く」の下（alt）
   const k = x.to || "deck", w = (t, v) => ({ k, t, v, c: COL[k] || "#56648a", key: `${k}${x.bottom ? "b" : ""}` });
   if (k === "deck") { const n = gr ? "超GR" : "山札"; return x.shuffle && !x.bottom ? w(n, `${n}に戻す`) : w(`${n}の${x.bottom ? "下" : "上"}`, `${n}の${x.bottom ? "下" : "上"}に置く`); }
   if (k === "cast") return w("使う", "コストを支払わずに使う");
