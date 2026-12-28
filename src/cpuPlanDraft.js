@@ -52,12 +52,31 @@ const combo = (put, a, bs, order = 0) => {
 };
 
 // deck：[{ n, q, c }]、foes：[{ name, cards:[{ n, q, c }] }]、games：[{ won, res, used:[カード名] }]（ふつうに打った試合。res＝相手・先攻の分を引いた勝ち）
+// 使えた試合でよく勝っているカード（相手・先攻の分を引いた勝ちの差の z）
+const winZ = (games, n) => { const a = games.filter((g) => g.used.includes(n)), b = games.filter((g) => !g.used.includes(n)), m = (l) => l.reduce((s, g) => s + g.res, 0) / Math.max(1, l.length); return a.length >= 8 && b.length >= 8 ? (m(a) - m(b)) / Math.sqrt(0.22 / a.length + 0.22 / b.length) : 0; };
+const axes = (L, games = []) => L.filter((x) => !isSpell(x.c) && x.q >= 2 && cost(x.c) >= 3).map((x) => ({ x, s: engine(x.c) * Math.min(x.q, 4) + 4 * winZ(games, x.n) })).sort((a, b) => b.s - a.s).slice(0, 5).map((y) => y.x);
+// 狙い（自分が通す強い動き）：部品を1つずつでなく、そろって効くまとまりで作る。軸のカードを1体／2体立てる＋手放さない＋立っている間に伸ばす＋足りない決め手を探す。ほかに、墓地から大きく出す・早く詰める・じゃまをして止める
+// 1つだけ選ぶ（同じ配りの勝ち抜き。plan-lib.mjs）→ [{ id, ps }]
+export function aims(deck, foes, games = []) {
+  const L = deck.filter((x) => x.c), out = [], cnt = (f) => L.reduce((a, x) => a + (f(x.c) ? x.q : 0), 0), ramp = cnt((c) => cardTags(c).boost) >= 6, shield = cnt((c) => /シールド化/.test(txt(c))) >= 6;
+  const lk = links(L), ax = axes(L, games).slice(0, 4), B = draft(deck, foes, games);
+  for (const [i, x] of ax.entries()) {
+    // 決め手：記録でよく勝っているカード・軸と文でつながるカード（どちらも、軸でない物）
+    const near = L.filter((y) => y !== x && y.q <= 3 && !ax.slice(0, 2).includes(y)).map((y) => ({ n: y.n, s: winZ(games, y.n) + (lk.some((p) => p.includes(x.n) && p.includes(y.n)) ? 1 : 0) })).filter((y) => y.s > 0.8).sort((a, b) => b.s - a.s).slice(0, 2).map((y) => y.n);
+    for (const t of x.q >= 3 && i < 2 ? [2, 1] : x.q >= 4 ? [2] : [1]) out.push({ id: `${x.n}を${t}体`, ps: [{ k: "stand", n: x.n, t }, { k: "spare", n: x.n, t }, ...(ramp ? [{ k: "grow", n: x.n, t: 8 }] : []), ...(shield ? [{ k: "feed", n: x.n }] : []), ...(near.length ? [{ k: "seek", n: x.n, l: near }] : [])] });
+  }
+  const get = (g) => B.filter((b) => b.id.startsWith(g)).flatMap((b) => b.ps), gy = [...get("墓地から"), ...get("捨てる")], mt = get("メタ:");
+  if (gy.length) out.push({ id: "墓地から大きく出す", ps: [...gy, ...(ax[0] ? [{ k: "stand", n: ax[0].n, t: 1 }] : [])] });
+  if (mt.length > 1) out.push({ id: "相手に刺さるカードで止める", ps: mt });
+  out.push({ id: "早く並べて詰める", ps: [...get("早出し:").slice(0, 3), { k: "press", m: "thin", t: 4 }] });
+  return out.filter((b) => b.ps.length);
+}
 // tps：負けた試合の分かれ目で別の手を試した結果 [{ k:"u"（使う）|"c"（マナに置く）, over:選んだカード, alt:[{ to, d:勝つ見込みの差 }] }]
 export function draft(deck, foes, games = [], tps = []) {
   const out = [], put = (id, g, ps) => ps.length && out.push({ id, g, ps }), L = deck.filter((x) => x.c), names = L.map((x) => x.n);
   const cnt = (f) => L.reduce((a, x) => a + (f(x.c) ? x.q : 0), 0);
   // ① 軸：いつも場に立てておくカード（1体・2体）と、手放さない枚数
-  const ax = L.filter((x) => !isSpell(x.c) && x.q >= 2 && cost(x.c) >= 3).sort((a, b) => engine(b.c) * Math.min(b.q, 4) - engine(a.c) * Math.min(a.q, 4)).slice(0, 5);
+  const ax = axes(L, games);
   ax.forEach((x, i) => {
     for (const t of x.q >= 3 && i < 3 ? [1, 2] : [1]) put(`軸${t}:${x.n}`, "軸:" + x.n, [{ k: "stand", n: x.n, t }, { k: "spare", n: x.n, t }]);
   });
@@ -65,7 +84,7 @@ export function draft(deck, foes, games = [], tps = []) {
   if (cnt((c) => cardTags(c).boost) >= 6) ax.slice(0, 3).forEach((x) => put(`伸ばす:${x.n}`, "伸ばす", [{ k: "grow", n: x.n, t: 8 }]));
   if (cnt((c) => /シールド化/.test(txt(c))) >= 6) ax.slice(0, 2).forEach((x) => put(`盾:${x.n}`, "盾", [{ k: "feed", n: x.n }]));
   // ③ 枚数の少ない決め手：ふつうの試合で、使えた時によく勝ったカードを探しに行く
-  const win = (n) => { const a = games.filter((g) => g.used.includes(n)), b = games.filter((g) => !g.used.includes(n)), m = (l) => l.reduce((s, g) => s + g.res, 0) / Math.max(1, l.length); return a.length >= 8 && b.length >= 8 ? (m(a) - m(b)) / Math.sqrt(0.22 / a.length + 0.22 / b.length) : 0; };
+  const win = (n) => winZ(games, n);
   const rare = L.filter((x) => x.q <= 2 && !ax.slice(0, 3).includes(x)).map((x) => ({ n: x.n, z: win(x.n) })).filter((x) => x.z > 1).sort((a, b) => b.z - a.z);
   if (rare.length) ax.slice(0, 2).forEach((x) => put(`探す:${x.n}`, "探す", [{ k: "seek", n: x.n, l: rare.slice(0, 2).map((y) => y.n) }]));
   // ④ メタのカード：環境のどんな性質のデッキに刺さるかを文から計算し、その性質の相手に早く出す
@@ -114,6 +133,8 @@ export function pick(m, B, foes, f, rnd, gs, warm = 200) {
   return on;
 }
 const uniq = (l) => l.filter((p, i) => !l.some((q, j) => j < i && JSON.stringify(q) === JSON.stringify(p)));
+// 狙いに、足す部品をつなぐ（同じ所の部品は狙いを先に。条件つき・候補は別の所として両方残す）
+export const join = (aim, add) => { const k = (p) => [p.k, p.n || "", p.m || "", p.if || "", p.o || 0, (p.l || []).join()].join("|"), s = new Set(aim.map(k)); return [...aim, ...uniq(add).filter((p) => !s.has(k(p)))]; };
 // 決める：束ごとに「いつも」「性質 m の相手だけ」「m でない相手だけ」のうち、環境の割合で重みをつけた得がいちばん大きい形。得が min に足りない束は入れない
 export function decide(m, B, foes, { min = 0.012, max = 5 } = {}) {
   const v = blrView(m).mean, E = foes.map((f) => effOf(v, B, foes, f)), W = foes.map((f) => Math.max(1, f.rate || 1)), all = W.reduce((a, b) => a + b, 0);

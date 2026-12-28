@@ -106,10 +106,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   while (decks.length > 2 && jt - Date.now() > 60000) {
     const P = nextPlan(st.plan, decks);
     if (!P) break;
-    const k0 = P.st.base.length + P.st.tries.length + P.st.pairs.length * 2, fl = { ...flags, moves: 1 };
+    const k0 = P.st.games || 0, fl = { ...flags, moves: 1 };
     st.plan[P.me.name] = P.st;
     await learnPlan({ st: P.st, me: P.me, decks, end: jt, jobs, flags: fl, say: (x) => console.log(x) });
-    const d = P.st.base.length + P.st.tries.length + P.st.pairs.length * 2 - k0;
+    const d = (P.st.games || 0) - k0;
     st.games += d;
     if (["good", "none"].includes(P.st.ph)) st.plan[P.me.name] = slimPlan(P.st);
     if (!d) break;

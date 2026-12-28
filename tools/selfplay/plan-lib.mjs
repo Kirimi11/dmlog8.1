@@ -1,4 +1,5 @@
 // CPUが自分でデッキの方針に気づく練習（src/cpuPlanDraft.js）。自動の自己対戦（run.mjs）と、手で回す plan-learn.mjs の両方が使う。途中でやめても st から続けられる
+// ①.5 aim：狙い（まとまった形）を、同じ配りの勝ち抜きで1つに（どれも「なし」に勝てなければ、狙いなし）
 // ①look：ふつうに打つ。負けた試合は分かれ目に戻って別の手を試す（tp-one.mjs） ②try：案の束をくじで組み合わせて打つ ③check：形を決め、別の配りで「あり」「なし」の組 → good / none
 // 相手は、環境の割合 × 負けの多さで選ぶ（③だけは全部の相手を順番に）
 import { pool, tier } from "./joseki-lib.mjs";
@@ -7,7 +8,7 @@ import { rng } from "../../src/headless/rng.js";
 import { foeTraits } from "../../src/cpuMeta.js";
 import { gauss } from "../../src/cpuJosekiLearn.js";
 import * as D from "../../src/cpuPlanDraft.js";
-export const LOOK_G = 160, TRY_G = 1200, CHECK_G = 320;
+export const LOOK_G = 160, TRY_G = 600, CHECK_G = 320, RACE = [[48, 5], [112, 3], [232, 1]]; // RACE：[何組目まで, 残す数]
 export const blankPlan = (dn, seed) => ({ dn, seed, ph: "look", base: [], tps: [], tries: [], pairs: [] });
 const wc = (d) => ({ ...d, cards: d.cards.map((x) => ({ ...x, c: lookup(x.n) })) }), slim = (d) => ({ name: d.name, cards: d.cards.map(({ n, q }) => ({ n, q })) });
 // 練習の質：同じ相手との試合どうしで、使ったカードが重なっていた割合の平均（0〜1）。高いほど、同じような試合のくり返し
@@ -25,11 +26,12 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
   for (const k of ["base", "tps", "tries", "pairs"]) st[k] = st[k].filter((g) => F(g.f));
   const usedOf = (m) => usedIn(names, (m.dg || {}).a);
   // 試合の記録（相手＋先攻ごとの勝ちやすさを引いた物）→ 案の束
-  const makeB = () => {
+  const recs = () => {
     const G = [...st.base, ...st.tries].filter((g) => g.o), by = {}, mean = G.reduce((s, g) => s + g.w, 0) / G.length;
     G.forEach((g) => { const b = (by[g.f + g.first] = by[g.f + g.first] || [0, 0]); b[0] += g.w; b[1]++; });
-    return D.draft(me.cards, foes.map((f) => wc(f.d)), G.map((g) => { const b = by[g.f + g.first], o = g.o.map(([i, t]) => [names[i], t]); return { won: g.w, res: g.w - (b[0] + mean * 3) / (b[1] + 3), used: o.map((x) => x[0]), o }; }), st.tps);
+    return G.map((g) => { const b = by[g.f + g.first], o = g.o.map(([i, t]) => [names[i], t]); return { won: g.w, res: g.w - (b[0] + mean * 3) / (b[1] + 3), used: o.map((x) => x[0]), o }; });
   };
+  const makeB = () => D.draft(me.cards, foes.map((f) => wc(f.d)), recs(), st.tps);
   const foeOf = () => {
     const w = foes.map((f) => { const l = [...st.base, ...st.tries].filter((g) => g.f === f.name), x = l.reduce((s, g) => s + g.w, 0); return Math.sqrt(Math.max(1, f.rate)) * (0.35 + (l.length - x + 2) / (l.length + 4)); });
     let v = r0() * w.reduce((s, x) => s + x, 0);
@@ -39,7 +41,7 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
   const run = async (total, done, mk, on, one) => {
     let n = done, k = 0;
     const q = [];
-    await pool({ jobs, end, one, next: () => { if (q.length) return q.shift(); if (n >= total) return null; const J = mk(n++); if (Array.isArray(J)) return q.push(...J.slice(1)), J[0]; return J; }, on: (m, J) => { if (m.win == null) return; on(m, J, m.win === "a" ? 1 : 0); if (++k % 20 === 0) save(); } });
+    await pool({ jobs, end, one, next: () => { if (q.length) return q.shift(); if (n >= total) return null; const J = mk(n++); if (Array.isArray(J)) return q.push(...J.slice(1)), J[0]; return J; }, on: (m, J) => { st.games = (st.games || 0) + 1; if (m.win == null) return; on(m, J, m.win === "a" ? 1 : 0); if (++k % 20 === 0) save(); } });
     save();
   };
   const left = () => Date.now() < end;
@@ -51,20 +53,43 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
     if (st.base.length < nL * 0.95 && !left()) return st;
     st.B = [...(st.B || []), ...makeB().filter((b) => !(st.B || []).some((x) => x.id === b.id))];
     st.same = Math.round(sameness(st.base) * 100);
-    st.ph = "try";
+    st.ph = "aim";
     save();
     say(`【${me.name}】ふつう ${st.base.reduce((s, g) => s + g.w, 0)}/${st.base.length}・試合どうしの重なり ${st.same}%・案 ${st.B.length}束：${st.B.map((b) => b.id).join("、")}`);
   }
+  // 狙いの勝ち抜き：同じ配りで「なし」と全部の狙いを打ち、回ごとに勝ちの多い方だけ残す。相手は順番に全部
+  if (st.ph === "aim") {
+    if (!st.A) (st.A = D.aims(me.cards, foes.map((f) => wc(f.d)), recs())), (st.race = { live: st.A.map((_, i) => i), r: 0, w: {} }), say(`狙いの候補：${st.A.map((x) => x.id).join("、")}`);
+    const R = st.race, plan = o.race ?? RACE;
+    while (R.r < plan.length) {
+      const [to, keep] = plan[R.r], arms = [-1, ...R.live], todo = [];
+      for (let i = 0; i < to; i++) for (const a of arms) if (!R.w[a] || R.w[a][i] == null) todo.push([i, a]);
+      await run(todo.length, 0, (k) => { const [i, a] = todo[k], f = foes[i % foes.length]; return job(st.seed + 700000 + i, f, (i >> 3) % 2 === 0, a < 0 ? null : st.A[a].ps, { i, arm: a }); }, (m, J, w) => { (R.w[J.x.arm] = R.w[J.x.arm] || [])[J.x.i] = w; });
+      if (!left() && todo.some(([i, a]) => !R.w[a] || R.w[a][i] == null)) return st;
+      const g = (a) => { let s = 0, n = 0; for (let i = 0; i < to; i++) if (R.w[a] && R.w[a][i] != null && R.w[-1][i] != null) (s += R.w[a][i] - R.w[-1][i]), n++; return s / Math.max(1, n); };
+      R.live = R.live.map((a) => [a, g(a)]).sort((x, y) => y[1] - x[1]).slice(0, keep).filter(([, v]) => v > 0 || R.r === 0).map(([a]) => a);
+      R.r++;
+      say(`狙い ${to}組：${R.live.map((a) => `${st.A[a].id} ${(g(a) * 100).toFixed(1)}%`).join("、") || "残らず"}`);
+      save();
+      if (!R.live.length) break;
+    }
+    st.aim = R.live.length ? st.A[R.live[0]] : null;
+    st.B = makeB().filter((b) => D.join(st.aim ? st.aim.ps : [], b.ps).length > (st.aim ? st.aim.ps.length : 0));
+    st.ph = "try";
+    save();
+  }
+  const aimPs = () => (st.aim ? st.aim.ps : []);
+  // ② 狙いに足す物（対面ごと・組・メタ）。くらべる相手は「狙いだけ」（1割強は何も足さずに打つ）
   if (st.ph === "try") {
     // 途中（3割・6割）で、増えた記録からもう一度案を作り、新しい束だけ足す
     for (const [k, part] of [0.3, 0.6, 1].entries()) {
       if (st.tries.length >= nT * part * 0.98 && part < 1 && (st.add || 0) > k) continue;
       const M = D.newModel(st.B, foes), to = Math.round(nT * part);
-      st.base.forEach((g) => D.addGame(M, st.B, foes, F(g.f), g.first, [], g.w));
+      if (!st.aim) st.base.filter((g) => !g.x).forEach((g) => D.addGame(M, st.B, foes, F(g.f), g.first, [], g.w));
       st.tries.forEach((g) => D.addGame(M, st.B, foes, F(g.f), g.first, g.on, g.w));
-      await run(to, st.tries.length, () => { const f = foeOf(), on = D.pick(M, st.B, foes, f, r0, gs, nL + 60); return job(st.seed + 100000 + (st.tn = (st.tn || 0) + 1), f, r0() < 0.5, on.flatMap((x) => st.B[x].ps), { on, rec: 1 }); }, (m, J, w) => { const g = { f: J.x.f.name, first: J.x.first ? 1 : 0, w, on: J.x.on, o: usedOf(m) }; st.tries.push(g); D.addGame(M, st.B, foes, F(g.f), g.first, g.on, g.w); });
+      await run(to, st.tries.length, () => { const f = foeOf(), on = r0() < 0.12 ? [] : D.pick(M, st.B, foes, f, r0, gs, 60); return job(st.seed + 100000 + (st.tn = (st.tn || 0) + 1), f, r0() < 0.5, D.join(aimPs(), on.flatMap((x) => st.B[x].ps)), { on, rec: 1 }); }, (m, J, w) => { const g = { f: J.x.f.name, first: J.x.first ? 1 : 0, w, on: J.x.on, o: usedOf(m) }; st.tries.push(g); D.addGame(M, st.B, foes, F(g.f), g.first, g.on, g.w); });
       if (st.tries.length < to * 0.95 && !left()) return st;
-      if (part === 1) { st.res = D.decide(M, st.B, foes); break; }
+      if (part === 1) { st.res = D.decide(M, st.B, foes, { min: 0.02 }); break; }
       const more = makeB().filter((b) => !st.B.some((x) => x.id === b.id));
       st.B.push(...more.slice(0, 10));
       st.add = k + 1;
@@ -72,15 +97,28 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
       say(`【${me.name}】${st.tries.length}戦で足した案：${more.map((b) => b.id).join("、") || "なし"}`);
     }
     if (st.tries.length < nT * 0.95 && !left()) return st;
-    st.c = st.res.c;
+    st.c = D.join(aimPs(), st.res.c);
     st.ph = st.c.length ? "check" : "none";
     save();
   }
   if (st.ph === "check") {
     const half = new Map();
-    await run(nC, st.pairs.length, (i) => { const f = foes[i % foes.length], s = st.seed + 500000 + (st.pn = (st.pn || 0) + 1), first = (i >> 3) % 2 === 0; return [job(s, f, first, st.c, { arm: "a", i }), job(s, f, first, null, { arm: "b", i })]; }, (m, J, v) => { const h = half.get(J.x.i); if (J.x.arm === "a") { const c = ((m.hit || {}).a || {}).o || 0, d = ((m.hit || {}).a || {}).on || 0; if (c || d) { const z = (st.chase = st.chase || { n: 0, l: 0, o: 0, on: 0 }); z.n++; z.l += 1 - v; z.o += c; z.on += d; } } if (h == null) return void half.set(J.x.i, v); half.delete(J.x.i); st.pairs.push({ f: J.x.f.name, a: J.x.arm === "a" ? v : h, b: J.x.arm === "a" ? h : v }); });
+    // 「なし」「狙いだけ」「狙い＋足した物」を同じ配りで（足した物がない時は2つ）
+    const three = st.aim && st.res.c.length > 0, arms = three ? "bxa" : "ba", K = arms.length;
+    await run(nC, st.pairs.length, () => { const i = (st.pn = (st.pn || 0) + 1), f = foes[i % foes.length], s = st.seed + 500000 + i, first = (i >> 3) % 2 === 0; return [...arms].map((arm) => job(s, f, first, arm === "a" ? st.c : arm === "x" ? aimPs() : null, { arm, i })); }, (m, J, v) => {
+      if (J.x.arm === "a") { const c = ((m.hit || {}).a || {}).o || 0, d = ((m.hit || {}).a || {}).on || 0; if (c || d) { const z = (st.chase = st.chase || { n: 0, l: 0, o: 0, on: 0 }); z.n++; z.l += 1 - v; z.o += c; z.on += d; } }
+      const h = half.get(J.x.i) || {};
+      h[J.x.arm] = v;
+      half.set(J.x.i, h);
+      if (Object.keys(h).length === K) half.delete(J.x.i), st.pairs.push({ f: J.x.f.name, ...h });
+    });
     if (st.pairs.length < nC * 0.95 && !left()) return st;
-    const x = pairStat(st.pairs);
+    let x = pairStat(st.pairs);
+    if (three) { // 足した物で悪くなったら、狙いだけにする
+      const y = pairStat(st.pairs.map((p) => ({ ...p, a: p.x })));
+      say(`狙いだけ ${y.b} → ${y.a}・足した形 ${x.b} → ${x.a}`);
+      if (y.m >= x.m) (x = y), (st.c = aimPs()), (st.only = 1);
+    }
     Object.assign(st, { aw: x.a, an: x.n, bw: x.b, bn: x.n, chase: st.chase || null, ph: x.m > 1.96 * x.se ? "good" : "none" });
     save();
     say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : "はっきりしない"}：${x.b} → ${x.a}（${x.n}組）${st.chase ? `・組を考えた試合 ${st.chase.n}（負け ${st.chase.l}）。組に向かった ${st.chase.o}回・ほかの手を選んだ ${st.chase.on}回` : ""}`);
@@ -90,7 +128,7 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
 // 自動で回す時：次に練習するデッキ。途中のデッキ → まだのデッキ（使用率の高い順。リストが4種類以上変わったデッキもやり直す）→ 前に差が出なかったデッキを、回数の少ない順に（4回まで。別の配りで）
 const sigOf = (d) => d.cards.map((c) => c.n).sort(), same4 = (a, d) => { const b = sigOf(d); return a.filter((n) => !b.includes(n)).length < 4; };
 export function nextPlan(all, decks) {
-  const L = decks.slice().sort((a, b) => b.rate - a.rate), open = (s) => ["look", "try", "check"].includes(s.ph), mk = (d, r) => ({ me: d, st: { ...blankPlan(d.name, 3e8 + (L.indexOf(d) * 7 + r) * 1e6), cs: sigOf(d), r } });
+  const L = decks.slice().sort((a, b) => b.rate - a.rate), open = (s) => ["look", "aim", "try", "check"].includes(s.ph), mk = (d, r) => ({ me: d, st: { ...blankPlan(d.name, 3e8 + (L.indexOf(d) * 7 + r) * 1e6), cs: sigOf(d), r } });
   Object.keys(all).forEach((k) => { const d = L.find((x) => x.name === k); if (!d || !same4(all[k].cs || [], d)) delete all[k]; });
   const o = L.find((d) => all[d.name] && open(all[d.name]));
   if (o) return { me: o, st: all[o.name] };
