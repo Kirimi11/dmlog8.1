@@ -14,9 +14,9 @@ if (!process.env.ONE && pick.length > 1) {
   await Promise.all(Array.from({ length: n }, async () => { while (q.length) { const l = q.splice(0, 6); await new Promise((d) => { let t = ""; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), ...l], { env: { ...process.env, ONE: 1 }, stdio: ["ignore", "pipe", "inherit"] }); p.stdout.on("data", (x) => (t += x)); p.on("exit", () => { for (const id of l) out.push(t.split("\n").find((y) => y.startsWith(`OK ${id}：`) || y.startsWith(`NG ${id}：`)) || `NG ${id}：落ちた`); if (V) console.log(t); fs.appendFileSync("/tmp/cr.full", t); d(); }); }); } }));
   fs.writeFileSync("/tmp/cr.last", out.sort().join("\n")); out.forEach((x) => console.log(x.slice(0, 260)));
   console.log(`${out.filter((x) => x.startsWith("OK")).length}/${out.length}`);
-  if (process.env.CHECK && !process.env.EXTRA && !process.env.FREE) { // 回し切れない手順書に印（ng）。相手の番に始まる物は、ここでは確かめない
+  if (process.env.CHECK && !process.env.EXTRA && !process.env.FREE) { // 回し切れない手順書に印（ng）。相手の番に始まる物は、ここでは確かめられないので、使わせない
     const r = new Map(out.map((x) => [x.slice(3).split("：")[0], x.startsWith("OK")]));
-    BOOK.forEach((b) => { if (r.has(b.id)) { delete b.ng; if (!r.get(b.id)) b.ng = 1; } });
+    BOOK.forEach((b) => { if (b.side) b.ng = 1; if (r.has(b.id)) { delete b.ng; if (!r.get(b.id)) b.ng = 1; } });
     fs.writeFileSync(new URL("../../public/cpu-loops.json", import.meta.url), `[\n${BOOK.map((b) => JSON.stringify(b)).join(",\n")}\n]\n`);
     console.log("印を付けた：" + BOOK.filter((b) => b.ng).map((b) => b.id).join(" "));
   }
