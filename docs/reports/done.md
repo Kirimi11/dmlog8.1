@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## ブレイクされなかったシールドを、ブレイクした数に入れない（12-28・枝 claude/break-count＝claude/release-1228b f0dbdfac の上・未公開）
+- ユーザー報告：表向きの《ハッスル・キャッスル》（G城）が身代わりで墓地へ行ったのに、《宇宙妖精エリンギ》の S・トリガー・プラスが使えた。公式（Q&A 49036・43587・33466・34314）どおり、かわりの効果で置きかわったシールドは「ブレイクした／された」に数えない。数えるのは place の1か所（brokenMe・brkL）、攻撃側へは atkres の broke（本当の数）と rep（置きかわった数）。
+- 一緒に直した：《P・サファイア》の攻撃で何も起きない、《バラディオス》が攻撃のブレイクで働かない、「ブレイクされた時」が効果で手札に加わっただけで働く。くわしくは break-count.md
+
 ## まとめて公開 release-1228b（12-28 昼・戻す版 3ffc9cc3）
 - 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24（下の各項目）
 - 合わせた時：「攻撃の終わりを待つ数」が break-wait と cpu-all-moves に別々にあった → atkEndLater・atkEndSoonRef の1つに（「続きから」には残さない）。kiriT も matchClear で消す
