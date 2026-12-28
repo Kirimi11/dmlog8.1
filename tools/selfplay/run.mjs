@@ -36,8 +36,8 @@ export function plan(st, props = OFFLINE_PROPS) {
 }
 export const nextOf = (st, list) => list.find((c) => !["good", "none"].includes((st.rec[c.key] || {}).st));
 // 振り返り（review.mjs）に使う時間の割合と、その土台のCPU
-export const SHARE = 0.6;
-export const JO_SHARE = 0.75; // その時間のうち、定石（joseki-lib.mjs）に使う割合。1手ずつの振り返りは差が出なかったので、こちらを多く
+export const SHARE = 0.85;
+export const JO_SHARE = 0.95; // その時間のうち、方針に気づく練習（plan-lib.mjs）と定石に使う割合。1手ずつの振り返りは差が出なかったので、わずかに
 export const strong = (props = OFFLINE_PROPS) => Object.fromEntries(props.filter((x) => x.kind === "flag" && !x.noPlay && !flagsOf(x).some((k) => WEAK.includes(k))).flatMap((p) => flagsOf(p).map((k) => [k, 1])));
 // 結果を足す。pairs：[-1|0|1, …]、w・l・n：試合の数
 export function add(st, key, x) {
