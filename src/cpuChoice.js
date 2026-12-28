@@ -7,7 +7,9 @@ import { cpuFlags } from "./cpuFlags.js";
 import { AIM_LAM } from "./cpuAim.js";
 import { makePlan } from "./cpuPlan.js";
 
-export const chOn = (k) => { const f = cpuFlags(); return f.choice ? f[k] !== 0 : !!f[k]; };
+// chH・chG は、測ると良くならなかった（450組ずつで 245→239勝・245→243勝。《ジョジョジョ・ジョーカーズ》などは、コストの大きい切り札を取るほうが少し良い）ので、まとめて入れる分には入っていない
+const REST = ["chH", "chG"];
+export const chOn = (k) => { const f = cpuFlags(); return f[k] != null ? !!f[k] : !!f.choice && !REST.includes(k); };
 export const CH_K = 4; // 先読みで比べる候補の数
 export const CH_W = 0.03; // 計画の点の差1つを、試し打ちの勝率いくつ分に数えるか
 export const CH_L = 0.4; // 計画で余るマナ1枚の点

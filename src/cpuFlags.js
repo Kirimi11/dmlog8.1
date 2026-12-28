@@ -3,7 +3,7 @@
 // halving（打ってみる回数の配り方）・lethal（とどめが見える攻撃は多めに読む）・danger（次のターンにとどめを刺されそうな時は多めに読む）
 // cost（コストの軽減を計算に入れる）・swap（侵略・革命チェンジ・アタック・チャンス）・first（攻撃できなくなる相手には先に攻撃）・fxsel（「次の中から選ぶ」「条件つきで捨てる」）＝提案 flag:rules1（12-24）
 // moves（12-28。使えるのに使っていなかった動き＝src/cpuMoves.js。1つだけ試す時は mvN・mvD・mvK・mvR・mvZ・mvH）＝提案 flag:moves
-// choice（12-28。効果の中の選択＝src/cpuChoice.js。1つだけ試す時は chD 行き先・chH 手札に加える物・chM マナに置く物・chG 捨てる物・chB 場に出す物。chW・chT は測る時の重み）＝提案 flag:choice
+// choice（12-28。効果の中の選択＝src/cpuChoice.js。1つだけ試す時は chD 行き先・chM マナに置く物・chB 場に出す物と、まとめた分に入っていない chH 手札に加える物・chG 捨てる物。chW・chT は測る時の重み）＝提案 flag:choice
 // 測るだけの物：tune（cpuTune.js）・xcombo・xplan・xnone・xlook（その考え方を外す）
 export const FLAGS_KEY = "dmlog_cpu_flags";
 export function cpuFlags() {
