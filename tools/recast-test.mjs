@@ -51,6 +51,11 @@ const mv = (i, z, m = "点検：動かす") => P0.S().change(m, (s) => { for (co
 const eff = (steps, src) => P0.S().queue([P0.S().mkEff(src ?? P0.z().battle[0], "点検", steps, "point")]);
 const flick = async (i) => { eff([{ k: "pick", from: "battle", n: 1, to: "grave", only: [i], f: {}, cond: "破壊" }, { k: "pick", from: "grave", n: 1, to: "battle", only: [i], f: {}, cond: "出す" }]); await run([W], false); }; // 破壊して出し直す（ジャストダイバー・出た時は使わない）
 
+if (process.env.PART === "0") { // 使った印の鍵：カードの id と、鍵の中のターンの数字を取り違えない
+  const { onceOf, onceDrop } = await import("../src/fx/once.js");
+  ok(!onceOf("12:5:m:u:x", 5) && onceOf("12:5:m:u:x", 12) && onceOf("dl:12", 12) && !onceOf("dl:12:5", 5) && onceOf("b12_3", 12) && !onceOf("b12_3", 1), "離れたカードの印だけを消す");
+  ok(JSON.stringify(onceDrop({ "dl:3": 1, "4:3": 1 }, 3)) === '{"4:3":1}', "ほかのカードの印は残る");
+}
 await scene("手札から唱えた", { battle: [W], hand: [DR] }, async (t) => { cast(id(P0, DR)); await run(); t(casts(DR) === 2, "2回", casts(DR)); });
 await scene("テラスの効果で手札から唱えた", { battle: [W], hand: [TE, EN] }, async (t) => { summon(id(P0, TE)); await run([EN]); t(casts(EN) === 2, "2回", casts(EN)); });
 await scene("届いた報告と同じ：前に使ったサイクルペディアが同じターンに出直した", { battle: [W, F], hand: [EN, TE, SH] }, async (t) => {

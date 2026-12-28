@@ -78,7 +78,7 @@ import { isRealList, randPool, pickRand, randName, loadRand, saveRand, RAND_NAME
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
 import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
 import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存容量がいっぱいのときに知らせる
-import { onceUse, onceKeyOf, onceIdle } from "./fx/once.js"; // 12-28：「各ターンに1度」の能力を使ったか
+import { onceUse, onceKeyOf, onceIdle, onceOf, onceDrop } from "./fx/once.js"; // 12-28：「各ターンに1度」の能力を使ったか
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
 import { classifyMeta } from "./cpuMeta.js";
@@ -6902,7 +6902,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const lkR = from === "battle" && to !== "battle" ? [...linkGrp(s, id)].find((g) => g !== id) : null; // 38741：リンクしているゴッドの1枚が離れても、付いていたウエポン・クロスギアは残ったゴッドに付いたまま
     if (lkR != null) s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: lkR }));
     if (s.cards[id] && !s.dmChk && (dmMate(s.cards[id]) || (s.cards[id].under || []).some((u) => dmMate(s.cards[u])))) s.dmChk = 1; // デュエルメイト（change0 で超次元ゾーンに戻す）
-    if (from === "battle" && to !== "battle" && s.zsOnce && s.zsOnce[`dl:${id}`]) { const z = { ...s.zsOnce }; delete z[`dl:${id}`]; s.zsOnce = z; } // Q&A 48137：離れてから出し直したデュエリストは、もう1度使える
+    if (from === "battle" && to !== "battle") { if (s.zsOnce) s.zsOnce = onceDrop(s.zsOnce, id); if (s.redOnce) s.redOnce = onceDrop(s.redOnce, id); } // Q&A 48137：離れてから出し直したデュエリストは、もう1度使える
     // Q&A 40407：バトルゾーンのカードの下から唱えたツインパクトが「このカードを出す」で出るのは、ゾーンの移動ではない（置き換えも「出た時」もない）
     if (to === "use" && s.cards[id]) { const b = from === "battle" || (from !== "use" && upHost(s, id) != null) || from == null /* 先に下から外してある時 */; if (b !== !!s.cards[id].bzc) s.cards[id] = { ...s.cards[id], bzc: b ? 1 : undefined }; }
     const bzc = to === "battle" && (from === "use" || (from === "grave" && !!fxRef.current && [id, (s.cards[id].bzc || {}).h].includes(fxRef.current.src) && (s.cards[id].bzc || {}).t === `${s.turn}:${s.atkN || 0}`)) && !!s.cards[id].bzc;
@@ -7753,7 +7753,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to === "battle" && from !== "battle") c.entK = s.entN = (s.entN || 0) + 1; // 担当 tsweep（12-24）：出た番号は entK（前は ent に入れて、上の「どこから出たか」（ent）を消していた：効果で手札から出た時の誘発）
     if (from === "battle" && to !== "battle" && c.lockBy != null) delete c.lockBy; // 464：コイザムライ
     if (from === "battle" && to !== "battle" && c.declN != null) delete c.declN; // 続き12：エモーショナル・ハードコアの選んだ名前は離れたら忘れる
-    if (((from === "battle" && to !== "battle") || (from === "shield" && to !== "shield" && /G城/.test((c.c && c.c.t) || ""))) && onceRef.current.size) [...onceRef.current].forEach((k) => String(k).startsWith(`${id}:`) && onceRef.current.delete(k)); // 12-24：バトルゾーンを離れたら別のクリーチャー（出直したら「各ターンに1度」をまた使える：ユーザーの決まり）
+    if (((from === "battle" && to !== "battle") || (from === "shield" && to !== "shield" && /G城/.test((c.c && c.c.t) || ""))) && onceRef.current.size) [...onceRef.current].forEach((k) => onceOf(k, id) && onceRef.current.delete(k)); // 12-24：バトルゾーンを離れたら別のクリーチャー（出直したら「各ターンに1度」をまた使える：ユーザーの決まり）
     if (from === "battle" && to !== "battle" && c.noAtkT != null) delete c.noAtkT; // 担当 gstrike：離れたら別のカード（G・ストライクなどの「攻撃できない」は消える）
     // 下の面で唱えたツインパクトは、手札・山札・シールドに行ったら元の向きに戻す
     if (c.sw && from !== "deck" && from !== "gr") delete c.sw;
@@ -7799,7 +7799,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       delete c.bad;
       delete c.ninja;
       // バトルゾーンを離れたら別のクリーチャーになるので、「各ターンに1度」の使用済みの記録は消す（出し直せばまた使える）
-      onceRef.current.forEach((k) => k.startsWith(`${id}:`) && onceRef.current.delete(k));
+      onceRef.current.forEach((k) => onceOf(k, id) && onceRef.current.delete(k));
       if (c.hy) {
         c.c = c.hp.off;
         c.hy = 0;

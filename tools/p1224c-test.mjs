@@ -44,7 +44,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   ok(/const ub = \{ fxB: fxRef\.current, pdB: \[\.\.\.pendRef\.current\] \/\*[^\n]*?\*\/, taB: trigAskRef\.current, sn: vsSendNRef\.current, onB: \[\.\.\.onceRef\.current\], onM: [^\n]*? \}/.test(src) && /\.\.\.ub \}, histMax\(\)/.test(src), "一手戻す用に、操作の前の処理の途中と各ターン1度の記録を覚える");
   ok(/vsTurn === "me" && e\.sn === vsSendNRef\.current/.test(src), "対戦では、その操作のあと相手に何も送っていない時だけ処理の途中まで戻す");
   ok(/onceRef\.current = new Set\(e\.onB\)/.test(src), "一手戻すで各ターン1度の記録も戻る");
-  ok(/startsWith\(`\$\{id\}:`\) && onceRef\.current\.delete\(k\)/.test(src), "バトルゾーンを離れたら各ターン1度を数え直す");
+  ok(/onceOf\(k, id\) && onceRef\.current\.delete\(k\)/.test(src), "バトルゾーンを離れたら各ターン1度を数え直す");
 }
 {
   ok(/const zoneNg = \(o, id\) =>/.test(src) && /強制の軽減（「してもよい」がない）を引いた後のコストで、使えるかを見る/.test(src), "強制の軽減を引いたコストで使えるかを見る");

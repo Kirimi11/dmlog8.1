@@ -4,6 +4,9 @@
 const HEAD = /はじめて|初めて|最初|[1一](?:体|枚|つ|回)目/;
 export const onceUse = (d) => !!d && !!d.once && !d.fst && !!d.text && !HEAD.test(String(d.text).normalize("NFKC").split("時、")[0]) && !d.first && !d.firstOpp;
 export const onceKeyOf = (w, d, turn, opp) => `${w}:${turn}:${opp ? "o" : "m"}:u:${String(d.text).replace(/[:\s]/g, "").slice(0, 60)}`;
+// 使った印の鍵 k が、カード id の物か（「id:…」「種類:id:…」「b<id>_…」の形）。「id:ターン:…」のターンの数字を、別のカードの id と取り違えない。離れたカードの印は全部消す（onceDrop。盤面に入っている印 zsOnce・redOnce 用）
+export const onceOf = (k, id) => { const a = String(k).split(":"); return a[0] === String(id) || (!/^-?\d+$/.test(a[0]) && a[1] === String(id)) || String(k).startsWith(`b${id}_`); };
+export const onceDrop = (m, id) => (m && Object.keys(m).some((k) => onceOf(k, id)) ? Object.fromEntries(Object.entries(m).filter(([k]) => !onceOf(k, id))) : m);
 // 使わなかったか：手順を1つも行っていない（条件・聞くだけの手順は数えない）
 const IDLE = { if: 1, note: 1, ask: 1, finish: 1, castend: 1 };
 export const onceIdle = (steps) => (steps || []).every((y) => !y || y.skipped || IDLE[y.k]);
