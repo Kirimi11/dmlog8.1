@@ -259,8 +259,10 @@ async function runRow(id, o) {
 export function pumpTalk(o = {}, now = false) {
   return (line = line.then(() => drain(o, now)).catch(() => {}));
 }
-async function due(o) {
-  const l = heldRows().filter((x) => (x.hold.bad || 0) < 3);
+const due = (o) => holdDue(heldRows(), o);
+// 返事待ちの行（hold を持つ物）を、いま自動で聞き直してよいか（「CPUと構築する」と共通）
+export async function holdDue(rows, o = {}) {
+  const l = rows.filter((x) => (x.hold.bad || 0) < 3);
   if (!l.length) return false;
   const h = l.reduce((a, x) => (x.hold.at > a.at ? x.hold : a), l[0].hold);
   if (h.why === "nokey") return !!(await ((o.ai && o.ai.readKey) || readGeminiKey)());
@@ -297,9 +299,11 @@ export function dropHeld(id) {
   saveChat(loadChat().flatMap((x) => (x.id !== id ? [x] : x.kind === "teach" ? [] : [{ ...x, a: "", text: "", ft: undefined, hold: undefined, wait: 0, reply: "" }])));
 }
 // 画面を開いている間、返事待ちを見て、聞ける時に聞く。→ やめる関数
-export function watchTalk(getO = () => ({})) {
+export const watchTalk = (getO = () => ({})) => watchHold(() => loadChat().some((x) => x.hold || (x.wait && !live.has(x.id) && Date.now() - x.wait > 200000)) && pumpTalk(getO()));
+// 30秒ごと・つながった時・画面にもどった時に f を呼ぶ（「CPUと構築する」と共通）
+export function watchHold(f) {
   if (typeof window === "undefined") return () => {};
-  const go = () => (typeof document === "undefined" || !document.hidden) && loadChat().some((x) => x.hold || (x.wait && !live.has(x.id) && Date.now() - x.wait > 200000)) && pumpTalk(getO());
+  const go = () => !document.hidden && f();
   const t = setInterval(go, 30000);
   window.addEventListener("online", go);
   document.addEventListener("visibilitychange", go);

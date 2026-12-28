@@ -83,13 +83,13 @@ export const Toggle = ({ P, on }) => (
 );
 
 // 吹き出し。children（ボタンや札）は吹き出しの下に置く
-export function Bubble({ P, me, sub, children, below, wide /* 下に置く札を横いっぱいに */ }) {
+export function Bubble({ P, me, sub, children, below, bare /* 吹き出しのかわりに出す物（返事待ちなど） */, wide /* 下に置く札を横いっぱいに */ }) {
   return (
     <div style={{ alignSelf: me ? "flex-end" : "flex-start", maxWidth: wide ? "100%" : "88%", width: wide ? "100%" : undefined, minWidth: 0 }}>
-      <div style={{ padding: "8px 12px", borderRadius: 16, borderBottomRightRadius: me ? 5 : 16, borderBottomLeftRadius: me ? 16 : 5, background: me ? P.accent : P.card, color: me ? "#fff" : P.text, border: me ? "none" : `1px solid ${P.line}`, fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere", width: "fit-content", maxWidth: wide ? "88%" : undefined, boxSizing: "border-box", marginLeft: me ? "auto" : 0 }}>
+      {bare || <div style={{ padding: "8px 12px", borderRadius: 16, borderBottomRightRadius: me ? 5 : 16, borderBottomLeftRadius: me ? 16 : 5, background: me ? P.accent : P.card, color: me ? "#fff" : P.text, border: me ? "none" : `1px solid ${P.line}`, fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere", width: "fit-content", maxWidth: wide ? "88%" : undefined, boxSizing: "border-box", marginLeft: me ? "auto" : 0 }}>
         {children}
         {sub ? <div style={{ fontSize: 11, color: me ? "rgba(255,255,255,.8)" : P.sub, marginTop: 3 }}>{sub}</div> : null}
-      </div>
+      </div>}
       {below}
     </div>
   );
