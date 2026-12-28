@@ -49,7 +49,7 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
       st.base.push({ f: J.x.f.name, first: J.x.first ? 1 : 0, w, o: usedOf(m) });
     }, "tp-one.mjs");
     if (st.base.length < nL * 0.95 && !left()) return st;
-    st.B = makeB();
+    st.B = [...(st.B || []), ...makeB().filter((b) => !(st.B || []).some((x) => x.id === b.id))];
     st.same = Math.round(sameness(st.base) * 100);
     st.ph = "try";
     save();
