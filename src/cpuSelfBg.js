@@ -1,5 +1,6 @@
 // 自己対戦で鍛えるCPU（担当 cpurl→cpureal。持ち主だけ。2026-12-22〜）の画面側。12-24 から本物のカード処理で戦わせる（前は cpuSim.js の簡単な対戦で、
 // そこで勝ち越した考え方が本物の対戦では差にならなかった）。勝ち越した考え方は「改善の提案」に結果をつけて見せる。自動では入れない。
+import { bookGame } from "./cpuBookBg.js"; // ループの盤面を作る練習
 import { deviceDecks } from "./cpuLearnBg.js";
 import { VALUE_KEY, cleanValue, winOf } from "./cpuValue.js";
 import { cpuFlags } from "./cpuFlags.js";
@@ -124,7 +125,7 @@ export async function startSelf(auto = false) {
         const g0 = Date.now();
         const t = setInterval(() => (busyWhy(sim) && (!sim || busyWhy(sim) !== "hidden") ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた時はその試合をやめる（隠れた時は、係は待つだけ）
         try {
-          const r = sim ? await simGame(a, b, { ...o, seed: sd, signal: ac.signal, paused: () => document.hidden || !!gentleHold() })
+          const r = sim ? await simGame(a, b, { ...o, seed: o.seed != null ? o.seed : sd, signal: ac.signal, paused: () => document.hidden || !!gentleHold() })
             : await (await import("./build/buildReal.js")).realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });
           if (!ac.signal.aborted) return wantOk(), r;
         } catch (e) {
@@ -138,7 +139,7 @@ export async function startSelf(auto = false) {
       }
     };
     const say = (x) => (selfNowSet({ ...x, ...(st.stop ? { why: "stopping" } : {}) }), emit());
-    const STEPS = 2 + JO_GAMES; // 1組：振り返りの2戦（席を入れかえ）→ 定石
+    const STEPS = 3 + JO_GAMES; // 最後の1試合はループの盤面を作る練習（cpuBookBg.js。全体の1割まで）。 1組：振り返りの2戦（席を入れかえ）→ 定石
     while (!st.stop) {
       if (!mark) await freshEnv(); // 新しい週の一覧（つながらなければ今の一覧のまま）
       if (st.stop) break;
@@ -150,7 +151,8 @@ export async function startSelf(auto = false) {
         (seed = m.seed), (fresh = !m.rev);
         const rnd = rng(m.seed + 1);
         if (i < 2) await reviewGame({ A, B, me: i ? "b" : "a", play, say, stop: () => st.stop, rnd, from: m.rev, keep: (rev) => saveMark({ ...m, rev, run: 1, tries: 0 }) });
-        else if (!(await josekiGame({ play, say, stop: () => st.stop, mine: myDecks(), rnd }))) break;
+        else if (i < 2 + JO_GAMES) await josekiGame({ play, say, stop: () => st.stop, mine: myDecks(), rnd });
+        else await bookGame({ play, say, stop: () => st.stop, mine: myDecks(), rnd });
       }
       if (!st.stop) clearMark();
       emit(); // 定石（打ち直しがないので、振り返りの2戦と同じくらいの時間で多く打てる）

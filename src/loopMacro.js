@@ -25,6 +25,17 @@ const near = (u, v) => (u.join("|") === v.join("|") ? 3 : !u.length !== !v.lengt
 export function findRef(s, r, used = [], cands = null, role = false) {
   if (!r || !s) return null;
   const ok = (i) => s.cards[i] && s.cards[i].n === r.n && !used.includes(i);
+  if (r.b) { // 手順書（cpuBook.js）の #番号：1度結びつけたカードをずっと使う。ほかの番号のカードは、ほかにない時だけ
+    const h = r.b[r.id], z = cands || s.z[r.z] || [];
+    if (h != null && s.cards[h] && !used.includes(h) && z.includes(h)) return h;
+    if (r.n === "*") { // どのカードでもよい所：手順の部品ではない物から、向きの合う物を
+      const q = new Set(Object.values(r.b)), a = z.filter((i) => s.cards[i] && !used.includes(i) && !q.has(i)), c = a.filter((i) => !r.b.own.has(s.cards[i].n)), g = c.length ? c : a, y = g.find((i) => !!s.cards[i].tap === !!r.t) || g[0];
+      return y == null ? null : (r.b[r.id] = y);
+    }
+    const o = new Set(Object.values(r.b)), l = z.filter((i) => ok(i) && !o.has(i)), got = findRef(s, { ...r, b: null, id: null }, used, l.length ? l : z.slice(), role);
+    if (got != null && got !== LONE) r.b[r.id] = got;
+    return got;
+  }
   let list = (cands || s.z[r.z] || []).filter(ok);
   if (role && r.u && r.z === "battle" && list.length) {
     const p = list.map((i) => near(r.u, undN(s, i))), m = Math.max(...p);

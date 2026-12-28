@@ -7,7 +7,7 @@ const ok = (c, m) => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}`); };
 const good = { v: 1, at: 5, games: 56, rec: { "flag:rules1": { w: 36, l: 20, n: 56, st: "run" } } };
 const F = (body, o = {}) => async () => ({ ok: true, text: async () => body, ...o });
 // 読めない・壊れている時は null（アプリは今までどおり）
-for (const [n, f] of [["圏外", async () => { throw new Error("x"); }], ["まだない（404）", F("", { ok: false })], ["壊れた中身", F("{")], ["ちがう形", F('{"v":2}')], ["中身が空", F("null")], ["大きすぎる", F(JSON.stringify(good) + " ".repeat(300000))]])
+for (const [n, f] of [["圏外", async () => { throw new Error("x"); }], ["まだない（404）", F("", { ok: false })], ["壊れた中身", F("{")], ["ちがう形", F('{"v":2}')], ["中身が空", F("null")], ["大きすぎる", F(JSON.stringify(good) + " ".repeat(400001))]])
   ok((await loadCloud(f)) === null, `${n}：何も出さない`);
 ok(cleanCloud({ ...good, rec: { "flag:x": { w: 5, l: 9, n: 3, st: "run" }, "<b>": good.rec["flag:rules1"], "knob:zzz+": { w: 1, l: 1, n: 2 }, "flag:y": { w: "9", l: 1, n: 10 } } }) && !Object.keys(cleanCloud({ ...good, rec: { "<b>": good.rec["flag:rules1"], "flag:x": { w: 5, l: 9, n: 3 } } }).rec).length, "おかしな行は捨てる");
 const d = await loadCloud(F(JSON.stringify(good)));

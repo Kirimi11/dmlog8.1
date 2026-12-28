@@ -8,7 +8,7 @@ const HK = "宝魂剣と獄門盾の決断", LL = "ナゾの光・リリアン�
 const OR = "三日月を謡うオラトリオ", NG = "月明かりに沈むニンギョ", YI = "病に魅せられたヤミイシャ";
 const MQ = "マーシャル・クイーン", GR = "逆転の影ガレック", AL = "深海の伝道師 アトランティス", KA = "カシス・オレンジ／♥応援してくれるみんなが元気をくれ〜る";
 const ev = "コスト5以下のクリーチャー", lo = "コスト3以下のクリーチャー";
-export const alt = (n, re) => (x) => { const S = x.A.S(), l = S.altOptions(x.find(x.A, n, ["hand"])), o = l.find((y) => re.test(y.title)); if (!o) throw new Error("代わりのコスト：" + l.map((y) => y.title).join("|")); o.run(); };
+export const alt = (n, re) => (x) => { const S = x.A.S(), l = S.altOptions(x.find(x.A, n, ["hand"])), o = l.find((y) => re.test(y.title)); if (!o) throw new Error("代わりのコスト：" + l.map((y) => y.title).join("|")); S.altRun(x.find(x.A, n, ["hand"]), o); };
 export default [
   { id: "blackover", t: "ブラックオーバー×2・ジョルジュ×2・エール・ニモドース：マナが1枚ずつ起きる", A: { battle: [JB], hand: [BO], mana: M(1, 5), grave: [JB, BO, EL, NT, NM, F, F, F, F, F], deck: 10 }, B: { deck: 12, hand: 2 },
     go: [LS, `sum ${BO}`, alt(JB, /代わり/), LE], a: ["エール+ニモドース", "エール", "デドダム+デドダム", "ジョルジュ+ブラックオーバー", "=ジョルジュ+ブラックオーバー+エール+ニモドース", "/^破壊する$|^使わない$/"], after: (R) => R.a1.free === 4 },

@@ -2,6 +2,11 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## ループの手順書とCPU（12-28・枝 claude/loop-cpu＝loops-web-2 79817290 の上・公開待ち・loop-cpu.md）
+- ループの場面（tools/loops-web）87個のうち84個を、同じ形の手順書 public/cpu-loops.json に自動で書き出す（tools/loops-web/book.mjs → cpu-run.mjs の CHECK=1）。盤面がそろうとCPUが記録・判定・「行う」まで自分で回す（src/cpuBook.js、SoloPlay の bookStep）
+- CPUだけで回し切れるのは、部品だけの盤面で71/83、関係ないカードもある盤面で65/83。回し切れない12個は印（ng）を付けて使わせない。「回すだけ」では環境デッキの勝ち負けは変わらない（創世竜ループ64試合で同じ）
+- 部品があと1〜2枚の時に集めにいく動き（src/cpuBookPlan.js。提案が入るまで止めてある）と、自己対戦の1割までの練習（cpuBookLearn.js・cpuBookBg.js・tools/selfplay/book-lib.mjs、デッキは public/cpu-loop-decks.json の63個＋部品を持つ環境・本人のデッキ）。測った所：アビス80組で差なし、創世竜80組で+3.8%±10.1、練習用デッキ189組で+2.1%±3.6＝勝ちが増えたとは言えないので、提案はまだない
+- 直し：手順書にない選びや侵略などの宣言を聞かれても、部品を守って続ける。マナの中身が条件のループは、その名前も条件に入れた
 ## 公開 release-1229c（12-29 朝の定時分・戻し先 74aa4103・release-1229c.md）
 - loops-web-2・no-auto-advance・empty-grave・that-creature（summon-flags 込み）・plan-open を合わせた。ループの試験の道具は6個ずつ別の係で回す（落ちた係は NG）
 ## カードの移動は選ぶ画面の後ろ・相手の知らせを短く（12-28・枝 claude/move-behind＝claude/no-auto-advance 5fbeaed の上・12-29 夜の版に入れる・move-behind.md）

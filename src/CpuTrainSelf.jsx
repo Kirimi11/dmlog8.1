@@ -13,9 +13,11 @@ import { adoptFixes } from "./cpuFix.js";
 import { envDecks } from "./cpuSelfDecks.js";
 import { adoptJoseki, joText } from "./cpuJoseki.js";
 import { loadJol, joView, cloudJo } from "./cpuJosekiLearn.js"; // 定石
+import { loadBook } from "./cpuBook.js";
+import { loadBkl, bookLine, cloudBook, asLoops } from "./cpuBookLearn.js"; // ループの盤面を作る練習
 import { loadCloud, cloudLine, knobProp } from "./cpuSelfCloud.js";
 import { addKnob } from "./cpuTune.js";
-import { setCpuFlag } from "./cpuFlags.js";
+import { setCpuFlag, cpuFlags } from "./cpuFlags.js";
 import { addLesson } from "./cpuLesson.js";
 import { teachCpu, addLes, addWords, forgetTaught } from "./cpu.js";
 import { SelfNowCard } from "./SelfNow.jsx";
@@ -28,6 +30,7 @@ const applyProp = (x) => {
   else if (x.kind === "knob" && x.data) addKnob(x.data.knob), setCpuFlag("tune", true); // 自己対戦で見つけた調整
   else if (x.kind === "fix" && x.data) adoptFixes(x.data.fixes), setCpuFlag("fix", true); // 自己対戦の振り返りの直し（cpuFix.js）
   else if (x.kind === "joseki" && x.data) adoptJoseki(x.data), setCpuFlag("joseki", true); // 自己対戦で見つけた定石（cpuJoseki.js）
+  else if (x.kind === "book" && x.data) setCpuFlag("bookin", { ids: { ...((cpuFlags().bookin || {}).ids || {}), ...Object.fromEntries((x.data.ids || []).map((i) => [i, x.data.k])) } }); // ループの盤面を作る集め方（cpuBookPlan.js）
   else if (x.kind === "lesson" && x.data) addLesson(x.data);
   else if (x.kind === "think" && x.data) {
     // 話し合い・作戦・見直しで考えた教え（cpuTalk.js・cpuRecheck.js）。入れた時に、読み直しで置きかわる前の決まりをやめる
@@ -51,6 +54,7 @@ export function Proposals({ P }) {
       if (d.rev) propose(revProposal(d.rev, "。アプリを閉じている間の自己対戦（環境デッキどうし）"));
       cloudJo(d.jo || [], envDecks()).forEach((p) => propose(p));
       setCloud(d);
+      if ((d.book || []).length) fetch(`${import.meta.env.BASE_URL || "/"}cpu-loop-decks.json`).then((r) => r.json()).then(async (l) => { const b = await loadBook(); if (on) cloudBook(d.book, [...l, ...asLoops(envDecks(), b, "env")], b).forEach((p) => propose(p)); }).catch(() => {});
     }).catch(() => {});
     const up = () => setN((n) => n + 1);
     window.addEventListener(PROP_EV, up);
@@ -113,6 +117,25 @@ function JosekiList({ P, box }) {
   );
 }
 
+// ループの盤面を作る練習（cpuBookLearn.js）。まだ1戦もなければ出さない
+function BookList({ P, box }) {
+  const st = loadBkl(), l = Object.entries(st.d).filter(([, T]) => Object.keys(T.a || {}).length), sub = { color: P.sub, fontSize: 12 };
+  const [nm, setNm] = useState({});
+  useEffect(() => {
+    let on = true;
+    if (l.length) loadBook().then((b) => on && setNm(Object.fromEntries(b.map((x) => [x.id, x.t])))).catch(() => {});
+    return () => (on = false);
+  }, [l.length]);
+  if (!l.length) return null;
+  return (
+    <div style={box} data-bookl="1">
+      <div style={{ fontWeight: 700 }}>ループの盤面を作る練習</div>
+      <div style={sub}>自己対戦の1割までで、部品を集めて盤面を作る所を練習します。勝ちが増えた物だけ「改善の提案」に出します。</div>
+      {l.slice(0, 30).map(([id, T]) => <div key={id} style={{ borderTop: `1px solid ${P.line}`, padding: "4px 0", fontSize: 12.5 }}><b>{/^my-/.test(id) ? "あなたのデッキ：" : /^env-/.test(id) ? "環境デッキ：" : ""}{nm[id.replace(/^(my|env)-/, "")] || "ループ"}</b><div style={sub}>{bookLine(T)}</div></div>)}
+    </div>
+  );
+}
+
 export default function CpuTrainSelf({ onClose }) {
   const P = palette();
   const [s, setS] = useState(() => selfState());
@@ -158,6 +181,7 @@ export default function CpuTrainSelf({ onClose }) {
             {log.length ? log.map((x) => <div key={x.at + x.t} style={{ borderTop: `1px solid ${P.line}`, padding: "4px 0", fontSize: 12.5 }}><span style={{ color: P.sub }}>{new Date(x.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}　</span>{x.t}</div>) : <div style={{ color: P.sub }}>まだありません。1戦終わるごとに、ここに1〜2行で残します。</div>}
           </div>
           <JosekiList P={P} box={box} />
+          <BookList P={P} box={box} />
           <div style={{ display: "flex", gap: 8 }}>
             {!s.run ? (
               <button onClick={start} style={{ flex: 1, padding: "10px", borderRadius: 20, border: "none", background: P.accent, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit" }}>{more ? "自己対戦を続きから始める" : "自己対戦を始める"}</button>

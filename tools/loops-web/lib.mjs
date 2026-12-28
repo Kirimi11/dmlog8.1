@@ -7,7 +7,7 @@ const V = +process.env.V || 0;
 const KC = Object.fromEntries(JSON.parse(readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8")).map((c) => [c.n, c]));
 export const LS = async (P, x) => {
   P = P.S ? P : P.A; const q = (s) => P.w.document.querySelectorAll(s), T = P.T_;
-  P.once0 = P.S().hist.entries.length;
+  P.once0 = P.S().hist.entries.length; P.mk0 = P.S().macRef.current.n;
   if (P.fx()) { const e = q('[data-loopedge="1"]')[0]; if (!e) throw new Error("「ループ開始」がない（" + P.fx().name + "）"); e.click(); await T.run(0.4); }
   else { const e = q('[aria-label="メニュー"]')[0]; if (e) e.click(); await T.run(0.4); const m = q('[data-menu="loopstart"]')[0]; if (!m) throw new Error("メニューに「ループ開始」がない"); m.click(); await T.run(0.4); }
   const w = q("[data-loopnew]")[0]; if (w) { w.click(); await T.run(0.4); }
@@ -26,6 +26,7 @@ export const LE = async (P, x) => {
   R.txt = q("button").map((b) => b.textContent.trim()).filter((t) => /行う|回$|続け|1周ずつ|途中|保存/.test(t)).join("|");
   if (V > 2) (L.ops || [{ k: "手順なし" }]).forEach((y, i) => console.log("   手", i + 1, y.k, y.fk || "", y.sl || "", (y.refs || []).map((r) => r.n + "@" + r.z).join(), y.ref ? y.ref.n : "", y.names ? y.names.join() : "", y.skip ? "skip" : ""));
   if (V > 7) console.log("ops", JSON.stringify(L.ops));
+  if (o.book) return void o.book(P, L, B); // 手順書の書き出し（book.mjs）
   if (!R.ok || !o.run) return;
   const b0 = snap(B), a0 = snap(P); let go = false;
   if (o.run === "fin") go = !!q("[data-loopfin]")[0] && (q("[data-loopfin]")[0].click(), true);
