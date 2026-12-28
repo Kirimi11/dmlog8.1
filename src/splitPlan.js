@@ -70,7 +70,7 @@ export function tapCard(slots, pool, hasRest, s, id) {
   const m = { ...s.m }, cur = m[id] ?? null, fits = (y, k) => (k == null ? true : slots[k].can.has(y));
   if (s.up != null && s.up !== id) { // 入れ替え
     const a = s.up, ka = m[a] ?? null;
-    if (ka === cur) return { m, up: id, at: null };
+    if (ka === cur) return ka == null ? tapCard(slots, pool, hasRest, { ...s, up: null }, id) /* どちらもまだ置いていない：押したカードをふつうに置く */ : { m, up: id, at: null };
     if (!fits(a, cur) || !fits(id, ka)) return { ...s, ng: "そのカードは、その行き先を選べません" };
     for (const [y, k] of [[a, cur], [id, ka]]) if (k == null) delete m[y]; else m[y] = k;
     return { m, up: null, at: null };

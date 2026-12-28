@@ -32,16 +32,17 @@ const lookWorker = (P, k, base) => class {
   postMessage(m) { const s = JSON.stringify(m); base.setTimeout(() => { if (!this.dead && this.w.onmessage) this.w.onmessage({ data: JSON.parse(s) }); }, 0); }
   terminate() { this.dead = true; }
 };
-let pair = null, wake = null, held = null;
+let pair = null, wake = null, held = null, heldAt = 0, heldMs = 0; // heldMs：この試合で止まっていた時間（打ち切りの時間に数えない）
 const getPair = () => (pair = pair || makePair({ load: async (n, w) => self.__seat(...args(w)), fetchPub, tag: "g", Worker: lookWorker }).then((P) => (files.clear(), P)));
 const KEEP = ["__dmlogRv", "__dmlogFixHit", "__dmlogJoHit"]; // 終わった後に、振り返りと定石が見る物
 const plain = (x) => (x == null ? undefined : JSON.parse(JSON.stringify(x)));
 
 async function play(m) {
   const P = await getPair(), side = (k) => ({ name: m[k].name, cards: m[k].cards, storage: m.store });
+  heldMs = 0; heldAt = Date.now();
   let on = !m.stage, t0 = 0, v = null, beat = Date.now();
   const r = await P.play({
-    seed: m.seed, first: m.stage ? "a" : m.first, a: side("a"), b: side("b"), quiet: true, jobs: m.jobs, maxTurn: 200, maxWall: m.maxWall || 90, // ふつうは数秒。長く終わらない試合は、あきらめて次へ
+    seed: m.seed, first: m.stage ? "a" : m.first, a: side("a"), b: side("b"), quiet: true, jobs: m.jobs, maxTurn: 200, get maxWall() { return (m.maxWall || 90) + (heldMs + (held ? Date.now() - heldAt : 0)) / 1000; }, // ふつうは数秒。長く終わらない試合は、あきらめて次へ
     onStep(Q) {
       if (held) return held.then(() => false); // 画面が隠れた・休む時は、ここで止まって待つ
       const n = Date.now();
@@ -74,8 +75,8 @@ let chain = Promise.resolve();
 self.onmessage = (e) => {
   const m = e.data || {};
   if (m.t === "pause") {
-    if (m.on && !held) held = new Promise((r) => (wake = r));
-    else if (!m.on && held) (held = null), wake();
+    if (m.on && !held) (heldAt = Date.now()), (held = new Promise((r) => (wake = r)));
+    else if (!m.on && held) (heldMs += Date.now() - heldAt), (held = null), wake();
   } else if (m.t === "play") chain = chain.then(() => play(m)).catch((x) => self.postMessage({ t: "err", id: m.id, m: String((x && x.stack) || x).slice(0, 500) }));
 };
 getPair().then(() => self.postMessage({ t: "ready" }), (x) => self.postMessage({ t: "err", m: String((x && x.stack) || x).slice(0, 500) }));

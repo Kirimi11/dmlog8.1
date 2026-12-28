@@ -49,7 +49,7 @@ CPU対戦（実験・自分だけ用）の土台。関係するファイル：sr
   1デッキに1つ、何ターンもの進め方＝部品（残す・先にマナ・すぐ使う・まだ使わない・順番・攻め方・マナを止める・先にどかす相手）の組と、その上に足す相手ごとの対処（vs）。残す・探すの数え方はループの導入（cpuIntro.js の introHold・introWant）を使う。使う所は SoloPlay.jsx の joPs（マナ・使う・攻撃・手札やサーチの選択）。とどめ・「絶対」の教え・ループの最中は定石より先で、教えに逆らう向きへは替えない。
   対処は、相手の見えたカードだけから見分けた時（readFoe。2種類以上合い、2番目よりはっきり合う）だけ使う。分からなければベースだけ。測る時も同じ（seatJo が vs の形で渡す）。
   見つけ方：①ふつうの試合の記録（__dmlogRv）から、勝ちに多い動きを候補に（mine。同じ相手・先攻後攻の勝率からのずれで比べる）②候補をくじで組み合わせて打ち、部品ごとの効き目を見積もる（blr）③決めた組を新しい配りで、あり・なしを比べる（画面なしは同じ配りの組）。勝ち越した物だけ「改善の提案」（kind joseki → adoptJoseki・スイッチ joseki）。ベースと対処は別々の提案。
-  アプリは本人のデッキ 対 環境デッキを先に（端末の中だけ。振り返り2戦ごとに2戦）、閉じている間（run.mjs。時間の約半分）は環境デッキだけ。結果は self-play.json の joWon。測った結果は共有の reports/joseki.md。
+  アプリ（振り返り2戦ごとに2戦）は環境デッキどうしが8割・本人のデッキ 対 環境デッキが2割（cpuSelfDecks.js の MINE。本人の分は端末の中だけ。12-28 までは本人のデッキを先に全部終える形で、全部の試合の6割がそちらになっていた）。環境デッキは使用率の高い2つを同時に（FOCUS）。数え方：tools/selfplay/deck-share.mjs（--real 分 で本物の対戦）、閉じている間（run.mjs。時間の約半分）は環境デッキだけ。結果は self-play.json の joWon。測った結果は共有の reports/joseki.md。
 - 自己対戦の振り返り（2026-12-27 ユーザー「一戦ごとに対戦を振り返って修正できるところを自己修正して改善した手で試合をするというのを繰り返す」「環境デッキを中心に」）：
   1戦 → 両方の席の「マナ・使う・攻撃」の判断を全部残す（SoloPlay の revPick → window.__dmlogRv。ふつうの判断が済んだ後の入口で、先読みで比べない判断も通る）→ 試す場面を選ぶ（cpuSelfReview.js の pickScenes。アプリ5・画面なし12）→ 同じ場面・同じ配りで、元の手と別の手を打ち比べる（アプリ：buildReal.js の opt.stage＋headless/stage.js の stageBoth。画面なし：headless/look.js の lookReal）。3ターン先で止めて形勢で比べ（opt.depth・realValue.js。最後まで打つより5倍速く、ばらつきは7分の1、平均は同じ）、直しにした物だけ最後まで打つ。
   結果は「デッキ・何ターン目・元の手→別の手」の組ごとに st.pool に何試合分もためる（addPairs）。見込みは views（同じカードの結果をほかの組・ほかのターンにも少し生かす）。良いと見えた組が「直し」（syncFixes・cpuFix.js）になり、次の試合から「直すCPU」の席だけが使う（job.fixes）。入れた後も確かめ続け、悪く見えたら取り消す。使った試合ではっきり負け越しても外す。
@@ -59,6 +59,8 @@ CPU対戦（実験・自分だけ用）の土台。関係するファイル：sr
   速さ・続きから・休み方（2026-12-28 ユーザー「開いている最中に試合数をこなしきれない」）：1試合は、画面なしの係（src/selfSim.js → src/headless/selfWorker.js。Web Worker の中で headless/sim.js の仮の時計を使う）で打つ。前の iframe 2つ（buildReal.js の realGame）は待ち時間がほとんどだったので、およそ20倍以上速い。係のファイルは vite.config.js の selfSim が tools/self-sim-build.mjs（esbuild）で1つにまとめ、自己対戦を始めた時だけ読む。係を読めない端末では realGame に戻る。
   途中の場面は関数で渡せないので opt.sc（{ q, j, n }）で渡す（realGame 用の stage・value も並べて渡している。片方だけ直さない）。前の試合の物が残らないよう、窓に足す名前は sim.js の go の消す一覧にも足す（__dmlogSim が残って、次の試合の先読みが止まったことがある）。
   続きから：cpuSelfMark.js（dmlog_cpu_selfmark）にデッキの組・種・残りの場面だけを覚える。種が同じなら同じ試合なので、盤面は残さず打ち直す。乱数は1戦ごとの種から作る rnd を使い、Math.random を足さない（足すと続きが同じにならない）。
-  休み方：自己対戦の画面を開いている間（__dmlogSelfOpen）は休まず、画面も点けたまま。dmlog_cpu_selfpace="calm" の時・ほかの画面の時は前の形（1試合ごとに休み・30分）。休まず続けている間（__dmlogSelfOn）は、環境デッキどうしの裏の対戦（BattleRecord.jsx）がゆずる。
+  休み方（12-28 ユーザー「ページ開かなくても…自動的に」）：始めると、自分で止めるまで（dmlog_cpu_selfwant）、DmLog のどの画面でも、開き直した時も続ける（BattleRecord.jsx が6秒後に autoSelf。1試合も終わらず3回落ちたら自動では始めない）。止める所は小さな印（SelfNowChip）と自己対戦の画面。画面を点けたままにするのは自己対戦の画面だけ。
+  じゃまをしない止まり方は src/cpuSelfGentle.js：対戦中・一人回しは、CPUが考えている間（cpuLookBg.js の askLook が top の __dmlogThink で知らせる）と触っている間は止まり、ほかも1秒ごとに半分。画面の遅れが出る端末・対戦中に急に閉じた端末（7日）は、対戦中は休む。ほかの画面は触っている間だけ止まる。測る：tools/perf/self-side.mjs。dmlog_cpu_selfpace="calm" は前のまま（1試合ごとに休み・30分で止まる）。
+  動いている間（__dmlogSelfOn）は、環境デッキどうしの裏の対戦（BattleRecord.jsx）がゆずる。一覧は6時間ごとに読み直す（freshEnv）。
   テスト tools/self-fast-test.mjs（--web で本物のブラウザ）・cpu-plan-same-test.mjs、速さは tools/perf/selfplay.mjs
   アプリを閉じている間（tools/selfplay/run.mjs）：時間の4割は今までの提案・調整の試し、6割は tools/selfplay/review.mjs で同じ振り返り（環境デッキだけ・土台は強くなった提案を全部入れたCPU）。勝ち越した直しだけ、アプリが形を確かめて提案に出す（cleanWon）。テスト tools/cpu-selfreview-test.mjs

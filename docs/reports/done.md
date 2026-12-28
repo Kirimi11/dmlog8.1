@@ -2,6 +2,20 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## まとめて公開 release-1228d（12-28 夕方・戻す版 bc07a38d）
+- 入れた物：self-meta（自己対戦を環境デッキ中心に・どの画面でも続ける）・must-choose・1228c の残りの小さな直し（下の各項目）。くわしくは release-1228d.md
+- 道具：`SELF=1 node tools/pvp/run.mjs` で、裏の自己対戦を動かしたまま2人対戦を打つ。screens-test の「ボタンなし 戻る」は混んでいる時だけ出る（1つで流し直す）
+
+## 自己対戦を環境デッキ中心に・どの画面でも続ける（12-28・枝 claude/self-meta・release-1228d）
+- ユーザー12-28「CPU の自己対戦は主に環境デッキを使うようにして」：定石の対戦が、本人のデッキを全部終えるまでずっと本人のデッキだった（全部の6割）。環境デッキどうし8割・本人 対 環境2割にそろえた（cpuSelfDecks.js・nextJo・josekiGame）。使用率の少ないデッキも平均の4割までは当たる。一覧は始めた時と6時間ごとに読み直す
+- 「ページ開かなくても DM ログ開いてる最中は自動的に…対戦開始をしている時だけ」：始めたままなら、どの画面でも・開き直した時も続ける。CPUが考える間と触っている間は止まる（cpuSelfGentle.js）。小さな印に「止める」。くわしくは self-meta.md と cpu-core.md
+
+## 「可能ならこれを選ぶ・攻撃する」（12-28・枝 claude/must-choose＝claude/release-1228c 608f1143 の上・release-1228d）
+- 《同期の妖精》など9枚：G・ストライクだけ、ほかも選べていた。自分のでも相手のでもよい効果（《伝説の逆転撃》など約50枚）で、自分のだけを選べていたのも直した
+- 《ドンジャングルS7》など誘導53枚：CPUが誘導を知らず負けるだけの攻撃をしていた、攻撃されない誘導役がいるとどこも攻撃できなかった、アロー・ワームとマッハファイター
+- 決まりは src/fx/mustpick.js に集めた（攻撃は atkRule）。場面 s-must・s-lure、テスト mustpick。くわしくは must-choose.md
+
+
 ## まとめて公開 release-1228c（12-28 午後・戻す版 2b56842e）
 - 入れた物：break-auto・self-fast・split-zones・review-detail・effect-choice・hand-read（下の各項目）。合わせた時に、destOf の deckbottom（山札の上か下に置く4枚で選ぶ画面が落ちる）を直した。くわしくは release-1228c.md
 - 道具：wip/release-1228c/ の scn.mjs（攻撃・選択のからむ場面＋ほかは6件に1件）・brkui.mjs（分ける画面とブレイクの画面）・rvlive.mjs（続きから→決着→振り返り）。画面のボタンの言葉を変えたら、tools/qa/lib.mjs と tools/pvp/run.mjs の言葉も足す

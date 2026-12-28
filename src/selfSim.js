@@ -16,12 +16,15 @@ export function simGame(a, b, opt = {}) {
   const id = ++seq, t0 = Date.now(), sig = opt.signal;
   return new Promise((ok, ng) => {
     let quiet = 0, hold = false, up = false;
-    const done = (f, x, kill) => { clearInterval(t); if (sig) sig.removeEventListener("abort", cut); if (kill) dropSim(); f(x); };
+    const done = (f, x, kill) => { clearInterval(t); if (window.__dmlogSelfHoldNow === look) window.__dmlogSelfHoldNow = null; if (hold && W && !kill) W.postMessage({ t: "pause", on: false }); if (sig) sig.removeEventListener("abort", cut); if (kill) dropSim(); f(x); };
     const cut = () => done(ng, new Error("止めました"), true);
     const fail = (m) => { if (!up) off = true; done(ng, Object.assign(new Error(m), { simOff: !up }), true); }; // 一度も動かなかった時だけ、この先も使わない
-    const t = setInterval(() => {
+    const look = () => {
       const p = !!(opt.paused && opt.paused());
-      if (p !== hold) W && W.postMessage({ t: "pause", on: (hold = p) });
+      if (p !== hold && W) W.postMessage({ t: "pause", on: (hold = p) });
+    };
+    const t = setInterval(() => {
+      look();
       if (hold) quiet = 0;
       else if (++quiet > STUCK) (up = up || W.ready) ? done(ok, { win: null, why: "止まり", turn: 0, ms: Date.now() - t0 }, true) : fail("係が始まらない");
     }, 1000);
@@ -44,6 +47,8 @@ export function simGame(a, b, opt = {}) {
       };
       const job = (d, k) => seatJob("g", d, [a, b], { flags: opt["flags" + k] || {}, fixes: opt["fixes" + k], jo: opt["jo" + k], rec: opt.rec });
       w.postMessage({ t: "play", id, a: { name: a.name, cards: a.cards }, b: { name: b.name, cards: b.cards }, jobs: JSON.parse(JSON.stringify({ a: job(a, "A"), b: job(b, "B") })), store: storeNow(), seed: opt.seed || 1, first: opt.first, stage: opt.sc || null, depth: opt.depth || 0, keep: !!opt.onEnd });
+      window.__dmlogSelfHoldNow = look; // CPUが考え始めた時は、次の1秒を待たずに止まる（cpuLookBg.js）
+      look();
     } catch (e) { fail(String((e && e.message) || e)); }
   });
 }

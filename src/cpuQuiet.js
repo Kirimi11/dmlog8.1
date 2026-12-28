@@ -33,3 +33,7 @@ export function watchTouch(w = window) {
   ev.forEach((e) => w.addEventListener(e, f, { passive: true, capture: true }));
   return () => { ev.forEach((e) => w.removeEventListener(e, f, { capture: true })); w.__dmlogSelfHold = 0; };
 }
+// 対戦中・一人回しの間か（wake.js の useWake が数える）。裏の自己対戦が、この間は控えめに進む（cpuSelfGentle.js）
+let games = 0;
+export const matchUp = () => { games++; return () => void games--; };
+export const inMatch = () => games > 0;

@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from "react";
 import PageBox from "./PageBox.jsx";
 import { palette } from "./cards.jsx";
-import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SELF_EV, onPhone } from "./cpuSelfBg.js";
-import { loadMark, selfPace, setSelfPace } from "./cpuSelfMark.js"; // 続きから・休み方
+import { startSelf, autoSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SELF_EV, onPhone } from "./cpuSelfBg.js";
+import { loadMark, selfPace, setSelfPace, selfWant } from "./cpuSelfMark.js"; // 続きから・休み方
 import { listProposals, decide, propose, PROP_EV } from "./cpuPropose.js";
 import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
 import { loadSelf, selfLine } from "./cpuSelfReal.js";
@@ -122,9 +122,9 @@ export default function CpuTrainSelf({ onClose }) {
   useEffect(() => {
     const up = () => (setS(selfState()), setSv(savedValue()));
     window.addEventListener(SELF_EV, up);
-    window.__dmlogSelfOpen = 1; // この画面を開いている間は、休まず続ける（cpuSelfBg.js）
+    window.__dmlogSelfOpen = 1; // この画面を開いている間は、画面を点けたままにし、触っていても休まない（cpuSelfBg.js・cpuSelfGentle.js）
     const m = loadMark();
-    if (m && m.run && !(m.tries >= 2) && !selfState().run) startSelf(); // 動いている途中でアプリを閉じた：続きから始める
+    if (!selfState().run) selfWant() ? autoSelf() : m && m.run && !(m.tries >= 2) && startSelf(); // 始めたまま・動いている途中でアプリを閉じた：続きから始める
     return () => { window.__dmlogSelfOpen = 0; window.removeEventListener(SELF_EV, up); };
   }, []);
   const rev = loadRev(), log = [...rev.log].reverse().slice(0, 30);
@@ -144,13 +144,13 @@ export default function CpuTrainSelf({ onClose }) {
           {phone && (
             <div>
               <div style={{ display: "flex", gap: 8 }}>{paceBtn("full", "休まず続ける")}{paceBtn("calm", "休みながら（電池）")}</div>
-              <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>{pace === "full" ? "この画面を開いている間は休まず進み、画面も点けたままにします。ほかの画面にすると、休みながら（30分まで）になります。" : "1試合ごとに同じくらい休み、30分で自動で止まります。"}</div>
+              <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>{pace === "full" ? "DmLogを開いている間は、ほかの画面でも進みます。対戦中と操作中は控えめにします。画面を点けたままにするのは、この画面だけです。" : "ほかの画面でも進みます。1試合ごとに同じくらい休み、30分で自動で止まります。"}</div>
             </div>
           )}
           <Proposals P={P} />
           <b style={{ fontSize: 14, marginTop: 6 }}>自己対戦で鍛える</b>
           <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>
-            1戦ごとに、マナ・使うカード・攻撃の場面を5つ選び、別の手ならどうなるかを同じ配りで打ち直します。結果は何試合分もためて、良くなる手が見つかったら次の試合から使います。直したCPUが直す前のCPUに勝ち越したら、上の「改善の提案」に出します。CPUに自動では入れません。デッキは今週の環境デッキどうしが中心で（使用率の高いデッキほど多め）、ときどきあなたのデッキ 対 環境デッキです。デッキや対戦の画面を開いている間と、別のアプリにしている間は休みます。途中で閉じても、次にこの画面を開くと続きから始まります。アプリを閉じている間も、環境デッキどうしで1日4回、同じように進みます。
+            1戦ごとに、マナ・使うカード・攻撃の場面を5つ選び、別の手ならどうなるかを同じ配りで打ち直します。結果は何試合分もためて、良くなる手が見つかったら次の試合から使います。直したCPUが直す前のCPUに勝ち越したら、上の「改善の提案」に出します。CPUに自動では入れません。デッキは8割ほどが今週の環境デッキどうし（使用率の高いデッキほど多め）、残りはあなたのデッキ 対 環境デッキです。始めると、止めるまで、DmLogを開いている間はどの画面でも進みます（別のアプリにしている間は休みます）。閉じても、次にDmLogを開くと続きから始まります。アプリを閉じている間も、環境デッキどうしで1日4回、同じように進みます。
           </div>
           <div style={box}>
             <div>これまで<b>{rev.n}戦</b>・使っている直し<b>{rev.fixes.length}件</b>{rev.out ? `（役に立たず外した ${rev.out}件）` : ""}</div>

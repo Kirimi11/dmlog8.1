@@ -28,3 +28,10 @@ export function saveMark(m) {
 export const clearMark = () => { try { localStorage.removeItem(MARK_KEY); } catch { /* なくてもよい */ } };
 export const selfPace = () => { try { return localStorage.getItem(PACE_KEY) === "calm" ? "calm" : "full"; } catch { return "full"; } };
 export const setSelfPace = (v) => { try { v === "calm" ? localStorage.setItem(PACE_KEY, "calm") : localStorage.removeItem(PACE_KEY); } catch { /* その場だけ */ } };
+// 「始める」を押してあるか（12-28 ユーザー「ページ開かなくても DM ログ開いてる最中は自動的に進められるように…対戦開始をしている時だけ」）：自分で止めるまで残り、DmLog を開き直した時も続ける
+// tries：自動で始めたのに1試合も終わらずに閉じた回数。TRIES 回続いたら、自動では始めない（重くて落ちる端末で、開くたびに落ちないように）
+export const WANT_KEY = "dmlog_cpu_selfwant", TRIES = 3;
+export const selfWant = () => { try { const j = JSON.parse(localStorage.getItem(WANT_KEY) || "null"); return j && j.on ? { on: 1, tries: +j.tries || 0 } : null; } catch { return null; } };
+export const setWant = (on, tries = 0) => { try { if (on) localStorage.setItem(WANT_KEY, JSON.stringify({ on: 1, tries })); else localStorage.removeItem(WANT_KEY); } catch { /* 覚えられなければ、次は自分で始める */ } };
+// 1試合終わった：落ちていない
+export const wantOk = () => { const w = selfWant(); if (w && w.tries) setWant(1); };

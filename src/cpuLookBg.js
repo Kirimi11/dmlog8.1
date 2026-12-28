@@ -38,7 +38,22 @@ const start = () => {
   return W;
 };
 // q：{ kind, view, opts, a, model, cards: { 名前: カード }, n, ms }。返り値：Promise<{ best, rate, n } | null>
+// CPUが考えている間は、裏の自己対戦がすぐ場所をゆずる（cpuSelfGentle.js。CPUの画面は iframe なので、いちばん上の画面に知らせる）
+const think = (d) => {
+  try {
+    const t = window.top;
+    t.__dmlogThink = Math.max(0, (t.__dmlogThink || 0) + d);
+    t.__dmlogThinkAt = Date.now();
+    if (d > 0 && t.__dmlogSelfHoldNow) t.__dmlogSelfHoldNow();
+  } catch {
+    // 知らせられなくても、考えるのは続ける
+  }
+};
 export function askLook(q, timeout = 4000) {
+  think(1);
+  return ask(q, timeout).finally(() => think(-1));
+}
+function ask(q, timeout) {
   const w = start();
   if (!w) return Promise.resolve(null);
   const id = ++seq;

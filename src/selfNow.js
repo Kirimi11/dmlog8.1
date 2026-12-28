@@ -26,7 +26,7 @@ export function selfNowReset(x = {}) {
   fire();
 }
 export const STALE_MS = 20000; // これより長く知らせがなければ「止まっている」とみる
-const WHY = { stop: "自分で止めた", stopping: "止めている途中", nodeck: "デッキがない", nocand: "試す考え方がもうない", error: "エラーで止まった", hidden: "画面が隠れていた", match: "対戦中", limit: "今日の分が終わった", time: "30分たったので、電池のために自動で止まりました", "": "まだ始めていない" };
+const WHY = { stop: "自分で止めた", stopping: "止めている途中", nodeck: "デッキがない", nocand: "試す考え方がもうない", error: "エラーで止まった", hidden: "画面が隠れていた", match: "対戦中", measure: "ほかの測る対戦が動いている", heavy: "この端末では重くなるので、対戦中は休んでいる（終わると続きから）", crash: "何度か途中で閉じてしまったので、自動では始めていない", limit: "今日の分が終わった", time: "30分たったので、電池のために自動で止まりました", "": "まだ始めていない" };
 export const whyText = (w) => WHY[w] || w || WHY[""];
 // 今の様子 → { run: 動いているか, label: 印の言葉, why: 止まっている理由 }
 export function selfNowView(s = now, t = Date.now(), hidden = typeof document !== "undefined" && document.visibilityState === "hidden") {

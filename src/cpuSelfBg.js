@@ -5,13 +5,14 @@ import { VALUE_KEY, cleanValue, winOf } from "./cpuValue.js";
 import { cpuFlags } from "./cpuFlags.js";
 import { loadRev, saveRev, pickScenes, noteGame, addPairs, pairText, LOOK, syncFixes, afterGame, addLog, logLine, pruneRev, revProposal, cardNames } from "./cpuSelfReview.js";
 import { savedFixes, fixText, fixMini, sitText, actText } from "./cpuFix.js";
-import { envDecks, selfPair } from "./cpuSelfDecks.js";
+import { envDecks, selfPair, freshEnv } from "./cpuSelfDecks.js";
 import { propose } from "./cpuPropose.js";
 import { josekiGame, JO_GAMES } from "./cpuJosekiBg.js"; // 定石
-import { selfHeld, watchTouch } from "./cpuQuiet.js";
+import { selfHeld, watchTouch, inMatch } from "./cpuQuiet.js";
 import { selfNowSet, selfNowReset } from "./selfNow.js"; // 「自己対戦中」の表示
 import { simGame, simOk, dropSim } from "./selfSim.js"; // 待ち時間なしの1試合
-import { loadMark, saveMark, clearMark, selfPace } from "./cpuSelfMark.js"; // 続きから・休まず／休みながら
+import { loadMark, saveMark, clearMark, selfPace, selfWant, setWant, wantOk, TRIES } from "./cpuSelfMark.js"; // 続きから・休まず／休みながら・始めたままか
+import { gentleHold, watchGentle, heavy } from "./cpuSelfGentle.js"; // 操作と対戦のじゃまをしない止まり方
 import { holdWake } from "./wake.js";
 import { rng } from "./headless/rng.js";
 
@@ -47,34 +48,50 @@ export function setValueOn(on) {
 }
 // 自己対戦（2026-12-27 ユーザー「一戦ごとに対戦を振り返って…改善した手で試合をするというのを繰り返す」「環境デッキを中心に」）：
 // 本物のカード処理（build/buildReal.js の realGame）で、「直しをためるCPU」と「直す前（今）のCPU」を戦わせ、1戦ごとにいくつかの場面を打ち直して、
-// 結果を何試合分もためて、良くなる手を次の試合から使う（しくみ・決め方は cpuSelfReview.js）。デッキは cpuSelfDecks.js（8割は環境デッキどうし、2割は本人のデッキ 対 環境デッキ）。
-// 画面が隠れている間・デッキや対戦の画面を開いている間は休む。Gemini は使わない
-const busyWhy = () => (document.hidden ? "hidden" : window.__dmlogScreen === "deck" || window.__dmlogCsBusy || window.__dmlogRealBusy ? "match" : "");
+// 結果を何試合分もためて、良くなる手を次の試合から使う（しくみ・決め方は cpuSelfReview.js）。デッキは cpuSelfDecks.js（定石の対戦も合わせて、8割は環境デッキどうし、2割は本人のデッキ 対 環境デッキ）。
+// 画面が隠れている間・ほかの測る対戦（CSシミュレーター・CPUと構築する）の間は休む。係が使えない端末（前の形）では、デッキや対戦の画面を開いている間も休む（同じしくみを使うため）。Gemini は使わない
+const busyWhy = (sim = simOk()) => (document.hidden ? "hidden" : window.__dmlogCsBusy || window.__dmlogRealBusy ? "measure" : !sim && window.__dmlogScreen === "deck" ? "match" : "");
 // 12-27（電池）：スマホ・タブレットでは、1試合ごとに同じ長さだけ休み（長くて REST_MAX）、始めて RUN_MAX たったら自動で止まる。パソコンは前のまま
-// 12-28（ユーザー「開いている最中に試合数をこなしきれない」）：自己対戦の画面を開いている間（window.__dmlogSelfOpen）は、「休みながら」を選んだ時のほかは休まず、30分でも止まらない。
-// 1試合は画面なしの係（selfSim.js）で待ち時間なしに打つ。画面が隠れた時はその場で止まって待ち、対戦などを始めた時は係を片付けて、同じ種で打ち直す（同じ試合になる）
+// 12-28（ユーザー「開いている最中に試合数をこなしきれない」）：「休みながら」を選んだ時のほかは休まず、30分でも止まらない。
+// 12-28（ユーザー「ページ開かなくても DM ログ開いてる最中は自動的に」）：始めてあれば、DmLog のどの画面でも、開き直した時も続ける（autoSelf）。操作と対戦のじゃまをしない止まり方は cpuSelfGentle.js。画面を点けたままにするのは自己対戦の画面（window.__dmlogSelfOpen）だけ。
+// 1試合は画面なしの係（selfSim.js）で待ち時間なしに打つ。画面が隠れた時はその場で止まって待ち、ほかの測る対戦を始めた時は係を片付けて、同じ種で打ち直す（同じ試合になる）
 export const REST_MAX = 60 * 1000, RUN_MAX = 30 * 60 * 1000;
 export const onPhone = () => { try { return matchMedia("(pointer: coarse)").matches; } catch { return false; } };
 export const restFor = (ms) => Math.max(5000, Math.min(REST_MAX, ms || 0));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const TRY_APP = 5; // 端末では、1戦ごとに打ち直す場面の数（1場面1組＝元の手と別の手で、その場面から3ターン先まで。直しにした物は最後まで。結果は何試合分もためて決める）
 const myDecks = () => deviceDecks().map((d) => ({ name: d.name, cards: d.cards.map(([n, q]) => ({ n, q })) })).filter((d) => d.cards.reduce((a, c) => a + (+c.q || 0), 0) >= 40);
-export async function startSelf() {
+// 始めたままなら、DmLog を開いた時に続きから（BattleRecord.jsx が、開いて少したってから呼ぶ）。ほかのタブで動いていれば始めない
+export async function autoSelf() {
+  const w = selfWant();
+  if (!w || st.run) return "";
+  if (w.tries >= TRIES) return setWant(0), selfNowReset({ why: "crash" }), "crash";
+  if (navigator.locks && (await navigator.locks.query()).held.some((l) => l.name === LOCK)) return "other";
+  return startSelf(true);
+}
+const LOCK = "dmlog-self";
+const takeLock = () => { let off = () => {}; try { navigator.locks.request(LOCK, { ifAvailable: true }, () => new Promise((ok) => (off = ok))).catch(() => {}); } catch { /* 使えない端末では、タブの重なりは見ない */ } return () => off(); };
+export async function startSelf(auto = false) {
+  if (st.run) return "";
+  if (!envDecks().length) await freshEnv();
   if (st.run) return "";
   if (!envDecks().length && !myDecks().length) return selfNowReset({ why: "nodeck" }), "nodeck";
   selfNowReset({ on: true, phase: "準備しています" });
   Object.assign(st, { run: true, stop: false, why: "" });
+  setWant(1, auto ? ((selfWant() || {}).tries || 0) + 1 : 0);
+  const unlock = takeLock(), ungentle = watchGentle();
   emit();
   let why = "stop";
   const unwatch = watchTouch(); // 触っている間は休む（前の形の時だけ。画面なしの係は、触っていてもじゃまをしない）
   const phone = onPhone();
   let t0 = Date.now(), restTo = 0, awake = null;
-  const full = () => !phone || (!!window.__dmlogSelfOpen && selfPace() !== "calm");
-  const pace = () => { // 休まず続ける間だけ、画面を点けたままにする（消えると止まるので）
+  const full = () => !phone || selfPace() !== "calm";
+  const pace = () => { // 自己対戦の画面で、休まず続ける間だけ、画面を点けたままにする（消えると止まるので）
     const f = full();
     if (!phone || f) t0 = Date.now(), restTo = 0;
-    if (phone && f && !awake) awake = holdWake(0);
-    else if (!f && awake) awake(), (awake = null);
+    const lit = phone && f && !!window.__dmlogSelfOpen;
+    if (lit && !awake) awake = holdWake(0);
+    else if (!lit && awake) awake(), (awake = null);
     if (!!window.__dmlogSelfOn !== f) (window.__dmlogSelfOn = f ? 1 : 0), emit(); // 環境デッキどうしの裏の対戦（BattleRecord.jsx）は、休まず続けている間はゆずる
     return f;
   };
@@ -88,8 +105,8 @@ export async function startSelf() {
       fresh = false;
       for (;;) {
         const sim = simOk();
-        while (busyWhy() && !st.stop) {
-          selfNowSet({ why: busyWhy() });
+        while (busyWhy(sim) && !st.stop) {
+          selfNowSet({ why: busyWhy(sim) });
           await wait(sim ? 1000 : 3000);
         }
         while (!pace() && !st.stop && Date.now() < restTo) { // 電池のための休み
@@ -98,18 +115,18 @@ export async function startSelf() {
         }
         if (!pace() && !st.stop && Date.now() - t0 > RUN_MAX) st.stop = true, why = "time";
         if (st.stop) return null;
-        if (busyWhy()) continue; // 休んでいる間に、対戦などを始めた
+        if (busyWhy(sim)) continue; // 休んでいる間に、対戦などを始めた
         selfNowSet({ rest: 0 });
         const ac = new AbortController();
         st.ac = ac;
         window.__dmlogSelfBusy = 1;
         let k = 0;
         const g0 = Date.now();
-        const t = setInterval(() => (busyWhy() === "match" || (!sim && busyWhy()) ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた時はその試合をやめる（隠れた時は、係は待つだけ）
+        const t = setInterval(() => (busyWhy(sim) && (!sim || busyWhy(sim) !== "hidden") ? ac.abort() : ++k % 4 === 0 && selfNowSet(inMatch() && heavy() ? { why: "heavy" } : {})), 1000); // 進んでいる印。対戦を始めた時はその試合をやめる（隠れた時は、係は待つだけ）
         try {
-          const r = sim ? await simGame(a, b, { ...o, seed: sd, signal: ac.signal, paused: () => document.hidden })
+          const r = sim ? await simGame(a, b, { ...o, seed: sd, signal: ac.signal, paused: () => document.hidden || !!gentleHold() })
             : await (await import("./build/buildReal.js")).realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });
-          if (!ac.signal.aborted) return r;
+          if (!ac.signal.aborted) return wantOk(), r;
         } catch (e) {
           if (!ac.signal.aborted && !(e && e.simOff)) return { win: null, why: "エラー" }; // 係が使えない端末では、前の形で打ち直す
         } finally {
@@ -123,6 +140,8 @@ export async function startSelf() {
     const say = (x) => (selfNowSet({ ...x, ...(st.stop ? { why: "stopping" } : {}) }), emit());
     const STEPS = 2 + JO_GAMES; // 1組：振り返りの2戦（席を入れかえ）→ 定石
     while (!st.stop) {
+      if (!mark) await freshEnv(); // 新しい週の一覧（つながらなければ今の一覧のまま）
+      if (st.stop) break;
       const [A, B] = mark ? [mark.A, mark.B] : selfPair(envDecks(), myDecks()); // 1組ごとに読むので、新しい週の一覧にも自動で切りかわる
       for (let i = mark ? mark.i : 0; i < STEPS && !st.stop; i++) {
         const m = mark && mark.i === i ? mark : { A, B, i, seed: Math.floor(Math.random() * 1e9) };
@@ -144,6 +163,9 @@ export async function startSelf() {
   const left = loadMark();
   if (left) saveMark({ ...left, run: 0, tries: 0 }); // 自分で止めた・30分で止まった：次に「始める」を押した時に続きから
   clearInterval(tick);
+  if (why === "time" || why === "stop") setWant(0);
+  unlock();
+  ungentle();
   if (awake) awake();
   window.__dmlogSelfOn = 0;
   dropSim();
@@ -213,6 +235,7 @@ async function replay({ A, B, play, say, stop, flags, rnd, keep, picks, won, off
   return { won, tried };
 }
 export function stopSelf() {
+  setWant(0);
   st.stop = true;
   st.why = "stopping";
   selfNowSet({ why: "stopping" });
