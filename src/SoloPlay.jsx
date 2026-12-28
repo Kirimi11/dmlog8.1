@@ -25539,6 +25539,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ],
     });
   };
+  // 見たカードをまだ動かしていない間に、ほかの事を選ぶ手順（「手札に加えるかマナに置くか」「1枚引いてもよい」「相手のクリーチャーを選ぶ」など）。見たカードを小さく並べておく
+  const lookHeld = hum && !!fxStepN && !fx.hold && st.z.look.length > 0 && !st.s7Ids && !WAIT_STEP_K.has(fxStepN.k) && !["h2wait", "rest", "manual"].includes(fxStepN.k) && !(fxStepN.k === "pick" && fxStepN.from === "look");
+  const lookStrip = (st0) => !lookHeld ? null : (
+    <div data-lookstrip={st.z.look.length} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, pointerEvents: "auto", ...st0 }}>
+      <span style={{ fontSize: 11, lineHeight: 1.3, color: "#dfe6fb", whiteSpace: "nowrap" }}>{st.reveal ? "表向きに" : "山札から"}<br />{st.reveal ? "したカード" : "見たカード"}</span>
+      {st.z.look.slice(0, 6).map((id) => <span key={id} style={{ display: "block", borderRadius: 4, boxShadow: "0 0 0 1.5px #ffd34d", cursor: "pointer" }}><CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={42} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art })} /></span>)}
+      {st.z.look.length > 6 && <span style={{ fontSize: 11, color: "#dfe6fb" }}>ほか{st.z.look.length - 6}枚</span>}
+    </div>
+  );
   const zoneBtn = { l: "墓地・マナ", go: () => setZv({ s: "me", z: "grave", v: 1 }) }; // 選んでいる途中に、ゾーンを見に行くボタン（見るだけ）
   // 12-25：カードを見せる画面（ShowView.jsx）。「盤面を見る」で隠した間は、どこを押しても戻る。id：どの画面か、ok：下の中央の大きいボタン
   const showView = ({ id, ok, ...o }) =>
@@ -26580,7 +26589,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             );
           }
           const hi = tray || oppHi || pickHi, low = !tray && !oppHi && ["hand", "shield"].some((z) => hi.from.has(z)), wn = fx && fx.wait ? fx.wait.length : 0;
-          const top = <>{hi.title}{(hi.why || (tray && fx && fx.name) || wn > 0) && <span style={{ display: "block", fontSize: 11, fontWeight: 400, color: "#b9c6ea" }}>{[tray && fx && fx.name && !tray.payM ? `《${fx.name}》の効果` : "", hi.why, wn > 0 ? `このあと待機中の効果${wn}件` : ""].filter(Boolean).join("　")}</span>}{!ownSel && tgtView(true, { marginTop: 4 })}</>;
+          const top = <>{hi.title}{tray && lookStrip({ margin: "4px 0" })}{(hi.why || (tray && fx && fx.name) || wn > 0) && <span style={{ display: "block", fontSize: 11, fontWeight: 400, color: "#b9c6ea" }}>{[tray && fx && fx.name && !tray.payM ? `《${fx.name}》の効果` : "", hi.why, wn > 0 ? `このあと待機中の効果${wn}件` : ""].filter(Boolean).join("　")}</span>}{!ownSel && tgtView(true, { marginTop: 4 })}</>;
           const bar = ownSel ? { count: ownSel.count !== undefined ? ownSel.count : `${ownSel.sel.size}/${ownSel.lim}`, btns: [...ownSel.btns, { l: czDark ? "盤面を見る" : "選ぶ画面へ", go: () => setCmpPeek(czDark ? czKey : null) }, ...(czDark ? [zoneBtn] : [])] } : { count: tray ? tray.count : `${hi.sel.size}/${hi.lim}`, btns: [...((tray && Array.isArray(tray.opts) && tray.opts) || []), ...(tray && tray.okBtns ? tray.okBtns : [{ l: (tray && tray.okl) || "決定", main: true, off: !cmp.ok, go: () => dockPress("ok") }, ...(cmp.skip ? [{ l: cmp.skip, go: () => dockPress("skip") }] : [])]), ...(cmp.alt ? [{ l: cmp.alt.replace("のクリーチャーから選ぶ", "から選ぶ"), go: () => dockPress("alt") }] : []), { l: czDark ? "盤面を見る" : "選ぶ画面へ", go: () => setCmpPeek(czDark ? czKey : null) }, { l: "くわしく", go: () => setCmpOff(czKey) }, ...(czDark ? [zoneBtn] : [])] };
           if (tray && tray.show && czDark) return (
             <ShowTray
@@ -26593,6 +26602,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return (
             <>
               <ChooseTop text={top} style={tate ? { position: "fixed", top: fixT } : { top: 0 }} />
+              {/* 見たカード：選ぶ側のバトルゾーンにかからない方へ */}
+              {lookStrip({ position: tate ? "fixed" : "absolute", zIndex: 12, left: "50%", transform: "translateX(-50%)", padding: "4px 10px", borderRadius: 10, background: "rgba(8,11,22,.9)", ...(oppHi ? { bottom: tate ? footH + 70 : 58 } : { top: tate ? `calc(${fixT} + 64px)` : 56 }) })}
               <ChooseBar {...bar} style={tate ? { position: "fixed", bottom: low && hi.from.has("hand") ? footH + (handH.current || 130) + 12 : fixB, padding: "0 8px", boxSizing: "border-box" } : { bottom: low ? Math.round(landHandW * 1.4) + 14 : 6 }} />
             </>
           );
@@ -27084,7 +27095,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <QuickAsk
                       tall={tate}
                       {...o.quick}
-                      strip={tgtView(!tate)}
+                      strip={<>{tgtView(!tate)}{lookStrip({ marginTop: 4 })}</>}
                       src={fx.name ? `《${fx.name}》` : ""}
                       pic={sc && sc.c ? <CardImage card={sc.c} name={sc.n} img={sc.art} width={30} /> : null}
                       left={loopMarked ? <>{sb("1周終わり", loopMarkEnd)}{sb("×", () => ((loopRef.current.mark = null), setLoopMarked(false)))}</> : loopEdge({ background: "transparent", color: "#9fb0dc", border: "1px solid #46558a", minHeight: 40 }, true)}
@@ -27098,7 +27109,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       pic={fx.name && sc && sc.c ? <span style={{ flexShrink: 0, cursor: "pointer" }} title="カードを大きく見る"><CardImage card={sc.c} name={sc.n} img={sc.art} width={32} onClick={() => onZoom({ c: sc.c, n: sc.n, img: sc.art })} /></span> : null}
                       left={loopMarked ? <>{sb("1周終わり", loopMarkEnd)}{sb("×", () => ((loopRef.current.mark = null), setLoopMarked(false)))}</> : loopEdge({ background: "transparent", color: "#9fb0dc", border: "1px solid #46558a", minHeight: 34 }, true)}
                       right={<>{sb("盤面を見る", () => setCmpPeek(optKey))}{sb("墓地・マナ", zoneBtn.go)}{sb("くわしく", () => setCmpOff(optKey))}</>}
-                      extra={<>{fx.steps.length ? tgtView(!tate) : null}{loopReady ? <div style={{ flexShrink: 0, padding: "0 12px" }}>{loopDoRow()}</div> : null}</>}
+                      extra={<>{fx.steps.length ? tgtView(!tate) : null}{lookStrip({ flexShrink: 0 })}{loopReady ? <div style={{ flexShrink: 0, padding: "0 12px" }}>{loopDoRow()}</div> : null}</>}
                       style={{ padding: `${sf(6, "top")} ${sf(6, "right")} ${sf(8, "bottom")} ${sf(6, "left")}` }}
                       {...o}
                     />
@@ -29345,7 +29356,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 return (
                   <div data-fxbox="1" style={{ flex: "0 1 auto", minHeight: 0, boxSizing: "border-box", padding: "11px 13px 10px", display: "flex", flexDirection: yoko ? "row" : "column", gap: yoko ? 14 : 8, alignItems: "stretch" }}>
                     <div style={yoko ? { width: "36%", flexShrink: 0, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 8 } : { flexShrink: 0 }}>
-                      <div>{headEl}{serL.length > 1 && tgtView(true, { marginBottom: 4 })}{opt.fxSteps ? null : stepsEl /* 長い手順の一覧は「ほか」の中に出す */}</div>
+                      <div>{headEl}{lookStrip({ justifyContent: "flex-start", margin: "2px 0 6px", flexWrap: "wrap" })}{serL.length > 1 && tgtView(true, { marginBottom: 4 })}{opt.fxSteps ? null : stepsEl /* 長い手順の一覧は「ほか」の中に出す */}</div>
                       {yoko && foot}
                     </div>
                     <div data-fxbody="1" style={{ flex: "1 1 auto", minWidth: 0, minHeight: 0, overflowY: "auto", boxSizing: "border-box", padding: "10px 10px 12px", borderRadius: 11, background: "#17213f", border: "1px solid #33416e", ...(yoko ? { display: "flex", flexDirection: "column", justifyContent: "safe center" } : {}) }}>
