@@ -13,7 +13,7 @@ export function atomsOf(x) {
   if (!x) return [];
   const t = String(x.text || "").normalize("NFKC"), out = [];
   if (x.k === "draw") return [{ zone: "deck", to: "hand", draw: x.n || 1 }];
-  if (x.special === "h3" || x.special === "c7") { const l = (x.steps || []).flatMap((y) => (y.k === "draw" ? atomsOf(y) : y.k === "top" ? [{ zone: "deck", to: y.to, n: y.n || 1 }] : y.k === "pick" && y.from !== "look" ? [{ zone: y.from, to: y.to, n: y.n || 1, cond: y.cond }] : [])); return l.length ? l : [{ text: strip(t) }]; }
+  if (x.special === "h3" || x.special === "c7") { const l = (x.steps || []).flatMap((y) => (y.k === "draw" ? atomsOf(y) : y.k === "top" ? [{ zone: "deck", to: y.to, n: y.n || 1 }] : y.k === "pick" && y.from !== "look" ? [{ zone: y.from, to: y.to, n: y.n || 1, cond: y.cond, ...(y.keep ? { keep: y.n || 1 } : {}) }] : [])); return l.length ? l : [{ text: strip(t) }]; }
   if (x.zone && x.to && !x.special && !["none", "sel", "h3"].includes(x.to)) out.push({ zone: x.zone, to: x.to, n: x.n || 1, ...(x.brk ? { brk: true } : {}), ...(x.cond ? { cond: strip(x.cond) } : {}), ...(Object.keys(x.f || {}).some((k) => k !== "type" && k !== "word") || x.tapf ? { lim: true } : {}), text: strip(t) });
   if (x.zone === "shield" && x.to !== "hand" && out.length && /相手は[^。]{0,8}山札の上から1枚(?:目)?を新しいシールド/.test(t)) return [{ zone: "deck", to: "shield", n: x.n || 1, ...(x.tgt ? { tgt: true } : {}) }]; // 12-28：《超次元の手ホワイト・ブラックホール》：シールドの数は変わらず、相手の山札が減っていく
   const d = /相手は[^。]{0,40}?カードを(\d+)枚引/.exec(t);
@@ -73,7 +73,8 @@ function oppEnd(a, o) {
   const row = (l, k, n) => (o && o[k] != null ? { l, from: o[k], to: 0, laps: Math.ceil(o[k] / Math.max(1, n || 1)) } : null);
   if (a.zone === "deck" && (a.draw || ["shield", "grave", "mana", "hand"].includes(a.to))) return { rank: 0, head: a.draw ? "相手に山札を全部引かせられる（山札切れで勝ち）" : `相手の山札を0枚にできる（山札切れで勝ち）`, row: row("相手の山札", "deck", a.draw || a.n) };
   if (a.zone === "shield") return { rank: 1, head: a.brk || a.to === "hand" ? "相手のシールドを全部ブレイクできる" : "相手のシールドを全部なくせる", row: row("相手のシールド", "shield", a.n) };
-  if (a.zone === "hand" && a.to !== "hand") return { rank: 3, head: "相手の手札を全部捨てさせられる", row: row("相手の手札", "hand", a.n) };
+  if (a.zone === "hand" && a.to !== "hand") return { rank: 3, head: a.to === "grave" || !GO[a.to] ? "相手の手札を全部捨てさせられる" : `相手の手札を全部${verb(a.to)}`, row: row("相手の手札", "hand", a.n) };
+  if (a.zone === "battle" && GO[a.to] && a.keep) return { rank: 2, head: `相手のクリーチャーを${a.keep}体だけ残して${verb(a.to)}`, row: null }; // 12-28：「1体選び、残りを手札に戻す」（《深海の伝道師 アトランティス》）は、全部は戻せない
   if (a.zone === "battle" && GO[a.to]) return { rank: 2, head: `${a.lim && a.cond ? `相手の${a.cond.replace(/^相手の/, "")}` : "相手のクリーチャー"}を全部${verb(a.to)}`, row: a.lim ? null : row("相手のクリーチャー", "cre", a.n) };
   if (a.zone === "mana" && a.to === "grave") return { rank: 4, head: "相手のマナを全部墓地に置ける", row: row("相手のマナ", "mana", a.n) };
   if (a.zone === "battle" && a.to === "tap") return { rank: 5, head: "相手のクリーチャーを全部タップできる", row: null };

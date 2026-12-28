@@ -1483,7 +1483,7 @@ export function matchFilter(f, c, zone) {
       if (wm) return wordOk(wm[1]) && (wm[2] === "エレメント" || faces.some((x) => (x.t || c.t || "").includes(wm[2])));
       return false;
     };
-    if (g.word === "ツインパクト") { if (!(c.b || []).length) return false; }
+    if (g.word === "ツインパクト") { if (!(c.b || []).length && !(c._full && c._full !== c.n)) return false; } // 12-28：バトルゾーンではクリーチャーの面だけで見るので、もとの名前で見る（《掘師の超人》が選べなかった）
     else if (g.word && !wordOk(g.word)) return false; // 296：「無色」「無色ゼニス」「ハンター・サイキック」「サムライ・クロスギア」も読む
     return true;
   };

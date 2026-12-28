@@ -1,8 +1,10 @@
 // 知られているループを、本物の処理で1周回す（人どうしの2画面。マナも本物どおり払う）：1周の後に「ループと認めるか・見出し・行った後の盤面」を見る（12-28）
 //   node tools/loops-web/run.mjs [ID…]（なしは全部）　V=1：1手ずつ　V=2：盤面も
 // 1つのループ：{ id, t, A, B, go, a, b, want:{ ok, head, left }, run:"fin"|回数|"mac", after:(x)=>正しいか }。go・a の LS＝ループ開始、LE＝1周終わり（書き方は tools/qa/lib.mjs）
+import { readFileSync } from "node:fs";
 import { scene, brief } from "../qa/lib.mjs";
 const V = +process.env.V || 0;
+const KC = Object.fromEntries(JSON.parse(readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8")).map((c) => [c.n, c]));
 export const LS = async (P, x) => {
   P = P.S ? P : P.A; const q = (s) => P.w.document.querySelectorAll(s), T = P.T_;
   P.once0 = P.S().hist.entries.length;
@@ -42,6 +44,7 @@ export const runOne = async (o) => {
   o = { opt: { payMana: true }, still: 20, autoPay: 1, hum: 1, run: "any", ...o }; o.R = null;
   const deep = (P, x) => { P.T_ = x.T; P.act_ = x.act; P.o_ = o; P.B_ = P === x.B ? x.A : x.B; }, rdy = o.ready;
   o.ready = async (x) => { deep(x.A, x); deep(x.B, x); o.PA = x.A; if (rdy) await rdy(x); };
+  if (process.env.FOE) o.B = { ...(o.B || {}), battle: Array(4).fill("予言者クルト") }; // 相手の場に4体いる時に、「行う」で本当に減るか
   const r = await scene(o, V), R = o.R || {}, w = o.want || {}, ng = [];
   if (r.errs.length) ng.push("エラー " + JSON.stringify(r.errs).slice(0, 300));
   if (!o.R) ng.push("1周が終わらない " + r.stuck);
@@ -55,7 +58,9 @@ export const runOne = async (o) => {
     if (w.left != null && R.left !== w.left) ng.push(`あと${R.left}周`);
     if (o.after && R.a1 && !o.after(R)) ng.push("行った後");
     if (o.after && !R.a1 && !R.why) ng.push("行えない");
+    if (R.b1 && !R.over && !o.stops && !(/体だけ残して/.test(R.head) && R.b0.battle <= 1) && /相手(?:の|に)(?:手札|シールド|クリーチャー|山札|マナ)/.test(R.head || "") && ["hand", "shield", "battle", "deck", "mana"].every((z) => R.b1[z] === R.b0[z]) && ["手札", "シールド", "クリーチャー", "山札", "マナ"].some((z, k) => new RegExp(`相手(?:の|に)${z}`).test(R.head) && R.b0[["hand", "shield", "battle", "deck", "mana"][k]] > 0)) ng.push("行っても相手の盤面が変わらない");
   }
+  if (!o.nopay && r.a.L.some((l) => /^《/.test(l) && /マナをタップせず/.test(l) && !/コスト0で/.test(l) && +((KC[/^《([^》]+)》/.exec(l)[1]] || {}).k || 0) > 0)) ng.push("マナを払っていない");
   if (r.left.length && !o.R) ng.push("残った答え " + r.left.slice(0, 4).join());
   if (V > 6) for (const P of [o.PA].filter(Boolean)) console.log("画面", JSON.stringify({ hit: !!P.S().loopHit, fx: P.fx() && [P.fx().name, (P.fx().wait || []).length], pend: (P.S().pendRef.current || []).length, T: P.txt().replace(/\s+/g, " ").slice(-600) }));
   if (V > 5) console.log(r.b.L.map((l) => "   相 " + l.slice(0, 160)).join("\n"));

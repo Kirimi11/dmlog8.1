@@ -22,4 +22,8 @@ export default [
   { q: 34809, t: "コーライルの出し合い（何ターンもかかる）は止めない", A: { hand: [KO], deck: 20 }, B: { battle: [KO] }, go: ["put コーライル"], a: ["相:コーライル"], end: (a, b) => !stop(a) && b.b.length === 0, v: 1 },
   { q: 1, t: "《斬隠オロチ》：山札に進化でないクリーチャーがなければ、全部見て戻すだけ", A: { hand: ["斬隠オロチ"] }, B: { battle: [{ n: EV, under: [BU] }], deck: X(6, "デーモン・ハンド") }, go: ["put 斬隠オロチ", "wait 10"], a: ["相:エヴォル"], end: (a, b) => b.d.length >= 7, v: 1 },
   { q: 42372, t: "《特級チューシ・シャオ・ハン》で、お互いの山札が同時に0枚：両方負け", A: { hand: ["特級チューシ・シャオ・ハン"], deck: 2 }, B: { deck: 2 }, go: ["sum 特級チューシ・シャオ・ハン", (x) => (x.r = [x.A.S().vsResultRef, x.B.S().vsResultRef]), "wait 20"], end: (a, b, x) => (console.log(JSON.stringify(x.r.map((q) => q.current))), x.r.every((q) => q.current && q.current.draw)), v: 1 },
+  // 12-28（loops-web-2）：ネットで「誰も止められないループ」と紹介されている形
+  { q: 2, t: "山札も場も《斬隠オロチ》だけ：出し直しが続くので、途中で止めて先へ進む", A: { hand: ["斬隠オロチ"], battle: ["斬隠オロチ"], deck: X(8, "斬隠オロチ") }, B: {}, go: ["put 斬隠オロチ", "wait 40"], end: (a) => stop(a) && a.b.length === 2 && a.d.length === 8 },
+  { q: 3, t: "《チェシャ・ルピア》と《熱血の誓い》に、相手の《百発人形マグナム》：選ぶ所がないので止まる", A: { battle: ["チェシャ・ルピア", "熱血の誓い"] }, B: { battle: [MG] }, go: ["b:kill チェシャ", "wait 30"], end: (a) => stop(a) && has(a.g, "チェシャ") },
+  { q: 5, t: "《阿修羅ムカデ》同士：「出してもよい」なので、どちらかがやめれば終わる（止めない）", A: { hand: ["阿修羅ムカデ"] }, B: { battle: ["阿修羅ムカデ"] }, go: ["put 阿修羅ムカデ", "wait 10"], a: ["相:阿修羅ムカデ", "/^する/", "相:阿修羅ムカデ", "=no"], b: ["/^する/", "相:阿修羅ムカデ", "/^する/", "相:阿修羅ムカデ"], end: (a, b) => !stop(a) && !stop(b) && has(a.g, "阿修羅") && has(b.b, "阿修羅") },
 ];
