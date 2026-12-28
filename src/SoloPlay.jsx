@@ -181,6 +181,7 @@ import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions 
 import { s5Watchers, s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
+import { graveDead, graveDeadE, graveSay, hasPlsel, GRAVE_SAY } from "./fx/emptyGrave.js"; // 12-28
 import { condOppGA, oppCannotGA, eitherSplitGA, eitherRestGA, movedCountGA, plOppGA, rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
@@ -3804,7 +3805,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const loopTrack = (label, n, prev) => {
     const L = loopRef.current;
     if (!cpuMode) deckTrack(label, n, prev);
-    if (/^ループ(?:を宣言|「)/.test(label) || (/^効果：/.test(label) && label.includes(EMPTY_SAY))) return; // 12-26：選べる物がなくて進んだ行は、ループの手順に数えない（前は行がなかった）
+    if (/^ループ(?:を宣言|「)/.test(label) || (/^効果：/.test(label) && label.includes(EMPTY_SAY)) || label.startsWith(GRAVE_SAY)) return; // 12-26：選べる物がなくて進んだ行は、ループの手順に数えない（前は行がなかった）
     macRef.current.lab = macEv();
     L.labs.push({ q: ++L.q, label, m: macRef.current.n, ...(!cpuMode && savedRef.current.length ? { st: n, oe: L.oe || 0, on: onceNow(), kd: new Set(L.kd || []) } : {}) }); // 担当 loop：長いループの見つけ方で、区切りのあいだの操作に使う。st：登録ずみのループと比べる時の1周の始めの盤面
     if (L.labs.length > 3000) L.labs = L.labs.slice(-2000);
@@ -20644,10 +20645,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 待機中の効果が、条件を満たしていないマナドライブだけになったら破棄する
   // （ほかの効果が残っている間は、それを先に処理すればマナが増えて使えるかもしれないので残す）
   const pruneMd = (wait) => {
-    if (!wait.length || !wait.every(mdDead)) return wait;
-    change(`効果を破棄：${wait.map((e) => `《${e.name}》`).join("")}（マナドライブの条件を満たしていない）`, () => {});
-    flash(`${wait.map((e) => `《${e.name}》`).join("")}：マナドライブの条件を満たしていないので破棄しました`, 4000);
-    return [];
+    const md = wait.filter(mdDead);
+    if (!md.length || !wait.every((e) => mdDead(e) || graveOut(e))) return wait; // 12-28：残りが、墓地が空で何も起きない効果だけの時も
+    change(`効果を破棄：${md.map((e) => `《${e.name}》`).join("")}（マナドライブの条件を満たしていない）`, () => {});
+    flash(`${md.map((e) => `《${e.name}》`).join("")}：マナドライブの条件を満たしていないので破棄しました`, 4000);
+    return wait.filter((e) => !md.includes(e));
+  };
+  // 12-28（ユーザーの依頼）：墓地が空だと何も起きない効果（《パーリ騎士の心絵》など）は、待機中がそれだけになったら、聞かずに片づける（src/fx/emptyGrave.js）。
+  // 相手の墓地は、届いている盤面で見る（届いていなければ「分からない」＝残す）。一人回しには相手の墓地がない
+  const graveN = () => ({ me: live.current.z.grave.length, opp: !vs ? 0 : oppSnapRef.current ? (oppSnapRef.current.grave || []).length : null });
+  const graveOut = (e) => graveDeadE(e, graveN());
+  // いま聞いている「プレイヤーを1人選ぶ」が、どちらを選んでも何も起きないか。始めたばかりの効果は、ほかに待機している物も全部そうなった時だけ。途中まで進んだ効果は、続きが何もない時
+  // 相手がS・トリガーなどを処理している間・相手の返事を待っている間は、まだ墓地が増えるかもしれないので残す
+  const graveAsk = (f) => {
+    const x = f && f.steps && f.steps[f.i];
+    if (!x || x.k !== "plsel" || pendRef.current.length || lateRef.current || trigAskRef.current || vsWaitRef.current || atkEndWaitRef.current.length) return false;
+    return graveDead(f.steps, f.i, graveN(), true) && (f.i > 0 || (f.wait || []).every(graveOut));
+  };
+  const graveDrop = () => {
+    const f = fxRef.current;
+    if (!graveAsk(f)) return;
+    const all = f.i > 0 ? [f] : [f, ...f.wait], n = new Map();
+    all.forEach((e) => n.set(e.name, (n.get(e.name) || 0) + stockN(e)));
+    change(graveSay([...n], f.i > 0), () => {});
+    if (!(f.i > 0) && f.wait.length) fxRef.current = { ...f, wait: [] };
+    fxNext([], true);
   };
   // Q&A 41275・36838・45592：ターンの残りをとばしたら、まだ解決していない待機中の効果はもう解決できない（途中まで進んだ効果と置き換えの選択は残す）
   const skipKeep = (w) => w && (w.cont || w.kind === "s4repl" || w.kind === "oppfx" || w.svO);
@@ -20699,7 +20721,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const take1 = (e0) => { const e = svSort(e0, wait); if (e !== e0) wait = wait.map((w) => (w === e0 ? e : w)); const [one, rest] = takeW(wait, e, ++keyRef.current); if (e.cont) { const { cont, contSkip, ...b } = one; return advance({ ...b, wait: rest }, contSkip); } /* 止めていた効果の続き */ return advance({ ...one, i: 0, wait: rest, ...(cpuMode ? {} : { o0: { e: one, q: loopRef.current.q } }) }); }; // o0（12-25）：始める前の形（まだ何もしていなければ、待機に戻して「どれに当てるか」を選べる） // 担当 loop2：まとめた効果（×n）は1つ取り出して、残りは待機に
     // 12-25：まとめて使っている間と、ループでためた効果（×n）が多く残っている間は、勝手に次を始めずに一覧で止める（まとめて使う・やめる を選べるように）
     const hold = !cpuMode && !wait.some((w) => waitPri(w) > 0 && !(bulkRef.current && waitPri(w) === 4.5) /* まとめて当てている間は、シールド・フォース・G・リンクで選ぶのは後で */) && (!!bulkRef.current || (waitCount(wait) >= 5 && wait.some((w) => stockN(w) > 1)) || wait.some((w) => w.lp)); // lp：ループでためた分が残っていれば、最後の1つでも一覧で止める（破棄できるように）
+    if (wait.length > 1 && !bulkRef.current && wait.some(hasPlsel) && wait.every(graveOut)) return take1(wait.find(hasPlsel)); // 12-28：残りが全部、墓地が空で何も起きない物なら、一覧を出さずにまとめて片づける（graveDrop）
     if (hold) return setF(waitOnly(wait));
+    if (wait.length > 1 && !bulkRef.current && wait.every(graveOut)) return take1(wait[0]);
     if (wait.length === 1) return (wait = [dcLast(wait[0])]), take1(wait[0]);
     // ルール：宣言したS・トリガーと、唱えている呪文の効果を先に処理してから、ほかの誘発した効果を処理する
     // 担当 strig：宣言したS・トリガー・G・ストライク・S・バックは、呪文もクリーチャーなども同じ組で「好きな順番で処理」（公式Q&A 45078・42951・47076）。
@@ -22212,7 +22236,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   //   ほかに待機がなくなっても満たしていなければ、もう使えないので、宣言を取りやめる
   const dcNo = (e) => { const x = dcOf(e) || (e && e.dcl && ["oni", "rev0", "mg"].includes(e.dk) ? { kind: e.dk, src: e.src, eff: e } : null), w = !x || (x.a && x.a.f && x.a.f.loose) ? "" : dcWhy(x, live.current); return w === "条件は手で確認" ? "" : w; };
   // 何も起きないと決まっている待機（これだけが残っていても、条件は変わらない）
-  const waitDead = (e) => mdDead(e) || (typeof graveOut === "function" && graveOut(e)); // graveOut：12-28 の空の墓地（fx/emptyGrave.js）
+  const waitDead = (e) => mdDead(e) || graveOut(e);
   const dcHope = (e, wait) => wait.some((w) => w !== e && w.key !== e.key && waitPri(w) >= waitPri(e) && !dcNo(w) && !waitDead(w)); // e より先に処理できる、ほかの待機があるか
   const dcCancel = (wait) => {
     const out = wait.map((e) => [e, dcNo(e)]).filter(([e, w]) => w && !dcHope(e, wait));
@@ -23330,6 +23354,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (kitOn() && !(r.kit2 && r.kit2.ramp && s0.z.deck.length > 9) && ax && ax.k === "top" && ax.to === "mana" && (ax.may || ax.upTo) && press(/^(しない|置かない|使わない|選ばない|いいえ|ここでやめる)$/)) return pause(300);
       // 担当 sousei2：ユーザーの手順の選択。アトランティスのシンカパワー＝下にいる創世竜を手札へ（G-NEOで下のカードが手札へ）、出た時＝スパークが墓地なら心絵・山札なら海幻を破壊して出し直す、
       // 心絵＝自分を選ぶ、海幻＝スパークだけ手札へ、スパーク＝相手に1枚引かせる効果
+      if (ax && ax.k === "plsel" && graveAsk(fx)) { // 12-28：人の画面と同じに、少しおいて（相手の盤面が届いてから）片づける
+        const W = emptyWait.current, gk = `${fx.key}:${fx.i}`;
+        if (W.key !== gk) return (W.key = gk), (W.at = now), pause(500);
+        return graveDrop();
+      }
       if (kit2On() && ax) {
         const K2 = r.kit2;
         const pc = () => [...document.querySelectorAll("[data-pcand]")].filter((y) => y.offsetParent !== null);
@@ -29040,8 +29069,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   fxRef.current = { ...fxRef.current, pl: who };
                   fxNext();
                 };
+                const emptyP = !cpuMode && !emptyDone.current.has(`${fx.key}:${fx.i}`) && graveAsk(fx); // 12-28：どちらの墓地も空で、何も起きない
+                if (emptyP) emptyRef.current = { key: `${fx.key}:${fx.i}`, ...(vs ? { wait: 500 } : {}), quiet: true, go: graveDrop };
                 body = (
                   <>
+                    {emptyP && emptyHide}
                     <div style={{ fontSize: 13 }}>プレイヤーを1人選んでください</div>
                     <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
                       <button onClick={() => choose("me")} style={sbtn(true)}>
