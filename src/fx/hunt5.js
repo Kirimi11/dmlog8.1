@@ -5,7 +5,7 @@
 export function basePowerH5(c) {
   const p = String((c && c.p) || "").trim();
   if (p === "∞") return Infinity;
-  return parseInt(p.replace(/[^\d]/g, ""), 10) || 0;
+  return (/^[-−－]/.test(p) ? -1 : 1) * (parseInt(p.replace(/[^\d]/g, ""), 10) || 0); // 12-28：《ゾンビポンの助》-5000 を 5000 と読んでいた
 }
 
 // 対戦で送るパワー：∞は JSON で null になるので数字にしない（攻撃は inf の印、表示は「∞」）
