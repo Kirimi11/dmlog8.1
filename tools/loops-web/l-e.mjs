@@ -22,7 +22,7 @@ export default [
     sec: 600, a: [...INORI, LS, ...INORI, LE] },
   { id: "boaro-rike", t: "ボアロパゴス・ライヤ・リケ：1枚ずつ引く", A: { battle: [IM, BP], hand: [RY], mana: [RK], deck: 14 }, B: { deck: 12 },
     go: [LS, `sum ${RY}`, LE], a: ["ボアロ", "リケ", "ライヤ", "/進化して出す/", "ライヤ", "リケ", "リケ"] },
-  { id: "hanamichi", t: "花道・マグナム・イモックル・陰陽の舞：マナが増える", A: { battle: [HM, MG, IK], mana: [ON, ...M(4)], deck: 14 }, B: { deck: 12 },
+  { id: "hanamichi", t: "花道・マグナム・イモックル・陰陽の舞：マナが増える", A: { battle: [HM, MG, IK], mana: [ON, ...M(4)], deck: X("青銅の鎧", 14) }, B: { deck: 12 },
     go: [LS, `zuse ${ON}`, `zuse ${IK}`, LE], a: ["マグナム", "イモックル", "陰陽", "デドダム", "陰陽"] },
   { id: "boaro-tate", t: "ボアロパゴス・ライヤ・ラグマール：相手の場が1体ずつマナへ", A: { battle: [IM, BP], hand: [RY], mana: [RG], deck: 14 }, B: { battle: X(D, 6), deck: 12 },
     go: [LS, `sum ${RY}`, LE], a: ["ボアロ", RG, RG, "/^相手/", RG, "ライヤ", "ライヤ"], b: X("デドダム", 20) },

@@ -4769,7 +4769,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     macShow();
     macKick(250);
   };
-  const macPrompt = () => {
+  const macPrompt = (past) => {
     const f = fxRef.current;
     if (bulkRef.current || pendRef.current.length || (f && f.hold && !trigAskRef.current) /* 12-28：効果の途中で出たS・トリガーなどの宣言を待っている間は、宣言の番 */ || lateRef.current || nioRef.current || (f && f.settle)) return "busy"; // late・settle：同時に誘発した効果がそろうのを待っている／nioRef：相手が《ア：ニーオ：マクア》を使うか選んでいる
     if (trigAskRef.current) return "trig";
@@ -4779,7 +4779,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (altPick || useChoice || hyPick || stackFor || seeView || faceAsk || vsPick) return "other";
     if (f && f.steps.length) { const x = f.steps[f.i]; return !x || ["oppwait", "h2wait"].includes(x.k) || (x.k === "atkdecl" && x.kind !== "jswap") || x.dcl ? "busy" : "fx"; }
     if (vsWait && vsWait.sh && shRdy === vsWait.sh.q && !busyRef.current) return "brk"; // 12-28：ブレイクするシールドを選ぶ所
-    if (busyRef.current || vsWait || vsReqs.length || brkPreRef.current || live.current.oppAtk || actOppBusy()) return "busy";
+    if (busyRef.current || vsWait || vsReqs.length || brkPreRef.current || live.current.oppAtk || (!past && actOppBusy())) return "busy";
     if (f && f.wait.length) return "list";
     return live.current.atk ? "atk" : "free";
   };
@@ -4851,6 +4851,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 if (e < 0) break;
                 ch = ch.map((m, i) => (i === e ? u : m));
               }
+            }
+          }
+          if (!pay.noMana) { // 12-29：同じマナでは文明や枚数が足りない時（多色で軽減後のコストより多く要る時など）は、払える組をさがす。なければ、理由を出して止める
+            const vw = (l) => payView({ ...pay, on, sel, manual: o.manual, chosen: l }, s0);
+            if (vw(ch).ng) {
+              const of = (m) => (pu && pu.has(m) ? 9 : 0) + mCivs(s0, m).length, all = vw([]).usable.slice().sort((x, y) => of(y) - of(x)), v = vw(all);
+              if (v.ng) return { stop: `${v.need.length ? `${v.need.join("・")}文明のマナが足りない` : `アンタップしているマナが${v.short}枚足りない`}ので、ここで止めました` };
+              ch = all.reduce((l, m) => { const w = l.filter((y) => y !== m); return vw(w).ng ? l : w; }, all);
             }
           }
         }
@@ -5043,7 +5051,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fast = R.lap > 2 /* 12-28：2周ちゃんと回ったら、3周目からは待ちを短く */, wait = fast ? 90 : vs ? 260 : 160, again = (ms) => { macShow(); if (M.run === R) macKick(ms || wait); };
     if (live.current.turn !== R.turn || vsResult || !!live.current.ended !== R.ended || (vs && vsTurnRef.current !== R.who)) return macStop("ターンが変わったので止めました");
     if (R.ui === "rest") return;
-    const p = macPrompt();
+    let p = macPrompt();
+    // 12-29：相手にも待機の効果があると、相手は「ターンを進めている側が先」と待ち、こちらは相手の処理を待って、CPUのループが止まっていた。2秒待っても同じなら、ふだんのCPUと同じく、自分の待機から処理する
+    if (R.cpu && p === "busy" && vs && macPrompt(true) === "list") { const t = waitNow(); if (!R.obAt) R.obAt = t; else if (t - R.obAt > 2000) p = "list"; } else R.obAt = 0;
     if (p === "busy") return (R.idle = 0), again();
     if (R.mode === "part" && R.i > R.end) return p === "fx" && R.idle++ < 3 ? again() : macStop("ここまで進めました", true);
     if (R.n0 != null && R.i >= R.n0) { // 手順書：準備が済んで、ここからが1周
