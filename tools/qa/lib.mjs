@@ -78,7 +78,7 @@ export async function scene(o, V = 0) {
     return l;
   };
   const DCB = (y, s) => { const sp = /呪文/.test(s.cards[y.h].c.t || ""); return { invade: ["侵略する"], change: ["革命チェンジ"], chance: ["唱える"], ddd: y.a && y.a.alt ? ["代わりのコストで出す"] : [sp ? "唱える" : "召喚する"], ninja: ["召喚する"], nchange: ["入れ替える"], ninjaK: ["唱える"], gyaku: ["唱える"], oalt: ["出す"], mg: ["無月の門"] }[y.kind] || ["する", "使う", "見せる", "革命0トリガー"]; };
-  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$|[てで](?:唱える|出す)$/.test(b.textContent.trim()) || (/^山札の下へ$/.test(b.textContent.trim()) && (P.step() || {}).alt === "deckbottom")));
+  const btns = (P) => doc(P).querySelectorAll("button").filter((b) => !b.disabled && b.textContent.trim() && (!base[P.k].has(b.textContent.trim()) || /^この効果を処理する/.test(b.textContent.trim())) && (!DEAD.test(b.textContent.trim()) || /（マナはタップしない）$|[てで](?:唱える|出す)$|（相手は山札の上から/.test(b.textContent.trim()) || (/^山札の下へ$/.test(b.textContent.trim()) && (P.step() || {}).alt === "deckbottom")));
   const press = (P, re) => { const bl = btns(P), b = (re === DEC ? bl.reverse() : bl).find((x) => re.test(x.textContent.trim())) || (re !== DEC && [...P.w.document.querySelectorAll("[data-slot]")].find((x) => x.getAttribute("role") === "button" && re.test(x.textContent.trim()))) /* 行き先の枠（SplitView） */; // 決定は後ろ（重なった画面）から
     if (b) { say(P, `［${b.textContent.trim().slice(0, 40)}］`); b.click(); return true; } return false; };
   const DEC = /^(決定(?!（0)|ブレイクする$|進化して出す|.{2,16}(唱える|出す)（マナはタップしない）|置く（|召喚する|この(カード|クリーチャー)に決める|これで決定|これで使う|.{2,40}[てで](?:唱える|出す)$|出す$)/;
@@ -93,7 +93,7 @@ export async function scene(o, V = 0) {
       if (d && !(d._n = (d._n || 0) + 1, d._n > 2)) return true;
       if (d) {
         const q = Q[P.k], on = [], s = P.st(); let used = 0; if ((P._dcN = (P._dcN || 0) + 1) > 1 && q.includes("次")) q.splice(0, q.indexOf("次") + 1); // "次"：ここから後は、次の宣言の画面で使う
-        for (let i = 0; i < q.length && i < 4 + used && q[i] !== "次"; i++) {
+        for (let i = 0; i < q.length && i < 4 + used && typeof q[i] === "string" && q[i] !== "次"; i++) {
           const a = q[i].replace(/^=/, ""); let hit = null;
           if (/^宣:/.test(a) && a.split(":").length === 2) { const n = a.slice(2); hit = d.items.find((y) => !on.includes(y.k) && norm(s.cards[y.h].n).includes(norm(n))); if (!hit) say(P, `　宣言できない：${n}`), q.splice(i, 1), i--; }
           else if (/^\/.*\/$/.test(a)) { const rx = new RegExp(a.slice(1, -1)); hit = d.items.find((y) => !on.includes(y.k) && DCB(y, s).some((l) => rx.test(l))); }
@@ -101,18 +101,19 @@ export async function scene(o, V = 0) {
         }
         if (o.dcl) for (const y of d.items) if (!on.includes(y.k) && o.dcl(y, P)) on.push(y.k); // combo：宣言を乱数で決める
         say(P, `宣言の画面〔${d.items.map((y) => `${y.kind}《${s.cards[y.h].n}》`).join("、")}〕→ ${on.length ? on.map((k) => s.cards[d.items.find((y) => y.k === k).h].n).join("・") : "使わない"}`);
-        d.on = on; P.S().trigDecide(); return true;
+        d.on = on; { const M = P.S().macRef && P.S().macRef.current, h = M && M.hum; if (M) M.hum = 1; try { P.S().trigDecide(); } finally { if (M) M.hum = h; } } /* 12-28：人が押した時と同じに、1周の手順へ残す */ return true;
       }
     }
+    { const q = Q[P.k]; if (typeof q[0] === "function" && !P.S().pay && !(P.fx() && P.step() && !q[0].any) && (idle[P.k + "f"] = (idle[P.k + "f"] || 0) + 1) > 4) { idle[P.k + "f"] = 0; const g = q.shift(); if ((await g(P, x)) === false) q.unshift(g); else return true; } } // 答えの列に関数：選ぶ物がない時（待機の一覧か、何もない時）に動かす（tools/loops-web-test.mjs の1周の始めと終わり）
     const cs = cands(P), bs = btns(P), q = Q[P.k], st = P.step(), f = P.fx();
     const see = `${f ? f.name + ":" + (st ? st.k + (st.cond ? "「" + String(st.cond).slice(0, 40) + "」" : "") : "待") : ""}〔${[...new Set(cs.map((c) => c.n))].slice(0, 12).join("、")}〕{${bs.map((b) => b.textContent.trim().slice(0, 26)).slice(0, 14).join("|")}}`;
-    if ((cs.length || bs.length) && see !== last[P.k]) { last[P.k] = see; say(P, "　見える " + see); idle[P.k] = 0; }
+    if ((cs.length || bs.length) && see !== last[P.k]) { last[P.k] = see; say(P, "　見える " + see); if (V > 4 && f && !st) doc(P).querySelectorAll("[data-opt]").forEach((e) => say(P, "　　列 " + e.textContent.replace(/\s+/g, " ").slice(0, 170))); idle[P.k] = 0; }
     if (!cs.length && !bs.length) return false;
     if (o.pol) { const r = await o.pol({ P, T, cs, bs, st, f, see, say, press, DEC, doc }); if (r != null) return r; } // combo：答えを決める人（乱数）
     // 答えの列から、いま使える最初の物
-    for (let i = 0; i < Math.min(q.length, 4); i++) {
+    for (let i = 0; i < (o.autoPay && P.S().pay ? 0 : Math.min(q.length, 4)); i++) {
       let a = q[i];
-      if (a === "次") break;
+      if (a === "次" || typeof a === "function") break;
       if (/^宣:[^:]+:/.test(a)) { // 宣言した物
         const [, k, n] = a.split(":"), w = f && f.wait && f.wait.find((e) => e.name === n && ((e.steps[0] || {}).kind === k || (k === "oni" && e.kind === "onien") || (k === "rev0" && e.kind === "rev0") || (k === "hand" && e.dcl) || (k === "mg" && e.kind === "mugetsu")));
         if (!w) { if (!(f && f.name === n) && !P.S().pendRef.current.length && k !== "oni") { q.splice(i, 1); i--; } continue; } // もう使った（1つだけなので自動で進んだ）
@@ -133,11 +134,12 @@ export async function scene(o, V = 0) {
       { const m = /^効果 (\d)$/.exec(a), q0 = m && doc(P).querySelectorAll("[data-quickask]")[0], e = q0 && q0.querySelectorAll("[data-opt]").find((y) => String(y.dataset.opt) === String(m[1] - 1)); if (e) { say(P, `［${e.textContent.trim().slice(0, 40)}］`); e.click(); q.splice(i, 1); await T.run(0.3); return true; } } // 12-26：1回で決まる窓
       const ura = a.startsWith("裏:"); if (ura) a = a.slice(2); // "裏:名"：超次元のカードを裏の面で出す
       const rv = a.startsWith("進:"); if (rv) a = a.slice(2); // "進:名"：重なって出た「進化元を選ぶ画面」の方から選ぶ（同じ名前が下の画面にもある時）
-      const want = a.split("+"), used = new Set(), got = want.map((w) => { const cl = rv ? cs.filter((c) => !c.e.dataset.pcand).reverse() : cs, c = (w.startsWith("＝") && cl.find((x) => !used.has(x) && norm(x.n) === norm(w.slice(1)))) || cl.find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
+      const tp = a.startsWith("寝:"), tpOk = (c) => !tp || !!(c.id && (P.st().cards[c.id] || {}).tap); if (tp) a = a.slice(2); const lst = a.startsWith("末:"); if (lst) a = a.slice(2); /* "末:名"：同じ名前の最後の物 */ // "寝:名"：タップしている方を選ぶ
+      const want = a.split("+"), used = new Set(), got = want.map((w) => { const cl = rv ? cs.filter((c) => !c.e.dataset.pcand).reverse() : lst ? cs.slice().reverse() : cs.filter(tpOk), c = (w.startsWith("＝") && cl.find((x) => !used.has(x) && norm(x.n) === norm(w.slice(1)))) || cl.find((x) => !used.has(x) && norm(x.n).includes(norm(w))); if (c) used.add(c); return c; });
       if (got.every(Boolean)) {
         say(P, `選ぶ ${a}（${st ? st.k : ""}）`); q.splice(i, 1);
         const cnt = {};
-        for (const w of want) { const l = (rv ? cands(P).filter((c) => !c.e.dataset.pcand).reverse() : cands(P)).filter((x) => (w.startsWith("＝") ? norm(x.n) === norm(w.slice(1)) : norm(x.n).includes(norm(w))) && !(x.id && [...((P.fx() || {}).sel || []), ...((P.S().pay || {}).sel || [])].includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
+        for (const w of want) { const l = (rv ? cands(P).filter((c) => !c.e.dataset.pcand).reverse() : lst ? cands(P).reverse() : cands(P)).filter((x) => tpOk(x) && (w.startsWith("＝") ? norm(x.n) === norm(w.slice(1)) : norm(x.n).includes(norm(w))) && !(x.id && [...((P.fx() || {}).sel || []), ...((P.S().pay || {}).sel || [])].includes(x.id))), j = (cnt[w] = (cnt[w] || 0) + 1) - 1, c = (l[0] && l[0].g ? l[j] : l[0]) || got[0]; c.e.click(); await T.run(0.25); }
         if (ura) { press(P, /^《.*》で出す/); await T.run(0.3); }
         const s1 = P.step(); if (!st && f && f.wait && f.wait.length) return press(P, /^この効果を処理する/), true; if ((s1 && s1 === st) || !s1) { if (!press(P, DEC) && s1) say(P, "　決めるボタンが見つからない " + (process.env.TXT ? JSON.stringify([s1, P.fx().sel, P.fx().evo]) + doc(P).body.textContent.slice(-(+process.env.TXT)) : "") + " {" + btns(P).map((b) => b.textContent.trim().slice(0, 30)).join("|") + "}"); }
         return true;
@@ -151,6 +153,7 @@ export async function scene(o, V = 0) {
       const M = P.z().mana.filter((m) => !s.cards[m].tap), cs0 = (m) => (S.mCivs ? S.mCivs(s, m) : s.cards[m].c.c || []), got = [];
       const rec = (i) => { if (i >= cv.length) return true; for (const m of M) if (!got.includes(m) && cs0(m).includes(cv[i])) { got.push(m); if (rec(i + 1)) return true; got.pop(); } return false; };
       const ok = rec(0), ch = [...got, ...M.filter((m) => !got.includes(m))].slice(0, Math.max(k, got.length));
+      if (!y._qa && P === A && (o.pays || [])[(P.paid || []).length]) { const l = []; for (const w of o.pays[(P.paid || []).length]) { const m = M.find((i) => !l.includes(i) && s.cards[i].n.includes(w)); if (m) l.push(m); } if (l.length === o.pays[(P.paid || []).length].length) ch.splice(0, ch.length, ...l); else say(P, `支払いの指定が合わない（${o.pays[(P.paid || []).length].join()}）`); } // pays：何回目の支払いにどのマナを使うか
       if (!y._qa) { say(P, `支払い《${s.cards[y.id].n}》コスト${k}${ok ? "" : "（文明が足りない）"}`); (P.paid = P.paid || []).push(k); S.setPay({ ...y, chosen: ch, _qa: 1 }); return true; }
       if (press(P, /^実行$/)) { await T.run(0.4); if (P.S().pay) { say(P, "支払えない"); P.S().setPay(null); } return true; }
     } // 画面が落ち着くのを少し待つ（相手の答えを待つ時も）
@@ -176,11 +179,12 @@ export async function scene(o, V = 0) {
     if (!(st && st.k === "modes") && press(P, /^(する|はい|このまま|払う|支払|マナを|召喚|唱える|使う)/)) return true;
     return false;
   };
-  const x = { A, B, T, log, card: (n) => { const e = T.P.S[A.k].e; return e.findCard(e.cardsNow(), n); }, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z] || []) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
+  const x = { A, B, T, log, act, card: (n) => { const e = T.P.S[A.k].e; return e.findCard(e.cardsNow(), n); }, find: (P, n, zs = ["hand", "battle", "mana", "grave", "shield", "deck", "hyper"]) => { for (const z of zs) for (const i of P.z()[z] || []) if (norm(P.st().cards[i].n).includes(norm(n))) return i; throw new Error(`${P.k} に ${n} がない`); }, fx: (P, steps, name = "点検", kind = "spell", src = null) => { const S = P.S(); S.queue([S.mkEff(src, name, steps, kind)]); } };
   const settle = async (sec = o.sec || 40) => {
     let still = 0;
     for (let i = 0; i < sec * 5 && still < (o.still || 14) && !(o.max && log.length > o.max); i++) {
       await T.run(0.2);
+      if (o.halt) return true;
       for (const P of o.cpu ? [A] : [A, B]) await act(P);
       const over = A.S().vsResultRef.current && B.S().vsResultRef.current; // 勝ち負けが決まったら、残りの処理は待たない
       const free = over || !A.fx() && !A.st().atk && !B.fx() && !B.st().oppAtk && !B.st().atk && !A.st().oppAtk && !A.st().z.use?.length && !(o.opt && o.opt.payMana && (A.S().pay || B.S().pay));
@@ -194,6 +198,7 @@ export async function scene(o, V = 0) {
     for (let g of o.go || []) {
       let P = A, O = B; if (typeof g === "string" && g.startsWith("b:")) { P = B; O = A; g = g.slice(2); }
       say(P, "▶ " + (typeof g === "string" ? g : "関数"));
+      if (o.hum && g !== o.hum0) P.w.event = { type: "click" }; // 人が押した操作として覚えさせる（ループの1周の手順）
       if (typeof g === "function") await g(x);
       else {
         const [op, ...r] = g.split(" "), n = r.join(" "), S = P.S();
@@ -209,6 +214,7 @@ export async function scene(o, V = 0) {
         else if (op === "wait") await T.run(+n || 1);
         else throw new Error("操作がわからない：" + op);
       }
+      P.w.event = undefined;
       await T.run(0.6);
       if (!(await settle())) { const w = (P) => { const f = P.fx(), st = P.step(); return `${P.k}:${f ? `${f.name}/${st ? st.k : "待"}${(f.wait || []).length}` : "-"}${P.st().atk ? "攻" : ""}${P.st().oppAtk ? "守" : ""}${(P.z().use || []).length ? "使" : ""}`; }; stuck = `${typeof g === "string" ? g : "関数"}（${w(A)} ${w(B)}）`; break; }
       if (o.each) await o.each(x, g);
@@ -216,7 +222,7 @@ export async function scene(o, V = 0) {
   } catch (e) { stuck = "例外 " + ((e && e.message) || e); if (process.env.STK) console.log(e.stack); }
   const view = (P) => { const s = P.st(), c = s.cards, z = s.z, nm = (i) => (c[i].tap ? "↷" : "") + c[i].n + ((c[i].under || []).length ? `{${c[i].under.map((u) => c[u].n).join(",")}}` : "") + ((c[i].seal || []).length ? "[封]" : ""); return { b: z.battle.map(nm), h: z.hand.map((i) => c[i].n), m: z.mana.map((i) => (c[i].tap ? "↷" : "") + c[i].n), g: z.grave.map((i) => c[i].n), s: z.shield.map((i) => (c[i].up ? "表" : "") + c[i].n), d: z.deck.map((i) => c[i].n), st: s, L: P.S().hist.entries.slice(h[P.k]).map((e) => e.label) }; };
   const a = view(A), b = view(B); a.has = b.has = null;
-  const res = { log, a, b, stuck, left: [...Q.a.map((y) => "A:" + y), ...Q.b.map((y) => "B:" + y)], errs: T.P.errs.slice(0, 2).map((e) => e.m || e) };
+  const res = { log, a, b, stuck, left: [...Q.a.map((y) => "A:" + (y.name || y)), ...Q.b.map((y) => "B:" + (y.name || y))], errs: T.P.errs.slice(0, 2).map((e) => e.m || e) };
   try { res.ok = !stuck && !!(o.end ? o.end(a, b, { ...x, log: log.join("\n"), all: [...a.L, ...b.L].join("\n") }) : true); } catch (e) { res.ok = false; res.endErr = e.message; }
   return res;
 }

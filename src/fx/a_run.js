@@ -612,7 +612,8 @@ export function fxaPick(x, ids, api) {
     return true;
   }
   if (x.to === "fight") {
-    if (ids.length >= 2) fightOwn(ids[0], ids[1], api, x.tapAlso);
+    if (x.withId) { if (ids.length && s0.z.battle.includes(x.withId)) fightOwn(x.withId, ids[0], api); }
+    else if (ids.length >= 2) fightOwn(ids[0], ids[1], api, x.tapAlso);
     else api.flash("バトルさせるクリーチャーが2体そろわないので、バトルしません", 3000);
     api.setMoved(ids);
     return true;
