@@ -88,7 +88,7 @@ export function readOf(G, o, held) {
 // 盤面の写し。me（判断する側）から見えないものは混ぜなおす：自分の山札＋シールド、相手の手札＋山札＋シールド
 // opool(b, rng)：相手の見えないカードのかわり（本物の対戦では読んだデッキから）。なければ相手の本当の残り（練習の対戦）
 export function cloneFor(G, me, rng, opt = {}) {
-  const P = G.P.map((x) => ({ deck: x.deck.map(cp), hand: x.hand.map(cp), shield: x.shield.map(cp), mana: x.mana.map(cp), board: x.board.map(cp), grave: x.grave.map(cp), turn: x.turn, ...(x.owe ? { owe: x.owe } : {}) }));
+  const P = G.P.map((x) => ({ deck: x.deck.map(cp), hand: x.hand.map(cp), shield: x.shield.map(cp), mana: x.mana.map(cp), board: x.board.map(cp), grave: x.grave.map(cp), turn: x.turn, ...(x.lureT != null ? { lureT: x.lureT } : {}), ...(x.owe ? { owe: x.owe } : {}) }));
   const H0 = { entered: G.entered || 0, free: G.free || 0 };
   if (!opt.peek) {
     const a = P[me];

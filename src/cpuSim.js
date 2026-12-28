@@ -9,6 +9,8 @@ import { makePlan } from "./cpuPlan.js";
 import { ttTags } from "./cpuTopTier.js";
 import { swapOf, swapOk } from "./cpuKnown.js";
 import { timeCard, whoOk } from "./cpuTiming.js";
+import { lureOf } from "./effects.js";
+import { isMustSel, keepMust, lureBest } from "./fx/mustpick.js"; // 12-28：「可能ならこれを選ぶ・攻撃する」
 
 const num = (x) => {
   const m = String(x == null ? "" : x).match(/\d+/);
@@ -66,6 +68,8 @@ export function simCard(c) {
     race: (c.r || []).join("/"),
     tm: ((x) => ({ ...x, on: cardTags({ ...c, a: [], e: x.on, b: null }) }))(timeCard(c, creature, !creature && /呪文/.test(t))), // 出し方・止め方（G.opt.tm の時だけ使う。cpuTiming.js）
     ...((b) => (b && /呪文/.test(b.t || "") && creature ? { alt: b } : {}))((c.b || [])[0]),
+    ...(creature && isMustSel(c) ? { must: 1 } : {}), // 12-28：除去などで先に選ばれる（《同期の妖精》など）
+    ...((l) => (l && !l.cr ? { lure: { pm: l.pmin || 0, fs: l.first ? 1 : 0 } } : {}))(creature ? lureOf(c) : null), // 攻撃を引き寄せる（《ドンジャングルS7》など）
     hold: HOLD.test(ab), // 手読み（cpuLook.js の readWeight）：相手のターン・攻撃の時に手札から使うので、わざと持っておくカード
   };
 }
@@ -135,7 +139,7 @@ const effect = (G, p, card) => {
   const tg = G.opt && G.opt.tm ? card.c.tm.on : card.c.tags;
   const rc = G.opt && G.opt.tm && card.c.tm && card.c.tm.reach; // 除去の届く範囲
   const tl = rc ? P[o].board.filter((x) => x.c.cost <= rc.max && x.c.power <= rc.pw) : P[o].board;
-  if (tg.removal && tl.length) destroy(G, o, G.agents[p].target(G, p, tl));
+  if (tg.removal && tl.length) destroy(G, o, G.agents[p].target(G, p, keepMust(tl, (x) => x.c.must)));
   if (tg.draw) draw(G, p, Math.min(3, card.c.drawN || 1));
   if (tg.boost && P[p].deck.length) P[p].mana.push({ ...P[p].deck.shift(), tap: true });
   if (tg.handes && P[o].hand.length) P[o].grave.push(P[o].hand.splice(Math.floor(G.rng() * P[o].hand.length), 1)[0]);
@@ -251,9 +255,13 @@ const battle = (G, p, a, o, b) => {
 };
 // 攻撃できるクリーチャー（このターンにまだ攻撃していない・やめていない）
 export const readyOf = (G, p) => G.P[p].board.filter((x) => x.c.creature && !x.tap && !x.sick && !x.c.noAtk && x.skip !== G.P[p].turn);
+// 攻撃を引き寄せる相手のクリーチャー（タップしている物だけ。決まりは本物の対戦と同じ fx/mustpick.js）
+export const lured = (G, p, a) => G.P[1 - p].board.filter((x) => x.c.lure && x.c.creature && x.tap && a.c.power >= x.c.lure.pm && !(x.c.lure.fs && G.P[p].lureT === G.P[p].turn));
 // 攻撃を1回処理する（d：{ t: "pl" } か { t: "cr", x }）。bk：先読みが決めたブロック（undefined なら相手に聞く）
 export function resolveAttack(G, p, a, d, bk, more) {
   const o = 1 - p;
+  { const l = lured(G, p, a); if (l.length && !(d.t === "cr" && l.includes(d.x))) d = { t: "cr", x: lureBest(l.map((x) => ({ x, p: x.c.power, v: x.c.cost })), a.c.power).x }; }
+  G.P[p].lureT = G.P[p].turn;
   a.tap = true;
   // 見えている手札（pub。cpuKnown.js）の革命チェンジ・侵略：入れ替わったほうが打点が増える時に使う
   if (G.opt && (G.opt.pub || G.opt.tm) && G.agents && !a.sw) {
@@ -591,6 +599,7 @@ export function makeAgent(model = null, opt = {}) {
     const ctx = ctxOf(G, p);
     const o = G.P[1 - p];
     const myP = a.c.power;
+    { const l = lured(G, p, a); if (l.length) { const b = lureBest(l.map((x) => ({ x, p: x.c.power, v: x.c.cost })), myP); return b.p < myP ? { t: "cr", x: b.x } : null; } } // 攻撃先が決まっている：倒せる時だけ攻撃する
     if (ctx.lethal && !a.c.noPl) return { t: "pl" };
     // クリーチャーを攻撃（タップしている相手のクリーチャーで、こちらが勝てて、倒す価値があるもの）
     const tgt = o.board.filter((x) => x.c.creature && x.tap && x.c.power < myP && worthHit(ctx, { p: x.c.power, blk: x.c.blocker, cost: x.c.cost })).sort((x, y) => (y.c.blocker ? 1 : 0) - (x.c.blocker ? 1 : 0) || y.c.power - x.c.power);
