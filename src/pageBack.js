@@ -25,7 +25,7 @@ function pop() {
   if (top && depth(h) < stack.length) top.f();
   later(60); // 閉じなかったページの分は、置き直す
 }
-function add(x) {
+export function add(x) {
   const h = H();
   if (h && !on) {
     on = true;
@@ -38,7 +38,7 @@ function add(x) {
   if (typeof document !== "undefined" && document.documentElement && document.documentElement.classList) document.documentElement.classList.add("dm-page");
   if (h) later();
 }
-function drop(x) {
+export function drop(x) {
   const i = stack.indexOf(x);
   if (i >= 0) stack.splice(i, 1);
   if (!stack.length && typeof document !== "undefined" && document.documentElement && document.documentElement.classList) document.documentElement.classList.remove("dm-page");
