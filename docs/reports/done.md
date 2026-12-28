@@ -2,25 +2,21 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
-## ブレイクされなかったシールドを、ブレイクした数に入れない（12-28・枝 claude/break-count＝claude/release-1228b f0dbdfac の上・未公開）
-- ユーザー報告：表向きの《ハッスル・キャッスル》（G城）が身代わりで墓地へ行ったのに、《宇宙妖精エリンギ》の S・トリガー・プラスが使えた。公式（Q&A 49036・43587・33466・34314）どおり、かわりの効果で置きかわったシールドは「ブレイクした／された」に数えない。数えるのは place の1か所（brokenMe・brkL）、攻撃側へは atkres の broke（本当の数）と rep（置きかわった数）。
-- 一緒に直した：《P・サファイア》の攻撃で何も起きない、《バラディオス》が攻撃のブレイクで働かない、「ブレイクされた時」が効果で手札に加わっただけで働く。くわしくは break-count.md
-
 ## まとめて公開 release-1228b（12-28 昼・戻す版 3ffc9cc3）
-- 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24（下の各項目）
+- 入れた物：page-split・samples-sync・attack-order（break-wait 込み）・cpu-all-moves・deck-plan-2 の 94bede24・break-count・teach-concepts・page-open（下の各項目）
 - 合わせた時：「攻撃の終わりを待つ数」が break-wait と cpu-all-moves に別々にあった → atkEndLater・atkEndSoonRef の1つに（「続きから」には残さない）。kiriT も matchClear で消す
 - 直した道具：試験用の React（src/headless/react.js）は、片づけた画面を後から描いて、いない画面が対戦に混ざることがあった（cpu-resume が時々止まる）。場面の自動の答え（tools/qa/lib.mjs）は、シールドが決まった後だけ「攻撃を受ける」を先に押す
 - 道具：ブレイクの前後で控えた「続きから」wip/release-1228b/brk-resume.mjs、シールドを選ぶ画面 shsel.mjs、全部を順に流す round.sh（場面は4つ同時で1時間あまり）
 
+## ブレイクされなかったシールドを、ブレイクした数に入れない（12-28・枝 claude/break-count＝claude/release-1228b f0dbdfac の上・release-1228b）
+- ユーザー報告：表向きの《ハッスル・キャッスル》（G城）が身代わりで墓地へ行ったのに、《宇宙妖精エリンギ》の S・トリガー・プラスが使えた。公式（Q&A 49036・43587・33466・34314）どおり、かわりの効果で置きかわったシールドは「ブレイクした／された」に数えない。数えるのは place の1か所（brokenMe・brkL）、攻撃側へは atkres の broke（本当の数）と rep（置きかわった数）。
+- 一緒に直した：《P・サファイア》の攻撃で何も起きない、《バラディオス》が攻撃のブレイクで働かない、「ブレイクされた時」が効果で手札に加わっただけで働く。くわしくは break-count.md
+
 ## 待合画面などのうしろで盤面を動かさない（12-28・枝 claude/page-split＝release-1228a e4b465e の上・release-1228b）
-## 部分的な窓をやめて、1つのページで開く（12-28・枝 claude/page-open＝claude/release-1228b 6a3924b8 の上・未公開）
+## 部分的な窓をやめて、1つのページで開く（12-28・枝 claude/page-open＝claude/release-1228b 6a3924b8 の上・release-1228b）
 - 機能の画面は src/PageBox.jsx（画面いっぱい・題名・戻る）。端末の「戻る」は src/pageBack.js の useBack／OnBack（開いているページを履歴に積み、上から1つずつ閉じる）
 - **新しい機能の画面は PageBox で開く**。窓でよいのは、短い確認と、盤面を見ながら使う窓だけ。テスト page-open が数える。ブラウザで見る道具 tools/ui/page-open.mjs（a・b・c・d を同時に流せる）。くわしくは page-open.md
 
-## 待合画面などのうしろで盤面を動かさない（12-28・枝 claude/page-split＝release-1228a e4b465e の上・12-28 22時の反映向け）
-- 原因：裏の自己対戦ではなく、待合画面のうしろに置いてあった自分の盤面。相手の《滅亡の起源 零無》の「ゲーム開始時、もう1枚引く」が始まる前に働き、引いたカードが待合画面の上を飛んだ
-- 直し：SoloPlay の cover（待合画面・始める前の画面・決めた盤面の用意待ち）の間は、盤面のページとその窓を作らない。零無の1枚は、お互いにこの対戦に入ってから（読み直しの後にもう1回引くのも直した）。裏のCPUの画面は src/bgMute.js で振動・音・画面の点けたまま・確認の窓を止める。待合画面のCPUのデッキの枚数はメインだけ数える
-- **新しい窓や演出を SoloPlay に足す時は「盤面のページ」の囲み（!cover）の中に置く**。テスト page-split、全部のページをブラウザで見る道具 tools/ui/page-bg.mjs（tab・deck・match を同時に流せる）
 ## サンプルリストの更新を、使用率のグラフと同じ時・同じ週に（12-28・枝 claude/samples-sync＝claude/release-1228a e4b465e の上・release-1228b）
 - update-tierlists.yml：月曜 4:41 をやめ、使用率の数字が枝 meta-data に送られた時（その枝の on-graph.yml）と、控えの火・水 20:47（枝 meta-data に前の週のグラフがあり、サンプルがまだその週でない時だけ）と木・金 20:47（グラフなしでも）。tools/tierlists/update.py の decide()・week_days()、tier-lists.json に statsWeek・statsPeriod。サンプルリストのタブに週を出す。Tier の入賞率は直近2週のまま。レポート samples-sync.md
 ## シールドを選ぶのを、相手の効果とブロックのあとにした（12-28・枝 claude/attack-order＝claude/break-wait 8e6aebda の上・release-1228b）
@@ -34,19 +30,13 @@
 - useRef・useState は1行に1つ（keep-names が名前を読めず「続きから」ができなくなる）。試験：場面 tools/qa/s-wait、早く開いた所を数える道具 tools/qa/flash.mjs（OFF でずらす）、tools/stepgate-test.mjs。くわしくは reports/break-wait.md
 
 ## デッキの方針の部品を増やす・山札切れの自滅を直す（12-28・枝 claude/deck-plan-2＝release-1228a の上・release-1228b）
-## CPUとの会話は Gemini だけで考える・返事待ち／見えた相手の手札を覚える（12-28・枝 claude/teach-concepts＝claude/deck-plan-2 94bede24 の上）
+## CPUとの会話は Gemini だけで考える・返事待ち／見えた相手の手札を覚える（12-28・枝 claude/teach-concepts＝claude/deck-plan-2 94bede24 の上・release-1228b）
 - **控えの読み方（型の読み取り）の返事は、アプリからやめた**（ユーザー12-28）。Gemini が答えられない時は返事を作らず、何も覚えず、チャットの行に hold（返事待ち）を残す。答えられる時に、送った順に5つまでまとめて1回で聞く（cpuTalk.js の drain・watchTalk、画面は TalkHold.jsx、アプリ全体は talkWait.js）。前の読み方は tools/local-talk.mjs（部品のテスト用。アプリでは使わない）
 - 答えが来なかった原因：会話で使うモデルが、無料で1日20回ほどの3つだけ。失敗の理由も捨てていた。→ GEMINI_THINK_MODELS を7つに・形のくずれた答えは次のモデルへ（opts.accept）・使い切ったモデルは端末に覚えて飛ばす・出力の枠を広げる・切れた JSON も読む（jsonOf）。**本物の Gemini では試していない**
 - 頼み方：質問・不満を教えにしない（kind）、大きな考え方を固定の決まりに変えない（think の id。cpuIdeas.js の13個）、食いちがう前の決まりは doubt →「改善の提案」でやめる案。Gemini が読んだ教えは by:"ai"。印のない物は cpuRecheck.js（v2）が Gemini で読み直して提案に出す
 - 見えた相手の手札（強化のスイッチ ohand・提案 flag:ohand・「相手の手札を覚えて」と教わった時）：pubHand.js が記録、cpuKnown.js が使い道。のぞき見なし。720試合で353勝（49%±2.4）＝勝率は変わらない
 - テスト：cpu-hold・cpu-ideas・pub-hand・場面 tools/qa/s-pubhand。くわしくは reports/teach-concepts.md
 
-## デッキの方針の部品を増やす・山札切れの自滅を直す（12-28・枝 claude/deck-plan-2＝release-1228a の上・12-28 22時の候補）
-- 方針の部品（cpuJoseki.js）：seek（足りないカードを、少ないマナで山札を多く見られるカードから探す）・cover・burst・press・cheap・toss・pull・strip（相手の手札を見て捨てさせる物。「その中が N 枚以下の時だけ」が書ける）と、相手ごとの《相手：名前》。効果で場に出すカードも方針の好みで選ぶ（joPut）。中身はコードに書かない
-- 全部のCPU：①相手の山札が0枚で「負けない」効果だけで残っている時は、何もせずにターンを終える（使い続けて先に自分が山札切れで負けていた）②山札が必ず減る枚数（deckDrain）に EXライフ と「上から1枚目を」を足した ③山札が少ない時は、シンカパワーで山札が減るタマシードを下に置かない
-- 方針は先読みを消さず、「寄せる点」（教えと同じ重み）で合わせて決める（SoloPlay の joPri・joU。window.__dmlogJoV=0 で前の形）。測る時は先読みあり（newPair の look: true）で比べる。先読みなしだけで測ると、効き目が大きく出すぎた
-- 画面なしの測定で相手ごとの部品を使うには、dmlog_tier_samples（知っているデッキの一覧）を席の保存データに入れる
-- テスト：cpu-deck-plan・cpu-joseki・cpu-quality・cpu-resume2・loop-test。全部の試験・画面の確認はまだ
 ## CPUが使えるのに使っていなかった動き（12-28・枝 claude/cpu-all-moves＝main 0a69700c の上・release-1228b）
 - 強化のスイッチ moves（提案 flag:moves。既定は切）。使いどころは src/cpuMoves.js（カードの名前は見ない）、操作は SoloPlay の cpuTick の「12-28」：相手の攻撃の時（defDcItems → defPick。宣言を見せてから ninja・逆転撃。逆転撃は次の番に払えるマナがある時だけ）／自分の攻撃の時（cpuDdd → cpuDcl で宣言、キリフダッシュは kiriGo）／keepStep（攻撃の時に使うマナを残して先に攻撃）／redsFor の「少なくしてもよい」（mvR）／zoneCan → zonePick（マナゾーン・墓地から。mub は manaUseStep のまま）／hyperFree（教えた時だけの hyperStep とは別）。1つだけ試す時は mvN・mvD・mvK・mvR・mvZ・mvH
 - 931組で 470→516勝（+46±23）。数字と例は reports/cpu-all-moves.md。場面 tools/qa/s-cpumoves（12件）
