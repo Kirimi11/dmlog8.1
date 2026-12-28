@@ -28,7 +28,7 @@ if (REAL && JOBS > 1) { // 同時に打って、あとで足す
 const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k], key: (i) => Object.keys(mem)[i], get length() { return Object.keys(mem).length; } };
 globalThis.window = { dispatchEvent() {}, addEventListener() {}, removeEventListener() {} };
-globalThis.document = { hidden: false };
+globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
 const tier = JSON.parse(fs.readFileSync(new URL("public/tier-lists.json", ROOT), "utf8")), { buildTier } = await import(new URL("src/tierSamples.js", ROOT));
 if (opt("env", "1") !== "0") mem.dmlog_tier_samples = JSON.stringify(buildTier(tier, null).value);
 globalThis.fetch = async (u) => ({ ok: /tier-lists/.test(String(u)), status: 200, json: async () => tier, text: async () => "" });

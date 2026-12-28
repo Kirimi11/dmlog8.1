@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 自己対戦を環境デッキ中心に・どの画面でも続ける（12-28・枝 claude/self-meta＝main bc07a38d の上・公開待ち）
+- ユーザー12-28「CPU の自己対戦は主に環境デッキを使うようにして」：定石の対戦が、本人のデッキを全部終えるまでずっと本人のデッキだった（全部の6割）。環境デッキどうし8割・本人 対 環境2割にそろえた（cpuSelfDecks.js・nextJo・josekiGame）。使用率の少ないデッキも平均の4割までは当たる。一覧は始めた時と6時間ごとに読み直す
+- 「ページ開かなくても DM ログ開いてる最中は自動的に…対戦開始をしている時だけ」：始めたままなら、どの画面でも・開き直した時も続ける。CPUが考える間と触っている間は止まる（cpuSelfGentle.js）。小さな印に「止める」。くわしくは self-meta.md と cpu-core.md
+
 ## まとめて公開 release-1228c（12-28 午後・戻す版 2b56842e）
 - 入れた物：break-auto・self-fast・split-zones・review-detail・effect-choice・hand-read（下の各項目）。合わせた時に、destOf の deckbottom（山札の上か下に置く4枚で選ぶ画面が落ちる）を直した。くわしくは release-1228c.md
 - 道具：wip/release-1228c/ の scn.mjs（攻撃・選択のからむ場面＋ほかは6件に1件）・brkui.mjs（分ける画面とブレイクの画面）・rvlive.mjs（続きから→決着→振り返り）。画面のボタンの言葉を変えたら、tools/qa/lib.mjs と tools/pvp/run.mjs の言葉も足す

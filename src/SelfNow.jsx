@@ -47,17 +47,22 @@ export function SelfNowCard({ P }) {
   );
 }
 
-// ほかの画面の小さな印。動いている間（と、始めたのに止まっている間）だけ出す。押すと自己対戦の画面へ
+// ほかの画面の小さな印。動いている間（と、始めたのに止まっている間）だけ出す。文字を押すと自己対戦の画面へ、「止める」ですぐ止まる
 export function SelfNowChip({ onOpen, bottom = 84 }) {
   const [s, v] = useNow();
-  const done = !s.on && s.why === "time" && !s.seen; // 30分で自動で止まった：押すまで知らせておく
+  const done = !s.on && (s.why === "time" || s.why === "crash") && !s.seen; // 自動で止まった・始めなかった：押すまで知らせておく
   if (!s.on && !done) return null;
-  const label = done ? "自己対戦は30分で自動で止まりました" : v.label;
+  const label = !done ? v.label : s.why === "time" ? "自己対戦は30分で自動で止まりました" : "自己対戦は止まっています";
+  const btn = { minHeight: 36, border: "none", background: "transparent", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" };
+  const stop = () => { selfNowSet({ why: "stopping" }); import("./cpuSelfBg.js").then((m) => m.stopSelf()).catch(() => {}); };
   return (
-    <button data-selfchip={v.run ? "run" : "stop"} onClick={() => { if (done) selfNowSet({ seen: 1 }); onOpen(); }} aria-label={`${label}。押すと自己対戦の画面を開く`} style={{ position: "fixed", left: "max(10px, env(safe-area-inset-left, 0px))", bottom: `calc(${bottom}px + env(safe-area-inset-bottom, 0px))`, zIndex: 41, display: "flex", alignItems: "center", gap: 6, minHeight: 32, padding: "4px 12px", borderRadius: 16, border: "1px solid rgba(255,255,255,.35)", background: v.run ? "rgba(24,74,46,.94)" : "rgba(70,70,76,.94)", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit", boxShadow: "0 2px 8px rgba(0,0,0,.25)", cursor: "pointer" }}>
+    <div data-selfchip={v.run ? "run" : "stop"} style={{ position: "fixed", left: "max(10px, env(safe-area-inset-left, 0px))", bottom: `calc(${bottom}px + env(safe-area-inset-bottom, 0px))`, zIndex: 41, display: "flex", alignItems: "center", borderRadius: 18, border: "1px solid rgba(255,255,255,.35)", background: v.run ? "rgba(24,74,46,.94)" : "rgba(70,70,76,.94)", color: "#fff", boxShadow: "0 2px 8px rgba(0,0,0,.25)" }}>
       <style>{css}</style>
-      <Dot on={v.run} c="#5fe08f" />
-      {label}
-    </button>
+      <button onClick={() => { if (done) selfNowSet({ seen: 1 }); onOpen(); }} aria-label={`${label}。押すと自己対戦の画面を開く`} style={{ ...btn, display: "flex", alignItems: "center", gap: 6, padding: done ? "4px 12px" : "4px 8px 4px 12px" }}>
+        <Dot on={v.run} c="#5fe08f" />
+        {label}
+      </button>
+      {!done && s.why !== "stopping" && <button data-selfstop="1" onClick={stop} aria-label="自己対戦を止める" style={{ ...btn, padding: "4px 12px 4px 10px", borderLeft: "1px solid rgba(255,255,255,.35)" }}>止める</button>}
+    </div>
   );
 }

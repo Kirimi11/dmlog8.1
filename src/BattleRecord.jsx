@@ -2516,6 +2516,12 @@ export default function BattleRecord() {
   const [trainCode, setTrainCode] = useState("");
   const [trainMsg, setTrainMsg] = useState("");
   const [trainOpen, setTrainOpen] = useState(false);
+  // 自己対戦を始めたままなら、DmLog を開いた時に、その画面を開かなくても続きから（12-28。開いた直後は重くしないよう少し待つ）
+  useEffect(() => {
+    if (!trainOk) return undefined;
+    const t = setTimeout(() => { try { if (localStorage.getItem("dmlog_cpu_selfwant")) importRetry(() => import("./cpuSelfBg.js")).then((m) => m.autoSelf()).catch(() => {}); } catch { /* 次に開いた時に */ } }, 6000);
+    return () => clearTimeout(t);
+  }, [trainOk]);
   const [passOpen, setPassOpen] = useState(false); // パスワードを変える（持ち主だけ）
   const [ownerOk, setOwnerOk] = useState(() => ownerOn()); // 持ち主の端末（全部の機能を開いている。src/unlockList.js）
   // 一覧（unlockList.js）にあとから足した機能の、開く欄（CPUと構築する・自己対戦で鍛えるCPU は前からの欄）
