@@ -12,7 +12,7 @@ if (!nums.length && !sh) {
   process.exit(ng.length || ok < S.length ? 1 : 0);
 }
 const { scene, brief } = await import("./lib.mjs");
-const L = S.filter((o, i) => (nums.length ? nums.includes(String(o.q)) : i % N === +sh.slice(1)));
+const L = S.filter((o, i) => (nums.length ? nums.includes(String(o.q)) : i % N === +sh.slice(1) && (!process.env.QA_PICK || Math.floor(i / N) % +process.env.QA_PICK === 0))); // QA_PICK=3：3件に1件だけ
 for (const o of L) {
   let r; try { r = await scene(o, V); } catch (e) { r = { ng: (e && e.stack) || e }; }
   // 12-27：動きがない間は、相手の画面に届くまで長くて数秒かかる（src/vsPace.js）。違った時は、長めに待って、もう1度だけ見る
@@ -22,4 +22,5 @@ for (const o of L) {
   console.log(`${bad ? "NG" : "OK"} ${o.q} ${o.t || ""}${r.stuck ? "　止まり:" + r.stuck : ""}${r.left.length ? "　使わなかった答え:" + r.left.join(" ") : ""}${r.endErr ? "　" + r.endErr : ""}${r.errs.length ? "　エラー:" + r.errs.join(" ").slice(0, 300) : ""}`);
   if (bad || V) console.log(brief(r) + "\n　" + (V ? r.log.slice(-80) : r.log.filter((l) => !/^. 　見える/.test(l)).slice(-14)).join("\n　") + (V ? "\n　記録A " + r.a.L.join(" / ").slice(0, 900) + "\n　記録B " + r.b.L.join(" / ").slice(0, 900) : ""));
 }
+if (process.env.QA_IDLE) console.log(`待った所 ${globalThis.__idleN || 0}`);
 process.exit(0);
