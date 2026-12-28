@@ -8,6 +8,7 @@ import { cardTags } from "./cpuPolicy.js";
 import { makePlan } from "./cpuPlan.js";
 import { ttTags } from "./cpuTopTier.js";
 import { swapOf, swapOk } from "./cpuKnown.js";
+import { timeCard, whoOk } from "./cpuTiming.js";
 
 const num = (x) => {
   const m = String(x == null ? "" : x).match(/\d+/);
@@ -63,9 +64,13 @@ export function simCard(c) {
     trap: trapOf(ab),
     ...((s) => (s ? { swap: s } : {}))(creature && swapOf(txt)),
     race: (c.r || []).join("/"),
+    tm: ((x) => ({ ...x, on: cardTags({ ...c, a: [], e: x.on, b: null }) }))(timeCard(c, creature, !creature && /呪文/.test(t))), // 出し方・止め方（G.opt.tm の時だけ使う。cpuTiming.js）
+    ...((b) => (b && /呪文/.test(b.t || "") && creature ? { alt: b } : {}))((c.b || [])[0]),
     hold: HOLD.test(ab), // 手読み（cpuLook.js の readWeight）：相手のターン・攻撃の時に手札から使うので、わざと持っておくカード
   };
 }
+const ALT = new WeakMap(); // ツインパクトの呪文側
+const altOf = (c) => ALT.get(c) || (ALT.set(c, simCard({ ...c.alt, n: c.n })), ALT.get(c));
 // デッキ（[{ n, q }] か [[n, q]]）→ 40枚の名前の配列（メインデッキだけ。足りなければくり返す）
 export function deckNames(rows, lookup) {
   const out = [];
@@ -127,15 +132,73 @@ const destroy = (G, p, x) => {
 const effect = (G, p, card) => {
   const P = G.P;
   const o = 1 - p;
-  const tg = card.c.tags;
-  if (tg.removal && P[o].board.length) destroy(G, o, G.agents[p].target(G, p, P[o].board));
+  const tg = G.opt && G.opt.tm ? card.c.tm.on : card.c.tags;
+  const rc = G.opt && G.opt.tm && card.c.tm && card.c.tm.reach; // 除去の届く範囲
+  const tl = rc ? P[o].board.filter((x) => x.c.cost <= rc.max && x.c.power <= rc.pw) : P[o].board;
+  if (tg.removal && tl.length) destroy(G, o, G.agents[p].target(G, p, tl));
   if (tg.draw) draw(G, p, Math.min(3, card.c.drawN || 1));
   if (tg.boost && P[p].deck.length) P[p].mana.push({ ...P[p].deck.shift(), tap: true });
   if (tg.handes && P[o].hand.length) P[o].grave.push(P[o].hand.splice(Math.floor(G.rng() * P[o].hand.length), 1)[0]);
 };
-export const enter = (G, p, card, sick = true) => {
+// ---- 出す番の読み（G.opt.tm。2026-12-28）：安く出す・手札などから出す・それを止めるメタ ----
+const turnOf = (G) => (G.first + G.T) % 2;
+// 相手の場のメタで、このカードが出られないか → 置かれる先（"mana"・"deck"・"grave"・"hand"・"no"）か null。how：cast（召喚）・free（コストを払わない）
+export const gateFor = (G, p, c, how = "cast", from = "hand") => {
+  if (!G.opt || !G.opt.tm || !c.creature) return null;
+  for (const x of G.P[1 - p].board) for (const g of (x.c.tm && x.c.tm.gate) || []) {
+    if (g.k === "slow" || (g.max != null && c.cost > g.max)) continue;
+    if (g.turn !== "any" && (turnOf(G) === p) !== (g.turn === "opp")) continue; // own＝メタの持ち主のターン、opp＝その相手のターン
+    if (g.k === "over" ? c.cost < 99 && c.cost > G.P[p].mana.length : g.k === "free" ? how === "free" : g.k === "nonhand" ? from !== "hand" : g.k === "all") return g.to;
+  }
+  return null;
+};
+const slowed = (G, p, c) => !!(G.opt && G.opt.tm) && G.P[1 - p].board.some((x) => ((x.c.tm && x.c.tm.gate) || []).some((g) => g.k === "slow" && !(g.not && (c.race || "").includes(g.not))));
+// 今のコスト（安くなる分・J・O・E）。{ k, joe }
+export const costNow = (G, p, c) => {
+  if (!G.opt || !G.opt.tm || !c.tm) return { k: c.cost };
+  const P = G.P[p], t = c.tm.cut, n = t ? [...P.board, ...P.mana].filter((x) => (x.c.race || "").includes(t.race)).length : 0;
+  const k = Math.max(1, c.cost - (t && n >= t.n ? t.d : 0)), f = P.mana.filter((m) => !m.tap).length;
+  return c.tm.joe && f < k ? { k: Math.max(1, k - c.tm.joe), joe: 1 } : { k };
+};
+const putScore = (c) => c.cost + c.brk * 2 + (c.tm.on.removal ? 2 : 0);
+// 手札・マナ・墓地・山札の上から出す
+const putOut = (G, p, t, dep) => {
+  const S = G.P[p], src = t.from === "hand" ? S.hand : t.from === "mana" ? S.mana : t.from === "grave" ? S.grave : S.deck.slice(0, t.top || 1);
+  for (let i = 0; i < t.n; i++) {
+    const l = src.filter((x) => whoOk(t.who, x.c) && !x.c.evo && !x.c.notMain && !gateFor(G, p, x.c, "free", t.from)).sort((a, b) => putScore(b.c) - putScore(a.c));
+    const x = l[0];
+    if (!x) return;
+    src.splice(src.indexOf(x), 1);
+    if (t.from === "deck") S.deck.splice(S.deck.indexOf(x), 1);
+    enter(G, p, { id: x.id, c: x.c, ...(t.sa ? { sa: 1 } : {}), ...(t.back ? { joe: 1 } : {}) }, true, "free", dep + 1);
+  }
+};
+const cip = (G, p, c, dep = 0) => {
+  if (dep > 2 || !c.tm) return;
+  const S = G.P[p];
+  if (c.tm.copy && S.hand.length) {
+    // 1枚捨てて、捨てたカードの「出た時」を使う：手札から出せる物がある時はそれを、なければ除去・ドローのある物を
+    const v = (x) => (!whoOk(c.tm.copy, x.c) ? -x.c.cost / 20 : x.c.tm && x.c.tm.put && x.c.tm.put.from === "hand" ? (S.hand.some((y) => y !== x && whoOk(x.c.tm.put.who, y.c) && !y.c.evo) ? 9 : 0) : (x.c.tm.on.removal && G.P[1 - p].board.length ? 5 : 0) + (x.c.tm.on.draw ? 2 : 0) + (x.c.tm && x.c.tm.put ? 4 : 0));
+    const x = S.hand.slice().sort((a, b) => v(b) - v(a))[0];
+    S.hand.splice(S.hand.indexOf(x), 1);
+    S.grave.push({ id: x.id, c: x.c });
+    if (whoOk(c.tm.copy, x.c)) effect(G, p, x), cip(G, p, x.c, dep + 1);
+  }
+  if (c.tm.put) putOut(G, p, c.tm.put, dep);
+};
+export const enter = (G, p, card, sick = true, how = "cast", dep = 0) => {
   const P = G.P;
+  const tm = G.opt && G.opt.tm;
   if (card.c.creature) {
+    const gt = tm ? gateFor(G, p, card.c, how) : null;
+    if (gt) {
+      const x = { id: card.id, c: card.c };
+      if (gt === "mana") P[p].mana.push({ ...x, tap: false });
+      else if (gt === "deck") P[p].deck.push(x);
+      else if (gt === "grave") P[p].grave.push(x);
+      else P[p].hand.push(x);
+      return;
+    }
     if (card.c.evo && P[p].board.length) {
       // 進化：いちばん小さいクリーチャーの上に重ねる（召喚酔いしない）
       const base = P[p].board.slice().sort((a, b) => a.c.power - b.c.power)[0];
@@ -143,25 +206,29 @@ export const enter = (G, p, card, sick = true) => {
       P[p].grave.push(base);
       sick = false;
     }
-    P[p].board.push({ ...card, tap: false, sick: sick && !card.c.speed });
+    P[p].board.push({ ...card, tap: false, sick: (sick && !card.c.speed && !card.sa) || slowed(G, p, card.c) });
     G.entered = (G.entered || 0) + 1;
     effect(G, p, card);
+    if (tm) cip(G, p, card.c, dep);
   } else {
     effect(G, p, card);
+    if (tm) cip(G, p, card.c, dep);
     if (card.c.spell) P[p].grave.push(card);
     else P[p].board.push({ ...card, tap: false, sick: true, perm: true }); // クロスギア・タマシードなど：置くだけ
   }
 };
+const needCiv = (G, c) => (G.opt && G.opt.tm ? (c.civ || []).map((v) => v.replace(/\[.*$/, "")).filter((v) => v !== "無色") : c.civ || []);
+const hasCiv = (m, v) => (m.c.civ || []).some((x) => x === v || x.startsWith(v + "["));
 const freeMana = (G, p) => G.P[p].mana.filter((m) => !m.tap);
-export const pay = (G, p, card) => {
+export const pay = (G, p, card, k = card.c.cost) => {
   const pool = freeMana(G, p);
-  const need = [...(card.c.civ || [])];
+  const need = needCiv(G, card.c);
   const used = new Set();
   need.forEach((v) => {
-    const m = pool.find((x) => !used.has(x) && (x.c.civ || []).includes(v));
+    const m = pool.find((x) => !used.has(x) && hasCiv(x, v));
     if (m) used.add(m);
   });
-  pool.forEach((m) => used.size < card.c.cost && !used.has(m) && used.add(m));
+  pool.forEach((m) => used.size < k && !used.has(m) && used.add(m));
   used.forEach((m) => (m.tap = true));
 };
 export const blockers = (G, p) => G.P[p].board.filter((x) => x.c.creature && x.c.blocker && !x.tap);
@@ -170,7 +237,7 @@ const breakSh = (G, o, n) => {
   const P = G.P;
   for (let i = 0; i < n && P[o].shield.length; i++) {
     const s = P[o].shield.shift();
-    if (s.c.trig && (s.c.creature || s.c.spell)) enter(G, o, s, true);
+    if (s.c.trig && (s.c.creature || s.c.spell)) enter(G, o, s, true, "free");
     else P[o].hand.push(s);
   }
 };
@@ -189,8 +256,8 @@ export function resolveAttack(G, p, a, d, bk, more) {
   const o = 1 - p;
   a.tap = true;
   // 見えている手札（pub。cpuKnown.js）の革命チェンジ・侵略：入れ替わったほうが打点が増える時に使う
-  if (G.opt && G.opt.pub && G.agents && !a.sw) {
-    const S = G.P[p], h = S.hand.filter((x) => x.pub && x.c.swap && x.c.brk >= a.c.brk && x.c.cost > a.c.cost && swapOk(x.c.swap, a.c)).sort((x, y) => y.c.brk - x.c.brk)[0];
+  if (G.opt && (G.opt.pub || G.opt.tm) && G.agents && !a.sw) {
+    const S = G.P[p], tm = G.opt.tm, h = S.hand.filter((x) => (x.pub || tm) && x.c.swap && x.c.brk >= a.c.brk && x.c.cost > a.c.cost && swapOk(x.c.swap, a.c) && !gateFor(G, p, x.c, "free")).sort((x, y) => y.c.brk - x.c.brk)[0];
     if (h && S.board.includes(a)) {
       const x = { ...h, tap: true, sick: false, sw: 1 };
       S.hand.splice(S.hand.indexOf(h), 1);
@@ -198,6 +265,7 @@ export function resolveAttack(G, p, a, d, bk, more) {
       if (h.c.swap.k === "rev") S.hand.push({ id: a.id, c: a.c, pub: 1 });
       else S.grave.push(a);
       effect(G, p, x);
+      if (tm) cip(G, p, x.c);
       a = x;
     }
   }
@@ -239,14 +307,14 @@ function trapsOnAttack(G, o, a) {
   const nj = P.hand.find((h) => h.c.trap && h.c.trap.k === "ninja" && P.mana.length >= h.c.trap.n && civOk(h.c.trap.civ));
   if (nj) {
     P.hand.splice(P.hand.indexOf(nj), 1);
-    enter(G, o, nj, true);
+    enter(G, o, nj, true, "free");
     const x = P.board.find((y) => y.id === nj.id);
     if (x) (x.nj = 1), (x.c = nj.c.blocker ? x.c : { ...x.c, blocker: true }); // シノビの多くは自分か味方をブロッカーにする（だいたい）
     G.free = (G.free || 0) + 1;
   }
   if (!P.shield.length) {
     const r0 = P.hand.find((h) => h.c.trap && h.c.trap.k === "rev0" && h.c.creature);
-    if (r0) P.hand.splice(P.hand.indexOf(r0), 1), enter(G, o, r0, true), (G.free = (G.free || 0) + 1);
+    if (r0) P.hand.splice(P.hand.indexOf(r0), 1), enter(G, o, r0, true, "free"), (G.free = (G.free || 0) + 1);
   }
 }
 // ターンの終わり：シノビを山札の下へ・相手のターンの終わりに出るカード
@@ -257,7 +325,31 @@ function trapsAtEnd(G, p) {
   });
   const P = G.P[o];
   const e = P.hand.find((h) => h.c.trap && h.c.trap.k === "end" && (h.c.trap.cond === "3" ? (G.entered || 0) >= 3 : h.c.trap.cond === "free" ? (G.free || 0) > 0 : true));
-  if (e) P.hand.splice(P.hand.indexOf(e), 1), enter(G, o, e, false);
+  if (e) P.hand.splice(P.hand.indexOf(e), 1), enter(G, o, e, false, "free");
+}
+// 手札のカードを、今のコストで使う（出す番の読み）。c.src：ツインパクトの呪文側として唱える
+export function useNow(G, p, c) {
+  const me = G.P[p], h = c.src || c, q = costNow(G, p, c.c);
+  pay(G, p, c, q.k);
+  me.hand.splice(me.hand.indexOf(h), 1);
+  if (c.src) {
+    effect(G, p, c);
+    cip(G, p, c.c);
+    me.grave.push({ id: h.id, c: h.c });
+  } else enter(G, p, q.joe ? { id: h.id, c: h.c, joe: 1 } : h, true);
+}
+// ターンの終わりごとに増えるマナ・手札（同じ名前の2体目も数える）
+function endGains(G, p) {
+  G.P.forEach((S, i) => S.board.forEach((x) => {
+    const e = x.c.tm && x.c.tm.end;
+    if (!e || (e.who === "own") !== (i === p) || (e.calm && G.P[1 - i].board.some((y) => y.c.creature && y.tap))) return;
+    if (e.draw && S.deck.length > e.draw) draw(G, i, e.draw);
+    if (e.boost && S.deck.length > e.boost + 2) {
+      for (let k = 0; k < e.boost; k++) S.mana.push({ ...S.deck.shift(), tap: false });
+      const l = e.back ? S.mana.slice().sort((a, b) => (b.c.cost <= S.mana.length ? putScore(b.c) : -b.c.cost) - (a.c.cost <= S.mana.length ? putScore(a.c) : -a.c.cost))[0] : null;
+      if (l) S.mana.splice(S.mana.indexOf(l), 1), S.hand.push({ id: l.id, c: l.c });
+    }
+  }));
 }
 // 1ターン（from：0 はじめ・1 マナ・2 使う・3 攻撃。先読みは途中から続ける）
 export function playTurn(G, from = 0) {
@@ -306,9 +398,12 @@ export function playTurn(G, from = 0) {
     for (let k = 0; k < 10; k++) {
       const c = A.use(G, p);
       if (!c) break;
-      pay(G, p, c);
-      me.hand.splice(me.hand.indexOf(c), 1);
-      enter(G, p, c, true);
+      if (G.opt && G.opt.tm) useNow(G, p, c);
+      else {
+        pay(G, p, c);
+        me.hand.splice(me.hand.indexOf(c), 1);
+        enter(G, p, c, true);
+      }
       if (G.winner != null) return;
     }
   }
@@ -331,6 +426,12 @@ export function playTurn(G, from = 0) {
     if (!acted) break;
   }
   me.board.forEach((x) => delete x.skip);
+  if (G.opt && G.opt.tm && G.winner == null) endGains(G, p);
+  if (G.opt && G.opt.tm && G.winner == null) for (const x of me.board.filter((y) => y.joe)) { // J・O・E など：ターンの終わりに山札の下へ、1枚引く
+    me.board.splice(me.board.indexOf(x), 1);
+    me.deck.push({ id: x.id, c: x.c });
+    draw(G, p);
+  }
   if (G.opt && G.opt.traps && G.winner == null) trapsAtEnd(G, p);
 }
 // 最後まで（from：今のターンをどこから続けるか）
@@ -415,7 +516,8 @@ export function makeAgent(model = null, opt = {}) {
     const c = x.c;
     const newCiv = c.civ.length > 0 && c.civ.some((v) => !me.mana.some((m) => (m.c.civ || []).includes(v)));
     const free = me.mana.filter((m) => !m.tap);
-    const playable = c.cost > 0 && c.cost < 99 && free.length >= c.cost && c.civ.every((v) => free.some((m) => (m.c.civ || []).includes(v))) && !(c.evo && !me.board.some((y) => y.c.creature));
+    const kn = costNow(G, p, c).k;
+    const playable = c.cost > 0 && c.cost < 99 && free.length >= kn && !gateFor(G, p, c) && needCiv(G, c).every((v) => free.some((m) => hasCiv(m, v))) && !(c.evo && !me.board.some((y) => y.c.creature));
     const sameCiv = me.hand.filter((h) => h !== x && (h.c.civ || []).some((v) => c.civ.includes(v))).length;
     return { id: x.id, n: c.n, x, sameCiv, tags: c.tags, tt: c.tt, dr: 0, civ: c.civ, races: [], newCiv, multi: c.civ.length > 1, cost: c.cost < 99 ? c.cost : 0, dup: me.hand.filter((h) => h.c.n === c.n).length - 1, playable, power: c.power, brk: c.creature ? c.brk : 0, speed: c.speed };
   };
@@ -448,12 +550,14 @@ export function makeAgent(model = null, opt = {}) {
     }
     ctx.plan = A.plan ? { ...A.plan, w: 1, done: A.used.slice(A.planUsed) } : null;
   };
+  // A.tm（出す番の読みの候補。cpuLook.js）：{ n, next }＝このカードを next 番目の自分のターンまで出さず、その番に先に出す（next がなければ出さない）
+  const kept = (me, x) => A.tm && x.n === A.tm.n && !A.tm.done && (A.tm.next == null || me.turn < A.tm.next);
   A.charge = (G, p) => {
     const me = G.P[p];
     if (me.mana.length >= 7 && me.hand.length <= 2) return null;
     const ctx = ctxOf(G, p);
     planCtx(G, p, ctx);
-    const rk = rankCharge(me.hand.map((h) => infoOf(G, p, h)), A.prof, me.turn, ctx);
+    const rk = rankCharge((A.tm && A.tm.next != null && !A.tm.done && me.hand.length > 1 ? me.hand.filter((h) => h.c.n !== A.tm.n) : me.hand).map((h) => infoOf(G, p, h)), A.prof, me.turn, ctx);
     A.plan = null; // マナに置いたら計画を立て直す（本物と同じ）
     return rk.length ? rk[0].c.x : null;
   };
@@ -461,7 +565,23 @@ export function makeAgent(model = null, opt = {}) {
     const me = G.P[p];
     const ctx = ctxOf(G, p);
     planCtx(G, p, ctx);
-    const can = me.hand.map((h) => infoOf(G, p, h)).filter((x) => x.playable && x.cost > 0);
+    const tm = G.opt && G.opt.tm;
+    let can = me.hand.map((h) => infoOf(G, p, h)).filter((x) => x.playable && x.cost > 0);
+    if (tm) {
+      const w = A.tm && A.tm.next === me.turn && !A.tm.done ? can.find((x) => x.n === A.tm.n) : null;
+      if (A.tm && A.tm.next != null && me.turn >= A.tm.next) A.tm.done = 1;
+      if (w) return A.used.push(w.n), w.x;
+      can = can.filter((x) => !kept(me, x));
+      // ツインパクトの呪文側：クリーチャー側が使えない時に、役に立つなら唱える
+      const on = new Set(can.map((x) => x.n)), ob = G.P[1 - p].board;
+      me.hand.forEach((h) => {
+        if (!h.c.alt || on.has(h.c.n)) return;
+        const c = altOf(h.c), t = c.tm.on, rc = c.tm && c.tm.reach;
+        if (!(t.removal && ob.some((b) => !rc || (b.c.cost <= rc.max && b.c.power <= rc.pw))) && !t.draw && !t.boost && !(t.handes && G.P[1 - p].hand.length)) return;
+        const x = infoOf(G, p, { id: h.id, c, src: h });
+        if (x.playable && x.cost > 0) can.push(x);
+      });
+    }
     const u = pickUse(can, A.prof, me.turn, A.used, ctx);
     if (!u) return null;
     A.used.push(u.n);
@@ -501,7 +621,9 @@ export function makeAgent(model = null, opt = {}) {
     const x = { oppTurn: false, near: ctx.lethal || ctx.ready > ctx.oshield };
     const items = list.map((b) => {
       const o = { p: b.c.power, cost: b.c.cost, b: b.c.brk, blk: b.c.blocker, tap: b.tap, u: 0 };
-      return { c: b, s: targetVal(o, x), f: featTgt(o, ctx, x) };
+      // 出す番の読み：自分のこれからの動きを止めているメタは、先に除去する
+      const st = G.opt && G.opt.tm && b.c.tm && b.c.tm.gate ? Math.min(9, G.P[p].hand.filter((h) => h.c.creature && b.c.tm.gate.some((g) => g.k !== "slow" && (g.k !== "over" || h.c.cost > G.P[p].mana.length))).length * 3) : 0;
+      return { c: b, s: targetVal(o, x) + st, f: featTgt(o, ctx, x) };
     });
     return list[rlRank("tgt", items, ctx)];
   };

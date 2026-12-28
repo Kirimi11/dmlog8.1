@@ -3,7 +3,7 @@
 // 見えないもの（自分の山札の順番とシールド、相手の手札・山札・シールド）は1回ごとに混ぜなおす（相手の分は読んだデッキから）。
 // 打ってみる対戦の手は、ふつうのCPU＋AIのモデル（makeAgent）。同じ回は、どの候補も同じ混ぜ方・同じ乱数で比べる（運の差を消す）。
 // 練習の対戦の中（makeLookAgent・tools/cpu-rl/look-eval.mjs）と、本物の対戦（lookDecide。Web Worker の src/cpuLookWorker.js から）で使う。
-import { makeAgent, runGame, playTurn, resolveAttack, finishAttack, readyOf, enter, pay, simCard } from "./cpuSim.js";
+import { makeAgent, runGame, playTurn, resolveAttack, finishAttack, readyOf, enter, pay, simCard, useNow } from "./cpuSim.js";
 import { rlScore } from "./cpuRL.js";
 import { rlGate, teachPrior, weighTaught } from "./cpu.js"; // 教えと先読みを比べる（測る用の makeLookAgent）
 import { aimProgress, pickAim, AIM_LAM } from "./cpuAim.js";
@@ -139,6 +139,7 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
     Math.random = rng;
     const H = cloneFor(G, me, rng, look);
     if (look.pub) H.opt = { ...(H.opt || {}), pub: 1 };
+    if (look.tm) H.opt = { ...(H.opt || {}), tm: 1 };
     if ("traps" in look) H.opt = { ...(H.opt || {}), traps: !!look.traps };
     // 相手の動きの予測（look.oppModel があれば相手はその重み。oppOpt.prof で相手のくせ）
     H.agents = [0, 1].map((i) => makeAgent(i !== me && "oppModel" in look ? look.oppModel : look.model || null, agentOpt(i)));
@@ -226,11 +227,19 @@ const useC = (p, card) => (H) => {
   if (!card) return 3; // 使わない：攻撃から
   const m = H.P[p];
   const x = byId(m.hand, card);
+  if (H.opt && H.opt.tm) return useNow(H, p, x), 2;
   pay(H, p, x);
   m.hand.splice(m.hand.indexOf(x), 1);
   enter(H, p, x, true);
   return 2;
 };
+// 出す番（flag:timing。12-28）：カード t を「次の番に出す（next）」「しばらく出さない（null）」と決めて、この番はほかの手 f で進める
+const laterC = (p, t, next, f) => (H) => {
+  H.agents[p].tm = { n: t.c.n, next };
+  return f(H);
+};
+// いつ出すかを比べるカードか：相手の動きを止めるメタ・除去・ハンデス・守り（ブロッカー、相手の番に使うカード）
+export const timely = (c) => (c.tm && c.tm.gate ? 4 : c.tm && c.tm.on.removal ? 3 : c.tm && c.tm.on.handes ? 2 : c.blocker || c.trap ? 1 : 0);
 const atkC = (p, a, d) => (H) => {
   const m = H.P[p];
   const ah = byId(m.board, a);
@@ -516,16 +525,42 @@ export function lookDecide(q) {
     }
     if (more) look.nMul = 2;
   }
+  if (F.timing) look.tm = 1; // 出し方・止め方も入れて試し打ちする（cpuTiming.js）
   let cands = [];
+  const vars = [];
   if (q.kind === "charge") cands = q.opts.map((i) => chargeC(me, P.hand[i]));
-  else if (q.kind === "use") cands = q.opts.map((i) => useC(me, i < 0 ? null : P.hand[i]));
+  else if (q.kind === "use") {
+    cands = q.opts.map((i) => useC(me, i < 0 ? null : P.hand[i]));
+    if (look.tm) {
+      // 「いま出す（＝そのカードを使う候補）／次の番に出す／しばらく出さない」を、ほかの候補といっしょに毎回比べる。
+      // ほかの手は、ふつうの手（そのカードなら、その次の候補）。止めるメタ以外は、相手の手札が見えている時だけ
+      q.opts.map((i, j) => ({ i, j, c: i >= 0 && P.hand[i] ? P.hand[i].c : null })).filter((x) => x.c && (timely(x.c) === 4 || (pub && timely(x.c)))).sort((a, b) => timely(b.c) - timely(a.c)).slice(0, 2).forEach((x) => {
+        const o = q.opts.findIndex((i) => i !== x.i && !(i >= 0 && P.hand[i] && P.hand[i].c.n === x.c.n));
+        if (o < 0) return;
+        const f = cands[o];
+        vars.push({ of: o, n: x.c.n, w: "next", at: x.j }, { of: o, n: x.c.n, w: "no", at: x.j });
+        cands.push(laterC(me, P.hand[x.i], P.turn + 1, f), laterC(me, P.hand[x.i], null, f));
+      });
+    }
+  }
   else if (q.kind === "atk") {
     const a = P.board[q.a];
     if (!a) return { best: 0, rate: [], n: 0 };
     cands = q.opts.map((o) => atkC(me, a, o === "pl" ? { t: "pl" } : o < 0 ? null : { t: "cr", x: G.P[1].board[o] }));
   }
   else if (q.kind === "fx") cands = q.opts.map((o) => fxC(me, o));
+  if (vars.length) look.ms *= 1.6; // 候補が増えた分
   const r = evalCands(G, me, cands, look, { used: q.view.used || [] });
+  if (vars.length && r.n) {
+    // 「次の番に出す」「出さない」がいちばんよければ、この番はそのほかの手。勝率は、その手の中でいちばんよい読みの分
+    const k = q.opts.length, all = r.rate, b = r.best >= k ? vars[r.best - k] : null;
+    r.rate = all.slice(0, k);
+    vars.forEach((v, i) => (r.rate[v.of] = Math.max(r.rate[v.of], all[k + i])));
+    if (r.prog) r.prog = r.prog.slice(0, k);
+    if (b) r.best = b.of;
+    // 記録用：見えている枚数・不明の枚数と、出す番ごとの勝率
+    r.time = { known: pub ? pub.sure.length : 0, hand: G.P[1].hand.length, l: vars.filter((v) => v.w === "next").map((v) => ({ n: v.n, now: all[v.at], next: all[k + vars.indexOf(v)], no: all[k + vars.indexOf(v) + 1] })), ...(b ? { hold: b.n, w: b.w } : {}) };
+  }
   // 手読みのまとめ（判断の記録・ログ用）：前のターンからある手札の枚数・あいていたマナ・「手札にはなさそう」なカード・見せたカード
   if (read) {
     const pool = [...new Set(q.view.opp.pool || [])];

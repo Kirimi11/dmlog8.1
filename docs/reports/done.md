@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 見えた相手の手札で、メタを出す番をずらす（12-28・枝 claude/hand-read＝main 2b56842e の上・未公開）
+- 試し打ち（cpuSim）の相手が、J・O・E・手札からの踏み倒しをせず、メタも何も止めていなかったので、いつ出しても同じに見えていた。src/cpuTiming.js で効果文の形から読んで足し、メタ・除去・ハンデス・守りを「いま・次の番・出さない」で毎回比べる。「改善の提案」flag:timing（ohand も入る）
+- 作った場面では選び方が分かれた。対戦ではジョーカーズ相手240試合で160→161勝、全デッキ359試合で175勝（48.9%±3.3）＝勝率の差なし。テスト cpu-timing。くわしくは hand-read.md
+- 測る時の注意：画面なしの対戦は trainOn が閉じているので、先読みに渡る q.flags は cpuFlags をそのまま見ない（timing だけ別に渡している）。halving・danger・lethal・traps は bench の --test に書いても効かない
 ## CPUが効果の中の選択を考えて決める・裏向きのシールドを見ない（12-28・枝 claude/effect-choice＝claude/review-detail deb8676b の上・未公開）
 - 強化のスイッチ choice（提案 flag:choice。既定は切）：src/cpuChoice.js（カードの名前は見ない）。chKind で種類（chD 行き先・chM マナに置く・chB 場に出す）→ rankChoice（選んだ後の手札とマナを makePlan で点に）→ 上の4つを先読み（cpuLook.js の kind "fx"）→ decide。操作は SoloPlay の cpuTick の chStep。chH 手札に加える物・chG 捨てる物は、測ると良くならず、まとめた分には入れていない
 - みんなに効く直し：**CPUは自分の裏向きのシールドの中身を見ない**（hidOf。前に手札などで見てからシールドに入った物だけ知っている＝cpuCaesar.js の see を使う r.kn）。ループの部品が山札かシールドかも見分けない（kit2Next の hid・コンボの deckLeft）。新しくシールドを選ぶ所を足す時も hidOf を通す
