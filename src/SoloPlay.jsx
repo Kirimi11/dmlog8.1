@@ -8956,6 +8956,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     mctSeenRef.current = { k: null, ids: [] };
     oEntRef.current = { t: 0, l: [] };
     fxUseRef.current = { t: null, ids: [] };
+    setKiriT(0);
     setStuckTel(null);
     frRef.current = { turn: -1, game: null };
     bcRef.current = { t: -1, charged: false, atk: new Set() };
