@@ -181,6 +181,20 @@ export function findCycle(snaps, labels, acts, opt = {}) {
   return best;
 }
 
+// 1周で減った待機中の効果のうち、1周の手順で本当に使った物（使わないを選んだだけの物・手順に出てこない物は、回数に関係しない）。
+// lost：stockDiff の減った分、stk：1周の終わりの待機中の効果、ops：1周の手順 → いちばん早くなくなる { n：名前, per：1周で減る数, left：あと何周 }、なければ null
+// gain：増えた分。同じカードの同じ能力が、2つまとめた形から1つずつの形に変わっただけなら、減ったとみなさない（《ループ点検H》のように同じ能力を2つ持つ物）
+export function lostUse(lost, stk, ops, gain) {
+  const half = (g) => (gain || []).some((y) => { const a = g.key.split("|"), b = y.key.split("|"); return a[0] === b[0] && a[1] === b[1] && y.n >= g.n && a[2] && b[2] && b[2].length > 4 && a.slice(2).join("|").includes(b.slice(2).join("|").slice(1, -1)); });
+  const out = (lost || []).flatMap((g) => {
+    if (half(g)) return [];
+    const [n, kind] = g.key.split("|"), l = (ops || []).filter((o) => o.fk === `${n}|${kind}`), act = l.filter((o) => o.k !== "res");
+    if (!l.length || (act.length && act.every((o) => o.skip))) return [];
+    return [{ n, per: g.n, left: Math.floor(((stk || {})[g.key] || 0) / g.n) }];
+  });
+  return out.sort((x, y) => x.left - y.left)[0] || null;
+}
+
 // 手で宣言：「ループ開始」のときと「1周終わり」のときを比べる
 export function manualCycle(a, b, labels, acts) {
   const between = (labels || []).filter((x) => x.q > a.q && x.q <= b.q).map((x) => x.label);
@@ -233,6 +247,12 @@ export function untapFinish(s, keep) {
     s.cards[id] = { ...s.cards[id], tap: id === keep };
   });
   return tapped;
+}
+// 12-28：回数で宣言した時：n 枚だけアンタップする（1周の最後に払うマナ tail 枚は、last にある物を先に、タップで残す）→ アンタップした枚数
+export function untapSome(s, n, tail, last) {
+  const tp = (s.z.mana || []).filter((id) => s.cards[id] && s.cards[id].tap), keep = new Set([...tp.filter((id) => (last || []).includes(id)), ...tp].slice(0, Math.max(0, tail || 0))), go = tp.filter((id) => !keep.has(id)).slice(0, Math.max(0, n));
+  go.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
+  return go.length;
 }
 export const untapMore = (tapped, per) => (per > 0 ? Math.ceil(Math.max(0, tapped) / per) : 0);
 

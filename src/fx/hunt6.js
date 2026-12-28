@@ -22,7 +22,7 @@ export function powerAfterNegInfH6(power, negInf) {
 // ・「0000+」で、自分のパワーを決める能力（+N）をアプリが読めているもの（命運の守護者ティオス・勇気の爪 コルナゴなど）
 //   読めない能力（超神龍バリアント・バデス「下のカードの合計」・紅神龍オグリストヴァル「手札1枚につき」など）でパワーが決まるカードは、これまでどおり見ない
 export function powerCheckedH6(c, base, buffs) {
-  if (base > 0) return true;
+  if (base > 0 || base < 0) return true;
   if (!/^0+\+$/.test(String((c && c.p) || "").trim())) return false;
   return (buffs || []).some((b) => b && b.target === "self" && !b.unknown && b.power > 0);
 }

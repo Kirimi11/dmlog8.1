@@ -16,7 +16,7 @@ export function refOf(s, id) {
   const c = s && s.cards && s.cards[id];
   if (!c) return null;
   const z = zoneIn(s, id);
-  return { id, n: String(c.n || ""), z, t: !!c.tap, ...(z === "battle" ? { u: undN(s, id) } : {}) }; // u：下にあるカードの名前（12-28。同じ名前が2体いる時、役割で見分ける）
+  return { id, n: String(c.n || ""), z, t: !!c.tap, ...(z === "battle" ? { u: undN(s, id), ...(c.hy ? { hy: 1 } : {}) } : {}) }; // u：下にあるカードの名前（12-28。同じ名前が2体いる時、役割で見分ける）
 }
 // 覚えたカードを、いまの盤面から探す。cands：選べるカードの一覧（なければ、その時と同じゾーン）。見つからなければ null
 // role：下にあるカードで見分ける（12-28。《創世竜 Drache der'Zen》が2体いるループで、下にカードがない方を手札に戻していた）。下のカードの並びがいちばん近い物だけに絞ってから探す
@@ -31,6 +31,7 @@ export function findRef(s, r, used = [], cands = null, role = false) {
     if (!m && r.u.length) return LONE;
     list = list.filter((_, k) => p[k] === m);
   }
+  if (r.z === "battle" && list.some((i) => !!s.cards[i].hy !== !!r.hy)) { const l = list.filter((i) => !!s.cards[i].hy === !!r.hy); if (l.length) list = l; } // 12-28：同じ名前が2体いる時は、ハイパーモードかどうかでも見分ける（《完璧妖精サエポヨX》）
   if (list.includes(r.id) && !!s.cards[r.id].tap === r.t) return r.id;
   const same = list.find((i) => !!s.cards[i].tap === r.t);
   return same != null ? same : list.includes(r.id) ? r.id : list.length ? list[0] : null;
@@ -42,6 +43,15 @@ export function findRefs(s, refs, cands = null, role = false) {
 }
 
 const HIDDEN = new Set(["tap"]);
+// 1周の中で、攻撃やTT能力に使う前に、効果でアンタップしている場のカードの名前（12-28。《ボルシャック・デンジャラス・ドラゴン》の攻撃で起きる《ポップ・ルビン》）
+// labs：操作のログ { q, label }。選ぶ相手が1体だけの時は自動で進んで手順に残らないので、ログの「《名前》をアンタップ」で見る
+export function wakeFirst(ops, labs) {
+  const use = {}, wake = {};
+  (ops || []).forEach((o) => (o.k === "atk" || o.k === "tap" || o.k === "hyp" || isTT(o) ? [o.ref] : o.k === "pay" || o.k === "alt" ? o.refs || [] : []).forEach((r) => r && r.z === "battle" && use[r.n] == null && (use[r.n] = o.q)));
+  (labs || []).forEach((x) => { const t = String(x.label || ""), m = /^効果：((?:《[^》]+》、?)+)をアンタップ/.exec(t); if (m) for (const y of m[1].matchAll(/《([^》]+)》/g)) if (wake[y[1]] == null) wake[y[1]] = x.q; });
+  return new Set(Object.keys(wake).filter((n) => use[n] != null && wake[n] <= use[n]));
+}
+const isTT = (o) => o.k === "fact" && /^tt/.test(String(o.ak || ""));
 export const lapOps = (ops, a, b) => (ops || []).filter((o) => o.n > a && o.n <= b);
 // 自動で進められる1周か：カードの処理と結びつかない手の操作（動かすなど）が入っていると進められない
 export const lapBad = (ops) => !ops || !ops.length || ops.length > LAP_MAX || ops.some((o) => o.k === "hand");
@@ -49,7 +59,7 @@ export const lapBad = (ops) => !ops || !ops.length || ops.length > LAP_MAX || op
 const refsIn = (o) => [o.ref, o.src, ...(o.refs || []), ...(o.sel || [])].filter((r) => r && r.id != null && r.n);
 const count = (l) => l.reduce((m, x) => ((m[x] = (m[x] || 0) + 1), m), {});
 // その1周に要る物：始めの盤面 s0（1周の前）で、手順に出てくるカードがどこにあったか・アンタップのマナが何枚要ったか・ターンに1回の印
-export function lapParts(ops, s0) {
+export function lapParts(ops, s0, wake) {
   const seen = new Set(), p = { hand: [], battle: [], grave: [], hyper: [], mana: [], shield: 0, free: 0, deck: 0 };
   if (!s0) return p;
   const add = (id) => {
@@ -73,6 +83,7 @@ export function lapParts(ops, s0) {
     if (o.any) return o.src && add(o.src.id); // どのカードでもよい所（手札を1枚捨てるなど）：選んだカードは要る物に数えない
     refsIn(o).forEach((r) => (r.z === "mana" && o.k !== "pay" && o.k !== "tap" && zoneIn(s0, r.id) === "mana" ? seen.has(`m${r.id}`) || (seen.add(`m${r.id}`), p.mana.push(r.n)) /* 12-28：同じマナを何度アンタップしても、要るのは1枚（「6枚ない」と出てループを始められなかった） */ : add(r.id)));
   });
+  p.battle.forEach((b) => wake && wake.has(b.n) && (b.t = true)); // 使う前にアンタップするカードは、始めにタップしていてもよい
   const un = s0.z.mana.filter((m) => s0.cards[m] && !s0.cards[m].tap).length;
   p.free = Math.max(0, un - Math.min(un, ...(ops || []).map((o) => (o.free == null ? un : o.free)), ...(ops || []).map((o) => (o.k === "pay" && o.free != null ? o.free - (o.refs || []).length : un))));
   p.deck = (ops || []).some((o) => o.rnd) ? 1 : 0;
@@ -120,17 +131,18 @@ export function tapUse(ops) {
   const names = new Set();
   let reads = false;
   (ops || []).forEach((o) => {
-    if (o.k === "atk" || o.k === "tap" || o.k === "hyp") refsIn(o).forEach((r) => names.add(r.n));
+    if (o.k === "atk" || o.k === "tap" || o.k === "hyp" || isTT(o)) refsIn(o).forEach((r) => names.add(r.n));
     if (o.k === "pay" || o.k === "alt") (o.refs || []).forEach((r) => r.z === "battle" && names.add(r.n));
-    if (o.tapf) reads = true; // 「タップしている〜を選ぶ」など
+    if (o.tapf && !/\|untap\|/.test(o.sl || "")) reads = true; // 「タップしている〜を選ぶ」など
     if (o.zb && TAP_TXT.test(o.sg || "")) (o.refs || []).forEach((r) => names.add(r.n));
   });
   return { names, reads };
 }
 const tapMap = (s) => { const m = {}; s.z.battle.forEach((i) => { const c = s.cards[i]; if (!c) return; const k = `${c.n}|${(c.under || []).length}`; m[k] = m[k] || { n: c.n, un: 0, all: 0 }; m[k].all++; if (!c.tap) m[k].un++; }); return m; };
 // 1周の前 s0 と後 s1 の、場の向きのちがい：{ need：[1周ごとに減って、手順に要る名前]、free：[減るが手順に関係しない名前]、left：あと何周 }
-export function tapDiff(s0, s1, ops) {
+export function tapDiff(s0, s1, ops, wake) {
   const A = tapMap(s0), B = tapMap(s1), U = tapUse(ops), need = [], free = [];
+  (wake || []).forEach((n) => U.names.delete(n)); // 使う前に自分たちで起こす
   let left = null;
   for (const k of Object.keys(A)) {
     const b = B[k] || { un: 0 }, d = A[k].un - b.un;
@@ -160,7 +172,7 @@ export function actKind(m) {
 export const onlyDiscard = (steps) => { const l = (steps || []).filter((y) => y && !["finish", "note"].includes(y.k)); return l.length > 0 && l.every((y) => (y.k === "oact" || y.k === "opp") && actKind({ ...y, t: "act" }) === "hand"); };
 export const hasDiscard = (acts) => (acts || []).some((m) => actKind(m) === "hand");
 // 相手のカードを指して選ぶ1周か（tgt）・相手のシールドを選んでブレイクする1周か（brk）：結果だけを足せないので、1周ずつ本物で回す
-export const tgtOf = (ops) => { const l = (ops || []).filter((o) => o.k === "do" && /^oact\|/.test(o.sl || "") && (o.oi || []).length); return { tgt: !!l.length, brk: l.some((o) => /\|shield$/.test(o.sl)) }; };
+export const tgtOf = (ops) => { const l = (ops || []).filter((o) => o.k === "do" && /^oact\|/.test(o.sl || "") && (o.oi || []).length); const sh = (ops || []).some((o) => o.osh && o.osh.g); /* 見たシールドを墓地へ（《堕呪 ウキドゥ》） */ return { tgt: !!l.length || sh, brk: sh || l.some((o) => /\|shield$/.test(o.sl)) }; };
 // 相手の手札を捨てさせる・相手のシールドをブレイクする手順がある効果か（1周ごとに済ませる。後にためない）
 export const oneStep = (steps) => (steps || []).some((x) => /^o/.test(x.k || "") && ((x.zone === "hand" && x.to !== "hand") || x.zone === "shield" || x.brk));
 // 攻撃を使う1周か

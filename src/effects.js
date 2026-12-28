@@ -1454,12 +1454,12 @@ export function matchFilter(f, c, zone) {
   if (f.mono && cv.length > 1) return false;
   if (f.notColorless && !cv.filter((v) => v !== "無色").length) return false;
   if (f.txt && !String(c.e || "").normalize("NFKC").includes(f.txt)) return false; // 308
-  if (f.vanilla && String(c.e || "").replace(/[（(][^）)]*[）)]/g, "").trim()) return false; // 担当 常在2
+  if (f.vanilla && String(c.e || "").replace(/[（(][^）)]*[）)]/g, "").replace(/(^|\n)\s*※[^\n]*/g, "").trim()) return false; // 12-28：「※殿堂入り」は能力ではない // 担当 常在2
   if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || nameW(x, f.notWord) || (x.t || "").includes(f.notWord))) return false;
   if (f.notCiv && [].concat(f.notCiv).some((v) => cv.includes(v))) return false; // Q&A 36852：配列でも来る（剛厳の使徒シュライバー：光の呪文まで多くなっていた）
   if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || nameW(x, w) || (x.t || "").includes(w)))) return false;
   if (f.notKw && ((c.a || []).some((a) => a.includes(f.notKw)) || faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.notKw)))) return false;
-  if (f.notVanilla && /クリーチャー/.test(c.t || "") && !String(c.e || "").replace(/\s/g, "")) return false; // 続き7：能力が書かれていないクリーチャー（神聖祈 パーロック）
+  if (f.notVanilla && /クリーチャー/.test(c.t || "") && !String(c.e || "").replace(/(^|\n)\s*※[^\n]*/g, "").replace(/\s/g, "")) return false; // 続き7：能力が書かれていないクリーチャー（神聖祈 パーロック）
   if (f.p3 != null) { const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10); if (isNaN(pw) || pw % 1000 !== f.p3) return false; } // 続き6：パワーの最後の三桁（幸運の精霊ファイブスター）
   if (f.pmin != null || f.pmax != null) {
     const pw = powK(c.p);
@@ -6371,7 +6371,9 @@ export function manualGuess(text) {
 
 // 「種族(文明)を1つ選ぶ」のあとの文を、選んだ言葉に置き換えて手順にする
 export function parseDeferred(text, word) {
-  const t = String(text || "").replace(/(?:選んだ|その)(?:種族|文明)(?:と同じ文明)?(?:を持つ)?の?/g, `${word}の`);
+  const t = String(text || "").replace(/(?:選んだ|その)(?:種族|文明)(?:と同じ文明)?(?:を持つ)?の?/g, `${word}の`)
+    // 12-28 loops-web：「選んだ種族の自分のクリーチャーを、好きな数破壊する」（《トラップ・コミューン》）などは、読める順番に直す（前は手で動かす画面になっていた）
+    .split(`バトルゾーンにある、${word}の自分のクリーチャー`).join(`${word}の自分のクリーチャー`).split(`${word}の自分のクリーチャー`).join(`自分の${word}・クリーチャー`).replace(/クリーチャーを、好きな数/, "クリーチャーを好きな数").replace(/好きな数、バトルゾーンから自分の手札に戻す/, "好きな数自分の手札に戻す");
   const r = parseFace("このクリーチャーが出た時、" + t, "creature");
   // 「その中から〜」（見ているカードから選ぶ）：見る文を前に置いて読み、その「見る」手順は除く（担当 d・5回目）
   if (/^その中から/.test(t) && (!r.steps.length || r.steps.some((x) => x.k === "manual"))) {

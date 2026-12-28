@@ -86,9 +86,10 @@ export function deckSee(K, p, n, shuf, label) {
   D0.forEach((id, i) => { if (!in1.has(id)) out.push({ id, at: i, kn: K.has(id), all: !D1.length }), K.delete(id); });
   const came = D1.filter((id) => !in0.has(id)), a = D0.filter((id) => in1.has(id)), b = D1.filter((id) => in0.has(id));
   const mixed = a.some((id, i) => id !== b[i]) || (shuf && (!came.length || /山札を?シャッフル|加えてシャッフル|切り直/.test(label || "")));
-  if (mixed) return K.clear(), out;
   const seen = (id) => OPEN.some((z) => (p.z[z] || []).some((h) => h === id || ((p.cards[h] || {}).under || []).includes(id))) || ((p.z.shield || []).includes(id) && (p.cards[id] || {}).up);
-  came.forEach((id) => (!shuf && seen(id) ? K.add(id) : K.delete(id)));
+  const one = came.length > 0 && came.every((id) => seen(id) && (n.cards[id] || {}).n === (n.cards[came[0]] || {}).n); // 切っても、同じ名前だけなら（1枚だけの時も）並びが分かる（《パーリ騎士の心絵》で墓地の1枚を山札へ）
+  if (mixed && !(one && !a.length)) return K.clear(), out;
+  came.forEach((id) => ((!shuf || one) && seen(id) ? K.add(id) : K.delete(id)));
   return out;
 }
 
@@ -130,7 +131,7 @@ export function nextLap({ A, B, ops, parts, srch, pulls, low, steady }) {
   if (anyN) cap(s1.z.hand.length, 1, s1.z.hand.length - s0.z.hand.length, `手札が1周で${s0.z.hand.length - s1.z.hand.length}枚へる`);
   const up = (s) => s.z.mana.filter((i) => s.cards[i] && !s.cards[i].tap).length;
   if (!steady) { if (up(s1) < (parts.free || 0)) return no(`使えるマナが次の1周に${parts.free - up(s1)}枚足りない`); cap(up(s1), parts.free || 0, up(s1) - up(s0), `使えるマナが1周で${up(s0) - up(s1)}枚へる`); }
-  if (left === 0) return no(why);
+  if (left === 0) return { ...no(why), end: true }; // end：同じ1周はできたが、次の1周の分がもうない
   const net = Object.entries({ hand: "手札", mana: "マナ", grave: "墓地", battle: "バトルゾーンのカード", shield: "シールド", deck: "山札" }).map(([z, l]) => ({ l, n: (s1.z[z] || []).length - (s0.z[z] || []).length })).filter((x) => x.n);
   return { ok: true, why, left, net, dk: dk.at.length || dk.in.length || dk.min ? dk : null };
 }

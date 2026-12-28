@@ -15,11 +15,13 @@ export function atomsOf(x) {
   if (x.k === "draw") return [{ zone: "deck", to: "hand", draw: x.n || 1 }];
   if (x.special === "h3" || x.special === "c7") { const l = (x.steps || []).flatMap((y) => (y.k === "draw" ? atomsOf(y) : y.k === "top" ? [{ zone: "deck", to: y.to, n: y.n || 1 }] : y.k === "pick" && y.from !== "look" ? [{ zone: y.from, to: y.to, n: y.n || 1, cond: y.cond }] : [])); return l.length ? l : [{ text: strip(t) }]; }
   if (x.zone && x.to && !x.special && !["none", "sel", "h3"].includes(x.to)) out.push({ zone: x.zone, to: x.to, n: x.n || 1, ...(x.brk ? { brk: true } : {}), ...(x.cond ? { cond: strip(x.cond) } : {}), ...(Object.keys(x.f || {}).some((k) => k !== "type" && k !== "word") || x.tapf ? { lim: true } : {}), text: strip(t) });
+  if (x.zone === "shield" && x.to !== "hand" && out.length && /相手は[^。]{0,8}山札の上から1枚(?:目)?を新しいシールド/.test(t)) return [{ zone: "deck", to: "shield", n: x.n || 1, ...(x.tgt ? { tgt: true } : {}) }]; // 12-28：《超次元の手ホワイト・ブラックホール》：シールドの数は変わらず、相手の山札が減っていく
   const d = /相手は[^。]{0,40}?カードを(\d+)枚引/.exec(t);
   if (x.draw || d) out.push({ zone: "deck", to: "hand", draw: +(d ? d[1] : x.draw) || 1 });
   if (!out.length && t) {
     const h = /手札[^。]{0,20}(\d+)枚[^。]{0,12}捨て/.exec(t);
-    out.push(h ? { zone: "hand", to: "grave", n: +h[1] } : { text: strip(t) });
+    const m = /相手は[^。]{0,12}マナゾーンから[^。]{0,14}?(\d+)枚[^。]{0,8}墓地に/.exec(t); // 12-28：《腐敗勇騎ドルマークス》など
+    out.push(h ? { zone: "hand", to: "grave", n: +h[1] } : m ? { zone: "mana", to: "grave", n: +m[1] } : { text: strip(t) });
   }
   return out;
 }
@@ -73,6 +75,7 @@ function oppEnd(a, o) {
   if (a.zone === "shield") return { rank: 1, head: a.brk || a.to === "hand" ? "相手のシールドを全部ブレイクできる" : "相手のシールドを全部なくせる", row: row("相手のシールド", "shield", a.n) };
   if (a.zone === "hand" && a.to !== "hand") return { rank: 3, head: "相手の手札を全部捨てさせられる", row: row("相手の手札", "hand", a.n) };
   if (a.zone === "battle" && GO[a.to]) return { rank: 2, head: `${a.lim && a.cond ? `相手の${a.cond.replace(/^相手の/, "")}` : "相手のクリーチャー"}を全部${verb(a.to)}`, row: a.lim ? null : row("相手のクリーチャー", "cre", a.n) };
+  if (a.zone === "mana" && a.to === "grave") return { rank: 4, head: "相手のマナを全部墓地に置ける", row: row("相手のマナ", "mana", a.n) };
   if (a.zone === "battle" && a.to === "tap") return { rank: 5, head: "相手のクリーチャーを全部タップできる", row: null };
   return null;
 }
@@ -86,6 +89,7 @@ export function loopShow(L, E = {}) {
   atoms.forEach((a) => { const r = oppEnd(a, o); if (r) ends.every((y) => y.head !== r.head) && ends.push(r); else if (a.text) per.push({ l: `相手への「${short(a.text)}」`, n: a.t || 1, rank: 6 }); });
   if (L.oppD < 0 && !ends.some((y) => y.rank === 1)) ends.push({ rank: 1, head: "相手のシールドを全部ブレイクできる", row: o && o.shield != null ? { l: "相手のシールド", from: o.shield, to: 0, laps: Math.ceil(o.shield / -L.oppD) } : null });
   if (L.oppD > 0) per.push({ l: "相手のシールド", n: L.oppD, rank: 6 });
+  if (L.abrk > 0) ends.push({ rank: 0.5, head: "何回でも攻撃できる", row: o && o.shield != null ? { l: "相手のシールド", from: o.shield, to: 0, laps: Math.ceil(o.shield / L.abrk) + 1 } : null }); // 12-28：攻撃でシールドが減る1周（最後の1回はダイレクトアタック）
   // 2) マナのアンタップ
   if (L.untap > 0) {
     const t = L.tail != null ? L.tail : tailPay(L.ops), civ = (E.need || []).length ? (E.need || []).join("か") : "";
