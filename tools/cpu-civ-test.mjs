@@ -21,7 +21,7 @@ ok(T.stopSwap("バトルゾーンにある相手のカードが離れる時、�
 
 const ps = [{ k: "open", n: "見る", m: "主", l: ["当1", "当2"] }, { k: "stand", n: "主", t: 2 }], st = (o) => ({ t: 6, hand: ["主", "他"], mana: [], battle: ["主"], grave: [], used: new Set(), now: [], free: 4, costOf: (n) => ({ 主: 3, 見2: 2, 止: 2 })[n] || 1, ...o });
 ok(J.joOpen(ps, st(), { n: "見る", k: 1, free: 4, costOf: st().costOf }) && !J.joOpen(ps, st(), { n: "見る", k: 1, free: 3, costOf: st().costOf }) && !J.joOpen(ps, st(), { n: "見る", k: 3, free: 9, costOf: st().costOf }), "安く見る手は、使った後も主役の分のマナが残る時だけ先に使う");
-ok(J.joUse(ps, st({ openN: "見る", seen: ["当2"] }), ["主", "他"], "他") === "主" && J.joUse(ps, st({ openN: "見る", seen: ["外"] }), ["主", "他"], "他") === "他", "見えたら進む・見えなければ押さない（先読みに任せる）");
+ok(J.joUse(ps, st({ openN: "見る", seen: ["当2"] }), ["主", "他"], "他") === "主" && J.joUse(ps, st({ openN: "見る", seen: ["外"] }), ["主", "他"], "他") === "主" && J.joUse(ps.slice(0, 1), st({ openN: "見る", seen: ["外"] }), ["主", "他"], "他") === "他", "見えたら進む・見えなければ、ほかの教わった動きのまま");
 const la = [{ k: "last", n: "止", l: ["見2"] }];
 ok(J.joUse(la, st(), ["止", "見2", "他"], "他") === "見2" && J.joUse(la, st({ now: ["見2"], free: 2 }), ["止", "見2"], "見2") === "止" && J.joUse(la, st({ free: 3 }), ["止", "見2"], "見2") === "止" && J.joUse(la, st({ battle: ["止"] }), ["他"], "他") === "他", "止める札：先に見て、マナを残して張る。もうあれば何もしない");
 const names = [..."甲乙丙丁戊己庚辛"].map((x) => "試し" + x), pl = { id: "x", dn: "試し", say: "a", d: names, c: [{ k: "open", n: names[0], m: names[1], l: [names[2], names[3]] }, { k: "last", n: names[4], l: [names[5]] }] }, g = P.readPlanText(P.planToText(pl)).plan;

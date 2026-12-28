@@ -190,11 +190,12 @@ export function joOpen(ps, st, x) {
   const p = (ps || []).find((q) => q.k === "open" && q.n === x.n);
   return !!p && x.k <= 1 && (!st.hand.includes(p.m) || x.free - x.k >= x.costOf(p.m));
 }
-// 開いた後：見えた札（st.seen）に l があれば m を使う。なければ、m をもう1体立てる方針は押さない（ほかの手と先読みでくらべる）
-const opened = (ps, st) => { const p = st.seen && ps.find((q) => q.k === "open" && q.n === st.openN); return p ? { p, hit: p.l.some((n) => st.seen.includes(n)) } : null; };
-export function joUse(ps0, st, names, cur, risk = false) {
-  const op = opened(ps0, st), ps = op && !op.hit ? ps0.filter((p) => !(p.k === "stand" && p.n === op.p.m && st.battle.includes(p.n))) : ps0;
-  if (op && op.hit && names.includes(op.p.m)) return op.p.m;
+// 開いた後：見えた札（st.seen）に l があれば m を使う。見えなければ、ほかの教わった動き・先読みのまま（やめる方へは変えない）
+// last の「止める札を張る」は「ほかにもっと良い手がなければ」：先読みとくらべる時は小さい点（OPT_V）で寄せる
+export const joSoft = (ps, st, n) => ps.some((p) => p.k === "last" && p.n === n && !st.battle.includes(n));
+export function joUse(ps, st, names, cur, risk = false) {
+  const op = st.seen && ps.find((q) => q.k === "open" && q.n === st.openN);
+  if (op && names.includes(op.m) && op.l.some((n) => st.seen.includes(n))) return op.m;
   // last（相手の次の番を止める札 n を、この番のうちに張って返す）：先に安く見られる札 l を使う（両方のマナがある時だけ）。ほかにもっと良い手があるかは、先読みがくらべる
   const la = ps.find((p) => p.k === "last" && !st.battle.includes(p.n) && names.includes(p.n));
   if (la) {

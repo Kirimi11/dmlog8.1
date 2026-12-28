@@ -83,7 +83,7 @@ import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上�
 import { savedFixes, fitDeck, tokOf, turnBox, fixPick } from "./cpuFix.js"; // 自己対戦の振り返りの直し
 import { classifyMeta } from "./cpuMeta.js";
 import { usePlans } from "./cpuDeckPlan.js"; // デッキの方針（全部の機能を開放した端末だけ）
-import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joPut, joOpen, whenNow, optNow, OPT_V, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
+import { savedJoseki, pickJoseki, partsNow, readFoe, joHold, joWant, joCharge, joUse, joAtk, joPick, joStrip, joPut, joOpen, joSoft, whenNow, optNow, OPT_V, joSeekPick, joSeekOrder, lookCount } from "./cpuJoseki.js"; // 定石
 import { envDecks } from "./cpuSelfDecks.js";
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
@@ -24163,8 +24163,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       return false;
     };
+    // ループの部品を、ループを始めていない番に普通のカードとして使わない（12-28・cpuFlags().lp。方針の seek＝探す部品がある時は、その部品だけいつでも）：
+    // 使うと部品が場か墓地に行き、2体そろえても始められなくなっていた。次に負けそうな時・もう1枚ある時は使ってよい
+    const partKeep = (n) => {
+      if (ctx.lethal || ctx.olethal || kitOn() || r.introGo === s0.turn) return false;
+      const here = [...s0.z.hand, ...s0.z.mana].filter((id) => s0.cards[id].n === n).length;
+      if (here > 1) return false;
+      return (cpuFlags().lp && !!introK && (n === KIT2.untap || n === KIT2.bounce)) || (!cpuFlags().xpk && !!joPs && joPs.some((p) => p.k === "seek" && p.l.includes(n)));
+    };
     const useStep = () => {
-      const can = s0.z.hand.filter((id) => !r.tried.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0)
+      const can = s0.z.hand.filter((id) => !r.tried.has(id) && !partKeep(s0.cards[id].n) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0)
         .filter((x) => !(x.dr >= s0.z.deck.length) && !(!ctx.lethal && deckRisk(s0.z.deck.length, x.dr))); // 12-24：使うと山札がなくなって負けるカードは、先読み・コンボでも選ばない（《百鬼の邪王門》を残り2枚で唱えていた）
       ctx.rlLast = null;
       const lk = "u" + s0.turn + ":" + can.map((x) => x.id).join(",") + ":" + free.length;
@@ -24176,7 +24184,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       let looked = false;
       const joU = joPs && can.length && !ctx.lethal && !kitOn() && !(u && u.altKey) && !teachHard("use", can, prof, ctx, true) ? (() => { // 方針：すぐ使うカード・まだ使わないカード
         const pv = (x) => +(teachPrior("use", x, prof, ctx, pf).v || 0).toFixed(2), v0 = u ? pv(u) : 0, l = can.filter((x) => !x.altKey && pv(x) >= v0), nm = l.map((x) => x.n), cur = u ? u.n : "", n0 = joUse(joBase, joSt(), nm, cur, !!ctx.olethal), n = joOpt ? joUse(joAll, joSt(), nm, cur, !!ctx.olethal) : n0;
-        return { l, n, n0, w: n === n0 ? 1 : OPT_V, say: n !== cur || joUse(joAll, joSt(), nm, "", !!ctx.olethal) === cur }; // say：方針が決めている（考えていない時は、今の考えのまま返る）
+        return { l, n, n0, w: n === n0 && !joSoft(joPs, joSt(), n) ? 1 : OPT_V, say: n !== cur || joUse(joAll, joSt(), nm, "", !!ctx.olethal) === cur }; // say：方針が決めている（考えていない時は、今の考えのまま返る）
       })() : null;
       if (can.length && lookOk() && !teachHard("use", can, prof, ctx) && !(!window.__dmlogRealOnly && r.combo && (r.combo.pieces || []).some((n) => can.some((x) => x.n === n)))) {
         const sn = new Set(u ? [u.n] : []);
@@ -24689,7 +24697,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s0.z.deck.length <= 6) return false;
       const mo = joPs ? joSeekOrder(joPs, joSt(), s0.z.mana.map((id) => s0.cards[id] && s0.cards[id].n)) : null; // 方針：山札を多く見られるカードから（探している部品は使わない）
       for (const id of mo ? mo.map((i) => s0.z.mana[i]) : s0.z.mana) {
-        if (r.tried.has("mub" + id) || !s0.cards[id] || !s0.cards[id].c) continue;
+        if (r.tried.has("mub" + id) || !s0.cards[id] || !s0.cards[id].c || partKeep(s0.cards[id].n)) continue;
         let o = null;
         try { o = zoneOpts(id, "mana").find((x) => /^mub/.test(x.key) && !zoneNg(x, id)); } catch { o = null; }
         if (!o) continue;
