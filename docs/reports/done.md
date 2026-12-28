@@ -2,6 +2,12 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## ループの帯・タップ中のカード・山札を見る古い窓（12-28・枝 claude/match-ui＝main e8ccf5bb の上・公開前）
+- ループの帯は盤面のまん中の区切りに細く（src/LoopPill.jsx。文は loopDoRow から渡す）。ループの窓や帯を足す時は、上の列をふさがないように top は BAR_T（--dmTopB の下）
+- 選ぶ画面（ChooseTray）の items に tap を渡すと横向き・暗め。並べ替えは tray.tapSort（untap／tap）
+- 「山札から見ているカード」の窓は、人の画面から消した（CPUが裏で押す画面だけ）。原因は相手の確認待ち（oppwait）の間に出ること。手で戻す時だけ lookUi。ほかの事を選ぶ間は lookStrip で見たカードを並べる
+- 新しい「見る」効果を足したら `node tools/look-all.mjs 0/4`〜`3/4`（落ちた物0）。テスト match-ui。くわしくは match-ui.md
+
 ## まとめて公開 release-1228d（12-28 夕方・戻す版 bc07a38d）
 - 入れた物：self-meta（自己対戦を環境デッキ中心に・どの画面でも続ける）・must-choose・1228c の残りの小さな直し（下の各項目）。くわしくは release-1228d.md
 - 道具：`SELF=1 node tools/pvp/run.mjs` で、裏の自己対戦を動かしたまま2人対戦を打つ。screens-test の「ボタンなし 戻る」は混んでいる時だけ出る（1つで流し直す）
