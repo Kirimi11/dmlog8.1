@@ -44,11 +44,11 @@ export function pairsOf(names, games) {
   }
   return out.sort((p, q) => q.z - p.z);
 }
-// 組を方針に：両方を1枚ずつ残す・先のカードが出ていれば後のカードを探す（3枚目があれば一緒に）。いつも同じ順なら「先→後の順で使う」形も
+// 組を方針に（目標ではなく候補の1つ＝o:1。毎番、先読みでほかの手と比べる）：両方を1枚ずつ残す・先のカードが出ていれば後のカードを探す（3枚目があれば一緒に）。いつも同じ順なら「先→後の順で使う」形も
 const combo = (put, a, bs, order = 0) => {
-  const ps = [...[a, ...bs].map((n) => ({ k: "spare", n, t: 1 })), { k: "seek", n: a, l: bs }], id = [a, ...bs].join("＋");
+  const ps = [...[a, ...bs].map((n) => ({ k: "spare", n, t: 1, o: 1 })), { k: "seek", n: a, l: bs, o: 1 }], id = [a, ...bs].join("＋");
   put(`組:${id}`, "組:" + id, ps);
-  if (order >= 0.75 && bs.length === 1) put(`組の順:${id}`, "組:" + id, [...ps, { k: "after", n: bs[0], m: a }]);
+  if (order >= 0.75 && bs.length === 1) put(`組の順:${id}`, "組:" + id, [...ps, { k: "after", n: bs[0], m: a, o: 1 }]);
 };
 
 // deck：[{ n, q, c }]、foes：[{ name, cards:[{ n, q, c }] }]、games：[{ won, res, used:[カード名] }]（ふつうに打った試合。res＝相手・先攻の分を引いた勝ち）

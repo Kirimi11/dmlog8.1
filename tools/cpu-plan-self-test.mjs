@@ -34,4 +34,9 @@ assert.equal(sameness([{ f: "a", o: [[0, 1], [1, 2]] }, { f: "a", o: [[0, 1], [1
   const p = D.pairsOf(N, G)[0]; assert.equal([p.a, p.b].join(), "A,C"); assert.equal(p.order, 1);
   E.forEach((d) => { const l = D.links(d.cards.filter((x) => x.c)); if (process.env.V) console.log(d.name, l.map((x) => x.join("→")).join("、")); });
 }
+{ // 組は候補の1つ：殴れば勝てる・次に負けそう・要るカードがもう無い時は目指さない。戻ればまた候補になる
+  const ps = [{ k: "stand", n: "X", t: 1 }, { k: "spare", n: "A", t: 1, o: 1 }, { k: "seek", n: "A", l: ["B"], o: 1 }], s = (x) => J.optNow(ps, { lethal: false, danger: false, left: () => 2, ...x }).length;
+  assert.equal(s({}), 3); assert.equal(s({ lethal: true }), 1); assert.equal(s({ danger: true }), 1); assert.equal(s({ left: (n) => (n === "B" ? 0 : 2) }), 2);
+  E.forEach((d) => D.draft(d.cards, E.filter((x) => x !== d)).filter((b) => b.id.startsWith("組")).forEach((b) => assert(b.ps.every((p) => p.o))));
+}
 console.log("全部 OK");

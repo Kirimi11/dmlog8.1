@@ -78,12 +78,12 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
   }
   if (st.ph === "check") {
     const half = new Map();
-    await run(nC, st.pairs.length, (i) => { const f = foes[i % foes.length], s = st.seed + 500000 + (st.pn = (st.pn || 0) + 1), first = (i >> 3) % 2 === 0; return [job(s, f, first, st.c, { arm: "a", i }), job(s, f, first, null, { arm: "b", i })]; }, (m, J, v) => { const h = half.get(J.x.i); if (h == null) return void half.set(J.x.i, v); half.delete(J.x.i); st.pairs.push({ f: J.x.f.name, a: J.x.arm === "a" ? v : h, b: J.x.arm === "a" ? h : v }); });
+    await run(nC, st.pairs.length, (i) => { const f = foes[i % foes.length], s = st.seed + 500000 + (st.pn = (st.pn || 0) + 1), first = (i >> 3) % 2 === 0; return [job(s, f, first, st.c, { arm: "a", i }), job(s, f, first, null, { arm: "b", i })]; }, (m, J, v) => { const h = half.get(J.x.i); if (J.x.arm === "a") { const c = ((m.hit || {}).a || {}).o || 0, d = ((m.hit || {}).a || {}).on || 0; if (c || d) { const z = (st.chase = st.chase || { n: 0, l: 0, o: 0, on: 0 }); z.n++; z.l += 1 - v; z.o += c; z.on += d; } } if (h == null) return void half.set(J.x.i, v); half.delete(J.x.i); st.pairs.push({ f: J.x.f.name, a: J.x.arm === "a" ? v : h, b: J.x.arm === "a" ? h : v }); });
     if (st.pairs.length < nC * 0.95 && !left()) return st;
     const x = pairStat(st.pairs);
-    Object.assign(st, { aw: x.a, an: x.n, bw: x.b, bn: x.n, ph: x.m > 1.96 * x.se ? "good" : "none" });
+    Object.assign(st, { aw: x.a, an: x.n, bw: x.b, bn: x.n, chase: st.chase || null, ph: x.m > 1.96 * x.se ? "good" : "none" });
     save();
-    say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : "はっきりしない"}：${x.b} → ${x.a}（${x.n}組）`);
+    say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : "はっきりしない"}：${x.b} → ${x.a}（${x.n}組）${st.chase ? `・組を考えた試合 ${st.chase.n}（負け ${st.chase.l}）。組に向かった ${st.chase.o}回・ほかの手を選んだ ${st.chase.on}回` : ""}`);
   }
   return st;
 }

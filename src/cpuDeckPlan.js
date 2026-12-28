@@ -26,7 +26,7 @@ const lines = (t) => String(t || "").normalize("NFC").split(/\r?\n/).map((x) => 
 const mark = (l) => hashStr(l.join("\n")).slice(0, 6);
 export const isPlanText = (t) => String(t || "").includes(HEAD);
 export function planToText(p) {
-  const one = (x) => (x.if ? `?${x.if}|` : "") + (LISTS.includes(x.k) ? [x.k, ...(x.k === "seek" ? [x.n] : x.k === "strip" ? [x.t] : []), ...x.l] : [x.k, x.n || "", x.m || "", x.t || ""]).join("|").replace(/\|+$/, "");
+  const one = (x) => (x.if ? `?${x.if}|` : "") + (x.o ? "+|" : "") + (LISTS.includes(x.k) ? [x.k, ...(x.k === "seek" ? [x.n] : x.k === "strip" ? [x.t] : []), ...x.l] : [x.k, x.n || "", x.m || "", x.t || ""]).join("|").replace(/\|+$/, "");
   const l = lines([HEAD + p.dn, p.say || "", MOVE, ...p.c.map(one), ...(p.vs || []).flatMap((v) => [`${FOE}${v.dn}》`, ...v.c.map(one)]), DECK, ...p.d].join("\n"));
   return [...l, END + mark(l)].join("\n");
 }
@@ -39,6 +39,7 @@ export function readPlanText(t) {
   const l = all.slice(a, b), mv = l.indexOf(MOVE), dk = l.indexOf(DECK);
   if (mark(l) !== all[b].slice(END.length).trim() || mv < 0 || dk < mv) return { error: "文の一部が抜けているか、変わっています。もう一度全部コピーして貼り直してください。" };
   const part = (x) => {
+    if (x.startsWith("+|")) return { ...part(x.slice(2)), o: 1 }; // 候補の1つ
     if (x[0] === "?") { const i = x.indexOf("|"); return { ...part(x.slice(i + 1)), if: x.slice(1, i) }; } // 条件つき：?性質|種類|…
     const [k, ...r] = x.split("|");
     if (k === "seek") return { k, n: r[0], l: r.slice(1).filter(Boolean) };

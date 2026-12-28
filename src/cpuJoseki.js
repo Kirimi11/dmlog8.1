@@ -35,7 +35,7 @@ import { TRAITS } from "./cpuMeta.js";
 export const JO_KEY = "dmlog_cpu_joseki"; // 「改善の提案」で入れた定石 { list:[定石], at }
 export const KEEP_T = 6, MANA_T = 5;
 const n1 = (n) => String(n || "").split("／")[0];
-export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || "", ...(p.if ? ["?" + p.if] : [])].join("|");
+export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || "", ...(p.if ? ["?" + p.if] : []), ...(p.o ? ["o"] : [])].join("|");
 // 同じ所を決める部品どうし（keep・mana・go・wait・after は同じカード、race・hold は攻め方）
 const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip"].includes(p.k) ? p.k + ":" + (p.n || p.m || (p.k === "strip" && p.l[0]) || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
 const clash = (a, b) => (a.if || "") === (b.if || "") && ( slot(a) === slot(b) || (a.n && a.n === b.n && ((a.k === "mana" && (b.k === "keep" || b.k === "go")) || (b.k === "mana" && (a.k === "keep" || a.k === "go")) || (a.k === "go" && (b.k === "wait" || b.k === "after")) || (b.k === "go" && (a.k === "wait" || a.k === "after")))));
@@ -66,6 +66,14 @@ export function whenNow(ps, tr) {
   const ok = (w) => !!tr && (w[0] === "!" ? !((tr[w.slice(1)] || 0) >= 0.5) : (tr[w] || 0) >= 0.5);
   return tidy([...ps.filter((p) => p.if && ok(p.if)), ...ps.filter((p) => !p.if)].map((p) => (p.if ? { ...p, if: undefined } : p)));
 }
+// 候補の部品（o:1＝自分で見つけた組み合わせ）：目標ではなく、選べる手の1つ（2026-12-28 ユーザー「あくまでゴールじゃなくて、そのタクが強い時はそれを取ればいいけど、他のタクが強い場合はそっちを取る」）。
+// 毎番見直す：殴れば勝てる・次の相手の番に負けそう・要るカードがもう残っていない時は使わない。s：{ lethal, danger, left(カード名)＝場・手札・見えていない所に残っている枚数 }
+export function optNow(ps, s) {
+  if (!(ps || []).some((p) => p.o)) return ps;
+  const dead = (p) => [p.n, p.m, ...(p.l || [])].some((n) => n && s.left(n) <= 0);
+  return ps.filter((p) => !p.o || !(s.lethal || s.danger || dead(p)));
+}
+export const OPT_V = 0.3; // 候補の部品だけが選んだ手に足す点（ふつうの部品は1＝勝つ見込み10%分）。ほかの手とほぼ互角の時だけ、組に向かう
 // 貼った方針（plan）は、毎週の入れ替えで少し変わったデッキにも合わせる：半分以上が同じで、方針の軸のカードが全部入っているか
 const CORE = ["stand", "spare", "grow", "feed"];
 export function fitPlan(j, names) {
@@ -243,6 +251,7 @@ export function adoptJoseki(data, now = Date.now()) {
 
 // 普通の言葉で
 export function partText(p) {
+  if (p.o) return `（候補の1つ。ほかの手のほうが強ければ、そちら）${partText({ ...p, o: undefined })}`;
   if (p.if) { const no = p.if[0] === "!", m = no ? p.if.slice(1) : p.if; return `相手が「${TRAITS[m] || m}」デッキ${no ? "でない" : "の"}時は、${partText({ ...p, if: undefined })}`; }
   const n = `《${n1(p.n)}》`;
   if (p.k === "feed") return `${n}が場にいる間は、シールドを増やすカードを先に使う`;
