@@ -107,6 +107,7 @@ export const AtkMark = ({ m, s = 9.5 }) => <span data-atkmark={m.ok ? 1 : 0} sty
 
 // マナ・墓地・手札・山札などから選ぶ時の画面：暗い中に、選べるカードを大きく並べる（選べないカードは下に小さく）。選び方の決まりは処理パネルのまま
 const fitW = (n, W, H) => { for (let w = 132; w >= 72; w -= 4) if (Math.ceil(n / Math.max(1, Math.floor((W + 10) / (w + 10)))) * (Math.round(w * 1.4) + 14) <= H) return w; return 72; };
+// x.dest：カードの行き先（12-28。splitPlan.js の destOf）、x.up：入れ替えるために持ち上げているカード
 // side：左に出す中身（コストの軽減など）、headR：上の帯の右に出す中身、none：選べる物がない時の字
 export function ChooseTray({ items, top, bar, glow, bind, back, style, side = null, headR = null, tall = false /* 縦画面：side を上、headR を題の下に */, none = "選べるカードがありません" }) {
   const el = useRef(null), [sz, setSz] = useState([600, 220]);
@@ -114,7 +115,7 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
   const A = items.filter((x) => x.can || x.on || x.plain), B = items.filter((x) => !x.can && !x.on && !x.plain), W = sz[0] - 28;
   // 12-25：x.sec（置き場所の名前）が2つ以上ある時は、置き場所ごとに見出しをつけて分けて並べる（S-NEO進化：墓地／バトルゾーン）
   const secs = [...new Set(A.map((x) => x.sec).filter(Boolean))], G = secs.length > 1 ? secs.map((t) => [t, A.filter((x) => x.sec === t)]) : A.length ? [[null, A]] : [];
-  const nW = (l) => (l.length || 1) + Math.ceil(l.filter((x) => x.tap).length * 0.45), H = sz[1] - (B.length ? 74 : 10);
+  const nW = (l) => (l.length || 1) + Math.ceil(l.filter((x) => x.tap).length * 0.45), H = sz[1] - (B.length ? 104 : 10);
   const rowsN = (w) => G.reduce((a, [t, l]) => a + (t ? 26 : 0) + Math.ceil(nW(l) / Math.max(1, Math.floor((W + 10) / (w + 10)))) * (Math.round(w * 1.4) + 14), 0);
   const side2 = G.length > 1 && W > H * 1.5; // 横長の画面：見出しごとのかたまりを左右に並べる
   const [w, rs] = G.length < 2 ? [fitW(nW(A), W, H), 0] : (() => {
@@ -131,8 +132,10 @@ export function ChooseTray({ items, top, bar, glow, bind, back, style, side = nu
     <div key={x.k} data-tcard={x.can || x.on ? "1" : "0"} aria-pressed={!!x.on} {...bind(x)} style={{ position: "relative", width: x.tap ? Math.round(w * 1.4) : w, height: Math.round(w * 1.4), flexShrink: 0, borderRadius: 5, cursor: x.can ? "pointer" : "default", touchAction: "pan-x pan-y", WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none", ...(x.can || x.on || x.plain ? {} : { opacity: 0.5, filter: "grayscale(.7)" }) }}>
       <div data-tapped={x.tap ? 1 : undefined} style={x.tap ? { position: "absolute", left: Math.round(w * 0.2), top: 0, width: w, height: Math.round(w * 1.4), transform: "rotate(90deg)" } : undefined}>
       {x.face !== false && x.c ? <CardImage card={x.c} name={x.n} img={x.img} width={w} /> : back(w)}
-      {(x.can || x.on) && <span style={{ position: "absolute", inset: 0, borderRadius: 5, pointerEvents: "none", ...glow[x.on ? "on" : "cand"] }} />}
+      {(x.can || x.on) && <span style={{ position: "absolute", inset: 0, borderRadius: 5, pointerEvents: "none", ...(x.dest ? { boxShadow: `0 0 0 3px ${x.dest.c}, 0 0 12px ${x.dest.c}` } : glow[x.on ? "on" : "cand"]) }} />}
       </div>
+      {x.up && <span style={{ position: "absolute", inset: -3, borderRadius: 7, border: "4px solid #ff6a3d", boxShadow: "0 0 16px #ff6a3d", pointerEvents: "none" }} />}
+      {x.dest && <b data-dest={x.dest.key} style={{ position: "absolute", left: -3, right: -3, top: "42%", padding: "3px 2px", background: x.dest.c, border: "1.5px solid #fff", borderRadius: 6, boxSizing: "border-box", color: "#fff", fontSize: w < 60 ? 9 : x.dest.t.length > 6 ? 11.5 : 14, lineHeight: 1.25, textAlign: "center", boxShadow: "0 2px 8px rgba(0,0,0,.6)", pointerEvents: "none" }}>{x.dest.t}へ</b>}
       {x.on && x.ord > 0 && <b style={{ position: "absolute", left: "50%", top: "24%", marginLeft: -16, width: 32, height: 32, borderRadius: 16, background: "#ff6a3d", border: "2px solid #fff", boxSizing: "border-box", color: "#fff", fontSize: 17, lineHeight: "28px", textAlign: "center" }}>{x.ord}</b>}
       {(x.tags || []).length > 0 && <span style={{ position: "absolute", left: 1, right: 1, bottom: x.tap ? Math.round(w * 0.2) + 2 : 3, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>{x.tags.map((t) => t.t ? <AtkMark key={t.t} m={t} s={w < 60 ? 8.5 : 10} /> : <span key={t} style={{ padding: "0 5px", borderRadius: 7, background: "rgba(8,11,22,.88)", border: "1px solid #8d9bc4", color: "#fff", fontSize: w < 60 ? 8.5 : 10, fontWeight: 800, lineHeight: "14px", whiteSpace: "nowrap" }}>{t}</span>)}</span>}
     </div>
