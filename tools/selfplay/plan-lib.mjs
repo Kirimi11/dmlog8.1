@@ -164,13 +164,15 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
       say(`${f.name}だけ ${to}組：${R.live.map((a) => `${R.A[a].id} ${(g(a) * 100).toFixed(1)}%`).join("、") || "残らず"}`);
       save();
     }
-    const won = R.live[0], n2 = o.foeCheck ?? FOE_CHECK;
-    if (won != null) {
+    // 確かめ：FOE_CHECK 組ずつ、3回まで。よさそうだがはっきりしない間だけ続ける（200組だけでは、+4%ほどの差が分からなかった。何度も見る分、合格の線は2.2→2.5に上げる）
+    const won = R.live[0], n1 = o.foeCheck ?? FOE_CHECK, okNow = () => { const x = pairStat(R.p); return x.n > 20 && x.m > 2.5 * x.se; }, half0 = () => { const x = pairStat(R.p); return x.m > 0.7 * x.se; };
+    for (let n2 = n1; won != null && n2 <= n1 * 3; n2 += n1) {
       const half = new Map();
       await run(n2, R.p.length, () => { const i = (R.pn = (R.pn || 0) + 1), s = sd + 500 + i; return ["b", "a"].map((arm) => job(s, f, i % 2 === 0, base, { arm, i, ...(arm === "a" ? { vs: R.A[won].ps } : {}) })); }, (m, J, v) => { const h = { ...half.get(J.x.i), [J.x.arm]: v }; half.set(J.x.i, h); if (h.a != null && h.b != null) half.delete(J.x.i), R.p.push({ f: f.name, a: h.a, b: h.b }); });
       if (R.p.length < n2 * 0.95 && !left()) return st;
+      if (okNow() || !half0()) break;
     }
-    const x = pairStat(R.p), ok = won != null && x.m > 2.2 * x.se && x.n > 20;
+    const x = pairStat(R.p), ok = won != null && okNow();
     done[f.name] = { ph: ok ? "good" : "none", c: ok ? R.A[won].ps : [], id: won != null ? R.A[won].id : "", aw: x.a, an: x.n, bw: x.b, bn: x.n };
     say(`【${me.name}】${f.name}だけの対処${won != null ? `「${R.A[won].id}」` : ""}：${won == null ? "残らず" : `${x.b} → ${x.a}（${x.n}組）${ok ? "勝ちが増えた" : "はっきりしない"}`}`);
     delete st.fo;

@@ -1,7 +1,7 @@
 name: 自己対戦（アプリを閉じていても進む）
 
 # 環境デッキどうしを画面なしの本物の処理で戦わせ、勝ち負けの数だけを枝 self-data に置く（tools/selfplay/run.mjs・src/cpuSelfCloud.js）。
-# ・main には何も書かない。枝 self-data は公開（Vercel）を起こさない設定。1回75分・1日4回（5時間。方針に気づく練習は1デッキ約3,000〜4,000戦かかるので、30分から延ばした）
+# ・main には何も書かない。枝 self-data は公開（Vercel）を起こさない設定。1回150分（方針に気づく練習は1デッキ約4,000〜5,000戦かかる）。1日4回と書いてあるが、GitHub の都合で実際に動くのは1日2回ほど（12-24〜12-29 の9回）なので、1回を長くして、1日5時間にする
 # ・カードデータの更新（毎日 3:17）・Tier のサンプルの更新（月曜 4:41）の時刻を避ける。順番待ちの組（concurrency）も別
 # ・止めたい時：GitHub の Actions の画面でこの名前を選び、Disable workflow
 on:
@@ -11,7 +11,7 @@ on:
     inputs:
       minutes:
         description: 何分回すか
-        default: "75"
+        default: "150"
 
 permissions:
   contents: write # 枝 self-data に置くため
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   play:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,7 +44,7 @@ jobs:
       - name: 戦わせる
         env:
           TSC: ${{ runner.temp }}/ts/node_modules/typescript/lib/typescript.js
-          MINUTES: ${{ inputs.minutes || '75' }}
+          MINUTES: ${{ inputs.minutes || '150' }}
         run: nice -n 10 node app/tools/selfplay/run.mjs --state data/self-play.json --minutes "$MINUTES" --jobs 4
       - name: 結果を枝 self-data にだけ置く
         run: |
