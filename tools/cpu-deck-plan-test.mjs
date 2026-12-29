@@ -1,6 +1,7 @@
 // デッキの方針（src/cpuDeckPlan.js）のテスト：node tools/cpu-deck-plan-test.mjs
 // いちばん大事な決まり：全部の機能を開放していない端末・自己対戦では、方針が端末に置いてあっても、CPUは見ない。
 import { readFileSync } from "node:fs";
+import { teachPrior } from "../src/cpu.js";
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
 globalThis.window = globalThis.window || { dispatchEvent() {}, addEventListener() {} };
@@ -48,6 +49,10 @@ if (last) { mem.delete(`dmlog_${last}_on`); ok(P.usePlans().length === 0, "い�
 
 // 本体：方針を見る所は1か所だけで、自己対戦（cpuFast）では見ない
 const solo = readFileSync(src("SoloPlay.jsx"), "utf8");
+// 12-29：方針の「残す・先に使う」は、デッキの回し方（自動の「使う予定のターン」）より先。安くする使い方（J・O・E など）のカードにも効く
+{ const h = (k) => teachPrior("charge", { n: "札", tags: {} }, null, k).v || 0; let a = 0, b = 0; try { a = h({ turn: 1, deck: { want: { 札: 3 } } }); b = h({ turn: 1, deck: { want: {} } }); } catch { /* 下で NG */ } ok(a < 0 && !b, "回し方の「使う予定」は、マナに置く点を下げる（方針を見る時は外す）"); }
+ok(/const ctxJo = \{ \.\.\.ctx, deck: ctx\.deck \? \{ \.\.\.ctx\.deck, want: \{\} \}/.test(solo) && (solo.match(/teachPrior\("(?:charge|use)", [^)]*ctxJo/g) || []).length === 4, "方針で札を替えてよいかは、回し方を外して見る");
+ok(!/!\(u && u\.altKey\)/.test(solo), "安くする使い方のカードも、方針と記録に入る");
 ok((solo.match(/usePlans\(\)/g) || []).length === 1 && solo.includes("...(cpuFast ? [] : usePlans())"), "本体が方針を見るのは1か所で、自己対戦では見ない");
 ["cpuSelfWorker.js", "cpuSelfBg.js", "cpuTalk.js", "cpuThink.js"].forEach((f) => { let t = ""; try { t = readFileSync(src(f), "utf8"); } catch { /* ないファイル */ } ok(!/cpuDeckPlan|dmlog_cpu_dplan/.test(t), `${f} は方針を読まない`); });
 ok(!/dplan|cpuDeckPlan/.test(readFileSync(new URL("../api/report.js", import.meta.url), "utf8") + readFileSync(src("report/ReportSheet.jsx"), "utf8")), "不具合の報告に方針は入らない");
