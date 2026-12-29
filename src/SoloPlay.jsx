@@ -6991,8 +6991,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     { // 502：シールド・フォース「SF−自分のクリーチャーは離れない」（叡智のW インビンシブル・ギャラクシー）・「SF−このクリーチャーが離れる時、離れるかわりにとどまる」（不滅の精霊パーフェクト・ギャラクシー）
       const sfOn = (b) => { const w = s.cards[b]; return w && w.up !== false && w.c && !sIg(w) && w.sf != null && s.z.shield.includes(w.sf); };
       const nk2 = (b) => String(s.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, "");
-      if (s.z.battle.includes(id) && sfOn(id) && /SF[−\-ー―]このクリーチャーが(?:バトルゾーンを)?離れる時、離れるかわりにとどまる/.test(nk2(id))) return "シールド・フォースで離れない";
       if (s.z.battle.includes(id) && isCreature(cd.c) && s.z.battle.some((b) => sfOn(b) && /SF[−\-ー―]自分のクリーチャーは(?:バトルゾーンを)?離れない/.test(nk2(b)))) return "シールド・フォースで離れない";
+      if (s.z.battle.includes(id) && sfOn(id) && /SF[−\-ー―]このクリーチャーが(?:バトルゾーンを)?離れる時、離れるかわりにとどまる/.test(nk2(id))) return "シールド・フォースで、離れるかわりにとどまる";
       if (s.z.battle.includes(id) && sfOn(id) && /シールド・フォース[:：]このクリーチャーに「バトルゾーンを離れる時、パワーが0より大きければ、かわりにとどまる。」/.test(nk2(id)) && ((boardStats(s)[id] || {}).power || 0) > 0) return "シールド・フォースで、パワーが0より大きいのでとどまる"; // 続き5：八重の精霊パーフェクト・エイティー
     }
     // 573：《PERFE910-御代紅海》「自分のNEO進化クリーチャーは、カードが3枚以上含まれていて、そのパワーが0より大きければ離れない」
@@ -7611,7 +7611,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 12-29 夜の見回り：シールド・フォース「SF−自分のクリーチャーは離れない」（《叡智のW インビンシブル・ギャラクシー》）・「離れるかわりにとどまる」（パーフェクト・ギャラクシー）。前は、表示だけで、実際には離れていた
     if (from === "battle" && to !== "battle" && !o.force && !nsT && s.cards[id].c) {
       const zr = cantLeave(s, id);
-      if (/^(?:シールド・フォースで離れない|NEO進化クリーチャーで)/.test(zr) /* 《PERFE910-御代紅海》も同じ */) return void (s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は${zr}`]);
+      const rpN = o.noRepl || o.svr || (s.noRepl || []).includes(id); // Q&A 40375：シールド・セイバーなど、ほかの置き換えで破壊される時は、「かわりにとどまる」は使えない（「離れない」は置き換えではないので働く）
+      if (/^(?:シールド・フォースで離れない|NEO進化クリーチャーで)/.test(zr) /* 《PERFE910-御代紅海》も同じ */ || (!rpN && /^シールド・フォースで、離れるかわりに/.test(zr))) return void (s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は${zr}`]);
     }
     // ダークマテリアルコンプレックスなど：下のカードが少ないうちは、離れない
     if (from === "battle" && to !== "battle" && !o.force && !nsT && s.cards[id].c) {
@@ -19064,7 +19065,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       case "brsave": {
         // Q&A 43243：効果によるブレイクのかわりに（brSaveOpts）。ask：1枚ずつ選ぶ → 残りをブレイクする
-        if (x.op === "kill") { if (s0.z.battle.includes(x.src)) change(`シールド・セイバー：《${s0.cards[x.src].n}》を破壊して、シールド1枚のブレイクを防ぐ`, (s) => place(s, x.src, "grave")); return []; }
+        if (x.op === "kill") { if (s0.z.battle.includes(x.src)) change(`シールド・セイバー：《${s0.cards[x.src].n}》を破壊して、シールド1枚のブレイクを防ぐ`, (s) => place(s, x.src, "grave", { svr: 1 })); return []; }
         if (x.op === "nemes") { change(`《${s0.cards[x.src].n}》：シールド1枚のブレイクのかわりに、山札の上から1枚をシールド化`, (s) => { s.nemesT = `${s.turn}:${whoseT() || "me"}`; if (s.z.deck.length) place(s, s.z.deck[0], "shield"); }); return []; }
         const ids = (x.ids || []).filter((id) => s0.z.shield.includes(id));
         if (!ids.length) return [];
@@ -30293,7 +30294,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <button
                         onClick={() => {
                           change(`シールド・セイバー：《${st.cards[id].n}》を破壊して、シールド1枚のブレイクを防ぐ`, (s) => {
-                            place(s, id, "grave");
+                            place(s, id, "grave", { svr: 1 });
                             s.oppAtk = saveShOf(s);
                           });
                         }}
