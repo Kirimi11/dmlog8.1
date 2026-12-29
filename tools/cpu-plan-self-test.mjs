@@ -24,7 +24,9 @@ for (const d of E) { // どのデッキでも案が出て、部品はそのデ�
 }
 { // クラウドの結果：形の合う物だけ受け取る
   const x = { dn: "D", foe: "", aw: 5, an: 9, bw: 3, bn: 9, c: [{ k: "stand", n: "A", t: 2, if: "!rush" }, { k: "pull", l: ["A", "B"] }] };
-  assert.deepEqual(L.cleanJo([x])[0].c, x.c); assert.equal(L.cleanJo([{ ...x, c: [{ k: "stand", n: "A", t: 2, if: "<b>" }] }]).length, 0);
+  assert.deepEqual(L.cleanJo([x])[0].c, x.c);
+  // 相手1つだけの練習の案（止める札だけで、先に見る札がない物も）は、全部そのまま受け取れる
+  E.slice(0, 4).forEach((d) => E.filter((f) => f !== d).slice(0, 4).forEach((f) => D.foeDraft(d.cards, f, [], []).forEach((b) => assert.deepEqual((L.cleanJo([{ ...x, foe: "F", c: b.ps }])[0] || {}).c, b.ps)))); assert.equal(L.cleanJo([{ ...x, c: [{ k: "stand", n: "A", t: 2, if: "<b>" }] }]).length, 0);
   const all = {}, a = nextPlan(all, E); all[a.me.name] = slimPlan({ ...a.st, ph: "good", c: x.c, aw: 5, an: 9, bw: 3, bn: 9 });
   assert.equal(a.me.rate, Math.max(...E.map((d) => d.rate))); assert.notEqual(nextPlan(all, E).me.name, a.me.name); assert.equal(planGoods(all).length, 1);
 }
