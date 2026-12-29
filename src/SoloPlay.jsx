@@ -69,7 +69,7 @@ import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改
 import { reviewNote, reviewFinish, reviewOn } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
 const CpuReview = React.lazy(() => import("./CpuReview.jsx")); // 担当 cpurl：狙い（勝ち筋と計画）・判断の記録
 import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
-import { loadLes, teachHard, teachPrior, weighTaught } from "./cpu.js"; // 担当 cpurl：教えを絶対にせず、先読みの勝率と比べる
+import { loadLes, teachHard, teachPrior, weighTaught, sureLook } from "./cpu.js"; // 担当 cpurl：教えを絶対にせず、先読みの勝率と比べる
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, HAND_PAY, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
 import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js"; // 担当 cpurl
@@ -24387,6 +24387,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         a.best = wt.best;
         if (!wt.why && ctx.tune && ctx.tune.k && Array.isArray(a.rate)) { const v = a.rate.map((x, i) => x + (i === 0 ? tk(ctx, "nMar", 0) : 0) - (was[i] === -1 ? tk(ctx, "nLook", 0) : 0)); a.best = v.reduce((m, x, i) => (x > v[m] ? i : m), 0); } // 担当 cpureal：ふつうの判断を変えるのに要る差・「使わない」「攻撃しない」の割引（学んだ値）
+        if (cpuFlags().sure && !wt.why && key[0] !== "a" && !sureLook(a)) a.best = 0; // 攻撃は、0番が「ふつうの手」ではないので見ない
         // 判断の記録（あとで会話から読む）：狙い・候補手と試し打ちの勝率・選んだ手
         const lab = (L.lab && L.lab[key]) || [];
         recordThink({ g: String(gameNo), t: s0.turn, kind: key[0] === "c" ? "charge" : key[0] === "u" ? "use" : "atk", aim: r.aim ? { k: r.aim.k, text: r.aim.text, why: r.aim.why, plan: r.aim.plan } : null, cands: (a.rate || []).map((x, i) => ({ label: lab[i] || String(was[i]), rate: Math.round(x * 100), ...(a.prog ? { prog: Math.round(a.prog[i] * 100) } : {}) })), pick: lab[a.best] || String(was[a.best]), changed: a.best > 0, ...(teach ? { teach } : {}), ...(a.read ? { read: a.read } : {}), ...(a.time ? { time: a.time } : {}) });

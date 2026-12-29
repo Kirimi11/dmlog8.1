@@ -576,6 +576,9 @@ export function weighTaught(lp, pri, w = TEACH_W, lam = 0) {
   const src = over ? (pri[fav].v > 0 ? pri[fav] : pri[low]) : pri[best].v > 0 ? pri[best] : pri[low];
   return { best, used: best !== lp.best, over, why: src.why || "" };
 }
+// わずかな差では手を替えない（cpuFlags().sure。12-29）：試し打ちの勝率の差が、回数から見てたまたまの範囲なら、ふつうの手（0番）のまま（16回なら15%より小さい差）
+export const SURE_GAP = 0.6;
+export const sureLook = (a, g = SURE_GAP) => !a.best || !a.rate || a.rate[a.best] - a.rate[0] >= g / Math.sqrt(Math.max(1, a.n || 1)) - 1e-9;
 // 点に AI の点を足し、判断を記録する（ctx.rlRec：自分との対戦から学ぶ用。ctx.rlLast：ログ用）
 function rlAdd(kind, res, ctx, featOf) {
   const before = res.reduce((b, x, i) => (x.s > res[b].s ? i : b), 0);
