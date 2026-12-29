@@ -24434,6 +24434,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const joV = !joPs || window.__dmlogJoV === 0 ? 0 : window.__dmlogJoV || 1;
     // 候補の部品（組み合わせ。cpuJoseki.js の optNow）：今の盤面で目指してよい時だけ入れる。候補だけが選んだ手は、小さい点で先読みと比べる
     const joOpt = !!joPs && joPs.some((p) => p.o), joBase = joOpt ? joPs.filter((p) => !p.o) : joPs, joAll = joOpt ? optNow(joPs, { lethal: !!ctx.lethal, danger: !!ctx.olethal, left: (n) => Object.keys(s0.cards).filter((id) => s0.cards[id] && s0.cards[id].n === n).length - [...s0.z.grave, ...s0.z.mana].filter((id) => s0.cards[id] && s0.cards[id].n === n).length }) : joPs;
+    // 方針で札を替えてよいかを見る時の「教え」は、人が教えた事だけ。デッキの回し方（使う予定のターン。自動で付いた物もある）は、方針より先にしない（12-29。前は、回し方に載っていない札だけがマナに置かれ、方針の「残す」が効かなかった）
+    const ctxJo = { ...ctx, deck: ctx.deck ? { ...ctx.deck, want: {} } : ctx.deck };
     const joPri = (p, on, w = 1) => (on && joV ? { ...(p || {}), v: Math.min(2, ((p && p.v) || 0) + joV * w), ...(cpuFlags().xsh ? {} : { j: ((p && p.j) || 0) + joV * w }), why: (p && p.why) || "デッキの方針" } : p);
     const rlKeep = () => (Array.isArray(ctx.rlRec) ? ctx.rlRec.length : -1);
     const rlBack = (n) => n >= 0 && Array.isArray(ctx.rlRec) && ctx.rlRec.length > n && ctx.rlRec.splice(n);
@@ -24475,7 +24477,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const sn = new Set();
         const pieces = (r.combo && r.combo.pieces) || [];
         const cand = rk.filter((x) => (x === rk[0] || (Math.max(x.s, x.s - (x.tl || 0) + Math.min(0, rk[0].tl || 0)) >= rk[0].s - 5 && !pieces.includes(x.c.n)) || (window.__dmlogRealOnly && window.__dmlogReal)) && !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, LOOK_K);
-        const jl = joV && !kitOn() ? rk.filter((x) => +(teachPrior("charge", x.c, prof, ctx, pf).v || 0).toFixed(2) >= +(teachPrior("charge", rk[0].c, prof, ctx, pf).v || 0).toFixed(2)) : [], ji = jl.length ? joCharge(joAll, joSt(), jl.map((x) => x.c.n)) : 0, jc = ji > 0 ? jl[ji] : null, jw = joOpt && jc && joCharge(joBase, joSt(), jl.map((x) => x.c.n)) !== ji ? OPT_V : 1;
+        const jl = joV && !kitOn() ? rk.filter((x) => +(teachPrior("charge", x.c, prof, ctxJo, pf).v || 0).toFixed(2) >= +(teachPrior("charge", rk[0].c, prof, ctxJo, pf).v || 0).toFixed(2)) : [], ji = jl.length ? joCharge(joAll, joSt(), jl.map((x) => x.c.n)) : 0, jc = ji > 0 ? jl[ji] : null, jw = joOpt && jc && joCharge(joBase, joSt(), jl.map((x) => x.c.n)) !== ji ? OPT_V : 1;
         if (jc && !cand.some((x) => x.c.n === jc.c.n)) cand.push(jc);
         if (cb && !cand.some((x) => x.c.n === cb.n)) cand.push(rk.find((y) => y.c.n === cb.n));
         if (cand.length > 1) {
@@ -24526,7 +24528,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (cbOn) toCb();
       if (joPs && rk.length && !kitOn() && !teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) { // 定石：先に置くカード・残すカード（教えに逆らう向きへは替えない）
-        const pv = (x) => +(teachPrior("charge", x.c, prof, ctx, pf).v || 0).toFixed(2), l = rk.filter((x) => pv(x) >= pv(rk[0])), j = joCharge(joBase, joSt(), l.map((x) => x.c.n));
+        const pv = (x) => +(teachPrior("charge", x.c, prof, ctxJo, pf).v || 0).toFixed(2), l = rk.filter((x) => pv(x) >= pv(rk[0])), j = joCharge(joBase, joSt(), l.map((x) => x.c.n));
         if (j < 0) return joHit("c"), false;
         if (l[j] && l[j] !== rk[0] && !(joV && looked) && !(cbOn && rk[0].c.n === cb.n)) joHit("c"), rk.splice(rk.indexOf(l[j]), 1), rk.unshift(l[j]);
       }
@@ -24620,8 +24622,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 cpurl：先読み。ふつうの手・ほかの使えるカード（同じ名前は1枚。代わりのコストのものは入れない）・使わない、を比べる。
       // 教えたことが関係する・コンボのパーツがあるときは使わない
       let looked = false;
-      const joU = joPs && can.length && !ctx.lethal && !kitOn() && !(u && u.altKey) && !teachHard("use", can, prof, ctx, true) ? (() => { // 方針：すぐ使うカード・まだ使わないカード
-        const pv = (x) => +(teachPrior("use", x, prof, ctx, pf).v || 0).toFixed(2), v0 = u ? pv(u) : 0, l = can.filter((x) => !x.altKey && pv(x) >= v0), nm = l.map((x) => x.n), cur = u ? u.n : "", n0 = joUse(joBase, joSt(), nm, cur, !!ctx.olethal), n = joOpt ? joUse(joAll, joSt(), nm, cur, !!ctx.olethal) : n0;
+      // 12-29：方針・記録には、安くする使い方（J・O・E・条件つきの軽いコスト）のカードも入れる。前は外していて、方針に「先に使う」と書いても効かず、振り返りにも使った記録が残らなかった。
+      // 先読みの候補には入れない（決め打ちの場面を先読みで比べる形は、環境デッキ8つの834戦で勝ちが増えなかった）
+      const joU = joPs && can.length && !ctx.lethal && !kitOn() && !teachHard("use", can, prof, ctx, true) ? (() => { // 方針：すぐ使うカード・まだ使わないカード
+        const pv = (x) => +(teachPrior("use", x, prof, ctxJo, pf).v || 0).toFixed(2), v0 = u ? pv(u) : 0, l = can.filter((x) => pv(x) >= v0), nm = l.map((x) => x.n), cur = u ? u.n : "", n0 = joUse(joBase, joSt(), nm, cur, !!ctx.olethal), n = joOpt ? joUse(joAll, joSt(), nm, cur, !!ctx.olethal) : n0;
         return { l, n, n0, w: n === n0 && !joSoft(joPs, joSt(), n) ? 1 : OPT_V, say: n !== cur || joUse(joAll, joSt(), nm, "", !!ctx.olethal) === cur }; // say：方針が決めている（考えていない時は、今の考えのまま返る）
       })() : null;
       if (can.length && lookOk() && !teachHard("use", can, prof, ctx) && !(!window.__dmlogRealOnly && r.combo && (r.combo.pieces || []).some((n) => can.some((x) => x.n === n)))) {
@@ -24667,8 +24671,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const n = joU.n0;
         if (n !== (u ? u.n : "")) { const v = n ? joU.l.find((x) => x.n === n) : null; joHit("u"); u = v; if (!u) r.lookStop = lk; }
       }
-      if (can.length && !ctx.lethal && !(u && u.altKey) && !teachHard("use", can, prof, ctx, true)) {
-        const sn = new Set(u ? [u.n] : []), l = [u || null, ...can.filter((x) => x !== u && !x.altKey && !sn.has(x.n) && sn.add(x.n)).slice(0, 4), ...(u ? [null] : [])];
+      if (can.length && !ctx.lethal && !teachHard("use", can, prof, ctx, true)) {
+        const sn = new Set(u ? [u.n] : []), l = [u || null, ...can.filter((x) => x !== u && !sn.has(x.n) && sn.add(x.n)).slice(0, 4), ...(u ? [null] : [])];
         const sim = cpuFast && window.__dmlogSim && window.__dmlogSim.force, j = revPick("u", null, l.map((x) => (x ? x.id : -1)), l.map((x) => (x ? `《${String(x.n).split("／")[0]}》を使う` : "今はカードを使わない")), l.map((x) => teachPrior("use", x, prof, ctx, pf)));
         if (j) u = l[j];
         if (!u && (j || (sim && !window.__dmlogSim.force))) r.lookStop = lk; // 待つと決めた：盤面が変わるまで

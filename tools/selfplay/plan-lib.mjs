@@ -8,8 +8,11 @@ import { rng } from "../../src/headless/rng.js";
 import { foeTraits } from "../../src/cpuMeta.js";
 import { gauss } from "../../src/cpuJosekiLearn.js";
 import * as D from "../../src/cpuPlanDraft.js";
-export const LOOK_G = 160, TRY_G = 600, CHECK_G = 320, SURE_G = 480, RACE = [[48, 5], [112, 3], [232, 1]]; // RACE：[何組目まで, 残す数]
-export const FOE_RACE = [[24, 5], [64, 2], [140, 1]], FOE_CHECK = 200; // 相手1つだけの練習：[何組目まで, 残す数]・確かめの組
+export const LOOK_G = 160, TRY_G = 600, CHECK_G = 400, SURE_G = 400, RACE = [[96, 5], [200, 2], [360, 1]]; // RACE：[何組目まで, 残す数]
+// 12-29：組数を増やした。勝ち負けの差は1組で ±0.59 ぶれるので、48組の勝ち抜き＋320組の確かめでは、本当に勝ちが6%増える案でも46%しか見つけられなかった（くじで見積もり）。今の形は74%（1デッキの戦数は約1.6倍）
+// 確かめの線：[合格の z, 続ける z]。1回目は CHECK_G 組、その後 SURE_G 組ずつ（合計1,600組まで）。何度も見る分、はじめの線ほど高い
+export const LINES = [[2.6, 0.3], [2.45, 0.8], [2.35, 1.2], [2.3, 9]], lineOf = (x, k) => { const z = x.se ? x.m / x.se : 0, [ok, go] = LINES[Math.min(k, LINES.length - 1)]; return z > ok ? "good" : z > go ? "sure" : "none"; };
+export const FOE_RACE = [[60, 5], [140, 2], [240, 1]], FOE_CHECK = 300; // 相手1つだけの練習：[何組目まで, 残す数]・確かめの組
 export const blankPlan = (dn, seed) => ({ dn, seed, ph: "look", base: [], tps: [], tries: [], pairs: [] });
 const wc = (d) => ({ ...d, cards: d.cards.map((x) => ({ ...x, c: lookup(x.n) })) }), slim = (d) => ({ name: d.name, cards: d.cards.map(({ n, q }) => ({ n, q })) });
 // 練習の質：同じ相手との試合どうしで、使ったカードが重なっていた割合の平均（0〜1）。高いほど、同じような試合のくり返し
@@ -123,23 +126,31 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
       say(`狙いだけ ${y.b} → ${y.a}・足した形 ${x.b} → ${x.a}`);
       if (y.m >= x.m) (x = y), (st.c = aimPs()), (st.only = 1);
     }
-    const z = x.se ? x.m / x.se : 0, more = z > 0.8 && z <= 2.2; // どちらとも言えない：決めた形と「なし」だけで、もう一度別の配りで続ける
-    Object.assign(st, { aw: x.a, an: x.n, bw: x.b, bn: x.n, ph: more ? "sure" : z > 2.2 ? "good" : "none" });
+    const ph = lineOf(x, 0), more = ph === "sure"; // どちらとも言えない：決めた形と「なし」だけで、もう一度別の配りで続ける
+    Object.assign(st, { aw: x.a, an: x.n, bw: x.b, bn: x.n, ph });
     if (!more) toFoe();
-    st.p1 = { n: x.n, m: x.m, se: x.se };
+    st.p1 = { n: x.n, m: x.m, se: x.se, a: x.a, b: x.b };
     save();
     say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : st.ph === "sure" ? "増えていそう（続けて確かめる）" : "はっきりしない"}：${x.b} → ${x.a}（${x.n}組）${st.chase ? `・組を考えた試合 ${st.chase.n}（負け ${st.chase.l}）。組に向かった ${st.chase.o}回・ほかの手を選んだ ${st.chase.on}回` : ""}`);
   }
   if (st.ph === "sure") {
-    const half = new Map(), n2 = o.sure ?? SURE_G;
+    const nS = o.sure ?? SURE_G;
     st.pairs2 = st.pairs2 || [];
+    for (let k = 1; k < LINES.length; k++) {
+    const half = new Map(), n2 = nS * k;
     await run(n2, st.pairs2.length, () => { const i = (st.qn = (st.qn || 0) + 1), f = foes[i % foes.length], s = st.seed + 800000 + i, first = (i >> 3) % 2 === 0; return ["b", "a"].map((arm) => job(s, f, first, arm === "a" ? st.c : null, { arm, i })); }, (m, J, v) => { const h = { ...half.get(J.x.i), [J.x.arm]: v }; half.set(J.x.i, h); if (h.a != null && h.b != null) half.delete(J.x.i), st.pairs2.push({ f: J.x.f.name, ...h }); });
     if (st.pairs2.length < n2 * 0.95 && !left()) return st;
-    const x = pairStat(st.pairs2), y = st.p1, m = (x.m * x.n + y.m * y.n) / (x.n + y.n), se = Math.sqrt((x.se * x.n) ** 2 + (y.se * y.n) ** 2) / (x.n + y.n);
-    Object.assign(st, { aw: st.aw + x.a, an: st.an + x.n, bw: st.bw + x.b, bn: st.bn + x.n, ph: x.m > 0 && m > 2.2 * se ? "good" : "none" }); // 2回見るので、線は少し高く
+    const x = pairStat(st.pairs2), y = st.p1, n = x.n + y.n, m = (x.m * x.n + y.m * y.n) / n, se = Math.sqrt((x.se * x.n) ** 2 + (y.se * y.n) ** 2) / n;
+    const v = lineOf({ m, se }, k);
+    Object.assign(st, { aw: (y.a ?? 0) + x.a, an: n, bw: (y.b ?? 0) + x.b, bn: n, ph: v === "sure" && k < LINES.length - 1 ? "sure" : x.m > 0 ? v : "none" });
+    say(`続き ${x.b} → ${x.a}（${x.n}組）・合わせて ${st.bw} → ${st.aw}（${n}組 ${(m * 100).toFixed(1)}%±${(se * 196).toFixed(1)}）`);
+    if (st.ph !== "sure") break;
+    save();
+    }
+    if (st.ph === "sure") st.ph = "none";
     toFoe();
     save();
-    say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : "はっきりしない"}：続き ${x.b} → ${x.a}（${x.n}組）・合わせて ${st.bw} → ${st.aw}（${st.an}組 ${(m * 100).toFixed(1)}%±${(se * 196).toFixed(1)}）`);
+    say(`【${me.name}】${st.ph === "good" ? "勝ちが増えた" : "はっきりしない"}`);
   }
   // ④ 相手を1つに決めた練習：平均で選ぶと消える「この相手にだけ効く動き」を探す。同じ配りの勝ち抜き → 別の配りで確かめ
   if (st.ph === "foe") {
@@ -164,15 +175,17 @@ export async function learnPlan({ st, me: me0, decks, end = Infinity, jobs = 4, 
       say(`${f.name}だけ ${to}組：${R.live.map((a) => `${R.A[a].id} ${(g(a) * 100).toFixed(1)}%`).join("、") || "残らず"}`);
       save();
     }
-    // 確かめ：FOE_CHECK 組ずつ、3回まで。よさそうだがはっきりしない間だけ続ける（200組だけでは、+4%ほどの差が分からなかった。何度も見る分、合格の線は2.2→2.5に上げる）
-    const won = R.live[0], n1 = o.foeCheck ?? FOE_CHECK, okNow = () => { const x = pairStat(R.p); return x.n > 20 && x.m > 2.5 * x.se; }, half0 = () => { const x = pairStat(R.p); return x.m > 0.7 * x.se; };
+    // 確かめ：FOE_CHECK 組ずつ、3回まで。よさそうだがはっきりしない間だけ続ける（線は LINES。+6%の案を見つける割合は、くじの見積もりで19%→43%）
+    const won = R.live[0], n1 = o.foeCheck ?? FOE_CHECK, at = (k) => { const x = pairStat(R.p); return x.n > 20 ? lineOf(x, k) : "none"; };
+    let vd = "none";
     for (let n2 = n1; won != null && n2 <= n1 * 3; n2 += n1) {
       const half = new Map();
       await run(n2, R.p.length, () => { const i = (R.pn = (R.pn || 0) + 1), s = sd + 500 + i; return ["b", "a"].map((arm) => job(s, f, i % 2 === 0, base, { arm, i, ...(arm === "a" ? { vs: R.A[won].ps } : {}) })); }, (m, J, v) => { const h = { ...half.get(J.x.i), [J.x.arm]: v }; half.set(J.x.i, h); if (h.a != null && h.b != null) half.delete(J.x.i), R.p.push({ f: f.name, a: h.a, b: h.b }); });
       if (R.p.length < n2 * 0.95 && !left()) return st;
-      if (okNow() || !half0()) break;
+      vd = at(n2 / n1 - 1);
+      if (vd !== "sure") break;
     }
-    const x = pairStat(R.p), ok = won != null && okNow();
+    const x = pairStat(R.p), ok = won != null && vd === "good";
     done[f.name] = { ph: ok ? "good" : "none", c: ok ? R.A[won].ps : [], id: won != null ? R.A[won].id : "", aw: x.a, an: x.n, bw: x.b, bn: x.n };
     say(`【${me.name}】${f.name}だけの対処${won != null ? `「${R.A[won].id}」` : ""}：${won == null ? "残らず" : `${x.b} → ${x.a}（${x.n}組）${ok ? "勝ちが増えた" : "はっきりしない"}`}`);
     delete st.fo;
