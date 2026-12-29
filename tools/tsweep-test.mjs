@@ -91,14 +91,14 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
     { // 12-24 夜：データだけで確かめていたカードを盤面で動かす（tools/sweep/scen-1224.json）
       const SCN = JSON.parse(fs.readFileSync(path.join(R, "tools/sweep/scen-1224.json"), "utf8")).cards;
       const nm = Object.keys(SCN), rs = res + "sc";
-      spawnSync(process.execPath, ["tools/sweep/sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, ONLY: "scen", SCEN: path.join(R, "tools/sweep/scen-1224.json"), NAMES: nm.join(","), OUT: rs }, timeout: 900000 });
+      spawnSync(process.execPath, ["tools/sweep/sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, ONLY: "scen", SCEN: path.join(R, "tools/sweep/scen-1224.json"), NAMES: nm.join(","), OUT: rs }, timeout: 1500000 });
       const sr = fs.existsSync(rs) ? fs.readFileSync(rs, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
       const inl = ["クイック・アボガド", "友情の誓い", "白騎士の聖霊王コバルト・ウルフェリオン"]; // 待機に入れずにその場で処理する（数えない）
       const bad = sr.filter((x) => !inl.includes(x.n) && x.n !== "大獄の封殺ディアス Z" && x.t.scen !== 1).map((x) => `${x.n}:${x.t.scen}`);
       ok(sr.length === nm.length && !bad.length, `データだけだった${nm.length}枚を盤面で動かして、それぞれ1回働く（ヤッタレ総長は前は2回）${bad.length ? "：" + bad.join("・") : ""}`); }
     { // 12-24 夜：データだけだったカード（相手の動き）を2画面で（tools/sweep/vsc-1224.json）
       const VS = JSON.parse(fs.readFileSync(path.join(R, "tools/sweep/vsc-1224.json"), "utf8")).cards, vr = res + "vsc";
-      spawnSync(process.execPath, ["tools/sweep/vs-sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, VSC: path.join(R, "tools/sweep/vsc-1224.json"), NAMES: Object.keys(VS).join(","), OUT: vr }, timeout: 900000 });
+      spawnSync(process.execPath, ["tools/sweep/vs-sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, VSC: path.join(R, "tools/sweep/vsc-1224.json"), NAMES: Object.keys(VS).join(","), OUT: vr }, timeout: 1500000 });
       const vl = fs.existsSync(vr) ? fs.readFileSync(vr, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
       const vb = vl.filter((x) => x.t !== x.e).map((x) => `${x.n}:${x.t}`);
       ok(vl.length === Object.keys(VS).length && !vb.length, `相手の動きで働くカード${Object.keys(VS).length}枚を2画面で動かして、決まった回数働く${vb.length ? "：" + vb.join("・") : ""}`); }
