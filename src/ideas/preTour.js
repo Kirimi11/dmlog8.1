@@ -9,10 +9,11 @@ export function guardCards(cards, textOf) {
     return k ? { n: c.n, q: +c.q || 1, k: k[0] } : null;
   }).filter(Boolean).sort((a, b) => b.q - a.q);
 }
-export function preRows({ dist, matches, my, rate, top = 6 }) {
+export function preRows({ dist, matches, my, rate, top = 6, keyOf }) {
+  const K = (n) => (keyOf ? keyOf(t(n)) : t(n)); // 呼び名だけ変わったデッキの記録も合わせる（src/deckNames.js）
   const mine = (matches || []).filter((m) => t(m.myDeck) === t(my));
   return (dist || []).filter((d) => d.share > 0).slice(0, top).map((d) => {
-    const all = (matches || []).filter((m) => t(m.opponentDeck) === t(d.name)), l = mine.filter((m) => t(m.opponentDeck) === t(d.name));
+    const all = (matches || []).filter((m) => K(m.opponentDeck) === K(d.name)), l = mine.filter((m) => K(m.opponentDeck) === K(d.name));
     const lost = all.filter((m) => m.result === "lose");
     const why = new Map(), key = new Map();
     for (const m of lost) for (const x of String(m.note || "").match(/#[^\s#]+/g) || []) why.set(x.slice(1), (why.get(x.slice(1)) || 0) + 1);

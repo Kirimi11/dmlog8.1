@@ -30,8 +30,9 @@ const asked = [];
 const got = await loadMetaWeeks(async (u) => (asked.push(u), u === META_AUTO_URLS[0] ? { ok: false } : { ok: true, json: async () => data }));
 ok(got.length === weeks.length && asked.length === 2, "枝のファイルが読めなければ、一緒に公開した控えを使う");
 ok((await loadMetaWeeks(async () => { throw new Error("x"); })) === null, "どちらも読めなければ何もしない");
+const last = data.weeks.map((w) => w.weekKey).sort().pop(); // 毎週ふえる
 const d = distFromShares(r.entries, 64);
-ok(d.players === 64 && d.date === "2026-12-14" && d.decks.reduce((n, x) => n + x.count, 0) === 64 && d.decks[0].name === "赤零ジョーカーズ", `いちばん新しい週の使用率を64人に割りふる（${d.decks.length}種類）`);
+ok(d.players === 64 && d.date === last && d.decks.reduce((n, x) => n + x.count, 0) === 64 && d.decks[0].name === "赤零ジョーカーズ", `いちばん新しい週の使用率を64人に割りふる（${d.decks.length}種類）`);
 ok(distFromShares([], 64) === null, "使用率がなければ出さない");
 console.log(ng ? `NG ${ng}` : "すべてOK");
 process.exit(ng ? 1 : 0);

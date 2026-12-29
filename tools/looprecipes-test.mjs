@@ -29,7 +29,7 @@ const s = by("sousei-loop");
 ok(s && s.loop.length === 6 && s.loopSteps.length >= 5 && s.loopKind === "infinite" && /確かめた手順/.test(s.loopSrc) && s.loopCpu === undefined, `創世竜ループのサンプルに手順つきで付く（${s && s.loopSrc}）`);
 const j = by("jokers");
 ok(j && j.loopKind === "bigturn" && j.loopCpu === false && j.loopSteps.length, "ジョーカーズのサンプルには「大きいターン」として付く（CPU には入れない）");
-ok(!by("redzone").loop && !by("demonio").loop, "ループのないデッキには付かない");
+ok(["redzone", "demonio", "viride"].every((k) => !(by(k) || {}).loop), "ループのないデッキには付かない");
 console.log("付いたサンプル：" + v.decks.filter((d) => d.loop).map((d) => `${d.archetype}（${d.loopKind || "ループ"}）`).join("・"));
 // 4) knownLoops：見せるだけ（loopCpu:false）のサンプルは CPU に入れない・手順の確かなものは入る
 const kl = g.knownLoops(undefined, {}, v.decks);

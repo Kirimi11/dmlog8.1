@@ -5,21 +5,21 @@ import { createPortal } from "react-dom";
 import { useCards, useCardText, findCard } from "../cards.jsx";
 import { preRows, totalRate, guardCards } from "./preTour.js";
 // 案48：大会前の1枚まとめ（多そうな相手・使うデッキの相性・気をつけるカード）
-export function PreTour({ decks, dist, matches, rate, listOf, practiceOf, onPractice, styles, colors, style }) {
+export function PreTour({ decks, dist, matches, rate, listOf, practiceOf, onPractice, keyOf, styles, colors, style }) {
   const [open, setOpen] = React.useState(false);
   if (!decks.length || !dist.length) return null;
   return (
     <>
       <button onClick={() => setOpen(true)} style={{ ...styles.chip, minHeight: 36, whiteSpace: "nowrap", ...style }}>大会前のまとめ</button>
-      {open && <Sheet {...{ decks, dist, matches, rate, listOf, practiceOf, styles, colors }} onPractice={(d) => (setOpen(false), onPractice(d))} onClose={() => setOpen(false)} />}
+      {open && <Sheet {...{ decks, dist, matches, rate, listOf, practiceOf, keyOf, styles, colors }} onPractice={(d) => (setOpen(false), onPractice(d))} onClose={() => setOpen(false)} />}
     </>
   );
 }
 const wl = (r) => (r.w + r.l ? `${r.w}勝${r.l}敗` : "");
-function Sheet({ decks, dist, matches, rate, listOf, practiceOf, onPractice, onClose, styles, colors }) {
+function Sheet({ decks, dist, matches, rate, listOf, practiceOf, onPractice, onClose, keyOf, styles, colors }) {
   const [my, setMy] = React.useState(decks[0]);
   const { db } = useCards(true), text = useCardText(true);
-  const rows = React.useMemo(() => preRows({ dist, matches, my, rate }), [dist, matches, my, rate]);
+  const rows = React.useMemo(() => preRows({ dist, matches, my, rate, keyOf }), [dist, matches, my, rate, keyOf]);
   const total = totalRate({ dist, my, rate });
   const guard = (name) => {
     const l = db && text.ready && listOf(name);

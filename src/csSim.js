@@ -15,6 +15,7 @@ export const CS_BENCH_KEY = "dmlog_cs_bench"; // 相性（本物の CPU 対戦�
 export const CS_EV = "dmlog-cs-sim";
 
 // ---- デッキ名をそろえる ----
+import { splitColor, KIN } from "./deckNames.js";
 const COLOR_RE = /^(?:[2-5]c|[2-5]色|単|火|水|光|闇|自然|ゼロ|無色|赤|青|白|黒|緑|黄|紫)+/;
 // 色の頭も残した形
 export function normFull(s) {
@@ -26,11 +27,11 @@ export function normFull(s) {
 }
 // 色の頭（火水闇・4c など）を外した形
 export function normArch(s) {
-  const t = normFull(s);
+  const t = normFull(splitColor(s).civ ? splitColor(s).rest : s).replace(/ル.?プ$/, ""); // 「クローシス」などの3色の名前と、後ろの「ループ」も外す（12-29）
   const cut = t.replace(COLOR_RE, "");
   return cut.length >= 2 ? cut : t;
 }
-const colorOf = (s) => (normFull(s).match(COLOR_RE) || [""])[0];
+const colorOf = (s) => splitColor(s).civ || (normFull(s).match(COLOR_RE) || [""])[0];
 
 // いちばん長い共通の部分（文字の並び）
 export function lcs(a, b) {
@@ -47,7 +48,7 @@ export function lcs(a, b) {
   }
   return best;
 }
-const ALIAS = { ウィリデ: ["白緑ドギラゴン逆", "viride"], アトムジャオウガ: ["デアリアトム", "deariatom"] };
+const ALIAS = { ...Object.fromEntries(KIN.map(([a, b]) => [a, [b]])), ウィリデ: ["白緑ドギラゴン逆", "viride"], アトムジャオウガ: ["デアリアトム", "deariatom"] };
 // デッキ名 name に合う候補を選ぶ。cands：[{ name, cards:[{n,q}], slug?, pri? }]。→ { cand, score, by } か null
 // 色の頭まで同じ：1。色の頭を外して同じ：0.95（どちらにも色が書いてあって違えば 0.9）。共通部分 ÷ 長いほう が 0.75 以上：その値。
 // 名前がカード名に入っている（4文字以上・3枚以上入れたカード）：0.85

@@ -52,10 +52,11 @@ await t("教えなしの時は、これまでと同じ案になる", () => {
   assert.ok(!deck("ジョーカーズ").some((c) => c.kind === "teach" || c.taught));
 });
 await t("案に使う：教えに合わせて枚数が動き、40枚・殿堂・色を守る", () => {
-  [["ジョーカーズ", "S・トリガーは10枚以上", { role: "trigger" }, 10, 40], ["創世竜ループ", "除去よりドローを優先して", { role: "removal" }, 0, 2], ["白緑ドギラゴン逆", "多色は少なめに", { multi: 1 }, 0, 4], ["ジョーカーズ", "3コストは5枚以上", { cmin: 3, cmax: 3 }, 5, 40]].forEach(([d, s, f, lo, hi]) => {
+  [["ジョーカーズ", "S・トリガーは10枚以上", { role: "trigger" }, 10, 40], ["創世竜ループ", "除去よりドローを優先して", { role: "removal" }, 0, 2], ["白緑ドギラゴン逆", "多色は少なめに", { multi: 1 }, 0, null], ["ジョーカーズ", "3コストは5枚以上", { cmin: 3, cmax: 3 }, 5, 40]].forEach(([d, s, f, lo, hi]) => {
     const c = teachOf(d, s);
     const q = cnt(c, f);
-    assert.ok(q >= lo && q <= hi, `${d}「${s}」${cnt(cs(d), f)}→${q}`);
+    assert.ok(q >= lo && (hi == null ? q < cnt(cs(d), f) : q <= hi), // サンプルは毎日変わるので、多色は「元より減る」で見る
+      `${d}「${s}」${cnt(cs(d), f)}→${q}`);
     assert.equal(sum(c), 40);
     c.cards.forEach((x) => assert.ok(x.q <= L.ctx.maxCopies(x.n, "original"), x.n));
     const civ = new Set(cs(d).cards.flatMap((x) => L.ctx.infoOf(x.n).civ));
