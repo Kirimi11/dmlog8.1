@@ -19,7 +19,7 @@ globalThis.PointerEvent = w.PointerEvent || w.MouseEvent;
 w.HTMLElement.prototype.scrollIntoView = function () {};
 w.HTMLCanvasElement.prototype.getContext = () => null;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-{ let seed = 12345; Math.random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); }
+{ let seed = +(process.env.RSEED || 12345); Math.random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); }
 const pub = path.join(REPO, "public");
 globalThis.fetch = w.fetch = async (u) => {
   const p = String(u).replace(/^https?:\/\/[^/]+/, "").replace(/\?.*$/, "");
@@ -49,7 +49,12 @@ const withText = (n) => { const c = list.find((x) => x.n === n); if (!c) return 
 const FILL = ["予言者クルト", "A・ザラシー", "うごめく者ボーン・グール", "“LES”のスパナ", "お宝猫ニャンジロー"];
 const SPELL = "偉大なる感謝";
 import { setTimeout as nodeSleep } from "node:timers/promises";
-const sleep = (ms) => nodeSleep(ms);
+// 決まった時間だけ待つと、ほかの試験と重なって混んだ時に、画面の処理が終わる前に次の操作をしていた（《ギガント・テキサリス》などが時々 NG）。待った後、この処理が手すきになるまで足す（12-29）
+import { performance as perf } from "node:perf_hooks";
+const sleep = async (ms) => {
+  const t0 = Date.now(); await nodeSleep(ms);
+  for (let calm = 0; calm < 2 && Date.now() - t0 < ms + 15000;) { const u = perf.eventLoopUtilization(); await nodeSleep(25); calm = perf.eventLoopUtilization(u).utilization < 0.5 ? calm + 1 : 0; }
+};
 const tick = sleep;
 // 担当 tsweep（12-24）：相手がいる時のきっかけ（バトル・ブロック・ブレイク・相手の行動）を、2つの画面を並べた対戦で数える。
 // A＝点検する側（自分のターン）、B＝相手。カードは A に置く（攻撃する側の能力）か B に置く（守る側・相手の行動の能力）。
@@ -63,8 +68,10 @@ const btns = (el) => btnsOf(el).map((b) => b.textContent.trim()).filter(Boolean)
 const click = (b) => b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
 const press = async (el, re) => { const b = btnsOf(el).find((x) => re.test(x.textContent.trim())); if (b) { click(b); await tick(120); } return !!b; };
 await tick(400);
-await press(A.el, /^対戦開始$/); await press(B.el, /^対戦開始$/);
-for (let i = 0; i < 40 && !(SA().vsPhase === "game" && SB().vsPhase === "game"); i++) await tick(100);
+// 12-29：「対戦開始」は、2人とも対戦に入るまで押し直す。前は1回だけ押して4秒で先へ進んでいたので、混んでいると待合画面のまま点検して、相手の動きが全部「働かない」になった
+const inGame = () => SA().vsPhase === "game" && SB().vsPhase === "game";
+for (let i = 0; i < 120 && !inGame(); i++) { if (i % 10 === 0) { if (SA().vsPhase !== "game") await press(A.el, /^対戦開始$/); if (SB().vsPhase !== "game") await press(B.el, /^対戦開始$/); } await tick(100); }
+if (!inGame()) { console.error("対戦が始まらない"); process.exit(4); }
 for (let i = 0; i < 60 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(100);
 await tick(800);
 if (SA().vsTurn !== "me") { /* 12-26：どの使い方でも。先攻は通信の早い方で決まるので、混んでいると B が先になり、何も動かさずに終わっていた */ SB().endTurn(); for (let i = 0; i < 80 && SA().vsTurn !== "me"; i++) await tick(150); await tick(800); for (let i = 0; i < 50 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(200); } // 12-24 夜：ETAMA は先攻でなくても B のターンを終えて続ける
@@ -112,7 +119,8 @@ const drain = async () => {
   }
   return false;
 };
-const waitSnap = async (S, n) => { for (let i = 0; i < 30; i++) { const b = (S().oppSnap || {}).battle || []; if (b.some((x) => x && x.n === n)) return b; await tick(100); } return (S().oppSnap || {}).battle || []; };
+// 12-29：自分の番で何も動かない間は、相手の盤面を見に行く間が最大4秒（src/vsPace.js）。3秒で打ち切ると、届く前に攻撃して外れることがあった（《ギガント・テキサリス》）
+const waitSnap = async (S, n) => { for (let i = 0; i < 120; i++) { const b = (S().oppSnap || {}).battle || []; if (b.some((x) => x && x.n === n)) return b; await tick(100); } return (S().oppSnap || {}).battle || []; };
 const count = () => (w.__dmlogSweepLog || []).filter((e) => e.src === X).length;
 const lines = (card) => [card.e, ...((card.b || []).map((f) => f.e))].join("\n").replace(/（[^）]*）/g, "").split("\n");
 // 試す型：［名前, 文の形, カードを置く側, 置き方, 動かし方］
@@ -135,6 +143,8 @@ if (process.env.VSC) {
     const ids = { A: {}, B: {} };
     for (const side of ["B", "A"]) await fresh(side === "A" ? SA : SB, (p) => { if (sp.xs === side) p(sp.xz || "battle", "__X", sp.xe || {}); for (const [zn, n2, ex] of sp[side.toLowerCase()] || []) (ids[side][n2] = ids[side][n2] || []).push(p(zn, n2, { bt: -1, ...(ex || {}) })); });
     await tick(700); clearSide(SA); clearSide(SB);
+    // 12-29：相手の場が、作り直した盤面と同じ（名前とタップ）になるまで待つ。名前だけだと、前のカードの点検で使った同じ名前のクリーチャー（《ヤミノドーベル》の後の《ギガント・テキサリス》）を見て、届く前に攻撃していた
+    { const bz = () => { const L = SB().live.current; return JSON.stringify(L.z.battle.map((b) => [L.cards[b].n, !!L.cards[b].tap])); }, sz = () => JSON.stringify(((SA().oppSnap || {}).battle || []).map((x) => x && [x.n, !!x.tap])); for (let i = 0; i < 120 && bz() !== sz(); i++) await tick(100); if (bz() !== sz()) console.log("盤面が届かない", nm, bz(), sz()); }
     { const bn = [...(sp.xs === "B" && (sp.xz || "battle") === "battle" ? [card.n] : []), ...(sp.b || []).filter((x) => x[0] === "battle").map((x) => x[1])]; if (bn.length) await waitSnap(SA, bn[bn.length - 1]); await tick(300); }
     w.__dmlogSweepLog = []; w.__dmlogSweepSeen = new Set();
     const idA = (n2) => (n2 === "X" ? X : (ids.A[n2] || [])[0]);
