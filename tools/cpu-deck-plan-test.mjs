@@ -51,7 +51,7 @@ if (last) { mem.delete(`dmlog_${last}_on`); ok(P.usePlans().length === 0, "い�
 const solo = readFileSync(src("SoloPlay.jsx"), "utf8");
 // 12-29：方針の「残す・先に使う」は、デッキの回し方（自動の「使う予定のターン」）より先。安くする使い方（J・O・E など）のカードにも効く
 { const h = (k) => teachPrior("charge", { n: "札", tags: {} }, null, k).v || 0; let a = 0, b = 0; try { a = h({ turn: 1, deck: { want: { 札: 3 } } }); b = h({ turn: 1, deck: { want: {} } }); } catch { /* 下で NG */ } ok(a < 0 && !b, "回し方の「使う予定」は、マナに置く点を下げる（方針を見る時は外す）"); }
-ok(/const ctxJo = \{ \.\.\.ctx, deck: ctx\.deck \? \{ \.\.\.ctx\.deck, want: \{\} \}/.test(solo) && (solo.match(/teachPrior\("(?:charge|use)", [^)]*ctxJo/g) || []).length === 4, "方針で札を替えてよいかは、回し方を外して見る");
+ok(/const ctxJo = \{ \.\.\.ctx, deck: ctx\.deck \? \{ \.\.\.ctx\.deck, want: \{\} \}/.test(solo) && (solo.match(/teachPrior\("(?:charge|use)", [^)]*ctxJo/g) || []).length === 5, "方針で札を替えてよいかは、回し方を外して見る");
 ok(!/!\(u && u\.altKey\)/.test(solo), "安くする使い方のカードも、方針と記録に入る");
 ok((solo.match(/usePlans\(\)/g) || []).length === 1 && solo.includes("...(cpuFast ? [] : usePlans())"), "本体が方針を見るのは1か所で、自己対戦では見ない");
 ["cpuSelfWorker.js", "cpuSelfBg.js", "cpuTalk.js", "cpuThink.js"].forEach((f) => { let t = ""; try { t = readFileSync(src(f), "utf8"); } catch { /* ないファイル */ } ok(!/cpuDeckPlan|dmlog_cpu_dplan/.test(t), `${f} は方針を読まない`); });

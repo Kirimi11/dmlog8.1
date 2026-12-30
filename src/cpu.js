@@ -576,6 +576,10 @@ export function weighTaught(lp, pri, w = TEACH_W, lam = 0) {
   const src = over ? (pri[fav].v > 0 ? pri[fav] : pri[low]) : pri[best].v > 0 ? pri[best] : pri[low];
   return { best, used: best !== lp.best, over, why: src.why || "" };
 }
+// わずかな差では手を替えない（cpuFlags().sure。12-29）：試し打ちの勝率の差が、回数から見てたまたまの範囲なら、ふつうの手（0番）のまま（16回なら15%より小さい差）
+export const NOUSE_GAP = 0.3; // 「今はカードを使わない」を先読みで選ぶのに要る差（12-30）
+export const SURE_GAP = 0.6;
+export const sureLook = (a, g = SURE_GAP) => !a.best || !a.rate || a.rate[a.best] - a.rate[0] >= g / Math.sqrt(Math.max(1, a.n || 1)) - 1e-9;
 // 点に AI の点を足し、判断を記録する（ctx.rlRec：自分との対戦から学ぶ用。ctx.rlLast：ログ用）
 function rlAdd(kind, res, ctx, featOf) {
   const before = res.reduce((b, x, i) => (x.s > res[b].s ? i : b), 0);
@@ -653,7 +657,7 @@ export function deckDrain(c, when = "use") {
       else n += Math.max(0, N - num(/(\d+)枚を?[^。、]*山札/g));
     });
     if (when === "use" && /(^|[ \n])EXライフ/.test(e)) n += 1; // 出た時に山札の上から1枚をシールドに置く（必ず）
-    e.split(/[。\n]/).forEach((x) => {
+    e.split(/[。\n]/).flatMap((x) => { const l = x.split(/、?その後、/), t = (x.match(/^[^、]*時、/) || [""])[0]; return l.map((y, i) => (i ? t : "") + y); }).forEach((x) => { // 「Aし、その後、Bしてもよい」の A は必ず（12-30）
       if (/てもよい|まで|相手の山札|かわりに|ターンのはじめ|ターンの終わり|破壊された時|離れた時|ブレイクされた時/.test(x)) return;
       const atk = /攻撃する時/.test(x);
       if ((when === "atk") !== atk && !(when === "use" && atk && /出た時または/.test(x))) return; // 「出た時または攻撃する時」は両方に数える

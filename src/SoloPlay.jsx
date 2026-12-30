@@ -69,7 +69,7 @@ import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改
 import { reviewNote, reviewFinish, reviewOn } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
 const CpuReview = React.lazy(() => import("./CpuReview.jsx")); // 担当 cpurl：狙い（勝ち筋と計画）・判断の記録
 import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
-import { loadLes, teachHard, teachPrior, weighTaught } from "./cpu.js"; // 担当 cpurl：教えを絶対にせず、先読みの勝率と比べる
+import { loadLes, teachHard, teachPrior, weighTaught, sureLook, NOUSE_GAP } from "./cpu.js"; // 担当 cpurl：教えを絶対にせず、先読みの勝率と比べる
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, HAND_PAY, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
 import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js"; // 担当 cpurl
@@ -105,6 +105,7 @@ import ZoneView from "./ZoneView.jsx";
 import { handFree, handStep, moveStop, redByHand, MOVE_WAY } from "./moveRule.js"; // 12-27：対戦中は手で直接動かせない
 import { civCharge } from "./cpuCiv.js";
 import { curveCharge } from "./cpuCurve.js";
+import { wasteCharge } from "./cpuWaste.js"; // 12-30
 import { emptyCast, castMerit } from "./cpuEmpty.js";
 import { chargeCount, chargeMax, chargeStop, addCharge } from "./manaCharge.js"; // 12-26：マナチャージは1ターンに1回
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
@@ -23234,6 +23235,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const w = pk && cs.find((x) => x.id === pk.id);
         if (w) c1 = w.d;
       }
+      // 12-30：上に重ねると山札が必ず減る札（シンカパワー）に重ねて、山札がなくなって負けるなら、ほかの札に重ねる・重ねずに出す・やめる
+      if (c1 && !kitOn()) {
+        const low = (d) => { const x = s0.cards[d.dataset.evoid]; return !!x && !!x.c && s0.z.deck.length - evoPowers(x.c).reduce((a, y) => a + (+(String(y.text).match(/自分の山札の上から(\d+)枚をマナゾーンに/) || [])[1] || 0), 0) < Math.min(2, s0.z.deck.length); };
+        if (low(c1)) { c1 = [...document.querySelectorAll('[data-evocand="1"]')].find((d) => !low(d)) || null; if (!c1 && press(/^(重ねずに出す.*|進化元なしで出す|やめる|キャンセル|閉じる)$/)) return pause(300); }
+      }
       if (c1) return void (c1.click(), pause(400));
       if (press(/^(重ねずに出す.*|進化元なしで出す)$/)) return;
       return void press(/^キャンセル$/);
@@ -23679,6 +23685,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (to === "keep" && fx.smaxR) return 20 + v + (cc.tap ? 0 : 3); // 12-25：S-MAX進化は、まだ攻撃できるほうを残しやすく
         if (to === "untap" && x.from === "mana") return cc.tap ? 50 + v + (kit2On() ? k2civ(id, (fx && fx.sel) || []) : 0) : -50; // 担当 sousei2：ループ中は次に払う自然・水から // 担当 sousei：マナをアンタップする時は、タップしているカードから（アンタップのカードを選ぶと何も増えない）
         if (["battle", "cast"].includes(to) && x.from !== "battle" && deckRisk(s0.z.deck.length, deckDrain(cc.c))) return pv("deck", -60); // 12-24：出す（唱える）と山札が必ず減って、引けずに負けそうなカードは選ばない（《アビスベル＝ジャシン帝》を残り2枚で出していた）
+        if (x.from === "look" && (x.may || x.upTo) && !kitOn() && !["deck", "top", "bottom"].includes(to) && s0.z.deck.length + (s0.z.look || []).length - (fx.sel || []).length < 3) return pv("deck", -60); // 12-30：見たカードを全部取ると、山札がなくなって負ける
         const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
         // 担当 cpureal：ループの導入：足りない部品を先に取り、足りなくなる部品は手放さない
         if (intro && to === "hand" && x.from !== "battle") { const w = introWant(intro, introSt(), cc.n); if (w) return pv("need", 20 + w * 5); }
@@ -23939,7 +23946,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s0.z.hand.length < 7 && s0.z.deck.length > 3 && press(/^1枚引く（\d+枚目）$/)) return;
       if (press(/^(ここでやめる|引かない)$/)) return;
       if (press(/^(リンクする|各シールドに置く（\d+枚）|次へ（山札がありませんでした）)$/)) return; // 効果の手順の決まったボタン（押さないと90秒止まる）
-      if (btns().some((y) => y.t === "S・トリガーで使う")) trace("strig", fx.name || "");
+      if (btns().some((y) => y.t === "S・トリガーで使う")) {
+        const tc = cardDb && fx.name ? findCard(cardDb, fx.name) : null;
+        if (tc && deckDrain(tc) >= s0.z.deck.length && press(/^使わない/)) return; // 12-30：使うと山札がなくなって負けるトリガーは使わない
+        trace("strig", fx.name || "");
+      }
       // ほかに押せるボタンのない手順（押さないと90秒止まる）：G・リンク・クロス・ダイナモは先頭の候補、文明・種族を選ぶ、相手のシールドを見る、シールドの束
       if (ax && /^(glink|crossto|dynamo)$/.test(ax.k) && press(/^《.+》$/)) return;
       if (ax && ax.k === "choosew") {
@@ -24405,6 +24416,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         a.best = wt.best;
         if (!wt.why && ctx.tune && ctx.tune.k && Array.isArray(a.rate)) { const v = a.rate.map((x, i) => x + (i === 0 ? tk(ctx, "nMar", 0) : 0) - (was[i] === -1 ? tk(ctx, "nLook", 0) : 0)); a.best = v.reduce((m, x, i) => (x > v[m] ? i : m), 0); } // 担当 cpureal：ふつうの判断を変えるのに要る差・「使わない」「攻撃しない」の割引（学んだ値）
+        if (key[0] === "u" && a.best > 0 && was[a.best] === -1 && !(((L.pri || {})[key] || [])[a.best] || {}).v) { // 12-30：マナと使えるカードがあるのに「今は使わない」を選ぶのは、試し打ちの差がはっきりしている時だけ（わずかな差で何もせずに番を終えていた）。そうでなければ、残りの手から選びなおす
+          if (a.rate[a.best] - a.rate[0] < NOUSE_GAP) { const rt = a.rate.map((x, i) => (was[i] === -1 && i ? -9 : x)); a.best = weighTaught({ ...a, rate: rt, best: rt.reduce((m, x, i) => (x > rt[m] ? i : m), 0) }, (L.pri && L.pri[key]) || null, undefined, r.aim ? AIM_LAM : 0).best; }
+        }
+        if (cpuFlags().sure && !wt.why && key[0] !== "a" && !sureLook(a)) a.best = 0; // 攻撃は、0番が「ふつうの手」ではないので見ない
         // 判断の記録（あとで会話から読む）：狙い・候補手と試し打ちの勝率・選んだ手
         const lab = (L.lab && L.lab[key]) || [];
         recordThink({ g: String(gameNo), t: s0.turn, kind: key[0] === "c" ? "charge" : key[0] === "u" ? "use" : "atk", aim: r.aim ? { k: r.aim.k, text: r.aim.text, why: r.aim.why, plan: r.aim.plan } : null, cands: (a.rate || []).map((x, i) => ({ label: lab[i] || String(was[i]), rate: Math.round(x * 100), ...(a.prog ? { prog: Math.round(a.prog[i] * 100) } : {}) })), pick: lab[a.best] || String(was[a.best]), changed: a.best > 0, ...(teach ? { teach } : {}), ...(a.read ? { read: a.read } : {}), ...(a.time ? { time: a.time } : {}) });
@@ -24466,7 +24481,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const hand = s0.z.hand.filter((id) => s0.cards[id].c);
       if (!hand.length || pf.charge === "stop" || (pf.charge !== "more" && s0.z.mana.length >= tk(ctx, "gHold", 7) && hand.length <= 2)) return false;
       ctx.rlLast = null;
-      const rl0 = rlKeep();
+      const rl0 = rlKeep(), frc = !!(cpuFast && window.__dmlogSim && window.__dmlogSim.force && window.__dmlogSim.force.k === "c"); // frc：打ち直しで、置く札が決められている
       const rk = rankCharge(hand.map(info), prof, s0.turn, ctx);
       // マナの色の逆算（cpuCiv.js・cpuFlags().civ。方針に「立てる」カードがある時は、そのカードのためだけに、いつでも）：次の番に出したい札の文明を足せる札。先読みで比べる時は寄せる点、比べない時はそのまま選ぶ
       let cb = (() => {
@@ -24556,6 +24571,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
         const sn = new Set(), l = rk.filter((x) => !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, 6), j = revPick("c", null, l.map((x) => x.c.id), l.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), l.map((x) => teachPrior("charge", x.c, prof, ctx, pf)));
         if (j) c = l[j].c;
+      }
+      // 12-30：置く直前の用心（cpuWaste.js）：この番に使えるカードを置いてマナを余らせる・文明のせいで何も使えない置き方を、ほかの札に替える。教え・方針・コンボで残す札は置かない
+      if (!frc && !gc && !kitOn() && !drv && !ctx.lethal && !teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
+        const role = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles && r.dctx.roles[n]) || "", part = new Set([...((r.combo && r.combo.pieces) || []), ...((r.aim && r.aim.fin) || [])]), pv = (x) => +(teachPrior("charge", x, prof, ctxJo, pf).v || 0), num = (n) => hand.filter((h) => s0.cards[h].n === n).length, main = (n) => part.has(n) || /^(fin|key|combo)$/.test(role(n)), many = new Set(rk.filter((x) => main(x.c.n)).map((x) => x.c.n)).size > 1; // many：大事な札が2種類以上あれば、1つは置いてよい
+        const l = [...new Map(rk.map((x) => [x.c.id, x])).values()].map(({ c: x, s }) => { const pay = x.cost > 0 && x.cost <= free.length && !civShort(civsOf(s0.cards[x.id].c), free.map((m) => mCivs(s0, m))).length; return { n: x.n, id: x.id, cost: x.cost, civ: x.civ, s, block: !!(x.dead || x.empt || x.noEvo || (pay && !x.playable) || partKeep(x.n) || deckRisk(s0.z.deck.length, x.dr)), prot: pv(x) < pv(c) || (num(x.n) < 2 && !many && main(x.n)) || (!!joPs && joHold(joPs, joSt(), x.n, "mana")) || !!(intro && introHold(intro, introSt(), x.n, "mana")) }; });
+        const w = wasteCharge(l, l.findIndex((x) => x.id === c.id), { free: free.map((m) => mCivs(s0, m)), mana: s0.z.mana.length });
+        if (w) trace("waste", c.n, { to: w.j < 0 ? "" : l[w.j].n, was: w.was, now: w.now });
+        if (w && w.j < 0) return false; // 置かずに使う
+        if (w) c = rk.find((x) => x.c.id === l[w.j].id).c;
       }
       if (gc) change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(c.n).split("／")[0]}》をマナに置く`, () => {});
       else if (!looked) rlSay(ctx, "charge"); // 担当 cpurl
@@ -24843,7 +24867,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!lethal && r.atkN >= r.atkMax && edge < 0.5) return false;
       // 攻撃する時に山札が必ず減る（引くかどうか選べない）：山札がなくなる（次のターンに引けず負ける）なら、とどめのとき以外は攻撃しない
       { const dk = deckDrain(s0.cards[id].c, "atk");
-        if (!lethal && deckRisk(s0.z.deck.length, dk)) {
+        if ((!lethal && deckRisk(s0.z.deck.length, dk)) || (dk > 0 && dk >= s0.z.deck.length) /* 12-30：とどめでも、攻撃する時の効果が先に解決して負ける */) {
           r.tried.add("a" + id);
           trace("noatk", s0.cards[id].n, { why: "deck", lethal });
           pause(200);

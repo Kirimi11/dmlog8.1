@@ -4,16 +4,17 @@ import fs from "node:fs";
 import { newPair } from "./match.mjs";
 import { lookReal } from "../../src/headless/look.js";
 import { cleanValue, winOf } from "../../src/cpuValue.js";
+import { REAL_VALUE } from "../../src/realValue.js";
 let Q = null, O = {}, V = null, st = null;
 const zero = () => (st = { ask: 0, chg: 0, none: 0, ms: 0, roll: 0, ex: [] });
 zero();
 export async function setup(P, opt) {
   O = { n: 4, depth: 2, kinds: "ua", ...(opt.ho || {}) };
   V = cleanValue(JSON.parse(fs.readFileSync(O.value || new URL("../../public/cpu-value.json", import.meta.url), "utf8")));
-  O.lists = JSON.parse(fs.readFileSync(new URL("./bench-decks.json", import.meta.url), "utf8")).decks; // 持ち主の端末にある環境デッキの一覧と同じ
+  O.lists = O.lists || JSON.parse(fs.readFileSync(new URL("./bench-decks.json", import.meta.url), "utf8")).decks; // 持ち主の端末にある環境デッキの一覧と同じ
   Q = await newPair("s", { look: false });
 }
-const win = (G, me) => winOf(V, G, me);
+const win = (G, me) => winOf(O.rv ? REAL_VALUE : V, G, me);
 export function job(J, P) {
   let k0 = 0;
   for (const k of ["a", "b"]) {

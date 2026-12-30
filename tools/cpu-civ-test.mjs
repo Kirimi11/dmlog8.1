@@ -29,5 +29,9 @@ const names = [..."甲乙丙丁戊己庚辛"].map((x) => "試し" + x), pl = { i
 ok(g && JSON.stringify(g.c) === JSON.stringify(pl.c) && P.planLines(g).every((t) => t && !/undefined/.test(t)), "貼る文でも、同じ形で読む");
 const pj = (j) => ({ v: j, j, why: "デッキの方針" });
 ok(weighTaught({ best: 0, rate: [0.5, 0.35], n: 16 }, [null, pj(1)].map((x) => x || { v: 0 })).best === 1 && weighTaught({ best: 0, rate: [0.8, 0.35], n: 16 }, [{ v: 0 }, pj(1)]).best === 0, "回数の少ない試し打ちの小さな差では、方針を曲げない。はっきり悪ければ曲げる");
+const { sureLook } = await import("../src/cpu.js"), sl = (d, n, best = 1) => sureLook({ best, rate: [0.5, 0.5 + d], n });
+ok(!sl(0.125, 16) && sl(0.1875, 16) && sl(0.15, 16), "先読みの差がわずかなら替えない（16回は15%から）");
+ok(!sl(0.25, 4) && sl(0.375, 4), "試し打ちの回数が少ないほど、大きい差が要る");
+ok(sl(0, 16, 0) && sureLook({ best: 0, n: 0 }), "ふつうの手のままなら、何も変えない");
 console.log(ng ? `NG ${ng}` : "全部 OK");
 process.exit(ng ? 1 : 0);
