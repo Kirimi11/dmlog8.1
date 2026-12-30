@@ -76,12 +76,12 @@ const tms = (d) => {
   return Number.isFinite(t) ? t : 0;
 };
 
-// 表示名：いちばん多く出てきた書き方
-function nameBook() {
+// 表示名：いちばん多く出てきた書き方。canon：名前 → 同じデッキの印（src/deckNames.js の keyOf。なければ表記ゆれだけそろえる）
+function nameBook(canon = canonDeck) {
   const cnt = {};
   return {
     add(n, w = 1) {
-      const k = canonDeck(n);
+      const k = canon(n);
       if (!k) return k;
       if (!cnt[k]) cnt[k] = {};
       const raw = String(n).trim();
@@ -102,7 +102,8 @@ function nameBook() {
 export function fitMatchupModel(matches, opt = {}) {
   const P = { ...PRED, ...(opt.params || {}) };
   const now = opt.now != null ? opt.now : Date.now();
-  const book = nameBook();
+  const canon = (opt.names && opt.names.keyOf) || canonDeck; // 呼び名だけ変わったデッキ（アビス → クローシスアビス）の記録は、合わせて見る
+  const book = nameBook(canon);
   const games = [];
   // 新しさの重みは「いちばん新しい記録」から測る（しばらく記録していなくても、記録どうしの重みの比は変えない）
   let latest = 0;
@@ -126,7 +127,7 @@ export function fitMatchupModel(matches, opt = {}) {
   (opt.externalMatchups || []).forEach((e) => {
     const my = (e.myDeck || "").trim();
     const op = (e.opponentDeck || "").trim();
-    if (!my || !op || canonDeck(my) === canonDeck(op)) return;
+    if (!my || !op || canon(my) === canon(op)) return;
     const win = +e.win || 0;
     const lose = +e.lose || 0;
     if (win + lose <= 0) return;
@@ -140,7 +141,7 @@ export function fitMatchupModel(matches, opt = {}) {
   (opt.cpu || []).forEach((c) => {
     const w = +c.w || 0;
     const l = +c.l || 0;
-    if (!c.my || !c.opp || canonDeck(c.my) === canonDeck(c.opp) || w + l <= 0) return;
+    if (!c.my || !c.opp || canon(c.my) === canon(c.opp) || w + l <= 0) return;
     const x = book.add(c.my, 0.001);
     const y = book.add(c.opp, 0.001);
     if (w) games.push({ x, y, o: 1, w: w * P.cpuW, user: false, cpu: true });
@@ -211,8 +212,8 @@ export function fitMatchupModel(matches, opt = {}) {
   });
   const cpu = {};
   (opt.cpu || []).forEach((c) => {
-    const x = canonDeck(c.my);
-    const y = canonDeck(c.opp);
+    const x = canon(c.my);
+    const y = canon(c.opp);
     const n = (+c.w || 0) + (+c.l || 0);
     if (!x || !y || x === y || !n) return;
     // 両方の向きに入れる（Y から見ると勝ち負けが逆）
@@ -226,9 +227,9 @@ export function fitMatchupModel(matches, opt = {}) {
     add(`${y}\u0000${x}`, +c.l || 0, +c.w || 0);
   });
   const cats = {};
-  Object.entries(opt.categories || {}).forEach(([n, c]) => c && (cats[canonDeck(n)] = c));
+  Object.entries(opt.categories || {}).forEach(([n, c]) => c && (cats[canon(n)] = c));
   const sims = {};
-  Object.entries(opt.similars || {}).forEach(([n, l]) => Array.isArray(l) && l.length && (sims[canonDeck(n)] = l.map(canonDeck)));
+  Object.entries(opt.similars || {}).forEach(([n, l]) => Array.isArray(l) && l.length && (sims[canon(n)] = l.map(canon)));
 
   const prior = (x, y) => {
     let z = h + (str[x] || 0) - (str[y] || 0);
@@ -243,8 +244,8 @@ export function fitMatchupModel(matches, opt = {}) {
 
   // X（自分が使う）が Y に勝つ見込み。→ { p(0〜1), n（その組の実際の記録の数）, nEff（重みつきの根拠の量）, cpu（CPU の試合数）, prior }
   const rate = (myName, oppName) => {
-    const x = canonDeck(myName);
-    const y = canonDeck(oppName);
+    const x = canon(myName);
+    const y = canon(oppName);
     if (!x || !y) return { p: sig(h), n: 0, nEff: 0, cpu: 0, prior: sig(h) };
     if (x === y) return { p: sig(h), n: 0, nEff: 0, cpu: 0, prior: sig(h) };
     const p0 = prior(x, y);
@@ -275,16 +276,17 @@ export function fitMatchupModel(matches, opt = {}) {
     const p = (W + P.pairK * p0) / (N + P.pairK);
     return { p, n: d ? d.raw : 0, wins: d ? d.rawW : 0, nEff: N, cpu: cg, prior: p0 };
   };
-  return { rate, h, strength: str, name: (k) => book.name(k), decks, canon: canonDeck };
+  return { rate, h, strength: str, name: (k) => book.name(k), decks, canon };
 }
 
 // ---------------------------------------------------------------- 相手デッキの分布
 // 次に当たりそうな相手デッキの割合。→ [{ name, share(0〜1), src: { own, ext, tier } }]（多い順）
-// opt：{ now, externalMeta, tier（tier-lists.json）, params, knownNames（表示に使う名前。自分の記録にある名前に寄せる） }
+// opt：{ now, externalMeta, tier（tier-lists.json）, params, knownNames（表示に使う名前。自分の記録にある名前に寄せる）, names（src/deckNames.js の deckNames。呼び名のちがいをつなぐ） }
 export function forecastOpponents(matches, opt = {}) {
   const P = { ...PRED, ...(opt.params || {}) };
   const now = opt.now != null ? opt.now : Date.now();
-  const book = nameBook();
+  const names = opt.names || null, canon = (names && names.keyOf) || canonDeck;
+  const book = nameBook(canon);
   const acc = {};
   const add = (name, w, src) => {
     if (!(w > 0)) return;
@@ -327,7 +329,7 @@ export function forecastOpponents(matches, opt = {}) {
     if (age > -7 && age < 21) {
       const tot = tier.decks.reduce((a, d) => a + (+d.rate || 0), 0) || 100;
       const f = P.tierN * Math.pow(0.5, Math.max(0, age) / P.extHalfLife);
-      tier.decks.forEach((d) => add(d.archetype || d.key, ((+d.rate || 0) / tot) * f, "tier"));
+      tier.decks.forEach((d) => add((names && names.tierName(d.archetype)) || d.archetype || d.key, ((+d.rate || 0) / tot) * f, "tier"));
     }
   }
   // 外のデータの名前を、自分の記録にある近い名前に寄せる（同じデッキが別の名前で2つ並ばないように）
@@ -337,7 +339,8 @@ export function forecastOpponents(matches, opt = {}) {
   keys.forEach((k) => {
     const a = acc[k];
     let dest = k;
-    if (a.own === 0 && a.base === 0) {
+    // 使用率に名前があるデッキは、似た名前の昔の記録（「アビス」→「黒緑アビス」）に寄せない
+    if (a.own === 0 && a.base === 0 && !(names && names.inMeta(book.name(k)))) {
       let best = null;
       let bs = 0;
       known.forEach((n) => {
@@ -347,21 +350,21 @@ export function forecastOpponents(matches, opt = {}) {
           best = n;
         }
       });
-      if (best && bs >= 0.8) dest = canonDeck(best);
+      if (best && bs >= 0.8) dest = canon(best);
     }
     if (!merged[dest]) merged[dest] = { w: 0, own: 0, ext: 0, tier: 0, base: 0 };
     ["w", "own", "ext", "tier", "base"].forEach((f) => (merged[dest][f] += a[f]));
   });
   const knownName = {};
   known.forEach((n) => {
-    const k = canonDeck(n);
+    const k = canon(n);
     if (!knownName[k]) knownName[k] = n;
   });
   const sum = Object.values(merged).reduce((a, x) => a + x.w, 0);
   if (!(sum > 0)) return [];
   return Object.entries(merged)
     .map(([k, a]) => ({
-      name: knownName[k] || book.name(k),
+      name: names && names.inMeta(book.name(k)) ? names.nameOf(book.name(k)) : knownName[k] || book.name(k),
       share: a.w / sum,
       src: { own: a.own + a.base, ext: a.ext, tier: a.tier },
     }))

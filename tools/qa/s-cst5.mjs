@@ -7,7 +7,7 @@ const paid = (x, n) => (x.A.paid || [])[0] === n;
 const HY = "文藍月 Drache der'Zen", SK = "煌風逆夢 サヴェスヴァーク", BK = "頂上混成 BAKUONSOOO8th", KB = "天翼 クリティブ-1", SI = "試算の妖精";
 const mf = (x, id) => !!x.A.S().canAttack(id);
 export default [
-  { q: 49945, t: "シキガミ：呪文を唱えられない時は、ステイ・バーストを使えない（タップも捨てるのもできない）", A: { battle: ["邪忍 シキガミ＝ゼーシキ"], hand: [F] }, B: { battle: ["龍聖霊マギア・デル・フィン"], grave: X(5, LF) }, go: [(x) => x.A.S().useAny(x.find(x.A, "シキガミ", ["battle"]))], a: ["=/ステイ・バースト/"], end: (a) => a.h.length === 1 && !a.b[0].startsWith("↷") },
+  { q: 49945, t: "シキガミ：呪文を唱えられない時は、ステイ・バーストを使えない（タップも捨てるのもできない）", A: { battle: ["邪忍 シキガミ＝ゼーシキ"], hand: [F] }, B: { battle: ["龍聖霊マギア・デル・フィン"], grave: X(5, LF) }, go: ["act シキガミ > ステイ"], a: ["=/ステイ・バースト/"], end: (a) => a.h.length === 1 && !a.b[0].startsWith("↷") },
   { q: 49933, t: "天使と悪魔の墳墓：クゥオーン・ゲルド2枚は、同じ名前として墓地へ", A: { hand: ["天使と悪魔の墳墓"], mana: ["久遠の本質の光芒", "久遠の本質の光芒", F] }, go: ["spell 天使と悪魔"], end: (a) => a.m.length === 1 && a.g.length === 3 },
   { q: 49432, t: "コンダマ-2：ササゲール2を2つ持てば、合計4少なくできる", opt: PM, A: { battle: ["大地 コンダマ-2"], hand: [BK], mana: [F, AG, "凶戦士ブレイズ・クロー", ...X(6, F)] }, go: [(x) => x.A.S().nextTurn(), "wait 2", "use 頂上混成"], a: ["コンダマ", "のササゲール+のササゲール"], end: (a, b, x) => paid(x, 5), v: 1 },
   { q: 49086, t: "ジャオウガ-8：墓地の CRYMAX は、7コストを支払って召喚", opt: PM, A: { battle: [{ n: "禁鬼機関 ジャオウガ-8", under: [J], hy: 1 }], grave: ["CRYMAX ジャオウガ"], mana: X(8, DH) }, go: [opt("CRYMAX", "grave"), "zuse CRYMAX"], end: (a, b, x) => has(a.b, "CRYMAX") && tp(a) === 7, v: 1 },

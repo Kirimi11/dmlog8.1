@@ -14,13 +14,14 @@ export const takeWant = () => {
 };
 export const practising = (sel) => !!now && sel === now;
 // 相手のデッキ名 → 使えるリスト（なければ null）
-export function practiceList(name, { lists = [], profiles = [], tier = loadTier().decks } = {}) {
+export function practiceList(name, { lists = [], profiles = [], tier = loadTier().decks, names = null } = {}) {
   const n = String(name || "").trim(), own = lists.filter((l) => isRealList(l) && l.cards.reduce((a, c) => a + (+c.q || 0), 0) >= 40);
   if (!n) return null;
   const p = profiles.find((x) => (x.deckType || "").trim() === n && x.deckListId);
   const mine = (p && own.find((l) => l.id === p.deckListId)) || own.find((l) => (l.name || "").trim() === n);
   if (mine) return { id: mine.id, name: mine.name };
-  const t = tier.filter(isRealList), hit = mapDeckName(n, t.map(randName));
+  const t = tier.filter(isRealList), kin = names && t.find((x) => names.tierName(x.archetype) && names.keyOf(names.tierName(x.archetype)) === names.keyOf(n)); // リースバイク → レッドゾーン（src/deckNames.js）
+  const hit = kin ? randName(kin) : mapDeckName(n, t.map(randName));
   const d = hit && t.find((x) => randName(x) === hit);
   return d ? { id: d.id, name: hit, tier: true } : null;
 }

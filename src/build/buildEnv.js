@@ -3,6 +3,7 @@
 // 取りこんだ週間の使用率（externalMetaShares。4週以内のものだけ）を合わせる。
 // 入賞率（出た数のうち入賞した割合）は公開されている数がないので、かわりに「入賞のうち優勝した割合」（wins/entries。
 // 4人に1人が優勝なら 25%）を強さに使う。数が少ないと強く出すぎるので、25% に寄せてから使う。
+import { linkTier } from "../deckNames.js"; // DUEL HUB の名前と使用率の名前をつなぐ（リースバイク＝レッドゾーンなど）
 export const STRENGTH_BASE = 0.25;
 
 const norm = (s) =>
@@ -32,9 +33,10 @@ export function recentShares(metaShares, now = Date.now()) {
 export function envDecks(tier, metaShares = [], discard = [], opt = {}) {
   const ds = ((tier && tier.decks) || []).filter((d) => d && Array.isArray(d.cards) && d.cards.length);
   const rec = recentShares(metaShares, opt.now);
+  const link = linkTier(ds, rec.rows);
   const out = ds.map((d) => {
     const share0 = Number.isFinite(+d.rate) ? +d.rate : 0;
-    const hit = rec.rows.find((r) => sameDeck(r.name, d.archetype));
+    const hit = rec.rows.find((r) => (link.has(d.archetype || d.key) ? r.name === link.get(d.archetype || d.key) : false));
     const share = hit ? (share0 + hit.pct) / 2 : share0;
     const e = +d.entries || 0;
     const w = +d.wins || 0;
