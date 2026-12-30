@@ -106,7 +106,6 @@ import { handFree, handStep, moveStop, redByHand, MOVE_WAY } from "./moveRule.js
 import { civCharge } from "./cpuCiv.js";
 import { curveCharge } from "./cpuCurve.js";
 import { wasteCharge } from "./cpuWaste.js"; // 12-30
-import { seatCharge } from "./cpuSeat.js"; // 12-30
 import { emptyCast, castMerit } from "./cpuEmpty.js";
 import { chargeCount, chargeMax, chargeStop, addCharge } from "./manaCharge.js"; // 12-26：マナチャージは1ターンに1回
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
@@ -24566,12 +24565,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
         const sn = new Set(), l = rk.filter((x) => !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, 6), j = revPick("c", null, l.map((x) => x.c.id), l.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), l.map((x) => teachPrior("charge", x.c, prof, ctx, pf)));
         if (j) c = l[j].c;
-      }
-      // 12-30：マナにあれば、ほかのカードで出せる重い札は、先にマナへ（cpuSeat.js）
-      if (!frc && !gc && !kitOn() && !drv && !ctx.lethal && !teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
-        const own = Object.keys(s0.cards).filter((x) => s0.cards[x].c && (s0.z.deck.includes(x) || s0.z.hand.includes(x) || s0.z.shield.includes(x))).map((x) => s0.cards[x]), dk = [...new Map(own.map((x) => [x.n, x])).values()].map((x) => ({ n: x.n, cost: costOf(x.c) || 0, t: [x.c, ...(x.c.b || [])].map((y) => y.e || "").join("\n") }));
-        const j = seatCharge(rk.map((x) => ({ n: x.c.n, cost: x.c.cost, c: s0.cards[x.c.id].c })), dk, s0.z.mana.map((m) => s0.cards[m].c).filter(Boolean), { mana: s0.z.mana.length, hold: (n) => +(teachPrior("charge", rk.find((x) => x.c.n === n).c, prof, ctxJo, pf).v || 0) < 0 });
-        if (j >= 0 && rk[j].c.n !== c.n) trace("seat", c.n, { to: rk[j].c.n }), (c = rk[j].c);
       }
       // 12-30：置く直前の用心（cpuWaste.js）：この番に使えるカードを置いてマナを余らせる・文明のせいで何も使えない置き方を、ほかの札に替える。教え・方針・コンボで残す札は置かない
       if (!frc && !gc && !kitOn() && !drv && !ctx.lethal && !teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
