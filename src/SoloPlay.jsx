@@ -22993,9 +22993,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return r.bkP;
     })();
     const joPs = bkPlan ? joTidy([...(joPs0 || []), ...bkPlan.parts]) : joPs0;
-    const joUnd = (c) => !!c && !!c.c && (joPs || []).some((p) => p.k === "under" && p.n === c.n) && /G-NEO進化/.test(String(c.c.e || "")); // 方針の under：下のカードだけが動くクリーチャー
+    // 方針の under：下のカードだけが動くクリーチャー。マナがもう足りている（grow の枚数以上）時と、下に探している部品がある時は数えない（いつでも使うと、210組で116勝→108勝に減った）
+    const joUnd = (c) => !!c && !!c.c && (joPs || []).some((p) => p.k === "under" && p.n === c.n) && /G-NEO進化/.test(String(c.c.e || "")) && s0.z.mana.length < ((joPs.find((y) => y.k === "grow" && y.n === c.n) || {}).t || 8) && !(c.under || []).some((u) => s0.cards[u] && joCore().has(s0.cards[u].n));
     if (joPs && r.usedT !== s0.turn) (r.usedT = s0.turn), (r.usedAll = new Set([...(r.usedAll || []), ...(r.used || [])]));
-    const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n), op = r.open && r.open.t === s0.turn ? r.open : null; return { ...(op ? { openN: op.n, seen: nm([...s0.z.mana, ...s0.z.hand].filter((id) => !op.had.has(id))) } : {}), t: s0.turn, now: r.used || [], free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, costOf: (n) => { const h = s0.z.hand.find((x) => s0.cards[x].n === n); return h == null ? 0 : info(h).cost; }, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), used: new Set([...(r.usedAll || []), ...(r.used || [])]), boost: joPs.some((p) => p.k === "grow") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && cardTags(s0.cards[id].c).boost).map((id) => s0.cards[id].n)) : null, shieldUp: joPs.some((p) => p.k === "feed") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && /シールド化する|シールド化しても|（G城は/.test(String(s0.cards[id].c.e || ""))).map((id) => s0.cards[id].n)) : null, hit: (n) => { try { return ctx.meta.cards[n].hit || 0; } catch { return 0; } }, trait: (k) => { try { return ctx.meta.traits[k] || 0; } catch { return 0; } }, foeMeta: joPs.some((p) => p.k === "cheap") && ((oppSnap && oppSnap.battle) || []).some((y) => y && y.c && classifyMeta(y.c).length > 0), /* ctx がまだない所（はじめの選び）でも呼ばれる */ civ: (n) => { const c = Object.values(s0.cards).find((x) => x && x.n === n && x.c); return (c && c.c.c) || []; }, ...(joPs.some((p) => p.k === "seek" || p.k === "cover") ? joLookSt() : {}) }; };
+    const joSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n), op = r.open && r.open.t === s0.turn ? r.open : null; return { ...(op ? { openN: op.n, seen: nm([...s0.z.mana, ...s0.z.hand].filter((id) => !op.had.has(id))) } : {}), t: s0.turn, now: r.used || [], free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, costOf: (n) => { const h = s0.z.hand.find((x) => s0.cards[x].n === n); return h == null ? 0 : info(h).cost; }, hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), grave: nm(s0.z.grave), ...(joPs.some((p) => p.k === "under") ? { und: Object.fromEntries(s0.z.battle.filter((id) => joUnd(s0.cards[id])).map((id) => [s0.cards[id].n, (s0.cards[id].under || []).length]).sort((a, b) => a[1] - b[1])) } : {}), used: new Set([...(r.usedAll || []), ...(r.used || [])]), boost: joPs.some((p) => p.k === "grow") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && cardTags(s0.cards[id].c).boost).map((id) => s0.cards[id].n)) : null, shieldUp: joPs.some((p) => p.k === "feed") ? new Set(s0.z.hand.filter((id) => s0.cards[id].c && /シールド化する|シールド化しても|（G城は/.test(String(s0.cards[id].c.e || ""))).map((id) => s0.cards[id].n)) : null, hit: (n) => { try { return ctx.meta.cards[n].hit || 0; } catch { return 0; } }, trait: (k) => { try { return ctx.meta.traits[k] || 0; } catch { return 0; } }, foeMeta: joPs.some((p) => p.k === "cheap") && ((oppSnap && oppSnap.battle) || []).some((y) => y && y.c && classifyMeta(y.c).length > 0), /* ctx がまだない所（はじめの選び）でも呼ばれる */ civ: (n) => { const c = Object.values(s0.cards).find((x) => x && x.n === n && x.c); return (c && c.c.c) || []; }, ...(joPs.some((p) => p.k === "seek" || p.k === "cover") ? joLookSt() : {}) }; };
     // 下に入れてしまわないカード：ループの部品（スコーピオンなど）と、方針で探しているカード
     const joCore = () => new Set([...(intro ? intro.parts.filter((p) => p.n && p.n !== intro.key).map((p) => p.n) : []), KIT2.spark, ...(joPs || []).filter((p) => p.k === "seek").flatMap((p) => p.l)]);
     // 方針の seek・cover（cpuJoseki.js）：カードが山札を何枚見られるか・今のコスト・下に置けるカードか
@@ -23525,7 +23526,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (h2) return h2.click(), pause(300);
           if (press(/^(置かない|次へ)$/)) return pause(300);
         }
-        const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && ((evoPowers(tc.c).length && !deckRisk(s0.z.deck.length, evoPowers(tc.c).reduce((a, x) => a + (+(String(x.text).match(/自分の山札の上から(\d+)枚をマナゾーンに/) || [])[1] || 0), 0))) /* 12-28：下に置くと山札が必ず減って、引けずに負けそうなら置かない */ || (joPs && !kitOn() && gneo && hostOf(gneo) && !(hostOf(gneo).under || []).length && joPs.some((p) => p.k === "cover" && p.n === hostOf(gneo).n) && !joCore().has(tc.n) && !/各ターン|相手のターン中/.test(String(tc.c.e || "")))) /* 方針 cover：下が空なら、場に残す意味のないタマシードは下へ */ ? gneo : null;
+        const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && ((evoPowers(tc.c).length && !deckRisk(s0.z.deck.length, evoPowers(tc.c).reduce((a, x) => a + (+(String(x.text).match(/自分の山札の上から(\d+)枚をマナゾーンに/) || [])[1] || 0), 0))) /* 12-28：下に置くと山札が必ず減って、引けずに負けそうなら置かない */ || (joPs && !kitOn() && gneo && hostOf(gneo) && !(hostOf(gneo).under || []).length && joPs.some((p) => p.k === "cover" && p.n === hostOf(gneo).n) && !joCore().has(tc.n) && !/各ターン|相手のターン中/.test(String(tc.c.e || "")))) /* 方針 cover：下が空なら、場に残す意味のないタマシードは下へ */ || (joPs && !kitOn() && gneo && hostOf(gneo) && joPs.some((p) => p.k === "under" && p.m === tc.n && p.n === hostOf(gneo).n)) /* 方針 under：使った札は、そのまま下へ */ ? gneo : null;
         if (h) return h.click(), pause(400);
         if (press(/^(置かない|次へ)$/)) return pause(300);
       }
@@ -24690,6 +24691,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return (cpuFlags().lp && !!introK && (n === KIT2.untap || n === KIT2.bounce)) || (!cpuFlags().xpk && !!joPs && joPs.some((p) => p.k === "seek" && p.l.includes(n)));
     };
     // タダの呪文の番：そろう見込みがあれば、次に唱える1枚を決める
+    // 方針の under：場の n の下が2枚以上たまり、相手に選べる物がなければ、下のカードをまとめてマナに置く札 m を、手札かマナから先に使う（1ターンに2回まで）
+    const underStep = () => {
+      const p = !ctx.lethal && !kitOn() && !s0.atk && (joPs || []).find((x) => x.k === "under" && x.m && s0.z.battle.some((b) => s0.cards[b].n === x.n && (s0.cards[b].under || []).length >= 2 && joUnd(s0.cards[b])));
+      if (!p || (r.undN && r.undN.t === s0.turn && r.undN.k >= 2)) return false;
+      if (((oppSnap && oppSnap.battle) || []).some((o) => o && o.n && o.up !== false && !o.ns && oppCard(o.n) && !/フィールド|城/.test(String(oppCard(o.n).t || "")) && costNum(oppCard(o.n).k) <= costNum((s0.cards[s0.z.battle.find((b) => s0.cards[b].n === p.n)].c || {}).k) + 1)) return false;
+      const h = s0.z.hand.find((id) => s0.cards[id].n === p.m && info(id).playable && !r.tried.has("un" + id));
+      let run = h != null ? () => useCard(h, "battle") : null, id = h;
+      if (!run) for (const m of s0.z.mana.filter((x) => s0.cards[x].n === p.m && !r.tried.has("un" + x))) { let o = null; try { o = zoneOpts(m, "mana").find((x) => /^mub/.test(x.key) && !zoneNg(x, m)); } catch { o = null; } if (o) { id = m; run = () => { r.manaT = { [s0.turn]: ((r.manaT || {})[s0.turn] || 0) + 1 }; o.run(); }; break; } }
+      if (!run) return false;
+      r.tried.add("un" + id);
+      r.undN = { t: s0.turn, k: (r.undN && r.undN.t === s0.turn ? r.undN.k : 0) + 1 };
+      change(`CPU：《${p.n}》の下のカードをまとめてマナに置くために、《${p.m}》を使う（教えてもらった方針）`, () => {});
+      trace("use", p.m, { under: 1 });
+      if (h != null) (r.used || (r.used = [])).push(p.m);
+      run();
+      return pause(900), true;
+    };
     const freeStep = () => {
       if (ctx.lethal) return false;
       const q = freeQ();
@@ -25379,6 +25397,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (intro) plan.unshift(introStep);
     if (nHost >= 2) plan.unshift(kit2Step);
     plan.unshift(freeStep);
+    plan.unshift(underStep);
     plan.unshift(() => bookStep(ctx.lethal)); // 12-28：手順書のループ（cpuBook.js）
     // 担当 cpureal：相手に「カードを使うと攻撃できなくなる」カード（《天革の騎令嬢 ミラクルステラ》など）がいる時も、先に攻撃する
     // （前は、とどめがさせるのに先に呪文を唱えて攻撃できなくなり、そのターンを終えて負けていた）

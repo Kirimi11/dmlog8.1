@@ -71,5 +71,9 @@ globalThis.document = globalThis.document || { hidden: false };
   const s = blankJol(); s.dk["自分"] = { ph: "check", c: [{ k: "keep", n: "甲" }], g: [], n: 0, aw: 0, an: 0, bw: 0, bn: 0 }; s.dk["赤"] = s.vs["赤＞自分"] = { ph: "none", aw: 0, an: 0, bw: 0, bn: 0 }; /* 学ぶのは「自分」だけにする */ mem.dmlog_cpu_joslearn = JSON.stringify(s);
   while (n++ < 2500 && !listProposals().length) await josekiGame({ play, say() {}, stop: () => false, flags: {}, rnd: r, decks });
   ok(listProposals().length === 1 && !bad && listProposals()[0].st === "new" && savedJoseki()[0].id === "y", `アプリでも、勝ち越したら提案に出すだけ（${n}戦）。自動では入らない`); }
+{ // under：主役の下が2枚以上たまったら、まとめて動かす札を先に使い、それまではふつう
+  const pu = [{ k: "under", n: "主", m: "動" }], su = (k) => st({ t: 5, hand: ["動", "他"], battle: ["主"], und: { 主: k } });
+  ok(joHold(pu, su(2), "動", "mana") && !joHold(pu, su(1), "動", "mana") && joUse(pu, su(3), ["他", "動"], "他") === "動" && joUse(pu, su(1), ["他", "動"], "他") !== "動", "下のカードをまとめて動かす札");
+}
 console.log(ng ? `NG ${ng}` : "ぜんぶ OK");
 process.exit(ng ? 1 : 0);
