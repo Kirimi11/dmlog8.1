@@ -73,7 +73,7 @@ import { loadLes, teachHard, teachPrior, weighTaught, sureLook, NOUSE_GAP } from
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, HAND_PAY, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
 import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js"; // 担当 cpurl
-import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, deckRisk, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, shieldAll, deckRisk, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { pinSort } from "./deckKeep.js";
@@ -106,6 +106,7 @@ import { handFree, handStep, moveStop, redByHand, MOVE_WAY } from "./moveRule.js
 import { civCharge } from "./cpuCiv.js";
 import { curveCharge } from "./cpuCurve.js";
 import { wasteCharge } from "./cpuWaste.js"; // 12-30
+import { seatCharge } from "./cpuSeat.js"; // 12-30
 import { emptyCast, castMerit } from "./cpuEmpty.js";
 import { chargeCount, chargeMax, chargeStop, addCharge } from "./manaCharge.js"; // 12-26：マナチャージは1ターンに1回
 import { ownZone, oppZone, zoneTabs, DOING, doingOf, canCharge } from "./zoneView.js";
@@ -24207,7 +24208,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const ca = cheapAlt(id, cost);
       const pw0 = parseInt(String((c.c && c.c.p) || "").replace(/[^0-9]/g, ""), 10) || 0; // 担当 cpurl：AI の特徴（パワー・ブレイク数・スピードアタッカー）
       const sameCiv = s0.z.hand.filter((h) => h !== id && s0.cards[h].c && civsOf(s0.cards[h].c).some((v) => cv.includes(v))).length; // 担当 cpurl
-      const o0 = { id, n: c.n, power: pw0, sameCiv, brk: (() => { try { return isCreature(c.c) ? Math.min(5, +breakCount(c.c) || 1) : 0; } catch { return 1; } })(), speed: (() => { try { return keywordsOf(c.c).has("スピードアタッカー"); } catch { return false; } })(), tags: cardTags(c.c), tt: ttTags(c.c), dr: deckDrain(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
+      const o0 = { id, n: c.n, power: pw0, sameCiv, brk: (() => { try { return isCreature(c.c) ? Math.min(5, +breakCount(c.c) || 1) : 0; } catch { return 1; } })(), speed: (() => { try { return keywordsOf(c.c).has("スピードアタッカー"); } catch { return false; } })(), tags: cardTags(c.c), tt: ttTags(c.c), dr: deckDrain(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost != null && cost <= 0 ? 0.1 : cost || 0 /* 12-30：コストが0まで下がった札も「使える」に数える（cheapAlt と同じ印）。0のままだと、タダで唱えられる呪文を一度も唱えなかった */, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), ...(sf && !isSpell(c.c) && !(costOf(c.c) <= free.length) ? { half: 1 } : {}) /* クリーチャー側はまだ出せない＝使うなら呪文側 */, playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
       // 担当 evozone：進化クリーチャーは、進化元にできるカードが（墓地進化なら墓地・マナ進化ならマナに）足りなければ出せない（総合ルール 801.1。NEO は重ねなくてよい）
       const noSrc = (() => {
         try {
@@ -24566,6 +24567,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const sn = new Set(), l = rk.filter((x) => !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, 6), j = revPick("c", null, l.map((x) => x.c.id), l.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), l.map((x) => teachPrior("charge", x.c, prof, ctx, pf)));
         if (j) c = l[j].c;
       }
+      // 12-30：マナにあれば、ほかのカードで出せる重い札は、先にマナへ（cpuSeat.js）
+      if (!frc && !gc && !kitOn() && !drv && !ctx.lethal && !teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
+        const own = Object.keys(s0.cards).filter((x) => s0.cards[x].c && (s0.z.deck.includes(x) || s0.z.hand.includes(x) || s0.z.shield.includes(x))).map((x) => s0.cards[x]), dk = [...new Map(own.map((x) => [x.n, x])).values()].map((x) => ({ n: x.n, cost: costOf(x.c) || 0, t: [x.c, ...(x.c.b || [])].map((y) => y.e || "").join("\n") }));
+        const j = seatCharge(rk.map((x) => ({ n: x.c.n, cost: x.c.cost, c: s0.cards[x.c.id].c })), dk, s0.z.mana.map((m) => s0.cards[m].c).filter(Boolean), { mana: s0.z.mana.length, hold: (n) => +(teachPrior("charge", rk.find((x) => x.c.n === n).c, prof, ctxJo, pf).v || 0) < 0 });
+        if (j >= 0 && rk[j].c.n !== c.n) trace("seat", c.n, { to: rk[j].c.n }), (c = rk[j].c);
+      }
       // 12-30：置く直前の用心（cpuWaste.js）：この番に使えるカードを置いてマナを余らせる・文明のせいで何も使えない置き方を、ほかの札に替える。教え・方針・コンボで残す札は置かない
       if (!frc && !gc && !kitOn() && !drv && !ctx.lethal && !teachHard("charge", rk.map((x) => x.c), prof, ctx, true)) {
         const role = (n) => cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles && r.dctx.roles[n]) || "", part = new Set([...((r.combo && r.combo.pieces) || []), ...((r.aim && r.aim.fin) || [])]), pv = (x) => +(teachPrior("charge", x, prof, ctxJo, pf).v || 0), num = (n) => hand.filter((h) => s0.cards[h].n === n).length, main = (n) => part.has(n) || /^(fin|key|combo)$/.test(role(n)), many = new Set(rk.filter((x) => main(x.c.n)).map((x) => x.c.n)).size > 1; // many：大事な札が2種類以上あれば、1つは置いてよい
@@ -24649,7 +24656,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
     const useStep = () => {
       const can = s0.z.hand.filter((id) => !r.tried.has(id) && !partKeep(s0.cards[id].n) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0)
-        .filter((x) => !(x.dr >= s0.z.deck.length) && !(!ctx.lethal && deckRisk(s0.z.deck.length, x.dr))); // 12-24：使うと山札がなくなって負けるカードは、先読み・コンボでも選ばない（《百鬼の邪王門》を残り2枚で唱えていた）
+        .filter((x) => !(x.dr >= s0.z.deck.length) && !(!ctx.lethal && deckRisk(s0.z.deck.length, x.dr))) // 12-24：使うと山札がなくなって負けるカードは、先読み・コンボでも選ばない（《百鬼の邪王門》を残り2枚で唱えていた）
+        .filter((x) => ctx.lethal || !shieldAll(s0.cards[x.id].c, !!x.half) || !(ctx.oboard > s0.z.battle.filter((y) => isCreature(s0.cards[y].c) && !s0.cards[y].tap && cardTags(s0.cards[y].c).blocker).length)); // 12-30：自分のシールドを全部なくす札は、相手のクリーチャーを止めきれない番に使わない
       ctx.rlLast = null;
       const lk = "u" + s0.turn + ":" + can.map((x) => x.id).join(",") + ":" + free.length;
       if (r.lookStop === lk) return false; // 担当 cpurl：先読みで「今は使わない」と決めた（盤面が変わるまで）
