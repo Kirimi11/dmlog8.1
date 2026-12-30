@@ -94,12 +94,14 @@ export function introNext(st) {
   const em = !!src(EM), seen = k.blk != null && k.blk > Math.ceil(deck.length / 3); // seen：海幻で山札をひと回り見た（ない部品はシールド）
   // 自分の山札をどこまで使うか：マナが足りる見込み・探す部品がある時は少なく残す。シールドから取り出せるなら、その分（1回1枚引く）を残す
   const can = tot + Math.floor((deck.length - SEEK_KEEP) / 2) >= NEED_MANA;
-  const room = !k.noMill && deck.length > (unseen && em ? FEED_KEEP + 1 : can || (unseen && !seen) ? SEEK_KEEP : FEED_KEEP);
+  // 部品がぜんぶ見えていて、足りないのがマナだけ：この番に決め切れるなら、山札を2枚まで使ってよい（ジャスミンは1枚、心絵は2枚でマナが増える）（12-30）
+  const last = !miss.length && tot < NEED_MANA && deck.length - (NEED_MANA - tot) * (src(JAS) ? 1 : 2) >= 2;
+  const room = !k.noMill && deck.length > (last ? 2 : unseen && em ? FEED_KEEP + 1 : can || (unseen && !seen) ? SEEK_KEEP : FEED_KEEP);
   const feeds = [];
   if (inG && !inM) feeds.push([KIT2.pearl, 4.5]); // 墓地の部品は心絵で山札へ戻して探す
   else if (inM || (room && (tot < NEED_MANA || (unseen && !seen && !src(KIT2.blue))))) feeds.push([KIT2.pearl, inM ? 5 : 3]);
   if (unseen && !seen && deck.length > 3) feeds.push([KIT2.blue, 4]);
-  if (room && tot < NEED_MANA) feeds.push([JAS, deck.length <= FEED_KEEP + 2 ? 4 : 2.5]);
+  if (room && tot < NEED_MANA) feeds.push([JAS, last || deck.length <= FEED_KEEP + 2 ? 4 : 2.5]);
   if (unseen && em && deck.length > 2 && hand.length > 2 && (k.emN || 0) < 7) feeds.push([EM, 1]);
   const sat = pays(sc, "自然");
   const pick = (x) => {

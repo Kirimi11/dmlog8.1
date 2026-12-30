@@ -640,6 +640,11 @@ export function pickCharge(cands, p, turn, ctx = null) {
 // 山札から必ず減る枚数（引くかどうか選べないドロー・山札の上からマナ／墓地／シールド／手札へ）。「〜てもよい」「〜まで」「相手の」は数えない。
 // when："use"（使った時・出た時）／"atk"（攻撃する時）。ツインパクトは面ごとの多いほう
 const DRAIN_RE = [/カードを(\d+)枚引/g, /カードを引く/g, /自分の山札の上から(\d+)枚目?を(?:タップして)?(?:マナゾーン|墓地|シールド化|手札)/g];
+// 使うと自分のシールドが全部なくなる（《ペテンズ・ゲート》など。新しく置き直す・ゲームに負けない、が付く物は別）。相手のクリーチャーを止めきれない番に、自分から使わない（2026-12-30）
+export function shieldAll(c, half = false) {
+  if (!c) return false;
+  return (half ? (c.b || []) : [c]).some((f) => { const e = [f.e || "", f.xe || ""].join("\n").replace(/（[^（）]*）/g, ""); return /自分のシールドをすべて(?:ブレイクする|手札に加える|墓地に置く)/.test(e) && !/シールド化|シールドとして|シールドに置|負けない|ブレイカー/.test(e); });
+}
 export function deckDrain(c, when = "use") {
   if (!c) return 0;
   return Math.max(0, ...[c, ...(c.b || [])].map((f) => {
@@ -694,7 +699,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (pf.card[c.n] === "hold") return false;
     if (!lethalish && pf.card[c.n] !== "use" && (pf.attr || []).some((a) => a.v === "avoid" && attrMatch(a.f, c))) return false; // 担当 cpurl：カード名のない「使わない」
     // コンボのゴールのカードは、ほかの手順がそろうまで出さない（cpuCombo.js）
-    if (ctx && ctx.combo && comboUseFx(ctx.combo, c, ctx) === null && !lethalish) return held.push(c), false;
+    if (ctx && ctx.combo && comboUseFx(ctx.combo, c, ctx) === null && !lethalish && !(c.half && c.dup > 0) /* 12-30：ツインパクトの呪文側だけ使う時は、同じ札がもう1枚手札にあれば待たない */) return held.push(c), false;
     if (Object.keys(pf.avoid).some((t) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : tg[t]))) return pf.card[c.n] === "use";
     // 除去は大きいクリーチャーがいるときだけ・温存
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
@@ -715,6 +720,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   // コンボがそろうのがまだ先（2ターン以上）で、ほかに使うカードがない：ゴールのカードでも、それだけで役に立つ（ドロー・マナ加速・クリーチャー）なら使う
   // （前は《裏魔導書グリモア》を「コンボのゴール」として待ち、マナを全部余らせていた）
   if (!cands.length && held.length && !(ctx.combo.turns != null && ctx.combo.turns < 2)) cands = held.filter((c) => (c.tags || {}).draw || (c.tags || {}).boost || (c.tags || {}).creature);
+  if (!cands.length && held.length && ctx.mana != null && ctx.mana <= 4) cands = held.filter((c) => c.half && (c.tags || {}).boost); // 12-30：早い番にほかに使う札がなければ、ゴールのツインパクトでも、マナを増やす呪文側は使う
+  if (!cands.length && held.length && (ctx.combo.miss || []).length) cands = held.filter((c) => c.cost <= 3 && !(c.tags || {}).creature && ((c.tags || {}).boost || (c.tags || {}).draw)); // コンボの部品がまだ足りない時は、軽いマナ加速・ドローの呪文を「ゴール」として持ったままにしない
   if (!cands.length) return null;
   const us = (p && p.use) || {};
   const cb = (p && p.combo) || {};

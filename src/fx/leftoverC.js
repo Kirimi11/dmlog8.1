@@ -28,6 +28,11 @@ export function eitherPlanC({ to, may = true, opp = [], own = [], free = 0, myTu
     const re = own.filter((o) => o && o.cip && !o.src && !o.bad && (o.cost || 0) > 0 && (o.cost || 0) <= free).sort((a, b) => (b.cost || 0) - (a.cost || 0));
     if (re.length) return { who: "self", id: re[0].id };
   }
+  // マナに置く：相手に選べるものがない時、本体が残って下のカードだけが動くもの（stay＝その枚数。デッキの方針の under がある時だけ渡す）（12-30）
+  if (to === "mana" && myTurn) {
+    const g = own.filter((o) => o && o.stay >= 2).sort((a, b) => b.stay - a.stay)[0];
+    if (g) return { who: "self", id: g.id };
+  }
   return may ? { who: "skip" } : { who: "any" };
 }
 
