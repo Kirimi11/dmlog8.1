@@ -11,6 +11,7 @@ import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "
 import { quickPick, QuickPickBar } from "./ideas/QuickPick.jsx"; // 案3
 import { BulkFix } from "./ideas/BulkFix.jsx"; // 案44
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
+import { deckNames } from "./deckNames.js"; // 同じデッキのちがう呼び名（アビス・クローシスアビス、DUEL HUB のレッドゾーン・リースバイク）をつなぐ。記録は書きかえない
 import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.js"; // 週間使用率の予想（先週のグラフを土台に、毎週の差から学ぶ）
 import { recentFirst } from "./ideas/recentNames.js"; // 案5
 import { PreTour } from "./ideas/PreTour.jsx"; // 案48
@@ -6416,6 +6417,8 @@ export default function BattleRecord() {
   // CPUどうしの対戦の結果（CPUと構築する・下の「CPU対戦で相性を測る」で測ったもの。端末の dmlog_build_bench）
   const [benchVer, setBenchVer] = useState(0);
   // 自分のデッキリスト → 記録で使っているデッキ名、DUEL HUB のデッキ → 記録にある相手の名前、に寄せる
+  // 使用率・DUEL HUB・自分の記録の呼び名のちがいをつなぐ（src/deckNames.js）。相性・当たりそうな相手・練習の相手は、全部これでくらべる
+  const deckNm = useMemo(() => deckNames({ meta: externalMetaShares, profiles: deckProfiles, tier: tierData }), [externalMetaShares, deckProfiles, tierData]);
   const cpuDeckMap = useMemo(() => {
     const myNames = allMyDeckNames;
     const lists = (deckLists || [])
@@ -6424,9 +6427,12 @@ export default function BattleRecord() {
     const oppNames = suggestOpponentDeckNames;
     const opps = ((tierData && tierData.decks) || [])
       .filter((d) => d && d.key && Array.isArray(d.cards) && d.cards.length)
-      .map((d) => ({ key: d.key, archetype: mapDeckName(d.archetype, [...oppNames, ...myNames]) || d.archetype, rate: d.rate, cards: d.cards }));
+      .map((d) => {
+        const rec = mapDeckName(d.archetype, [...oppNames, ...myNames]) || d.archetype;
+        return { key: d.key, archetype: deckNm.tierName(d.archetype) || rec, rec /* CPUに渡す名前（方針の選び方は変えない） */, rate: d.rate, cards: d.cards };
+      });
     return { lists, opps };
-  }, [deckLists, tierData, allMyDeckNames, suggestOpponentDeckNames]);
+  }, [deckLists, tierData, allMyDeckNames, suggestOpponentDeckNames, deckNm]);
   // 環境デッキどうしのCPU対戦（src/envLeague.js。実験機能を開いた端末で、開いている間に1試合ずつ回す。結果は dmlog_env_bench）
   const [leagueVer, setLeagueVer] = useState(0);
   const [leagueOn, setLeagueOn] = useState(() => !leagueOff());
@@ -6490,7 +6496,7 @@ export default function BattleRecord() {
         leagueAbort.current = ac;
         let r = null;
         try {
-          r = await realGame({ name: job.a.archetype, cards: job.a.cards }, { name: job.b.archetype, cards: job.b.cards }, { signal: ac.signal });
+          r = await realGame({ name: job.a.rec || job.a.archetype, cards: job.a.cards }, { name: job.b.rec || job.b.archetype, cards: job.b.cards }, { signal: ac.signal });
         } catch {
           r = null;
         }
@@ -6525,8 +6531,9 @@ export default function BattleRecord() {
         cpu: cpuPairs,
         categories: deckCategoryMap,
         similars: similarDeckMap,
+        names: deckNm,
       }),
-    [matches, externalMatchups, cpuPairs, deckCategoryMap, similarDeckMap]
+    [matches, externalMatchups, cpuPairs, deckCategoryMap, similarDeckMap, deckNm]
   );
   // 次に当たりそうな相手デッキの割合：最近の自分の記録＋取りこんだ週間使用率＋DUEL HUB のCS入賞の割合
   const oppDist = useMemo(
@@ -6535,8 +6542,9 @@ export default function BattleRecord() {
         externalMeta: externalMetaShares,
         tier: tierData,
         knownNames: suggestOpponentDeckNames,
+        names: deckNm,
       }),
-    [matches, externalMetaShares, tierData, suggestOpponentDeckNames]
+    [matches, externalMetaShares, tierData, suggestOpponentDeckNames, deckNm]
   );
   const estimateMatchupRate = (myDeckName, oppDeckName) => predModel.rate(myDeckName, oppDeckName).p * 100;
 
@@ -6546,7 +6554,7 @@ export default function BattleRecord() {
     const byWeek = {};
     externalMetaShares.forEach((e) => {
       if (!byWeek[e.weekKey]) byWeek[e.weekKey] = {};
-      const k = normDeckName(e.deckType);
+      const k = deckNm.keyOf(e.deckType);
       byWeek[e.weekKey][k] = (byWeek[e.weekKey][k] || 0) + e.percentage;
     });
     const weekKeys = Object.keys(byWeek).sort().slice(-8);
@@ -6564,7 +6572,7 @@ export default function BattleRecord() {
       if ((maxPct[k] || 0) < 1) out.add(k);
     });
     return out;
-  }, [externalMetaShares]);
+  }, [externalMetaShares, deckNm]);
 
   // 候補にする自分のデッキ：自分が使ったデッキ・取りこんだ相性の自分側・40枚の自分のデッキリスト
   const candidateMyDecks = useMemo(() => {
@@ -6582,9 +6590,9 @@ export default function BattleRecord() {
       return true;
     });
     // 使用率が長期間1%未満のデッキは候補から外す（全部外れてしまう場合は外さない）
-    const kept = out.filter((n) => !lowMetaDecks.has(normDeckName(n)));
+    const kept = out.filter((n) => !lowMetaDecks.has(deckNm.keyOf(n)));
     return kept.length > 0 ? kept : out;
-  }, [allMyDeckNames, externalMatchups, cpuDeckMap, lowMetaDecks]);
+  }, [allMyDeckNames, externalMatchups, cpuDeckMap, lowMetaDecks, deckNm]);
 
   const recommendation = useMemo(
     () => recommendDecks(predModel, oppDist, candidateMyDecks).slice(0, 3),
@@ -6601,14 +6609,14 @@ export default function BattleRecord() {
       .map((r) => cpuDeckMap.lists.find((l) => normDeckName(l.name) === normDeckName(r.myDeck)))
       .filter(Boolean);
     const opps = oppDist
-      .map((d) => cpuDeckMap.opps.find((o) => normDeckName(o.archetype) === normDeckName(d.name)))
+      .map((d) => cpuDeckMap.opps.find((o) => deckNm.keyOf(o.archetype) === deckNm.keyOf(d.name)))
       .filter(Boolean)
       .filter((o, i, a) => a.findIndex((x) => x.key === o.key) === i)
       .slice(0, 4);
     const jobs = [];
     mine.forEach((m) => opps.forEach((o) => jobs.push({ my: m, opp: o })));
     return jobs;
-  }, [recommendation, oppDist, cpuDeckMap]);
+  }, [recommendation, oppDist, cpuDeckMap, deckNm]);
   const cpuJobCount = (bench, j) => {
     const r = recOf(bench, j.my.cards, j.opp.key);
     return { g: r.w + r.l + r.n, stalls: r.n };
@@ -6644,7 +6652,7 @@ export default function BattleRecord() {
         if (!next) break;
         const { j } = next;
         setCpuMeasure({ running: true, done, total, msg: `${j.my.name} 対 ${j.opp.archetype}` });
-        const r = await realGame({ name: j.my.name, cards: j.my.cards }, { name: j.opp.archetype, cards: j.opp.cards }, { signal: ac.signal });
+        const r = await realGame({ name: j.my.name, cards: j.my.cards }, { name: j.opp.rec || j.opp.archetype, cards: j.opp.cards }, { signal: ac.signal });
         if (ac.signal.aborted) break;
         saveBench(addRec(loadBench(), j.my.cards, j.opp.key, r));
         done++;
@@ -6673,6 +6681,7 @@ export default function BattleRecord() {
           externalMeta: externalMetaShares,
           categories: deckCategoryMap,
           similars: similarDeckMap,
+          names: deckNm,
           cpu: cpuPairs,
           params: { extLagDays: 7 },
         });
@@ -6758,12 +6767,12 @@ export default function BattleRecord() {
     // 当たりそうな相手（割合3%以上）との、実際に記録のある組み合わせを、相性の見込み（記録が少ないほど土台に寄せた値）の高い順に
     const share = {};
     oppDist.forEach((d) => {
-      share[normDeckName(d.name)] = (share[normDeckName(d.name)] || 0) + d.share;
+      share[deckNm.keyOf(d.name)] = (share[deckNm.keyOf(d.name)] || 0) + d.share;
     });
     const combos = [];
     matchupAnalysisForPrediction.forEach((deck) => {
       deck.rows.forEach((row) => {
-        const freq = share[normDeckName(row.opponentDeck)] || 0;
+        const freq = share[deckNm.keyOf(row.opponentDeck)] || 0;
         if (freq >= 0.03) {
           const r = predModel.rate(deck.myDeck, row.opponentDeck);
           combos.push({
@@ -6777,7 +6786,7 @@ export default function BattleRecord() {
       });
     });
     return combos.sort((a, b) => b.rate - a.rate || b.freq - a.freq).slice(0, 3);
-  }, [matchupAnalysisForPrediction, oppDist, predModel]);
+  }, [matchupAnalysisForPrediction, oppDist, predModel, deckNm]);
 
   // overall learned advantage/disadvantage across all matchup history (not limited to recent opponents)
   const learnedMatchupSummary = useMemo(() => {
@@ -6973,7 +6982,7 @@ export default function BattleRecord() {
   };
 
   // 案40：その相手のデッキを持ったCPUと練習する
-  const practiceOf = (name) => (deckOk && labOk ? practiceList(name, { lists: deckLists, profiles: deckProfiles }) : null);
+  const practiceOf = (name) => (deckOk && labOk ? practiceList(name, { lists: deckLists, profiles: deckProfiles, names: deckNm }) : null);
   const startPractice = (d) => {
     wantCpu(d.id);
     friendGoRef.current = screen !== "deck"; // デッキの選ぶ画面に戻さない
@@ -7711,7 +7720,8 @@ export default function BattleRecord() {
 
           <div style={styles.batchList}>
             {metaRows.map((row, idx) => (
-              <div key={idx} style={styles.metaRow}>
+              <React.Fragment key={idx}>
+              <div style={styles.metaRow}>
                 <input
                   value={row.deckType}
                   onChange={(e) => updateMetaRow(idx, { deckType: e.target.value })}
@@ -7736,6 +7746,12 @@ export default function BattleRecord() {
                   </button>
                 )}
               </div>
+              {deckNm.renamed(row.deckType) && (
+                <div data-renamed="1" style={{ ...styles.desc, margin: "-2px 0 4px 2px" }}>
+                  今の「{deckNm.renamed(row.deckType)}」につなげて数えます（この週は、ほかの型も入っていることがあります）
+                </div>
+              )}
+              </React.Fragment>
             ))}
           </div>
           <button onClick={addMetaRow} style={styles.addRoundBtn}>
@@ -9643,9 +9659,10 @@ export default function BattleRecord() {
             <PreTour
               decks={[...new Set([...recommendation.map((r) => r.myDeck), ...(matches || []).slice(0, 60).map((m) => (m.myDeck || "").trim()), ...allMyDeckNames])].filter(Boolean)}
               dist={oppDist}
+              keyOf={deckNm.keyOf}
               matches={matches}
               rate={estimateMatchupRate}
-              listOf={(name) => (cpuDeckMap.opps.find((o) => normDeckName(o.archetype) === normDeckName(name)) || {}).cards}
+              listOf={(name) => (cpuDeckMap.opps.find((o) => deckNm.keyOf(o.archetype) === deckNm.keyOf(name)) || {}).cards}
               practiceOf={practiceOf}
               onPractice={startPractice}
               styles={styles}

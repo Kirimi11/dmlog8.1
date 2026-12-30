@@ -8,7 +8,7 @@ const names = new Set(), bad = [];
 for (const q of RULES) { if (names.has(q.n)) bad.push("同じ名前 " + q.n); names.add(q.n); if (/[\s,]|^-|^(?:文|読|k|e|fn):/.test(q.n)) bad.push("使えない字 " + q.n); if (!q.d || q.d.length < 6) bad.push("説明なし " + q.n); if (!M.get(q.n).length && !/疑い|どの読み取りの関数も/.test(q.d)) bad.push("0枚 " + q.n); }
 ok(!bad.length, "札の名前・説明・枚数" + (bad.length ? "：" + bad.join("／") : ""));
 if (T.src === D.src) {
-  const d = RULES.filter((q) => T.tags[q.n] !== pack(M.get(q.n))).map((q) => (q.n in T.tags ? "変わった " : "表にない ") + q.n), gone = Object.keys(T.tags).filter((k) => !names.has(k));
+  const d = RULES.filter((q) => q.n !== "環境" /* サンプルが毎日変わるので、くらべない */ && T.tags[q.n] !== pack(M.get(q.n))).map((q) => (q.n in T.tags ? "変わった " : "表にない ") + q.n), gone = Object.keys(T.tags).filter((k) => !names.has(k));
   ok(!d.length && !gone.length, "札の決まりと表が同じ" + (d.length || gone.length ? `：${[...d, ...gone.map((k) => "消えた " + k)].slice(0, 8).join("／")} → node tools/cardidx/build.mjs` : ""));
 } else ok(false, "読み取りと表がそろっていない → node tools/cardidx/build.mjs");
 { // 中身がほとんど同じ札（9割以上かさなる）は作らない
