@@ -9,7 +9,7 @@ const drew = (x) => /1枚ドロー|ターンのはじめのドロー/.test(x.L.j
 export default [
   { q: 1, t: "人のターンのはじめ：引く→捨てさせる→引く→捨てさせる", cpu: true, A: { ...B3 }, B: { hand: [J, C, KH, L] }, go: [turn, "start"], a: ["/^しない$/", ...yes], end: (a, b, x) => b.g.length >= 2 && !x.A.S().actOppBusy?.() },
   { q: 2, t: "同じ・CPUの手札が0枚", cpu: true, A: { ...B3 }, B: { hand: [] }, go: [turn, "start"], a: ["/^しない$/", ...yes], end: (a) => a.h.length >= 2 },
-  { q: 3, t: "CPUのターンのはじめ→人が2回捨てる", cpu: true, A: { hand: [J, C, KH] }, B: { ...B3 }, go: [turn], a: [J, "=" + C], end: (a) => a.g.length === 2 },
+  { q: 3, t: "CPUのターンのはじめ→人が2回捨てる", cpu: true, A: { hand: [J, C, KH] }, B: { ...B3 }, go: [turn], a: [J, "=" + C], end: (a) => a.g[0].includes(J) && a.g[1].includes(C) && (a.g.length === 2 || a.s.length < 5) /* 見終わる時が少しずれると、CPUが続けて攻撃した後の盤面になる（それも正しい） */ },
   { q: 4, t: "同じ・人の手札が1枚", cpu: true, A: { hand: [J] }, B: { ...B3 }, go: [turn], a: [J], end: (a) => a.g.length >= 1 },
   ...[[5, KY, "grave"], [6, KY, "hand"], [7, KG, "grave"]].map(([q, n, z]) => ({ q, t: `条件を満たさない《${n}》（${z}）があっても、ターンのはじめに引く`, A: { hand: [], [z]: [n] }, B: {}, go: ["start", wait(3)], end: (a) => a.h.length === (z === "hand" ? 2 : 1) })),
   { q: 8, t: "CPUの墓地に《" + KY + "》《" + KG + "》：CPUの番が終わる", cpu: true, A: {}, B: { grave: [KY, KG] }, go: [turn], end: (a, b, x) => x.A.S().vsTurn === "me" },
