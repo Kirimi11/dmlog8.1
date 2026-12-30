@@ -10,6 +10,7 @@
 // bookin（12-28。ループの手順書の部品があと少しでそろう時、足りない部品を残す・取る・立てる＝src/cpuBookPlan.js。{ ids:{ 手順書: 集め方 } }）＝練習で勝ち越した物だけ、提案 book:…。book:0 で手順書を使わない
 // curve（12-28。マナの置き順＝src/cpuCurve.js。3つ先の番まで並べて、多色を使わない番に置く）＝提案 flag:curve
 // empty（12-28。いま唱えても何も起きない呪文を使わない＝src/cpuEmpty.js）＝提案 flag:empty
+// sure（12-29。先読みの差がわずかな時は、手を替えない＝src/cpu.js の sureLook）。1,164組で583→596勝（+1.1%±1.8）で、増えたと言えないので提案には出さない
 // 測るだけの物：tune（cpuTune.js）・xcombo・xplan・xnone・xlook・xsh・xpk・xcv（その考え方を外す）
 export const FLAGS_KEY = "dmlog_cpu_flags";
 export function cpuFlags() {
@@ -34,7 +35,7 @@ export function setCpuFlag(k, on = true) {
 }
 // CPUどうしで測った相性（CPUと構築する・CSシミュレーター・環境デッキどうし）は、CPUの手が変わる強化を入れたら測り直す。
 // 前のCPUで測った分は「キー_old」に残し、新しいCPUの分だけを数える（混ぜると、弱かった頃の結果で相性がゆがむ）
-export const PLAY_FLAGS = ["cost", "swap", "first", "fxsel", "decl", "guide", "bdisc", "intro", "gy", "cz", "moves", "ohand", "choice", "timing", "civ", "field", "dig", "lp", "curve", "empty", "tune", "fix", "joseki", "bookin"];
+export const PLAY_FLAGS = ["cost", "swap", "first", "fxsel", "decl", "guide", "bdisc", "intro", "gy", "cz", "moves", "ohand", "choice", "timing", "civ", "field", "dig", "lp", "curve", "empty", "sure", "tune", "fix", "joseki", "bookin"];
 // 裏の試合のCPUのしくみの版：変えたら、前に測った相性を「_old」に残して数え直す。p1（12-27）＝普段のCPU対戦と同じCPU（動きのくせも入る）
 export const BENCH_VER = "p1";
 // 自己対戦の振り返りの直し（cpuFix.js の FIX_KEY）を足した時刻：足すたびに相性を数え直す
