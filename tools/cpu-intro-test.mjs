@@ -47,6 +47,10 @@ const n2 = kit2Next({ ...s, opp: { deck: 20, cre: 1 }, cost: { [S]: 1, [A]: 1, [
 ok(n2 && !n2.stop, "そのまま、ユーザーの証明のループに入る");
 ok(introNext(board({ b: [{ id: 1, n: H, up: true, under: [] }], hand: [c(Q), c(S), c(A)], m: [c("a", "自然"), c("b", "水")] })) === null, "創世竜が1体なら始めない");
 // 山札をひと回り見てもない部品：エメラルでシールドから取り出す
+{ // 12-30：部品がぜんぶ見えていて、足りないのがマナだけなら、山札が少なくても伸ばしきる（届かないなら前のまま止まる）
+  const st = (d) => board({ hand: [c(S), c(A), c(Q), c(B), c(P), c(JAS)], m: Array(7).fill(0).map((_, i) => c("m", i % 2 ? "水" : "自然")), deck: Array(d).fill("d"), kit: { acts: 5 } });
+  ok((introNext(st(6)) || {}).why === "feed" && introNext(st(6)).n === JAS && ((introNext(st(4)) || {}).why !== "feed"), "決め切れる時だけ山札を使い切る");
+}
 const e = introNext(board({ hand: [c(S), c(A), c(Q), c(B), c(EM), c("x"), c("y")], m: Array(12).fill(0).map((_, i) => c("m", i % 2 ? "水" : "自然")), deck: Array(8).fill("d"), kit: { blk: 9, acts: 5 } }));
 ok(e && e.n === EM && introPut([H, H, "x"], "x") > introPut([S, "x"], S), "山札になければ、エメラルでシールドから探す（部品はシールドに置かない）");
 ok(introGet([P], "m", [], "look") < 0 && introGet([P], P, [], "look") > 0 && introGet([], JAS, []) > 0, "海幻では要る部品だけ取る（自分の山札を減らさない）");

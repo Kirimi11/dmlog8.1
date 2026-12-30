@@ -12,9 +12,9 @@ import { hashStr, mergePlans } from "./importMerge.js";
 export { mergePlans };
 
 export const PLAN_KEY = "dmlog_cpu_dplan";
-const KINDS = ["keep", "mana", "go", "wait", "after", "race", "hold", "stop", "first", "stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip", "open", "last"];
+const KINDS = ["keep", "mana", "go", "wait", "after", "race", "hold", "stop", "first", "stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip", "open", "last", "under"];
 const LISTS = ["until", "toss", "pull", "seek", "strip", "open", "last"]; // カードを何枚でも並べる部品
-const NAMED = ["keep", "mana", "go", "wait", "after", "first", "stand", "spare", "grow", "feed", "pref", "cheap", "seek", "cover", "open", "last"];
+const NAMED = ["keep", "mana", "go", "wait", "after", "first", "stand", "spare", "grow", "feed", "pref", "cheap", "seek", "cover", "open", "last", "under"];
 const NUMBERED = ["wait", "race", "hold", "stop", "stand", "spare", "grow", "meta", "pref", "press", "burst", "strip"];
 const okPart = (p) => !!p && (!p.if || !!TRAITS[p.if.replace("!", "")]) && KINDS.includes(p.k) && (!NAMED.includes(p.k) || !!p.n) && (!NUMBERED.includes(p.k) || p.t > 0) && (!["after", "open"].includes(p.k) || !!p.m) && (!["pref", "press"].includes(p.k) || !!TRAITS[p.m]) && (p.k !== "cheap" || !!p.m) && (!LISTS.includes(p.k) || (Array.isArray(p.l) && (p.l.length > 0 || p.k === "last")));
 const okPlan = (p) => !!p && typeof p.id === "string" && Array.isArray(p.d) && p.d.length >= 5 && Array.isArray(p.c) && p.c.length > 0 && p.c.every(okPart) && (p.vs || []).every((v) => v && v.dn && Array.isArray(v.c) && v.c.length > 0 && v.c.every(okPart));

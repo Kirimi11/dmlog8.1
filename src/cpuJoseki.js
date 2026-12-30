@@ -37,7 +37,7 @@ export const KEEP_T = 6, MANA_T = 5;
 const n1 = (n) => String(n || "").split("／")[0];
 export const partKey = (p) => [p.k, p.n || (p.k === "strip" && p.l.join("+")) || "", p.m || "", p.t || "", ...(p.if ? ["?" + p.if] : []), ...(p.o ? ["o"] : [])].join("|");
 // 同じ所を決める部品どうし（keep・mana・go・wait・after は同じカード、race・hold は攻め方）
-const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip", "open", "last"].includes(p.k) ? p.k + ":" + (p.n || p.m || (p.k === "strip" && p.l[0]) || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
+const slot = (p) => (["stand", "spare", "grow", "feed", "meta", "until", "pref", "seek", "cover", "burst", "toss", "pull", "cheap", "press", "strip", "open", "last", "under"].includes(p.k) ? p.k + ":" + (p.n || p.m || (p.k === "strip" && p.l[0]) || "") : p.k === "race" || p.k === "hold" ? "atk" : p.k === "stop" ? "stop" : p.k === "first" ? "first:" + p.n : (p.k === "wait" || p.k === "after" ? "w:" : p.k === "mana" ? "m:" : "h:") + p.n);
 const clash = (a, b) => (a.if || "") === (b.if || "") && ( slot(a) === slot(b) || (a.n && a.n === b.n && ((a.k === "mana" && (b.k === "keep" || b.k === "go")) || (b.k === "mana" && (a.k === "keep" || a.k === "go")) || (a.k === "go" && (b.k === "wait" || b.k === "after")) || (b.k === "go" && (a.k === "wait" || a.k === "after")))));
 // 先に書いた物を優先して、食いちがう部品を落とす
 export const tidy = (l) => l.reduce((o, p) => (o.some((q) => clash(p, q)) ? o : [...o, p]), []);
@@ -275,6 +275,7 @@ export function partText(p) {
   if (p.k === "meta") return `${p.t}ターン目までは、今の相手にいちばん刺さるカードを先に使い、マナに置かない`;
   const ls = (l) => l.map((x) => `《${n1(x)}》`).join("→");
   if (p.k === "open") return `マナの${n}を1マナ以下で使えるなら、手札のカードより先に使う。${p.l.map((x) => `《${n1(x)}》`).join("か")}が見えたら《${n1(p.m)}》を使う`;
+  if (p.k === "under") return `${n}の下のカードをまとめてマナに置ける時は、先に置いてから、新しいカードを下に入れる`;
   if (p.k === "last") return `${n}が場になければ、この番のうちに張ってから相手に返す。${p.l.length ? `マナが足りれば、先に${p.l.map((x) => `《${n1(x)}》`).join("か")}で見えるカードを増やす。` : ""}もっと良い手があれば、そちら`;
   if (p.k === "seek") return `${n}が場にいて、${p.l.map((x) => `《${n1(x)}》`).join("か")}が足りない間は、少ないマナで山札を多く見られるカードから使って探す`;
   if (p.k === "burst") return `とどめに足りる打点より${p.t}点多く攻撃できるようになったら、全員で攻撃する。それまでは相手プレイヤーを攻撃しない`;

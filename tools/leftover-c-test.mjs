@@ -21,6 +21,8 @@ eq("相手がいない：自分の効果のもとは戻さない", eitherPlanC({
 // 相手のクリーチャーが条件に合わない：選ばない
 eq("相手が条件に合わない：選ばない", eitherPlanC({ to: "hand", opp: [{ tap: false, ok: false }], own: [{ id: "b", cip: false, cost: 2 }], myTurn: true, free: 5 }), { who: "skip" });
 // 相手がいない・自分に出た時のクリーチャーがあり、このターンにもう一度出せる：戻して使い直す
+eq("マナに置く：下のカードだけが動くもの（stay）が2枚以上ならそれを選ぶ", eitherPlanC({ to: "mana", may: false, opp: [], own: [{ id: "a", src: true, cost: 3 }, { id: "g", bad: true, stay: 3 }], myTurn: true }), { who: "self", id: "g" });
+eq("マナに置く：下が1枚なら前と同じ・相手に選べるものがあれば相手", [eitherPlanC({ to: "mana", may: false, opp: [], own: [{ id: "g", bad: true, stay: 1 }], myTurn: true }), eitherPlanC({ to: "mana", opp: [{ tap: false }], own: [{ id: "g", bad: true, stay: 3 }], myTurn: true })], [{ who: "any" }, { who: "opp" }]);
 eq("出た時を使い直す", eitherPlanC({ to: "hand", opp: [], own: [{ id: "a", cip: true, cost: 5, src: true }, { id: "b", cip: true, cost: 3 }], free: 3, myTurn: true }), { who: "self", id: "b" });
 eq("マナが足りないなら戻さない", eitherPlanC({ to: "hand", opp: [], own: [{ id: "b", cip: true, cost: 3 }], free: 2, myTurn: true }), { who: "skip" });
 eq("相手のターンには戻さない", eitherPlanC({ to: "hand", opp: [], own: [{ id: "b", cip: true, cost: 3 }], free: 5, myTurn: false }), { who: "skip" });
