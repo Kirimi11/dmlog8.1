@@ -2550,8 +2550,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (opt.auto) snap.sk = 1; // 12-28：stq に答えられる
       if (stlRef.current.sq) snap.sq = stlRef.current.sq;
       if (keep.on) (keep.pw || (keep.pw = new WeakMap())).set(st, snap.battle); // リプレイ：その盤面のパワー
-      const key = (watched ? (vsResult ? "we" : "w") : "") + JSON.stringify(snap); // 観戦が始まった時は、同じ盤面でも1回送る
-      if (key === r.last || (!watched && r.last === "w" + key)) return;
+      const key = (watched ? `w${vsResult ? "e" : vsTurn === "me" ? 1 : 0}` : "") + JSON.stringify(snap); // 観戦が始まった時・番を渡した時（盤面を先に送るので、番の印だけが変わる）は、同じ盤面でも1回送る
+      if (key === r.last || (!watched && /^w[01]\{/.test(r.last || "") && r.last.slice(2) === key)) return;
       r.last = key;
       r.bad = false;
       let wv = null;
