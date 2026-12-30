@@ -29,6 +29,7 @@ const JV = "凶鬼07号 ジャバランガ", ZQ = "復活の祈祷師ザビ・�
 const jr = "=/ジョンジョ・ジョン》が破壊/", vr = "=/ジャバランガ》が破壊/", Jo = ["=" + JJ, "=重ねずに出す"];
 const JX = (z) => [...(z ? [] : Jo), "=" + JJ, ...(z ? ["=/ザビ・ミラ》が破壊/"] : []), jr, "=" + JV, vr, "=no", "=" + ZQ, "=" + JV + "+" + JJ + "+" + ZQ, ...Jo];
 const SH = "堕悪の覇王 シャークウガ／闇の魔改造", MN = "始全虹帝 ミノガミ／自然の肯定", SC = "SC龍飛→SC風流", OZ = "凶鬼90号 ゾレーゴ／「大当たり!もう一本!!」", KD = "コンダマ／魂フエミドロ";
+const GO = "学校男／ゾンビ・カーニバル", HD = "ラルド・ワースピーダ／H.D.2.";
 export default [
   { id: "onsen", t: "オンセン・ガロウズ・鯛焼の超人・アクア忍者 ライヤ：マナが起きる", A: { battle: ["激沸騰！オンセン・ガロウズ"], hand: ["鯛焼の超人", "アクア忍者 ライヤ"], mana: [RD, ...M(5), ...X({ n: D, tap: 1 }, 6)], deck: 12 }, B: { deck: 12 }, sec: 600,
     go: [LS, "sum 鯛焼の超人", "sum アクア忍者 ライヤ", LE], a: ["鯛焼の超人", ON, "アクア忍者 ライヤ", "鯛焼の超人", ON, "アクア忍者 ライヤ"] },
@@ -76,4 +77,7 @@ export default [
     go: [LS, "spell " + KI, "spell " + MY, "spell " + AA, "spell " + AA, LE], a: st(X("デドダム", 5).join("+"), AA + "+" + AA, "危識", MY) },
   { id: "javaranga", mine: 1, t: "ジャバランガ2・ザビ・ミラ2・ジョンジョ・ジョン：相手のクリーチャーを全部破壊", A: { battle: [JV, JV, JJ], hand: [ZQ], grave: [ZQ], mana: M(3), deck: 14 }, B: { battle: ["予言者クルト", "予言者クルト", "アクア・ガード", "青銅の鎧"], deck: 12, hand: 2 }, sec: 600,
     go: ["put " + ZQ], a: [JV + "+" + JJ, ...JX(0), ...JX(1), LS, ...JX(1), LE] },
+  // 12-30：タダの呪文（アカシック3）で、墓地と手札を行き来する形
+  { id: "gakko-hd2", mine: 1, t: "アカシック3・学校男3・H.D.2.：相手の山札−2", A: { battle: ["完全水中要塞 アカシック3"], hand: [GO, GO, HD], grave: [GO], mana: M(2), deck: 14 }, B: { deck: 13, hand: 2 }, sec: 600,
+    go: [LS, "spell " + HD, "spell " + GO, "spell " + GO, LE], a: ["相手", "/グランセクト/", HD, "/ヘドリアン/", GO + "+" + GO] },
 ];
