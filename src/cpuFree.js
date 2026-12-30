@@ -113,7 +113,7 @@ export function makeFree(T, goal) {
 }
 // いまの番に、次に何を唱えるか。S：{ hand, grave, mana, pool（山札と裏向きのシールド：どちらにあるか分からない）, shield（枚数）, ok(i)＝いま唱えられるか }（種類の番号）
 // → { i, r（種族）, p（そろう見込み） } か null（そろう見込みがない・手がない）
-export function freePlan(F, S, { K = 40, keep = 2, min = 0.05, only = null } = {}) {
+export function freePlan(F, S, { K = 40, keep = 2, min = 0.05, only = null, late = null } = {}) {
   const at = () => { const l = [...S.pool]; for (let k = l.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [l[k], l[j]] = [l[j], l[k]]; } return { hand: [...S.hand], grave: [...S.grave], mana: [...S.mana], shield: l.splice(0, S.shield), deck: l }; };
   const s0 = at(), rt = F.route(s0);
   if (rt) return rt.length ? { ...rt[0], p: 1 } : { i: -1, p: 1 };
@@ -122,16 +122,35 @@ export function freePlan(F, S, { K = 40, keep = 2, min = 0.05, only = null } = {
     if (!F.T[i].ops || (only && !only(i)) || F.score(s0, i, keep) <= 0) continue;
     let w = 0;
     for (let k = 0; k < K; k++) { const s = at(); F.cast(s, i); if (F.play(s, keep)) w++; }
-    const p = w / K, v = p + F.score(s0, i, keep) * 0.002;
+    const p = w / K, v = p + F.score(s0, i, keep) * 0.002 - (late ? late(i) : 0); // late：なるべく後に回したい札（相手の場を片づけられる呪文など）
     if (!best || v > best.v) best = { i, p, v, r: F.T[i].ops.some((o) => o.k === "race") ? F.raceOf(s0).r : null };
   }
   return best && best.p >= min ? best : null;
 }
 
+// 相手のクリーチャーをまとめて片づける呪文か → いまの手札・墓地の枚数で、foe（[{ cost, p }]）を何体どかせるか。t：呪文の文
+export function wipeOf(text, foe, { hand, grave }) {
+  const t = String(text || "").normalize("NFKC").replace(/\([^()]*\)/g, ""), n = num((t.match(/次の中から(\d+)回選ぶ/) || [])[1]) || 1, d = num((t.match(/カードを(\d+)枚引く/) || [])[1]);
+  if (/手札の枚数以下のコストを持つ相手のクリーチャーをすべて、持ち主の手札に戻/.test(t)) return foe.filter((x) => x.cost <= hand - 1 + d).length;
+  const m = t.match(/相手のクリーチャーすべてのパワーを、?自分の墓地にあるカード1枚につき-(\d+)/);
+  if (m) return foe.filter((x) => x.p <= num(m[1]) * grave * n).length;
+  if (/相手のクリーチャーをすべて(?:破壊|持ち主の(?:手札|マナゾーン|山札))/.test(t)) return foe.length;
+  return 0;
+}
+// 大きいカードを出すまでに、何を手札・マナに集めるか。R：{ ax（タダにするカード）, out:[マナから出せるカード], via:[それを手札から出せる、軽いカード], part:[手札で使う部品], gr:[墓地で使う部品] }
+// S：{ hand, mana：名前の配列 }。to：置く先（hand・mana・grave・deck）→ 点（大きいほどそこに置きたい。-60以下は置かない）か null（ふつうの判断）
+export function freeKeep(R, S, n, to) {
+  const has = (z, l) => S[z].some((x) => l.includes(x)), o = has("hand", R.out), v = has("hand", R.via), late = S.mana.length >= 6;
+  if (n === R.ax) return S.mana.includes(R.ax) ? (to === "hand" ? -60 : null) : to === "mana" ? 100 : -90; // 1枚はマナに
+  if (R.out.includes(n)) return o ? null : to === "hand" ? 100 : -90;
+  if (R.via.includes(n)) return v || late ? null : to === "hand" ? (o ? 90 : 60) : -70; // マナが足りるまでの近道
+  if (R.part.includes(n)) return to === "hand" ? 35 : to === "grave" && R.gr.includes(n) ? 30 : null;
+  return null;
+}
 // そろえる前のマナの置き方。cur：置こうとしている札、hand：[{ n, cost }]、b：手順書（need・aux）、outs(n)：その札をマナから出せるカードがデッキにあるか、mana：マナの名前 → 置く札の番号（替えなければ -1）
 // ・タダにするカード（重くて手札からは使えない）は、2枚目のマナから、1枚だけ先に置く　・手札と墓地で使う部品は、ほかに置ける札があれば置かない
-export function freeCharge(hand, cur, b, { mana, turn, outs, hold = () => false }) {
-  const parts = [...b.need.hand, ...b.need.grave], ax = hand.findIndex((x) => b.need.aux.includes(x.n) && x.cost > mana.length + 2 && outs(x.n));
+export function freeCharge(hand, cur, b, { mana, turn, outs, hold = () => false, keep = [] }) {
+  const parts = [...b.need.hand, ...b.need.grave, ...keep], ax = hand.findIndex((x) => b.need.aux.includes(x.n) && x.cost > mana.length + 2 && outs(x.n));
   if (turn >= 2 && ax >= 0 && !hold(hand[ax].n) && !b.need.aux.some((n) => mana.includes(n))) return ax === cur ? -1 : ax;
   if (!parts.includes(hand[cur].n) || hand.filter((x) => x.n === hand[cur].n).length > parts.filter((n) => n === hand[cur].n).length) return -1;
   return hand.findIndex((x, i) => i !== cur && !parts.includes(x.n) && !hold(x.n)); // 並びは、ふつうの判断で置きたい順

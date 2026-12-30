@@ -7,6 +7,8 @@ ok(modePick(O, 2, true, q).join() === "1,1", "倒せる相手が2体いれば、
 ok(modePick(O, 2, true, { ...q, foe: [q.foe[0]] }).join() === "1,0", "1体なら、破壊とほかの1つ");
 ok(!modePick(O, 2, true, { ...q, foe: [{ p: 12000, cost: 8, cre: true }] }).includes(1), "倒せない相手しかいなければ破壊を選ばない");
 ok(modePick(O, 2, true, { ...q, foe: [], ready: 2, my: 2, osh: 3 }).length === 2, "2回まで選ぶ");
+{ const P = ["自分の山札の上から4枚を見る。その中から1枚をマナゾーンに、残りを墓地に置く。", "このターン、相手のクリーチャーすべてのパワーを、自分の墓地にあるカード1枚につき-1000する。"].map((text) => ({ text }));
+  ok(modePick(P, 2, true, { ...q, foe: [{ p: 9000, cost: 7, cre: true }], grave: 5 }).join() === "1,1" && !modePick(P, 2, true, { ...q, foe: [{ p: 9000, cost: 7, cre: true }], grave: 2 }).includes(1), "墓地1枚につき：2回合わせて倒せる時だけ"); }
 const L = "自分の手札を1枚捨て、カードを2枚引く。こうしてパワー6000以上のクリーチャーを捨てたら、コストの合計が6以下になるように相手のエレメントを好きな数選び、破壊する。";
 const w = discWant(L, q);
 ok(w && w({ p: 15000 }) && !w({ p: 4000 }), "ドファドファ：パワー6000以上を捨てる");
