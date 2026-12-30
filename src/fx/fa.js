@@ -230,7 +230,7 @@ export function postFa(s0, steps) {
   if (/自分の[^。]{0,20}(?:すべての|の)パワーを2倍にし、/.test(s)) steps = steps.map((x) => (x.k === "grant" && ["all", "others"].includes(x.target) && !x.power && !x.dynPow ? { ...x, dblAll: 1 } : x)); // アセビ・豪勇者「猛攻の面」：それぞれのパワーを2倍に
   if (/【FAULT】/.test(s)) steps = steps.map((x) => (x.k === "pick" ? { ...x, f: { type: "クリーチャー", faUlt: true }, cond: "究極進化クリーチャー" } : x)); // 大勇者「銀河の誘発」
   if (/コストを支払わずに召喚してもよい/.test(s)) steps = steps.map((x) => (x.k === "pick" && x.from === "look" && x.to === "battle" && /^それが[^。]+なら/.test(s) ? { ...x, to: "cast" } : x)); // 天運ゼニスクラッチ：召喚（「召喚によって出た時」も使える）
-  if (/^相手は自身の手札から2枚|^【KITAROU】/.test(s)) steps = [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hand", n: 2, upTo: false, may: false, to: "sel", f: {}, cond: "見せる手札2枚" }, { k: "fxc7", op: "faShow", text: "選んだ手札を相手に見せる" }], text: "相手の画面で相手が、手札から2枚を選んで見せる" }, { k: "fxc7", op: "faKita", text: "見せた2枚のうち1枚を選び、捨てさせる" }]; // 呪いのシカバネ・キタロウ
+  if (/^相手は自身の手札から2枚[^。]*見せる|^【KITAROU】/.test(s)) steps = [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hand", n: 2, upTo: false, may: false, to: "sel", f: {}, cond: "見せる手札2枚" }, { k: "fxc7", op: "faShow", text: "選んだ手札を相手に見せる" }], text: "相手の画面で相手が、手札から2枚を選んで見せる" }, { k: "fxc7", op: "faKita", text: "見せた2枚のうち1枚を選び、捨てさせる" }]; // 呪いのシカバネ・キタロウ
   if (/この呪文を自分の手札から唱えた後、.*超次元ゾーンに置/.test(s)) steps = steps.map((x) => (x.k === "spellto" ? { ...x, handOnly: true } : x)); // フューチャー・スクラッパー
   return steps;
 }

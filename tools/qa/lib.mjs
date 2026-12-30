@@ -161,9 +161,18 @@ export async function scene(o, V = 0) {
     idle[P.k] = 0;
     if (st && st.k === "atkwait" && press(P, /の攻撃(する|した)時の効/)) return true;
     if (o.greedy && st && st.k === "top") for (let i = 9; i > 0; i--) if (press(P, new RegExp(`^${i}枚`))) return true;
+    if (o.nay) { // 12-30：「〜してもよい」を断る（1 = 最初の窓から、2 = 選ぶ窓は後ろの選択肢を選んでから断る）。tools/qa/decline.mjs
+      if (o.nay === 2 && st && st.k === "modes") { const l = doc(P).querySelectorAll("[data-quickask]").flatMap((q) => q.querySelectorAll("[data-opt]")), e = l[l.length - 1]; if (e) { say(P, `後ろ ${e.textContent.trim().slice(0, 60)}`); e.click(); await T.run(0.3); return true; } }
+      if (press(P, /^(使わない|選ばない|しない|ブロックしない|宣言しない|引かない|0枚|出さない|唱えない|やめる|置かない)/)) return true;
+    }
     if (o.greedy) { // 使えるものは全部使う（tools/qa/smoke.mjs：カードの効果を広く動かす時）
+      if (P.S().evo && press(P, /^(重ねずに出す|進化せずに出す)/)) return true; // NEO：進化元を選ぶ窓が重なっている間は、下の画面の「する」を押さない
       if (press(P, /^(する|使う|はい|唱える|召喚|出す|[0-9]+枚まとめて引く|宣言する)/)) return true;
-      if (cs.length && st) { const g = (gd[P.k] = gd[P.k] && gd[P.k].st === st ? gd[P.k] : { st, i: 0 }); if (g.i < Math.min(cs.length, 8)) { const k = cs[g.i++]; say(P, `全部 ${k.n}`); k.e.click(); await T.run(0.1); idle[P.k] = 9; return true; } if (press(P, DEC)) return true; }
+      if (st && st.k === "modes") { const e = doc(P).querySelectorAll("[data-quickask]").flatMap((q) => q.querySelectorAll("[data-opt]"))[0]; if (e) { say(P, `先頭 ${e.textContent.trim().slice(0, 60)}`); e.click(); await T.run(0.3); return true; } } // 12-30：「〜してもよい」の選ぶ窓も、1つ目を使う
+      if (cs.length && st) { // 12-30：1度押した物はもう押さない（押し直すと外れる・入れ替わる）
+        const g = (gd[P.k] = gd[P.k] && gd[P.k].st === st ? gd[P.k] : { st, i: 0, on: new Set() }), kk = (c) => c.k ?? c.id ?? (c.e.dataset && c.e.dataset.ocand) ?? c.n, k = g.i < 8 ? cs.find((c) => !g.on.has(kk(c))) : null;
+        if (k) { g.i++; g.on.add(kk(k)); say(P, `全部 ${k.n}`); k.e.click(); await T.run(0.1); idle[P.k] = 9; return true; } if (press(P, DEC)) return true;
+      }
     }
     if (press(P, /^宣言する（[1-9]/)) return true; // S・トリガーなど：書いてなければ全部宣言する（"no"か"/使わない/"で宣言しない）
     if (st && st.k === "modes") { const q = doc(P).querySelectorAll("[data-quickask]")[0], e = q && q.querySelectorAll("[data-opt]")[0]; if (e) { say(P, `先頭 ${e.textContent.trim().slice(0, 60)}`); e.click(); await T.run(0.3); return true; } } // 12-26：1回で決まる窓：答えが書いてなければ、前と同じく1つ目を使う

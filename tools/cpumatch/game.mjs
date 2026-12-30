@@ -54,6 +54,7 @@ function screen(who, seed) {
     __dmlogCpuRooms: rooms, __dmlogCpuResults: results, __dmlogLab: lab, __dmlogCpuLoopKit: kit,
   });
   w.eval(clockSrc);
+  if (process.env.FLAGS) w.localStorage.setItem("dmlog_cpu_flags", process.env.FLAGS); // 改善の提案を入れた形で流す（例：FLAGS='{"fturn":1}'）
   Object.defineProperty(w, "performance", { value: { now: () => now, mark() {}, measure() {}, timeOrigin: T0 }, configurable: true });
   w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   w.ResizeObserver = w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };

@@ -13,7 +13,7 @@ export function modeVal(text, q, used = new Set()) {
     const r = tgt(all), w = /破壊|山札の下|シールド化|封印|マナゾーン/.test(t) ? 1 : 0.75;
     return { v: r.v * w, ids: r.ids };
   }
-  if (/相手の[^。]*パワーを-(\d+)/.test(t)) { const d = num(t.match(/パワーを-(\d+)/)[1]), l = foe.map((x, i) => ({ x, i })).filter((y) => !used.has(y.i) && y.x.p <= d).sort((a, b) => b.x.cost - a.x.cost).slice(0, /すべて/.test(t) ? 99 : n); return { v: l.reduce((s, y) => s + 1 + (y.x.cost || 0) * 0.45, 0) || 0.1, ids: l.map((y) => y.i) }; }
+  if (/相手の[^。]*パワーを(?:、?自分の墓地にあるカード1枚につき)?-(\d+)/.test(t)) { const d = num(t.match(/パワーを(?:、?自分の墓地にあるカード1枚につき)?-(\d+)/)[1]) * (/自分の墓地にあるカード1枚につき/.test(t) ? (q.grave || 0) * (q.mul || 1) : 1), l = foe.map((x, i) => ({ x, i })).filter((y) => !used.has(y.i) && y.x.p <= d).sort((a, b) => b.x.cost - a.x.cost).slice(0, /すべて/.test(t) ? 99 : n); return { v: l.reduce((s, y) => s + 1 + (y.x.cost || 0) * 0.45, 0) || 0.1, ids: l.map((y) => y.i) }; }
   if (/相手の[^。]*(?:タップする|攻撃もブロックもできない|攻撃できない|ブロックできない|能力をすべて無視)/.test(t)) { const un = foe.filter((x) => !x.tap && x.cre !== false).length; return { v: un ? (q.mine ? (q.ready ? 0.8 + (foe.some((x) => x.blk && !x.tap) ? 1 : 0) : 0.3) : 2 + ((q.sh || 0) <= 2 ? 2 : 0)) * Math.min(1.5, (all ? un : Math.min(n, un)) * 0.6 + 0.4) : 0.05, ids: [] }; }
   if (/相手[^。]*手札[^。]*捨て/.test(t)) return { v: Math.min(q.ohand || 0, /すべて/.test(t) ? 3 : n) * 1.5, ids: [] };
   const zone = /手札から出す|手札から[^。]*出す/.test(t) ? "hand" : /墓地から出す|墓地から[^。]*出す/.test(t) ? "grave" : /マナゾーンから出す/.test(t) ? "mana" : null;
@@ -38,7 +38,10 @@ export function modePick(options, n, rep, q) {
     let best = null;
     options.forEach((o, i) => {
       if (!rep && sel.includes(i)) return;
-      const r = modeVal(o.text, q, used), same = cnt[i] || 0;
+      let r = modeVal(o.text, q, used);
+      const same = cnt[i] || 0;
+      if (rep && /1枚につき/.test(kan(o.text)) && n - k > 1 && !same) { const w = modeVal(o.text, { ...q, mul: n - k }, used); if (w.v / (n - k) > r.v) r = { v: w.v / (n - k), ids: [] }; } // 2回選んで合わせると倒せる
+      else if (same && /1枚につき/.test(kan(o.text))) r = modeVal(o.text, { ...q, mul: same + 1 }, used);
       // 同じものの2回目：引く・捨てさせる・マナは同じだけ得。「唱えられない」などは別の数字で少しだけ
       const v = same && !r.ids.length && /できない|ブレイカー|アンタップ|離れない|パワー/.test(kan(o.text)) ? r.v * 0.35 : r.v;
       if (!best || v > best.v) best = { i, v, ids: r.ids };

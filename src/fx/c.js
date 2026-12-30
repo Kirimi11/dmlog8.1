@@ -115,7 +115,7 @@ export function atkBan(card, ctx = {}) {
   // 「このターンにエレメントが破壊されていなければ、このクリーチャーは攻撃できない」（マタン＝マルピア）：わかるときだけ止める
   if (ls.some((l) => /^このターンに(?:エレメント|クリーチャー)が破壊されていなければ、このクリーチャーは攻撃できない。?$/.test(l)) && ctx.dT === false) return { player: true, creature: true };
   // 「〜なら攻撃できる」などの例外がある、条件つきのものは扱わない
-  if (ls.some((l) => /攻撃できる|攻撃してもよい|攻撃することができる/.test(l) && !/アンタップしている|タップされていない|クリーチャー(?:だけ)?を攻撃できる。?$/.test(l))) return null;
+  if (ls.some((l) => /攻撃できる|攻撃してもよい|攻撃することができる/.test(l) && !/アンタップ(?:して|されて)いる|タップされていない|クリーチャー(?:だけ)?を攻撃できる。?$/.test(l))) return null;
   let player = false;
   let creature = false;
   for (const l of ls) {

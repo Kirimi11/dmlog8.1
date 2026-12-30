@@ -62,3 +62,12 @@ export function extra_qa8(s0) {
   if (!p6) return null;
   return [{ k: "draw", n: +(m[2] || m[3]), per: { s6: p6 }, may: m[4] !== "く" }];
 }
+
+// 12-30：かわりに払う手順（opt.steps）を、いまの盤面で全部払えるか。同時に離れた時、先の1体に払ったあとは枚数が減っている
+export function qa8Payable(s, steps) {
+  return (steps || []).every((y) => {
+    if (y.k !== "pick" || y.upTo || y.may || !["shield", "hand", "mana", "grave"].includes(y.from) || !((y.n || 1) < 90)) return true;
+    const n = y.upOnly ? s.z[y.from].filter((id) => s.cards[id] && s.cards[id].up && (!y.only || y.only.includes(id))).length : y.only ? y.only.filter((id) => s.z[y.from].includes(id)).length : s.z[y.from].length;
+    return n >= (y.n || 1);
+  });
+}

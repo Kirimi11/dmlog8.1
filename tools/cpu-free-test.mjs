@@ -1,5 +1,5 @@
 // 呪文をタダで唱えられる番の組み立て（src/cpuFree.js）のテスト：node tools/cpu-free-test.mjs
-import { freeOps, makeFree, freePlan, freeCharge, outOfMana } from "../src/cpuFree.js";
+import { freeOps, makeFree, freePlan, freeCharge, freeKeep, wipeOf, outOfMana } from "../src/cpuFree.js";
 import fs from "node:fs";
 let ng = 0; const ok = (c, t) => { console.log((c ? "OK  " : "NG  ") + t); if (!c) ng++; };
 const T0 = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url))), ops = (n, f = 0) => freeOps(T0[n][f]), ks = (o) => o && o.map((x) => x.k + (x.n || "")).join();
@@ -19,5 +19,14 @@ ok(makeFree([{ n: "x", ops: ops("原死殻と宙星始の決断"), sp: 1, races:
   ok(outOfMana(F1, "ヒストリック・フィールド") && !outOfMana(F1, "クリーチャー") && !outOfMana("クリーチャーを2体まで自分の手札またはマナゾーンから出す。", "クリーチャー"), "マナから出せる物");
   const b = { need: { hand: ["H", "学", "学"], grave: ["学"], aux: ["城"] } }, h = [{ n: "学", cost: 2 }, { n: "他", cost: 5 }, { n: "城", cost: 10 }], o = { mana: ["他"], turn: 2, outs: () => true };
   ok(freeCharge(h, 0, b, o) === 2 && freeCharge(h, 0, b, { ...o, mana: ["城"] }) === 1 && freeCharge(h, 1, b, { ...o, mana: ["城"] }) === -1 && freeCharge(h, 0, b, { ...o, turn: 1 }) === 1, "タダにするカードを1枚だけ先に・部品は置かない");
+}
+{
+  const R = { ax: "城", out: ["出"], via: ["道"], part: ["部", "部"], gr: ["部"] }, S0 = (hand, mana) => ({ hand, mana });
+  ok(freeKeep(R, S0([], []), "城", "mana") === 100 && freeKeep(R, S0([], []), "城", "hand") < 0 && freeKeep(R, S0([], ["城"]), "城", "hand") <= -60, "タダにするカードはマナに。1枚だけなら手札に戻さない");
+  ok(freeKeep(R, S0([], []), "出", "hand") > freeKeep(R, S0([], []), "道", "hand") && freeKeep(R, S0(["出"], []), "道", "hand") === 90 && freeKeep(R, S0(["出"], []), "出", "mana") === null && freeKeep(R, S0([], []), "出", "mana") < -60, "足りない物から手札に");
+  const foe = [{ cost: 5, p: 6000 }, { cost: 8, p: 12000 }];
+  ok(wipeOf("カードを2枚引く。その後、自分の手札の枚数以下のコストを持つ相手のクリーチャーをすべて、持ち主の手札に戻す。", foe, { hand: 4, grave: 0 }) === 1, "引いたあとの手札の枚数で数える");
+  const M = "次の中から2回選ぶ。同じものを選んでもよい。\n▶このターン、相手のクリーチャーすべてのパワーを、自分の墓地にあるカード1枚につき-1000する。";
+  ok(wipeOf(M, foe, { hand: 1, grave: 3 }) === 1 && wipeOf(M, foe, { hand: 1, grave: 6 }) === 2 && wipeOf("カードを1枚引く。", foe, { hand: 9, grave: 9 }) === 0, "2回選んだ合計で数える");
 }
 console.log(ng ? `NG ${ng}` : "全部 OK"); process.exit(ng ? 1 : 0);

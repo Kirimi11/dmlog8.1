@@ -25,6 +25,7 @@ export default [
   return [
     { q: 43336, t: "超無限進化・Ω とヨミノ晴明R：場の進化元は相手が選び、墓地の物は自分が選ぶ", opt: { simple: true }, A: { hand: [DC], battle: [EK, MR], grave: [SP] }, B: { battle: [HL] }, go: ["sum " + DC], a: [SP + "+" + MR], b: [EK], end: (a, b, x) => { const s = x.A.st(), i = s.z.battle.find((q) => s.cards[q].n === DC); return !!i && (s.cards[i].under || []).some((u) => s.cards[u].n.includes("エリカ")) && s.cards[i].under.some((u) => s.cards[u].n === SP) && has(a.b, MR); }, v: 1 },
     { q: 43451, t: "進化GV・Ω とヨミノ晴明R：3つのゾーンから1体ずつ。場の1体は相手が選ぶ", opt: { simple: true }, A: { hand: [AK], battle: [J, DR], grave: [F], mana: [BR] }, B: { battle: [HL] }, go: ["sum " + AK], a: [F + "+" + BR + "+" + J], b: [DR], end: (a, b, x) => { const s = x.A.st(), i = s.z.battle.find((q) => s.cards[q].n === AK); return !!i && (s.cards[i].under || []).some((u) => s.cards[u].n === DR) && has(a.b, J); }, v: 1 },
+    { q: 433363, t: "CPUの進化GV・Ω でも、場の進化元は《ヨミノ晴明R》を出している人が選ぶ", cpu: true, opt: { simple: true }, A: { battle: [HL] }, B: { hand: [AK], battle: [J, DR], grave: [F], mana: [BR] }, go: ["b:put " + AK, "wait 8"], a: [DR], end: (a, b, x) => { const s = x.B.st(), i = s.z.battle.find((q) => s.cards[q].n === AK); return !!i && (s.cards[i].under || []).some((u) => s.cards[u].n === DR) && has(b.b, J); }, v: 1 },
     { q: 433362, t: "ヨミノ晴明R がいなければ、場の進化元も自分が選ぶ", A: { hand: [AK], battle: [J, DR], grave: [F], mana: [BR] }, B: { battle: [J] }, go: ["sum " + AK], a: [F + "+" + BR + "+" + J], end: (a) => has(a.b, DR) && some(a.b, AK) },
   ];
 })());

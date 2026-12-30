@@ -52,6 +52,7 @@ export function mandMark(text, steps, up = "") {
   return steps.map((x, i) => {
     if (!x || typeof x !== "object") return x;
     if ((FOLLOW_K.has(x.k) || picky(x)) && x.ifPrev && !x.may && !x.upTo && askPrev(steps, i)) return { ...x, free: true };
+    if (x.k === "tapall" && x.ifPrev && !x.may && askPrev(steps, i)) return { ...x, may: true }; // 12-30：《勇者ベッカムZ》「「すベッカム」と言ってもよい。そうした場合、すべてタップする」：言わないこともできる
     if (x.k === "modes" && Array.isArray(x.options)) {
       const y = { ...x, options: x.options.map((o) => (o && Array.isArray(o.steps) ? { ...o, steps: mandMark(o.text, o.steps, `${t}。`) } : o)) };
       return !x.may && !x.upTo && textFree(x, t) ? { ...y, free: true } : y;
