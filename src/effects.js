@@ -1385,6 +1385,11 @@ export function parseFilter(phrase) {
   return f;
 }
 
+// 2027-01-02：バトルゾーン以外のカードが条件に合うか（手札を見て選ぶ・捨てたカード・見たカードなど）。
+// ツインパクトはどちらかの面が合えばよい（公式Q&A 40408 ウォズレックの審問×バラギアラ）。種類と文明が両方書いてある時は、1つの面で両方を満たす（39423）
+const offF = (f) => (f && !f.face && (f.civ || f.civAll || f.notCiv) && (f.type || f.max != null || f.min != null) ? { ...f, face: true } : f);
+export const matchOff = (f, c, zone = "hand") => matchFilter(offF(f), c, zone);
+
 // ツインパクトの面ごとに、条件に合う面の番号（0＝上の面、1＝下の面）を返す（メクレイドなど「その面を使う」とき）
 export function faceHits(f, c) {
   if (!c) return [];
@@ -1415,7 +1420,7 @@ export function matchFilter(f, c, zone) {
   if (f.face && ((c._sw || c).b || []).length) return faceHits(f, c).length > 0;
   if (f.omg && !(c.r || []).some((r) => /OMG/.test(r))) return false; // 全カード点検 gc
   if (f.loose) return true;
-  if (f.anyF) return f.anyF.some((g) => matchFilter(g, c)); // 「A、またはB」
+  if (f.anyF) return f.anyF.some((g) => matchFilter(g, c, zone)); // 「A、またはB」
   if (f.soul && ![c, ...(c.b || [])].some((fc) => soulsOf(fc).some((x) => f.soul.includes(x)))) return false; // ソウル
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];

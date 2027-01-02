@@ -100,7 +100,7 @@ export function movedOppGA(steps) {
       const op = [...out.slice(0, i)].reverse().find((y) => y && !/^(?:if|note|ask)$/.test(y.k) && y.ig == null);
       const p0 = q && q.k === "oact" && !q.special ? q : op && op.k === "oact" && op.look && op.zone === "deck" ? op : null;
       if (p0 && p0.zone === "hand" && p0.to === "grave") return { ...x, c: { gaOpp: x.c.w, h2: true, ...(x.c.neg ? { neg: true } : {}) }, h2: "ask" };
-      if (p0 && p0.who === "me" && (p0.zone === "battle" || (p0.zone === "deck" && p0.look))) return { ...x, c: { gaOpp: x.c.w, ...(x.c.neg ? { neg: true } : {}) } };
+      if (p0 && p0.who === "me" && (p0.zone === "battle" || (p0.zone === "deck" && p0.look))) return { ...x, c: { gaOpp: x.c.w, ...(p0.zone === "deck" ? { gz: "deck" } : {}), ...(x.c.neg ? { neg: true } : {}) } };
     }
     const key = x && x.per && x.per.moved ? "per" : x && x.dynN && x.dynN.moved ? "dynN" : null;
     if (!key || x.k === "pick") return x;
@@ -139,7 +139,8 @@ export function condOppGA(c, cur, oppCard, match) {
   if (!ns.length) return false;
   const cd = oppCard(ns[0]);
   if (!cd) return true;
-  return c.neg ? !match(c.gaOpp, cd) : match(c.gaOpp, cd);
+  const z = c.h2 ? "hand" : c.gz; // 2027-01-02：捨てたカード・山札のカードのツインパクトは両方の面で見る
+  return c.neg ? !match(c.gaOpp, cd, z) : match(c.gaOpp, cd, z);
 }
 // 「相手は自身の手札を2枚選んで捨てる。そうしなければ、〜」：相手がその数だけできなければ、1つもせずに「そうしなければ」へ（公式Q&A 41168）
 //   handN・battle：相手の手札の枚数・バトルゾーン（分からなければ null）。次の手順が「そうしなければ」でなければ見ない
